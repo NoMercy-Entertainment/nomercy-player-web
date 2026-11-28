@@ -975,8 +975,41 @@ export class CastSenderPlugin<
       return null;
 
     try {
-      return (await this.resolveUrl(url, 'cast')).href;
+      return await this.receiverUrl(url);
     } catch { return null; }
+  }
+
+  /** The media URL the receiver fetches: a relative path keeps the player's baseUrl path, as 'media' does. */
+  private async receiverUrl(rawUrl: string): Promise<string> {
+    const base = this.player.baseUrl?.();
+    const isAbsolute = /^[a-z][a-z\d+\-.]*:/iu.test(rawUrl);
+    const url = base && !isAbsolute
+      ? base + rawUrl
+      : rawUrl;
+
+    return (await this.resolveUrl(url, 'cast')).href;
+  }
+
+  /** The item's own type, else the stream type its path names, else the library default. */
+  private receiverContentType(item: {
+    url?: string;
+    mime?: string;
+    contentType?: string;
+  }): string {
+    const explicit = item.mime ?? item.contentType ?? this.opts?.defaultContentType;
+
+    if (explicit)
+      return explicit;
+
+    const path = (item.url ?? '').split(/[?#]/u)[0]!.toLowerCase();
+
+    if (path.endsWith('.m3u8'))
+      return 'application/x-mpegURL';
+
+    if (path.endsWith('.mpd'))
+      return 'application/dash+xml';
+
+    return this.defaultContentType();
   }
 
   private async forwardCurrent(startTime?: number, autoplay?: boolean): Promise<void> {
@@ -1000,16 +1033,13 @@ export class CastSenderPlugin<
 
     if (!rawUrl) return;
 
-    const contentType = itemWithMedia.mime ??
-      itemWithMedia.contentType ??
-      opts.defaultContentType ??
-      this.defaultContentType();
+    const contentType = this.receiverContentType(itemWithMedia);
 
     try {
       // Receiver fetches the URL itself — push auth via the player's
       // URL resolver so query-string / signed-URL schemes reach the
       // cast device.
-      const url = (await this.resolveUrl(rawUrl, 'cast')).href;
+      const url = await this.receiverUrl(rawUrl);
       const mediaInfo = new ctors.MediaInfo(url, contentType);
       const metadata = await this.buildMetadata(item, ctors);
 

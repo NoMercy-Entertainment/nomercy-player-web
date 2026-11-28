@@ -67,7 +67,15 @@ let _castContextConfigured = false;
 
 /** Probe whether the Cast Web Sender SDK is loaded on the page. */
 function _isCastAvailable(): boolean {
-  return typeof globalThis !== 'undefined' && 'cast' in globalThis;
+  // An element with id="cast" is also window.cast, so look for the SDK's own namespace.
+  const castGlobal: unknown = typeof globalThis !== 'undefined'
+    ? Reflect.get(globalThis, 'cast')
+    : undefined;
+  const framework: unknown = typeof castGlobal === 'object' && castGlobal !== null
+    ? Reflect.get(castGlobal, 'framework')
+    : undefined;
+
+  return typeof framework === 'object' && framework !== null;
 }
 
 /** Probe whether AirPlay is available (WebKit-only, on a video element). */

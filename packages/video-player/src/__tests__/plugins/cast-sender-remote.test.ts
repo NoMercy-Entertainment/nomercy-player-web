@@ -296,12 +296,20 @@ const item: VideoPlaylistItem = {
 
 let counter = 0;
 
-async function castingPlayer(): Promise<{
+interface CastingOptions {
+  baseUrl?: string;
+  playlistItem?: VideoPlaylistItem;
+  beforeConnect?: (cast: FakeCast) => void;
+}
+
+async function castingPlayer(opts: CastingOptions = {}): Promise<{
   player: NMVideoPlayer;
   local: ReturnType<typeof makeLocalBackend>;
   cast: FakeCast;
   plugin: CastSenderPlugin;
 }> {
+  const current = opts.playlistItem ?? item;
+
   counter += 1;
   const id = `video-cast-remote-${counter}`;
   const div = document.createElement('div');
@@ -313,11 +321,17 @@ async function castingPlayer(): Promise<{
   const cast = installFakeCast();
   const player = new NMVideoPlayer(id);
 
-  player.setup({ backendFactory: () => local } as never);
+  player.setup({
+    backendFactory: () => local,
+    ...(opts.baseUrl === undefined
+      ? {}
+      : { baseUrl: opts.baseUrl }),
+  } as never);
+
   player.addPlugin(CastSenderPlugin);
   await player.ready();
-  player.queue([item]);
-  await player.load(item);
+  player.queue([current]);
+  await player.load(current);
   await player.play();
   local.time = 30;
   local.fire('timeupdate');
@@ -327,6 +341,7 @@ async function castingPlayer(): Promise<{
   if (!plugin)
     throw new Error('cast-sender not registered');
 
+  opts.beforeConnect?.(cast);
   await plugin.connect();
   await tick();
 
@@ -435,5 +450,66 @@ describe('video cast sender: the receiver is the only output', () => {
 
     await player.pause();
     expect(local.playing).toBe(false);
+  });
+});
+
+describe('video cast sender: the media the receiver gets', () => {
+  const baseUrl = 'https://media.example.test/library/Films';
+  const hlsItem: VideoPlaylistItem = {
+    id: 'film',
+    title: 'A test film',
+    url: '/Test.(2010)/Test.(2010).NoMercy.m3u8',
+  };
+  const fullUrl = `${baseUrl}/Test.(2010)/Test.(2010).NoMercy.m3u8`;
+
+  beforeEach(() => {
+    (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
+  });
+
+  afterEach(() => {
+    (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
+    (globalThis as unknown as Record<string, unknown>)['cast'] = undefined;
+    (globalThis as unknown as Record<string, unknown>)['chrome'] = undefined;
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  it('sends a relative item url with the player baseUrl path kept', async () => {
+    const { cast } = await castingPlayer({ baseUrl, playlistItem: hlsItem });
+
+    expect(cast.loadMedia.mock.calls[0]![0]).toMatchObject({ mediaInfo: { contentId: fullUrl } });
+  });
+
+  it('follows a receiver that already plays the item instead of reloading it', async () => {
+    const { cast } = await castingPlayer({
+      baseUrl,
+      playlistItem: hlsItem,
+      beforeConnect: (fake) => {
+        fake.remote.mediaInfo = { contentId: fullUrl };
+        fake.remote.isMediaLoaded = true;
+      },
+    });
+
+    expect(cast.loadMedia).not.toHaveBeenCalled();
+  });
+
+  it('infers the content type from the url when the item has no mime', async () => {
+    const hls = await castingPlayer({ baseUrl, playlistItem: hlsItem });
+
+    expect(hls.cast.loadMedia.mock.calls[0]![0]).toMatchObject({ mediaInfo: { contentType: 'application/x-mpegURL' } });
+
+    const dash = await castingPlayer({
+      baseUrl,
+      playlistItem: {
+        ...hlsItem,
+        url: '/Test.(2010)/manifest.mpd',
+      },
+    });
+
+    expect(dash.cast.loadMedia.mock.calls[0]![0]).toMatchObject({ mediaInfo: { contentType: 'application/dash+xml' } });
+
+    const file = await castingPlayer({ baseUrl, playlistItem: { ...hlsItem, url: '/Test.(2010)/film.mp4' } });
+
+    expect(file.cast.loadMedia.mock.calls[0]![0]).toMatchObject({ mediaInfo: { contentType: 'video/mp4' } });
   });
 });

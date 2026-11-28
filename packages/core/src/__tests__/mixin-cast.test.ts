@@ -184,11 +184,19 @@ describe('castState()', () => {
     expect(player.castState()).toBe(CastState.UNAVAILABLE);
   });
 
-  it('returns AVAILABLE when window.cast is present', () => {
-    (globalThis as CastGlobal).cast = {} as CastGlobal['cast'];
+  it('returns AVAILABLE when the Cast SDK (cast.framework) is present', () => {
+    (globalThis as CastGlobal).cast = { framework: {} } as CastGlobal['cast'];
     const player = setupPlayer();
 
     expect(player.castState()).toBe(CastState.AVAILABLE);
+  });
+
+  it('returns UNAVAILABLE when window.cast is only a page element with id="cast"', () => {
+    // A named element becomes a window global in a browser.
+    (globalThis as unknown as { cast: unknown }).cast = document.createElement('div');
+    const player = setupPlayer();
+
+    expect(player.castState()).toBe(CastState.UNAVAILABLE);
   });
 
   it('returns AVAILABLE when WebKitPlaybackTargetAvailabilityEvent is present', () => {
@@ -601,6 +609,16 @@ describe('transferTo("cast") with autoLoad: true', () => {
     // This exercises the script.onerror path in _ensureCastLoaded.
     const player = setupPlayer({ cast: { autoLoad: true } });
 
+    await expect(player.transferTo('cast')).rejects.toMatchObject({
+      code: 'core:policy/castScriptLoadFailed',
+    });
+  });
+
+  it('loads the SDK script when window.cast is only a page element with id="cast"', async () => {
+    (globalThis as unknown as { cast: unknown }).cast = document.createElement('div');
+    const player = setupPlayer({ cast: { autoLoad: true } });
+
+    // happy-dom fails the appended script at once: the failure proves the load was tried.
     await expect(player.transferTo('cast')).rejects.toMatchObject({
       code: 'core:policy/castScriptLoadFailed',
     });
