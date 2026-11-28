@@ -201,6 +201,9 @@ function _initCastContext(cfg: CastConfig | undefined): void {
   _castContextConfigured = true;
 }
 
+/** Internal: the cast-sender plugin shares the one SDK load with `transferTo('cast')`. */
+export { _ensureCastLoaded as ensureCastSdkLoaded };
+
 // ──────────────────────────────────────────────────────────────────────────
 // Mixin: cast / handoff — coarse handoff state plus the `transferTo()`
 // dispatcher that hands playback off to Cast / AirPlay / RemotePlayback or

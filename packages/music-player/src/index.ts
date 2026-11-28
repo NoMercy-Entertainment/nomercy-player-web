@@ -199,6 +199,35 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     });
   }
 
+  /** Undo calls for the listeners `_wireBackend` put on the active backend. */
+  private _backendUnwire: Array<() => void> = [];
+
+  /** @internal */
+  _wrapBackend(wrap: (inner: IAudioBackend) => IAudioBackend): () => void {
+    const inner = this.backend();
+    const outer = wrap(inner);
+
+    this._rewireBackend(outer);
+
+    return () => {
+      if (this._backend === outer) {
+        this._rewireBackend(inner);
+      }
+    };
+  }
+
+  private _rewireBackend(next: IAudioBackend): void {
+    const firstFrameEmitted = this._firstFrameEmitted;
+
+    for (const unwire of this._backendUnwire) {
+      unwire();
+    }
+
+    this._backend = next;
+    this._wireBackend(next);
+    this._firstFrameEmitted = firstFrameEmitted;
+  }
+
   private _firstFrameEmitted = false;
   private _announcedDuration = 0;
 
@@ -264,7 +293,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     };
   }
 
-  private _makePlayStateHandlers(instance: IAudioBackend): void {
+  private _makePlayStateHandlers(instance: Pick<IAudioBackend, 'on'>): void {
     const internals = this as unknown as WireInternals; // accesses private phase fields not on the public type
 
     instance.on('canplay', () => {
@@ -342,9 +371,18 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       instance.mediaElement().controls = true;
     }
 
-    this._makePlayStateHandlers(instance);
-    instance.on('timeupdate', this._makeTimeupdateHandler(instance));
-    instance.on('loadedmetadata', this._makeLoadedMetadataHandler(instance));
+    const unwire: Array<() => void> = [];
+    const source: Pick<IAudioBackend, 'on'> = {
+      on: (event, fn) => {
+        instance.on(event, fn);
+        unwire.push(() => { instance.off(event, fn); });
+      },
+    };
+
+    this._backendUnwire = unwire;
+    this._makePlayStateHandlers(source);
+    source.on('timeupdate', this._makeTimeupdateHandler(instance));
+    source.on('loadedmetadata', this._makeLoadedMetadataHandler(instance));
     this._wireAutomaticCrossfade();
   }
 

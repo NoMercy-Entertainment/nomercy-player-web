@@ -353,6 +353,8 @@ export { castSenderPlugin, CastSenderPlugin } from './plugins/cast-sender';
 export type {
   CastMediaInfo,
   CastMediaMetadata,
+  CastRemoteChange,
+  CastRemoteSession,
   CastSenderEvents,
   CastSenderOptions,
   ChromeCastMediaCtors,

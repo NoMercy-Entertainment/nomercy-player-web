@@ -9,10 +9,12 @@
 import type {
   BaseEventMap,
   BasePlaylistItem,
+  CastConfig,
   IPlayer,
   Translations,
   WithCurrentItem,
 } from '../../types';
+import { ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { BrowserPolicyError } from '../../errors';
 
@@ -69,10 +71,33 @@ export interface CastSenderOptions {
    * Treat the source as a live (unbounded) stream. Default `false` — VOD/buffered.
    */
   live?: boolean;
+  /** Load the Cast SDK in Chromium when the plugin mounts. Default `true`; off: the page loads it. */
+  autoLoad?: boolean;
+}
+
+/** What a receiver reports: its clock moved, it paused or played, or the media ended. */
+export type CastRemoteChange = 'time' | 'paused' | 'ended';
+
+/** One cast session, seen from the player; a subclass that routes playback drives the receiver through it. */
+export interface CastRemoteSession {
+  currentTime: () => number;
+  duration: () => number;
+  isPaused: () => boolean;
+  /** True when the receiver already plays the player's current item. */
+  playsCurrentItem: () => Promise<boolean>;
+  play: () => void;
+  pause: () => void;
+  seek: (seconds: number) => void;
+  /** Load the player's current item on the receiver. */
+  loadCurrentItem: (opts: { startTime: number; autoplay: boolean }) => Promise<void>;
+  /** Returns the unsubscribe call. */
+  onChange: (listener: (change: CastRemoteChange) => void) => () => void;
 }
 
 /** Events emitted by {@link CastSenderPlugin}. */
 export interface CastSenderEvents {
+  /** A cast device can be reached (show the cast button) or not (hide it). */
+  'cast:availability': { available: boolean };
   'cast:connected': { deviceName: string };
   'cast:disconnected': void;
   'cast:error': { error: Error };
@@ -94,11 +119,15 @@ interface RemotePlayerLike {
   isConnected: boolean;
   isPaused: boolean;
   isMuted: boolean;
+  isMediaLoaded?: boolean;
+  playerState?: string | null;
   currentTime: number;
   duration: number;
   volumeLevel: number;
   mediaInfo: { contentId?: string } | null;
 }
+
+type CastContextEventHandler = (event: { castState?: string; sessionState?: string }) => void;
 
 interface RemotePlayerControllerLike {
   addEventListener: (event: string, handler: RemotePlayerEventHandler) => void;
@@ -114,17 +143,29 @@ interface CastSessionLike {
   loadMedia: (req: unknown) => Promise<unknown>;
   getSessionId?: () => string;
   getCastDevice?: () => { friendlyName?: string };
+  getMediaSession?: () => null | { idleReason?: null | string };
 }
 
 interface CastContextLike {
   requestSession: () => Promise<unknown>;
   endCurrentSession?: (stopCasting?: boolean) => void;
   getCurrentSession?: () => null | CastSessionLike;
+  setOptions?: (opts: Record<string, unknown>) => void;
+  getCastState?: () => string;
+  addEventListener?: (event: string, handler: CastContextEventHandler) => void;
+  removeEventListener?: (event: string, handler: CastContextEventHandler) => void;
 }
 
 interface CastFrameworkGlobal {
   framework?: {
     CastContext?: { getInstance: () => CastContextLike };
+    CastContextEventType?: { CAST_STATE_CHANGED: string; SESSION_STATE_CHANGED: string };
+    CastState?: { NO_DEVICES_AVAILABLE: string; CONNECTED: string };
+    SessionState?: {
+      SESSION_STARTED: string;
+      SESSION_RESUMED: string;
+      SESSION_ENDED: string;
+    };
     RemotePlayer?: new () => RemotePlayerLike;
     RemotePlayerController?: new (player: RemotePlayerLike) => RemotePlayerControllerLike;
     RemotePlayerEventType?: {
@@ -135,6 +176,7 @@ interface CastFrameworkGlobal {
       MEDIA_INFO_CHANGED: string;
       VOLUME_LEVEL_CHANGED: string;
       IS_MUTED_CHANGED: string;
+      PLAYER_STATE_CHANGED?: string;
     };
   };
 }
@@ -165,8 +207,19 @@ export interface ChromeCastMediaCtors {
 
 interface ChromeCastGlobal {
   cast?: {
-    media?: ChromeCastMediaCtors;
+    media?: ChromeCastMediaCtors & { DEFAULT_MEDIA_RECEIVER_APP_ID?: string };
+    AutoJoinPolicy?: { ORIGIN_SCOPED?: string };
   };
+}
+
+/** How long a resumed session may take to report what the receiver plays. */
+const RESUME_SETTLE_MS = 2000;
+
+/** Cast exists only in Chromium browsers, which define a `chrome` object. */
+function isChromium(): boolean {
+  const chromeGlobal = (globalThis as { chrome?: unknown }).chrome;
+
+  return typeof chromeGlobal === 'object' && chromeGlobal !== null;
 }
 
 /**
@@ -193,6 +246,12 @@ export class CastSenderPlugin<
   private applyingFromRemote: boolean = false;
   /** The resolved contentId the plugin itself last sent via `loadMedia()` — compared against MEDIA_INFO_CHANGED to tell a self-load echo from a genuine receiver-side switch. */
   private lastSentContentId: string | null = null;
+  /** True while a subclass routes playback to the receiver; the event forwarders stay off then. */
+  private routed: boolean = false;
+  private available: boolean = false;
+  private device: string | null = null;
+  private sdkReady: Promise<boolean> | null = null;
+  private contextListeners: Array<{ event: string; handler: CastContextEventHandler }> = [];
 
   /**
    * Return the current playlist item from the player, or `undefined`.
@@ -214,7 +273,7 @@ export class CastSenderPlugin<
    */
   override use(): void {
     this.on('item', (_data) => {
-      if (!this.isConnected() || this.applyingFromRemote) return;
+      if (!this.isConnected() || this.routed || this.applyingFromRemote) return;
 
       void this.forwardCurrent();
     });
@@ -222,7 +281,7 @@ export class CastSenderPlugin<
     this.on('play', (eventData) => {
       const payload = eventData as Record<string, unknown> | undefined;
 
-      if (!this.isConnected() || this.applyingFromRemote || payload?.['source'] === 'cast') return;
+      if (!this.isConnected() || this.routed || this.applyingFromRemote || payload?.['source'] === 'cast') return;
 
       this.forwardPlayPause(true);
     });
@@ -230,7 +289,7 @@ export class CastSenderPlugin<
     this.on('pause', (eventData) => {
       const payload = eventData as Record<string, unknown> | undefined;
 
-      if (!this.isConnected() || this.applyingFromRemote || payload?.['source'] === 'cast') return;
+      if (!this.isConnected() || this.routed || this.applyingFromRemote || payload?.['source'] === 'cast') return;
 
       this.forwardPlayPause(false);
     });
@@ -238,7 +297,7 @@ export class CastSenderPlugin<
     this.on('stop', (eventData) => {
       const payload = eventData as Record<string, unknown> | undefined;
 
-      if (!this.isConnected() || this.applyingFromRemote || payload?.['source'] === 'cast') return;
+      if (!this.isConnected() || this.routed || this.applyingFromRemote || payload?.['source'] === 'cast') return;
 
       this.forwardStop();
     });
@@ -246,7 +305,7 @@ export class CastSenderPlugin<
     this.on('seek', (eventData) => {
       const payload = eventData as Record<string, unknown> | undefined;
 
-      if (!this.isConnected() || this.applyingFromRemote || payload?.['source'] === 'cast') return;
+      if (!this.isConnected() || this.routed || this.applyingFromRemote || payload?.['source'] === 'cast') return;
 
       this.forwardSeek(typeof payload?.['time'] === 'number'
         ? payload['time'] as number
@@ -270,6 +329,8 @@ export class CastSenderPlugin<
 
       this.forwardMute(!!payload?.['muted']);
     });
+
+    void this.prepareSdk();
   }
 
   /**
@@ -278,7 +339,13 @@ export class CastSenderPlugin<
    * Cast session. Safe to call multiple times.
    */
   override dispose(): void {
+    if (this.routed) {
+      this.routed = false;
+      this.detachRemote({ resume: false });
+    }
+
     this.detachRemoteListeners();
+    this.detachContextListeners();
 
     if (this.connected) {
       try {
@@ -287,11 +354,22 @@ export class CastSenderPlugin<
     }
 
     this.connected = false;
+    this.device = null;
   }
 
   /** Returns `true` while a Cast session is established and `connect()` has not been followed by `disconnect()` or a remote disconnect. */
   isConnected(): boolean {
     return this.connected;
+  }
+
+  /** Returns `true` while the browser reports a reachable cast device. */
+  isAvailable(): boolean {
+    return this.available;
+  }
+
+  /** The connected device's name, or `null` when no session is active. */
+  deviceName(): string | null {
+    return this.device;
   }
 
   /**
@@ -307,7 +385,9 @@ export class CastSenderPlugin<
    * @throws {BrowserPolicyError} `core:policy/castUnavailable` — Cast SDK not loaded.
    */
   async connect(): Promise<void> {
-    const ctx = this.castContext();
+    const ctx = this.castContext() ?? (await this.prepareSdk()
+      ? this.castContext()
+      : null);
     const id = (this.constructor as typeof CastSenderPlugin).id;
 
     if (!ctx) {
@@ -325,14 +405,7 @@ export class CastSenderPlugin<
 
     try {
       await ctx.requestSession();
-      this.attachRemoteListeners();
-      this.connected = true;
-      const session = ctx.getCurrentSession?.();
-      const deviceName = session?.getCastDevice?.()?.friendlyName ?? 'Cast device';
-
-      this.emit('cast:connected', { deviceName });
-      // Forward whatever the local player has loaded right now.
-      void this.forwardCurrent(this.player.time());
+      await this.startSession(false);
     } catch (err) {
       this.connected = false;
 
@@ -360,14 +433,18 @@ export class CastSenderPlugin<
       return;
     }
 
-    this.detachRemoteListeners();
+    if (this.routed) {
+      this.handleRemoteDisconnect();
+    } else {
+      this.detachRemoteListeners();
+      this.connected = false;
+      this.device = null;
+      this.emit('cast:disconnected', undefined as never);
+    }
 
     try {
       ctx.endCurrentSession?.(true);
     } catch { /* SDK in a bad state — drop. */ }
-
-    this.connected = false;
-    this.emit('cast:disconnected', undefined as never);
   }
 
   // ── Hooks for subclasses ───────────────────────────────────────────────
@@ -395,6 +472,17 @@ export class CastSenderPlugin<
 
     return meta;
   }
+
+  /** `true`: the subclass takes playback over in `attachRemote()`, and the event forwarders stay off. */
+  protected routesPlayback(): boolean {
+    return false;
+  }
+
+  /** Move playback to the receiver. Called once per session when `routesPlayback()` is true. */
+  protected async attachRemote(_remote: CastRemoteSession): Promise<void> {}
+
+  /** Bring playback back from the receiver; `resume: false` on dispose. */
+  protected detachRemote(_opts: { resume: boolean }): void {}
 
   // ── Internals ──────────────────────────────────────────────────────────
 
@@ -430,6 +518,289 @@ export class CastSenderPlugin<
     return chromeGlobal.chrome?.cast?.media ?? null;
   }
 
+  /** Load the SDK once (Chromium only), set the receiver app and follow device and session state. */
+  private prepareSdk(): Promise<boolean> {
+    this.sdkReady ??= (async () => {
+      if (!this.castFramework()) {
+        const opts: CastSenderOptions = this.opts ?? {};
+
+        if (opts.autoLoad === false || !isChromium())
+          return false;
+
+        try {
+          await ensureCastSdkLoaded(this.playerCastConfig());
+        } catch {
+          this.emit('unsupported', { reason: 'cast-sdk-load-failed' });
+
+          return false;
+        }
+      }
+
+      return this.watchContext();
+    })();
+
+    return this.sdkReady;
+  }
+
+  private playerCastConfig(): CastConfig | undefined {
+    return (this.player as unknown as { options?: { cast?: CastConfig } }).options?.cast; // `options` is on the composed player, not on IPlayer.
+  }
+
+  private watchContext(): boolean {
+    const fw = this.castFramework();
+    const ctx = this.castContext();
+
+    if (!fw || !ctx)
+      return false;
+
+    const chromeCast = (globalThis as { chrome?: ChromeCastGlobal }).chrome?.cast;
+    const opts: CastSenderOptions = this.opts ?? {};
+
+    try {
+      ctx.setOptions?.({
+        receiverApplicationId: opts.chromecastAppId ??
+          this.playerCastConfig()?.receiverApplicationId ??
+          chromeCast?.media?.DEFAULT_MEDIA_RECEIVER_APP_ID ??
+          'CC1AD845',
+        autoJoinPolicy: chromeCast?.AutoJoinPolicy?.ORIGIN_SCOPED,
+        resumeSavedSession: this.playerCastConfig()?.resumeSavedSession ?? true,
+      });
+    } catch { /* SDK in a bad state — keep its defaults. */ }
+
+    const events = fw.CastContextEventType;
+
+    if (events && ctx.addEventListener) {
+      this.listenContext(ctx, events.CAST_STATE_CHANGED, (event) => {
+        this.setAvailable(event.castState ?? ctx.getCastState?.());
+      });
+
+      this.listenContext(ctx, events.SESSION_STATE_CHANGED, (event) => {
+        this.onSessionState(event.sessionState);
+      });
+    }
+
+    const castState = ctx.getCastState?.();
+
+    this.setAvailable(castState);
+
+    if (castState !== undefined && castState === fw.CastState?.CONNECTED && ctx.getCurrentSession?.()) {
+      void this.startSession(true);
+    }
+
+    return true;
+  }
+
+  private listenContext(ctx: CastContextLike, event: string, handler: CastContextEventHandler): void {
+    // eslint-disable-next-line player/no-raw-timers-in-plugin -- CastContext is not an EventTarget; cleanup is tracked in this.contextListeners.
+    ctx.addEventListener?.(event, handler);
+
+    this.contextListeners.push({
+      event,
+      handler,
+    });
+  }
+
+  private detachContextListeners(): void {
+    const ctx = this.contextListeners.length > 0
+      ? this.castContext()
+      : null;
+
+    for (const { event, handler } of this.contextListeners) {
+      try {
+        ctx?.removeEventListener?.(event, handler);
+      } catch { /* SDK gone — drop. */ }
+    }
+
+    this.contextListeners = [];
+  }
+
+  private setAvailable(castState: string | undefined): void {
+    const noDevices = this.castFramework()?.CastState?.NO_DEVICES_AVAILABLE ?? 'NO_DEVICES_AVAILABLE';
+    const available = castState !== undefined && castState !== noDevices;
+
+    if (available === this.available) return;
+
+    this.available = available;
+    this.emit('cast:availability', { available });
+  }
+
+  private onSessionState(state: string | undefined): void {
+    const states = this.castFramework()?.SessionState;
+
+    if (!states || !state) return;
+
+    if (state === states.SESSION_ENDED) {
+      if (this.connected) {
+        this.handleRemoteDisconnect();
+      }
+
+      return;
+    }
+
+    if (state === states.SESSION_STARTED || state === states.SESSION_RESUMED) {
+      void this.startSession(state === states.SESSION_RESUMED);
+    }
+  }
+
+  /** Take on the current session once, whether `connect()`, the browser cast menu or a page reload started it. */
+  private async startSession(resumed: boolean): Promise<void> {
+    if (this.connected) return;
+
+    const session = this.castContext()?.getCurrentSession?.();
+
+    this.connected = true;
+    this.device = session?.getCastDevice?.()?.friendlyName ?? 'Cast device';
+    this.routed = this.routesPlayback();
+    this.attachRemoteListeners();
+    this.emit('cast:connected', { deviceName: this.device });
+
+    if (!this.routed) {
+      void this.forwardCurrent(this.player.time());
+
+      return;
+    }
+
+    if (resumed) {
+      await this.settleRemote();
+    }
+
+    const remote = this.remoteSession();
+
+    if (!remote || !this.connected) return;
+
+    try {
+      await this.attachRemote(remote);
+    } catch (err) {
+      this.emit('cast:error', {
+        error: err instanceof Error
+          ? err
+          : new Error(String(err)),
+      });
+    }
+  }
+
+  /** A resumed session needs a moment to report what the receiver plays. */
+  private settleRemote(): Promise<void> {
+    const remote = this.remotePlayer;
+    const ctrl = this.remoteController;
+    const loadedEvent = this.castFramework()?.RemotePlayerEventType?.IS_MEDIA_LOADED_CHANGED;
+
+    if (!remote || !ctrl || !loadedEvent || remote.isMediaLoaded)
+      return Promise.resolve();
+
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        try {
+          ctrl.removeEventListener(loadedEvent, done);
+        } catch { /* receiver gone — drop. */ }
+
+        resolve();
+      };
+
+      // eslint-disable-next-line player/no-raw-timers-in-plugin -- RemotePlayerController is not an EventTarget; done() removes it.
+      ctrl.addEventListener(loadedEvent, done);
+      this.timeout(done, RESUME_SETTLE_MS);
+    });
+  }
+
+  /** The session as the routing subclass drives it, built on the shared RemotePlayer. */
+  private remoteSession(): CastRemoteSession | null {
+    const remote = this.remotePlayer;
+    const ctrl = this.remoteController;
+    const events = this.castFramework()?.RemotePlayerEventType;
+
+    if (!remote || !ctrl || !events)
+      return null;
+
+    return {
+      currentTime: () => remote.currentTime ?? 0,
+      duration: () => remote.duration ?? 0,
+      isPaused: () => remote.isPaused,
+      playsCurrentItem: async () => {
+        const contentId = remote.mediaInfo?.contentId;
+
+        return contentId !== undefined && contentId === await this.currentContentId();
+      },
+      play: () => {
+        if (remote.isPaused) {
+          this.forwardRaw(() => ctrl.playOrPause());
+        }
+      },
+      pause: () => {
+        if (!remote.isPaused) {
+          this.forwardRaw(() => ctrl.playOrPause());
+        }
+      },
+      seek: (seconds) => {
+        this.forwardRaw(() => {
+          remote.currentTime = Math.max(0, seconds);
+          ctrl.seek();
+        });
+      },
+      loadCurrentItem: ({ startTime, autoplay }) => this.forwardCurrent(startTime, autoplay),
+      onChange: (listener) => {
+        // Before the media is loaded the receiver reports a zero clock: the player keeps its own until then.
+        const loaded = (): boolean => remote.isMediaLoaded !== false;
+        const wiring: Array<[string, RemotePlayerEventHandler]> = [
+          [events.CURRENT_TIME_CHANGED, () => {
+            if (loaded()) {
+              listener('time');
+            }
+          }],
+          [events.IS_PAUSED_CHANGED, () => {
+            if (loaded()) {
+              listener('paused');
+            }
+          }],
+        ];
+
+        if (events.PLAYER_STATE_CHANGED) {
+          wiring.push([events.PLAYER_STATE_CHANGED, () => {
+            const session = this.castContext()?.getCurrentSession?.();
+
+            if (remote.playerState === 'IDLE' && session?.getMediaSession?.()?.idleReason === 'FINISHED') {
+              listener('ended');
+            }
+          }]);
+        }
+
+        for (const [event, handler] of wiring) {
+          this.subscribeRemote(event, handler);
+        }
+
+        return () => {
+          for (const [event, handler] of wiring) {
+            this.unsubscribeRemote(event, handler);
+          }
+        };
+      },
+    };
+  }
+
+  private forwardRaw(call: () => void): void {
+    try {
+      call();
+    } catch { /* receiver gone — drop. */ }
+  }
+
+  private subscribeRemote(event: string, handler: RemotePlayerEventHandler): void {
+    // eslint-disable-next-line player/no-raw-timers-in-plugin -- RemotePlayerController is not an EventTarget; cleanup is tracked in this.listeners.
+    this.remoteController?.addEventListener(event, handler);
+
+    this.listeners.push({
+      event,
+      handler,
+    });
+  }
+
+  private unsubscribeRemote(event: string, handler: RemotePlayerEventHandler): void {
+    try {
+      this.remoteController?.removeEventListener(event, handler);
+    } catch { /* receiver gone — drop. */ }
+
+    this.listeners = this.listeners.filter((entry) => entry.handler !== handler);
+  }
+
   /** Wire up RemotePlayerController event subscriptions for cast → player mirroring. */
   private attachRemoteListeners(): void {
     this.detachRemoteListeners();
@@ -462,6 +833,8 @@ export class CastSenderPlugin<
           this.emitPlayer('castState', { state: 'connected' });
         }
       });
+
+      if (this.routed) return;
 
       subscribe(ev.IS_PAUSED_CHANGED, () => {
         const evtName = remote.isPaused
@@ -551,18 +924,29 @@ export class CastSenderPlugin<
    * Controlled by `CastSenderOptions.resumeLocalOnDisconnect` (default `true`).
    */
   private handleRemoteDisconnect(): void {
+    if (!this.connected) return;
+
     const remote = this.remotePlayer;
     const wasPaused = remote?.isPaused ?? true;
     const lastTime = remote?.currentTime ?? 0;
     const opts: CastSenderOptions = this.opts ?? {};
     const resume = opts.resumeLocalOnDisconnect !== false;
+    const routed = this.routed;
+
+    this.routed = false;
+
+    // The SDK clears the receiver state on disconnect, so the routing subclass hands back from its own copy.
+    if (routed) {
+      this.detachRemote({ resume });
+    }
 
     this.detachRemoteListeners();
     this.connected = false;
+    this.device = null;
     this.emitPlayer('castState', { state: 'disconnected' });
     this.emit('cast:disconnected', undefined as never);
 
-    if (resume) {
+    if (resume && !routed) {
       try {
         if (typeof this.player.time === 'function' && lastTime > 0) {
           this.player.time(lastTime, { source: 'cast' });
@@ -584,7 +968,18 @@ export class CastSenderPlugin<
    * `cast:error` on failure rather than throwing. No-ops if there is no
    * active session, no `chrome.cast.media` namespace, or no current item.
    */
-  private async forwardCurrent(startTime?: number): Promise<void> {
+  private async currentContentId(): Promise<string | null> {
+    const url = (this._readCurrentItem() as { url?: string } | undefined)?.url;
+
+    if (!url)
+      return null;
+
+    try {
+      return (await this.resolveUrl(url, 'cast')).href;
+    } catch { return null; }
+  }
+
+  private async forwardCurrent(startTime?: number, autoplay?: boolean): Promise<void> {
     const ctx = this.castContext();
     const session = ctx?.getCurrentSession?.();
     const ctors = this.chromeCastMedia();
@@ -628,6 +1023,10 @@ export class CastSenderPlugin<
 
       if (startTime) {
         request['currentTime'] = startTime;
+      }
+
+      if (autoplay !== undefined) {
+        request['autoplay'] = autoplay;
       }
 
       this.lastSentContentId = url;

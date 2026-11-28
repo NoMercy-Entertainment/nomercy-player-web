@@ -226,7 +226,7 @@ describe('NMMusicPlayer — remaining plugin stubs', () => {
       }
     });
 
-    it('mirrors receiver IS_PAUSED_CHANGED back as a player pause with {source:cast, silent:true}', async () => {
+    it('drives the player play state from receiver IS_PAUSED_CHANGED', async () => {
       const requestSession = vi.fn().mockResolvedValue(undefined);
       const handlers: Record<string, (castEvent: { value: unknown }) => void> = {};
 
@@ -302,6 +302,14 @@ describe('NMMusicPlayer — remaining plugin stubs', () => {
 
         musicPlayer.on('pause', (data: unknown) => { seenPause.push(data); });
 
+        // Music routes the receiver state through its cast backend, so the player state follows the receiver.
+        if (stubRemoteRef) {
+          (stubRemoteRef as StubRemote).isPaused = false;
+        }
+
+        handlers['isPausedChanged']?.({ value: false });
+        expect(musicPlayer.playState()).toBe('playing');
+
         if (stubRemoteRef) {
           (stubRemoteRef as StubRemote).isPaused = true;
         }
@@ -309,7 +317,7 @@ describe('NMMusicPlayer — remaining plugin stubs', () => {
         handlers['isPausedChanged']?.({ value: true });
 
         expect(seenPause.length).toBeGreaterThan(0);
-        expect(seenPause[0]).toMatchObject({ source: 'cast', silent: true });
+        expect(musicPlayer.playState()).toBe('paused');
       } finally {
         delete (globalThis as any).cast;
         delete (globalThis as any).chrome;

@@ -6,12 +6,18 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { ChromeCastMediaCtors, Translations } from '@nomercy-entertainment/nomercy-player-core';
+import type { CastRemoteSession, ChromeCastMediaCtors, Translations } from '@nomercy-entertainment/nomercy-player-core';
+import type { IAudioBackend } from '../../adapters/audio-backend/IAudioBackend';
 import type { NMMusicPlayer } from '../../index';
 import type { MusicPlaylistItem } from '../../types';
 import { CastSenderPlugin as BaseCastSenderPlugin, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
+import { CastBackend } from './castBackend';
 
 export type { CastSenderEvents, CastSenderOptions } from '@nomercy-entertainment/nomercy-player-core';
+
+interface BackendWrapping {
+  _wrapBackend: (wrap: (inner: IAudioBackend) => IAudioBackend) => () => void;
+}
 
 /**
  * Music Cast sender — thin override of the kit's shared `CastSenderPlugin`.
@@ -33,6 +39,34 @@ export class CastSenderPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> e
   static override readonly id: string = 'cast-sender';
   static override readonly description: string = 'Chromecast sender — full media bridge for music';
   static override readonly translations: Translations = translationsFromGlob('./i18n/*.ts');
+
+  private castBackend: CastBackend | null = null;
+  private unwrapBackend: (() => void) | null = null;
+
+  /** Music routes playback through a cast backend, so the receiver is the only output. */
+  protected override routesPlayback(): boolean {
+    return true;
+  }
+
+  protected override async attachRemote(remote: CastRemoteSession): Promise<void> {
+    const player = this.player as unknown as BackendWrapping; // `_wrapBackend` is @internal on NMMusicPlayer.
+
+    const castBackend = (inner: IAudioBackend): CastBackend => {
+      this.castBackend = new CastBackend(inner);
+
+      return this.castBackend;
+    };
+
+    this.unwrapBackend = player._wrapBackend(castBackend);
+    await this.castBackend?.attach(remote);
+  }
+
+  protected override detachRemote(opts: { resume: boolean }): void {
+    this.castBackend?.detach(opts);
+    this.unwrapBackend?.();
+    this.castBackend = null;
+    this.unwrapBackend = null;
+  }
 
   /** Returns `'audio/mpeg'` as the default content type for music items. */
   protected override defaultContentType(): string {
