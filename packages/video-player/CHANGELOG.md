@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.12.0] — 2026-11-28
+
+### Changed
+
+- `CastSenderPlugin` makes the receiver the only output, as music does: the local video pauses and mutes, and the player's transport, time and play state follow the receiver until the cast stops.
+- Needs `@nomercy-entertainment/nomercy-player-core` 2.10.0, the same core as music-player 2.10.0.
+
 ## [2.9.3] — 2026-11-18
 
 ### Fixed
