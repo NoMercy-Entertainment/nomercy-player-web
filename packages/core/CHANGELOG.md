@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.10.1] — 2026-11-29
+
+### Fixed
+
+- The cast sender sends the receiver a relative item URL with the player's `baseUrl` path kept, as media requests do.
+- The cast sender names an HLS (`.m3u8`) or DASH (`.mpd`) item by its stream type when the item has no `mime`.
+- The Cast SDK still loads on a page with an element whose id is `cast`.
+
 ## [2.9.2] — 2026-11-18
 
 ### Fixed

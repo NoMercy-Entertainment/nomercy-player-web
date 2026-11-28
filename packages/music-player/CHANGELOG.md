@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.10.1] — 2026-11-29
+
+### Changed
+
+- Released at the trio version with core 2.10.1 (cast receiver URL, stream type and SDK load fixes). No music player changes.
+
 ## [2.9.1] — 2026-11-18
 
 ### Changed
