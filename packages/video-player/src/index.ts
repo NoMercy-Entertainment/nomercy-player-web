@@ -21,7 +21,12 @@ import type {
   SubtitleStyle,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { BackendEventPayload, IVideoBackend, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
+import type {
+  BackendEvent,
+  BackendEventPayload,
+  IVideoBackend,
+  VideoBackendKind,
+} from './adapters/video-backend/IVideoBackend';
 import type { SubtitleChoice } from './player/track-language-memory';
 import type {
   IVideoPlayer,
@@ -632,14 +637,53 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     }
 
     this._applyObjectFit(this._aspectRatio);
-    // Bridge backend element events to player-level phase transitions and
-    // the `firstFrame` / `ended` events the player surface promises.
-    let firstFrameEmitted = false;
+    this._backendUnwire = [];
+    this._firstFrameEmitted = false;
+    this._wireBackend(instance);
 
-    instance.on('canplay', () => {
-      if (firstFrameEmitted) return;
+    return instance;
+  }
 
-      firstFrameEmitted = true;
+  /** Undo calls for the listeners `_wireBackend` put on the active backend. */
+  private _backendUnwire: Array<() => void> = [];
+  private _firstFrameEmitted = false;
+
+  /** Put a backend in front of the active one (cast routing); the returned call puts it back. */
+  /** @internal */
+  _wrapBackend(wrap: (inner: IVideoBackend) => IVideoBackend): () => void {
+    const inner = this.backend();
+    const outer = wrap(inner);
+
+    this._rewireBackend(outer);
+
+    return () => {
+      if (this._backend === outer) {
+        this._rewireBackend(inner);
+      }
+    };
+  }
+
+  private _rewireBackend(next: IVideoBackend): void {
+    for (const unwire of this._backendUnwire) {
+      unwire();
+    }
+
+    this._backendUnwire = [];
+    this._backend = next;
+    this._wireBackend(next);
+  }
+
+  /** Bridge backend events to the player's phase and its `firstFrame` / `ended` events. */
+  private _wireBackend(instance: IVideoBackend): void {
+    const on = <E extends BackendEvent>(event: E, fn: (data?: BackendEventPayload[E]) => void): void => {
+      instance.on(event, fn);
+      this._backendUnwire.push(() => { instance.off(event, fn); });
+    };
+
+    on('canplay', () => {
+      if (this._firstFrameEmitted) return;
+
+      this._firstFrameEmitted = true;
       performance.mark('nm:player:firstFrame');
 
       if (this._phase === 'starting') {
@@ -656,7 +700,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this.emit('firstFrame', undefined);
     });
 
-    instance.on('ended', () => {
+    on('ended', () => {
       const from = this._phase;
 
       if (from !== 'ended') {
@@ -683,7 +727,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     // spurious `pause` event right before `ended`. `resetEvents` covers
     // both a new source starting to load (`loadstart`) and the current
     // source being cleared (`emptied` — HMR re-mount, manual unload).
-    bridgeBackendPlayState<BackendEventPayload>(instance, {
+    bridgeBackendPlayState<BackendEventPayload>({ on }, {
       isPlaying: () => this._playState === 'playing',
       setPlaying: (playing) => {
         this._playState = playing
@@ -693,7 +737,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       onPlay: () => { this.emit('play', undefined); },
       onPlaying: () => { this.emit('playing', undefined); },
       onPause: () => { this.emit('pause', undefined); },
-      onReset: () => { firstFrameEmitted = false; },
+      onReset: () => { this._firstFrameEmitted = false; },
       pauseGuard: () => !instance.mediaElement().ended,
       resetEvents: ['loadstart', 'emptied'],
     });
@@ -703,13 +747,13 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     // tooling) consume this single channel without caring whether
     // the cue originated from a native HLS textTrack, a sidecar
     // VTT (kit-driven), or a future MSE/WebCodecs backend.
-    instance.on('subtitleCue', (data?: SubtitleCueChange) => {
+    on('subtitleCue', (data?: SubtitleCueChange) => {
       if (!data) return;
 
       this.emit('subtitleCue', data);
     });
 
-    instance.on('timeupdate', () => {
+    on('timeupdate', () => {
       // Between a `next()` and the incoming item's mount, this element is
       // still the OUTGOING item's — the cursor already moved. Publishing
       // its position here hands every listener the previous item's
@@ -743,17 +787,17 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       }
     });
 
-    instance.on('loadedmetadata', (data?: { duration: number }) => {
+    on('loadedmetadata', (data?: { duration: number }) => {
       if (!data) return;
 
       this.emit('duration', { duration: data.duration });
     });
 
-    instance.on('subtitleTracks', () => {
+    on('subtitleTracks', () => {
       this.emit('subtitles', { tracks: this.subtitles() });
     });
 
-    instance.on('live', (data?: { live: boolean }) => {
+    on('live', (data?: { live: boolean }) => {
       if (data) {
         this.emit('live', data);
       }
@@ -761,40 +805,38 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     // Bridge buffering / readiness signals so overlay plugins can
     // show/hide the spinner via typed player events.
-    instance.on('waiting', () => { this.emit('waiting', undefined); });
-    instance.on('stalled', () => { this.emit('stalled', undefined); });
-    instance.on('canplay', () => { this.emit('canplay', undefined); });
+    on('waiting', () => { this.emit('waiting', undefined); });
+    on('stalled', () => { this.emit('stalled', undefined); });
+    on('canplay', () => { this.emit('canplay', undefined); });
 
     // Bridge track-list availability signals so overlay plugins can
     // update button visibility after the HLS manifest is parsed.
-    instance.on('levels', (data) => {
+    on('levels', (data) => {
       if (!data) return;
 
       this.emit('levels', data);
     });
 
-    instance.on('level-switched', (data) => {
+    on('level-switched', (data) => {
       if (!data) return;
 
       this.emit('level-switched', data);
     });
 
     // Optional call: an older core has no reader and announces the pick at once.
-    instance.on('audio-track-switched', (data) => {
+    on('audio-track-switched', (data) => {
       if (data) {
         this._audioTrackApplied?.(data.index);
       }
     });
 
-    instance.on('audioTracks', (data) => {
+    on('audioTracks', (data) => {
       if (!data) return;
 
       this.emit('audioTracks', data);
       // The list can arrive after mediaReady, when the defaults found nothing.
       this._selectDefaultAudio();
     });
-
-    return instance;
   }
 
   // ── Video-specific state ──

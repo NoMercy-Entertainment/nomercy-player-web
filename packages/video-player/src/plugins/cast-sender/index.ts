@@ -6,12 +6,18 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { ChromeCastMediaCtors, Translations } from '@nomercy-entertainment/nomercy-player-core';
+import type { CastRemoteSession, ChromeCastMediaCtors, Translations } from '@nomercy-entertainment/nomercy-player-core';
+import type { IVideoBackend } from '../../adapters/video-backend/IVideoBackend';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import { CastSenderPlugin as BaseCastSenderPlugin, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
+import { CastBackend } from './castBackend';
 
 export type { CastSenderEvents, CastSenderOptions } from '@nomercy-entertainment/nomercy-player-core';
+
+interface BackendWrapping {
+  _wrapBackend: (wrap: (inner: IVideoBackend) => IVideoBackend) => () => void;
+}
 
 /** Mutable subset of the Cast SDK `MediaMetadata` this plugin writes. */
 interface CastMediaMetadata extends Record<string, unknown> {
@@ -36,13 +42,41 @@ interface CastMediaMetadata extends Record<string, unknown> {
  * this subclass) ships ONLY its own keys — the kit's plugin registration
  * walks the prototype chain so both bundles end up in the table.
  *
- * Everything else — SDK probe, session lifecycle, RemotePlayer event
- * mirroring, forward* helpers, resume-on-disconnect — lives in the kit.
+ * Everything else — SDK probe, session lifecycle, resume-on-disconnect —
+ * lives in the kit. Playback routes through a cast backend for the session.
  */
 export class CastSenderPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends BaseCastSenderPlugin<NMVideoPlayer<T>, T> {
   static override readonly id: string = 'cast-sender';
   static override readonly description: string = 'Chromecast sender — full media bridge for video';
   static override readonly translations: Translations = translationsFromGlob('./i18n/*.ts');
+
+  private castBackend: CastBackend | null = null;
+  private unwrapBackend: (() => void) | null = null;
+
+  /** Video routes playback through a cast backend, so the receiver is the only output. */
+  protected override routesPlayback(): boolean {
+    return true;
+  }
+
+  protected override async attachRemote(remote: CastRemoteSession): Promise<void> {
+    const player = this.player as unknown as BackendWrapping; // `_wrapBackend` is @internal on NMVideoPlayer.
+
+    const castBackend = (inner: IVideoBackend): CastBackend => {
+      this.castBackend = new CastBackend(inner);
+
+      return this.castBackend;
+    };
+
+    this.unwrapBackend = player._wrapBackend(castBackend);
+    await this.castBackend?.attach(remote);
+  }
+
+  protected override detachRemote(opts: { resume: boolean }): void {
+    this.castBackend?.detach(opts);
+    this.unwrapBackend?.();
+    this.castBackend = null;
+    this.unwrapBackend = null;
+  }
 
   /** Returns `'video/mp4'` as the default content type for video items. */
   protected override defaultContentType(): string {

@@ -244,7 +244,7 @@ describe('video-plugins (extras)', () => {
       }
     });
 
-    it('mirrors receiver IS_PAUSED_CHANGED back as a player pause with {source:cast, silent:true}', async () => {
+    it('drives the player play state from receiver IS_PAUSED_CHANGED', async () => {
       const requestSession = vi.fn().mockResolvedValue(undefined);
       const handlers: Record<string, (ev: { value: unknown }) => void> = {};
 
@@ -319,6 +319,14 @@ describe('video-plugins (extras)', () => {
 
         videoPlayer.on('pause', (data: unknown) => { seenPause.push(data); });
 
+        // Video routes the receiver state through its cast backend, so the player state follows the receiver.
+        if (stubRemoteRef) {
+          (stubRemoteRef as StubRemote).isPaused = false;
+        }
+
+        handlers['isPausedChanged']?.({ value: false });
+        expect(videoPlayer.playState()).toBe('playing');
+
         if (stubRemoteRef) {
           (stubRemoteRef as StubRemote).isPaused = true;
         }
@@ -326,7 +334,7 @@ describe('video-plugins (extras)', () => {
         handlers['isPausedChanged']?.({ value: true });
 
         expect(seenPause.length).toBeGreaterThan(0);
-        expect(seenPause[0]).toMatchObject({ source: 'cast', silent: true });
+        expect(videoPlayer.playState()).toBe('paused');
       } finally {
         delete (globalThis as any).cast;
         delete (globalThis as any).chrome;
