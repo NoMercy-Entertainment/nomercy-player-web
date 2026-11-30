@@ -178,6 +178,32 @@ describe('cast receiver', () => {
     expect(root.style.getPropertyValue('--accent')).toBe('#3366aa');
   });
 
+  it('hides an image that fails to load and shows it again for a new url', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    mock.load({
+      ...track,
+      customData: { backdrop: 'https://media.example.com/gone.jpg' },
+    });
+
+    const backdrop = root.querySelector<HTMLImageElement>('[data-part="backdrop"]')!;
+
+    backdrop.dispatchEvent(new Event('error'));
+    expect(backdrop.hidden).toBe(true);
+
+    mock.queueUpdate([{
+      itemId: 7,
+      media: {
+        contentId: track.contentId,
+        customData: { backdrop: 'https://media.example.com/back-two.jpg' },
+      },
+    }]);
+
+    expect(backdrop.hidden).toBe(false);
+  });
+
   it('changes backdrop and theme color on a QUEUE_UPDATE without a reload', () => {
     const mock = mockCast();
 

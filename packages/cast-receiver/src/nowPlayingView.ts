@@ -80,17 +80,18 @@ export class NowPlayingView {
   private image(part: Part, url: string): void {
     const image = this.parts.get(part)!;
 
-    image.hidden = url === '';
-
     if (url === '') {
+      image.hidden = true;
       image.removeAttribute('src');
 
       return;
     }
 
-    if (image.getAttribute('src') !== url) {
-      image.setAttribute('src', url);
-    }
+    // Same url: keep the state its load gave (hidden after an error).
+    if (image.getAttribute('src') === url) return;
+
+    image.hidden = false;
+    image.setAttribute('src', url);
   }
 
   /** Redraws at most once per whole second. A `range` draws that span of the media instead of the whole. */
@@ -127,6 +128,12 @@ export class NowPlayingView {
     const element = parent.ownerDocument.createElement(tag);
 
     element.dataset['part'] = part;
+
+    if (tag === 'img') {
+      // A failed load would draw the browser's broken-image icon on the TV.
+      element.addEventListener('error', () => { element.hidden = true; });
+    }
+
     this.parts.set(part, element);
     parent.append(element);
 
