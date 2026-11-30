@@ -26,15 +26,9 @@
         width: 100%;
         height: 100%;
       }
-      cast-media-player[hidden],
-      [data-part='now-playing'][hidden],
-      [data-part='backdrop'][hidden],
-      [data-part='cover'][hidden],
-      [data-part='next'][hidden],
-      [data-part='next-cover'][hidden],
-      [data-part='brand'][hidden],
-      [data-part='brand-logo'][hidden] {
-        display: none;
+      /* A part's own display rule must never beat its hidden state. */
+      [hidden] {
+        display: none !important;
       }
       [data-part='now-playing'] {
         position: relative;
