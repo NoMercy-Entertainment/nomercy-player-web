@@ -450,6 +450,24 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       expect(fakeSdk.controller.setVolumeLevel).not.toHaveBeenCalled();
     });
 
+    it('takes the TV volume on connect and on each TV change, without sending it back', async () => {
+      buildFakeSdk();
+      fakeSdk.remote.volumeLevel = 0.16;
+      const player = makeStubPlayer();
+      const plugin = wirePluginForPlayer(player);
+      const levels: number[] = [];
+
+      player.on('volume' as never, (data: { level: number }) => { levels.push(data.level); });
+
+      await plugin.connect();
+
+      fakeSdk.remote.volumeLevel = 0.4;
+      fakeSdk.triggerEvent('VOLUME_LEVEL_CHANGED');
+
+      expect(levels).toEqual([16, 40]);
+      expect(fakeSdk.session.setVolume).not.toHaveBeenCalled();
+    });
+
     it('volume level clamped to 0..1 range', async () => {
       buildFakeSdk();
       const player = makeStubPlayer();

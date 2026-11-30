@@ -182,6 +182,7 @@ interface CastSessionLike {
   getCastDevice?: () => { friendlyName?: string };
   getMediaSession?: () => null | CastMediaSessionLike;
   setVolume?: (level: number) => Promise<unknown>;
+  getVolume?: () => number | undefined;
   sendMessage?: (namespace: string, message: unknown) => Promise<unknown> | void;
   addMessageListener?: (namespace: string, listener: (namespace: string, message: unknown) => void) => void;
 }
@@ -784,6 +785,7 @@ export class CastSenderPlugin<
     this.device = session?.getCastDevice?.()?.friendlyName ?? 'Cast device';
     this.routed = this.routesPlayback();
     this.attachRemoteListeners();
+    this.mirrorVolume(session?.getVolume?.() ?? this.remotePlayer?.volumeLevel);
     this.emit('cast:connected', { deviceName: this.device });
     this.listenToReceiver(session);
 
@@ -969,6 +971,10 @@ export class CastSenderPlugin<
         } else {
           this.emitPlayer('castState', { state: 'connected' });
         }
+      });
+
+      subscribe(ev.VOLUME_LEVEL_CHANGED, () => {
+        this.mirrorVolume(remote.volumeLevel);
       });
 
       if (this.routed) return;
@@ -1334,6 +1340,19 @@ export class CastSenderPlugin<
    * Sends the player's 0-100 level to the receiver as 0-1, clamped. Uses `session.setVolume()`:
    * `RemotePlayerController.setVolumeLevel()` applied late or never on an Android TV box.
    */
+  /** The TV's 0-1 volume becomes the player's 0-100 level, so a volume control starts from what the TV plays. */
+  private mirrorVolume(volume: number | undefined): void {
+    if (typeof volume !== 'number' || !Number.isFinite(volume)) return;
+
+    this.applyingFromRemote = true;
+
+    try {
+      this.emitPlayer('volume', { level: Math.round(Math.max(0, Math.min(1, volume)) * 100) });
+    } finally {
+      this.applyingFromRemote = false;
+    }
+  }
+
   private forwardVolume(level: number): void {
     const session = this.castContext()?.getCurrentSession?.();
 
