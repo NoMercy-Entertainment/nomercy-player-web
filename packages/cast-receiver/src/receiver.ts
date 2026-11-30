@@ -37,7 +37,7 @@ export interface CastLike {
 }
 
 export interface ReceiverOptions {
-  /** Start with the now-playing view on. Default `false`: dark until a screen message asks for it. */
+  /** Start with the now-playing view on. Default `true` on a device with a display (a TV runs the receiver in front anyway); `false` starts dark. */
   screen?: boolean;
   /** Burn-in guard while the view is lit; `false` turns it off. */
   burnIn?: BurnInOptions | false;
@@ -66,7 +66,7 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   const picked = new Map<string, string | null>();
   let current: CastMedia | null = null;
   let duration = 0;
-  let screen = hasDisplay && options.screen === true;
+  let screen = hasDisplay && options.screen !== false;
   let feed: FeedEntry[] = [];
   let live: FeedEntry | null = null;
   let applied = -1;

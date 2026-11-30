@@ -279,10 +279,20 @@ describe('cast receiver', () => {
     expect(text(root, 'title')).toBe('First Song');
   });
 
-  it('keeps the screen dark until the screen message turns it on, and off again', () => {
+  it('shows the now-playing view by default on a device with a display', () => {
     const mock = mockCast();
 
     startReceiver(mock.cast, root);
+    mock.load(track);
+
+    expect(root.dataset['screen']).toBe('on');
+    expect(text(root, 'title')).toBe('First Song');
+  });
+
+  it('keeps the screen dark with screen: false until the screen message turns it on, and off again', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: false });
     mock.load(track);
 
     expect(root.dataset['screen']).toBe('off');
@@ -305,7 +315,7 @@ describe('cast receiver', () => {
   it('ignores a screen message with a wrong shape', () => {
     const mock = mockCast();
 
-    startReceiver(mock.cast, root);
+    startReceiver(mock.cast, root, { screen: false });
 
     mock.message(SCREEN_NAMESPACE, {
       type: 'screen',
@@ -735,6 +745,7 @@ describe('cast receiver burn-in guard', () => {
     const mock = mockCast();
 
     startReceiver(mock.cast, root, {
+      screen: false,
       burnIn: {
         driftMs: 1000,
         dimAfterMs: 5000,

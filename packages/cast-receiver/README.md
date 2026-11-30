@@ -2,7 +2,7 @@
 
 The default Google Cast web receiver for the NoMercy player trio. One small static page, plain TypeScript and the CAF receiver SDK. No framework, no NoMercy server, no login.
 
-- **Audio:** dark and screen-less by default. The page stays black while the audio plays. A sender can ask for a minimal now-playing view (cover, title, artist, album, progress) and send it back to dark.
+- **Audio:** on a device with a display, the now-playing view (cover, title, artist, album, progress) shows by default. A TV always runs a cast receiver in front of other apps, so a dark page would only hide the TV. A sender can send the view to dark and back.
 - **Video:** plays full screen through CAF's own `<cast-media-player>`.
 - **Audio-only Cast devices:** supported. The receiver draws nothing there.
 - **Now playing follows the sender:** a `QUEUE_UPDATE` that carries new metadata for the current item updates the view in place, with no reload. Google's Default Media Receiver ignores that message.
@@ -16,7 +16,7 @@ yarn workspace @nomercy-entertainment/nomercy-cast-receiver run build
 # the static site is in packages/cast-receiver/dist (index.html + one small bundle)
 ```
 
-Open the page with `?screen=on` to start with the now-playing view visible instead of dark.
+Open the page with `?screen=off` to start dark instead of with the now-playing view.
 
 Then point the sender at the registered app id. A consumer uses only the published player API:
 
@@ -24,7 +24,7 @@ Then point the sender at the registered app id. A consumer uses only the publish
 // CastSenderPlugin options
 {
   chromecastAppId: '<your receiver app id>',
-  screen: true, // optional: ask for the now-playing view when a session starts
+  screen: false, // optional: ask for a dark screen when a session starts
 }
 
 // at runtime, on the CastSenderPlugin instance

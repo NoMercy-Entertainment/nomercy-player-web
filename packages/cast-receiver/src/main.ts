@@ -1,7 +1,7 @@
 import type { CastLike } from './receiver';
 import { startReceiver } from './receiver';
 
-// `?screen=on` starts with the now-playing view visible; the default is dark.
-const screen = new URLSearchParams(window.location.search).get('screen') === 'on';
+// `?screen=off` starts dark; by default a device with a display shows the now-playing view.
+const screen = new URLSearchParams(window.location.search).get('screen') !== 'off';
 
 startReceiver((window as unknown as { cast: CastLike }).cast, document.body, { screen });
