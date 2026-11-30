@@ -42,7 +42,12 @@ describe('plugin registration without Object.hasOwn', () => {
   });
 
   afterEach(() => {
-    Object.defineProperty(Object, 'hasOwn', { value: original, configurable: true, writable: true });
+    Object.defineProperty(Object, 'hasOwn', {
+      value: original,
+      configurable: true,
+      writable: true,
+    });
+
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
   });

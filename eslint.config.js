@@ -56,6 +56,8 @@ export default antfu({
       'no-nested-ternary': 'error',
       'no-extend-native': 'off',
       'ts/method-signature-style': 'off',
+      // Cast receivers run Chrome 92, which has no Object.hasOwn (issue #8).
+      'e18e/prefer-object-has-own': 'off',
       'unused-imports/no-unused-vars': 'error',
       // Mutual-closure patterns (cleanup and handler const arrows) are safe at runtime.
       'ts/no-use-before-define': ['error', {
