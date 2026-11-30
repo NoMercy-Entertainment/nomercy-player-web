@@ -5,13 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>NoMercy Cast Receiver</title>
     <style>
+      /* Sizes follow the NoMercy TV full player (FullPlayerScreenTV); --u is one dp of a 720p screen. */
+      :root {
+        --u: calc(100vh / 720);
+        --ink: #fff;
+        --ink-soft: rgba(255, 255, 255, 0.8);
+        --ink-faint: rgba(255, 255, 255, 0.6);
+      }
       html,
       body {
         margin: 0;
         height: 100%;
         background: #000;
-        color: #8a8a8a;
-        font-family: sans-serif;
+        color: var(--ink);
+        font-family: Roboto, 'Noto Sans', sans-serif;
         overflow: hidden;
       }
       cast-media-player {
@@ -20,118 +27,185 @@
         height: 100%;
       }
       cast-media-player[hidden],
-      [data-part='now-playing'][hidden] {
+      [data-part='now-playing'][hidden],
+      [data-part='backdrop'][hidden],
+      [data-part='cover'][hidden],
+      [data-part='next'][hidden],
+      [data-part='next-cover'][hidden],
+      [data-part='brand'][hidden],
+      [data-part='brand-logo'][hidden] {
         display: none;
       }
       [data-part='now-playing'] {
+        position: relative;
         box-sizing: border-box;
         height: 100%;
-        padding: 8vh 8vw;
+        padding: calc(32 * var(--u)) calc(48 * var(--u)) calc(48 * var(--u));
         display: flex;
         flex-direction: column;
-        justify-content: center;
-      }
-      [data-part='now-playing'] {
-        position: relative;
+        justify-content: flex-end;
+        overflow: hidden;
       }
       [data-part='now-playing'] > * {
         position: relative;
       }
+      body[data-screen='off'] [data-part='now-playing'] {
+        visibility: hidden;
+      }
+      body[data-dim='on'] [data-part='now-playing'] {
+        opacity: 0.35;
+      }
+
+      /* The backdrop hangs from the top, scaled 1.35, so its bottom is cut off. */
       [data-part='now-playing'] > [data-part='backdrop'],
       [data-part='now-playing'] > [data-part='tint'] {
         position: absolute;
-        top: 0;
-        left: 0;
+        inset: 0;
         width: 100%;
         height: 100%;
       }
       [data-part='backdrop'] {
         object-fit: cover;
-        opacity: 0.25;
+        object-position: top center;
+        transform: scale(1.35);
+        transform-origin: 50% 0;
       }
-      [data-part='backdrop'][hidden] {
-        display: none;
-      }
+      /* The ground color over the backdrop down to black, then the bottom wash for the text. */
       [data-part='tint'] {
-        background: var(--accent, transparent);
-        opacity: 0.12;
+        background:
+          linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.7) 100%),
+          linear-gradient(180deg, rgba(var(--ground, 0, 0, 0), 0.55), rgba(0, 0, 0, 0.85));
       }
-      body[data-screen='off'] [data-part='now-playing'] {
-        visibility: hidden;
+      [data-part='backdrop'][hidden] + [data-part='tint'] {
+        background:
+          linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.7) 100%),
+          linear-gradient(180deg, rgb(var(--ground, 0, 0, 0)), #000);
       }
       [data-part='now-playing'] > :not([data-part='backdrop']):not([data-part='tint']) {
         transform: translate(var(--drift-x, 0), var(--drift-y, 0));
         transition: transform 4s linear;
       }
-      body[data-dim='on'] [data-part='now-playing'] {
-        opacity: 0.35;
-      }
-      [data-part='next'][hidden],
-      [data-part='brand'][hidden],
-      [data-part='next-cover'][hidden],
-      [data-part='brand-logo'][hidden] {
-        display: none;
-      }
-      [data-part='next'] {
+
+      [data-part='hero'] {
         display: flex;
-        align-items: center;
-        gap: 1.5vh;
-        margin-top: 3vh;
-        font-size: 2.2vh;
+        align-items: flex-end;
+        gap: calc(16 * var(--u));
       }
-      [data-part='next']::before {
-        content: 'Up next';
-        opacity: 0.7;
-      }
-      [data-part='next-cover'] {
-        width: 4vh;
-        height: 4vh;
-        object-fit: cover;
-      }
-      [data-part='brand'] {
-        position: absolute;
-        top: 4vh;
-        left: 4vw;
-        display: flex;
-        align-items: center;
-        gap: 1.2vh;
-        font-size: 2vh;
-      }
-      [data-part='brand-logo'] {
-        height: 3.5vh;
-        width: auto;
+      [data-has-next] > [data-part='hero'] {
+        margin-right: calc(408 * var(--u));
       }
       [data-part='cover'] {
-        width: 30vh;
-        height: 30vh;
+        flex: 0 0 auto;
+        width: calc(160 * var(--u));
+        height: calc(160 * var(--u));
+        border-radius: calc(8 * var(--u));
         object-fit: cover;
-        margin-bottom: 4vh;
       }
-      [data-part='cover'][hidden] {
-        display: none;
+      [data-part='meta'] {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: calc(8 * var(--u));
+      }
+      [data-part='title'],
+      [data-part='artist'],
+      [data-part='album'] {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       [data-part='title'] {
-        font-size: 5vh;
-        color: #b0b0b0;
+        font-size: calc(36 * var(--u));
+        font-weight: 800;
       }
       [data-part='artist'],
       [data-part='album'] {
-        font-size: 3vh;
-        margin-top: 1vh;
+        font-size: calc(22 * var(--u));
+        font-weight: 500;
+        color: var(--ink-soft);
       }
+      [data-part='artist']:empty,
+      [data-part='album']:empty {
+        display: none;
+      }
+
       [data-part='bar'] {
-        height: 0.6vh;
-        margin-top: 5vh;
-        background: #222;
+        height: calc(8 * var(--u));
+        margin-top: calc(32 * var(--u));
+        border-radius: calc(50 * var(--u));
+        background: rgba(255, 255, 255, 0.2);
+        overflow: hidden;
       }
       [data-part='fill'] {
         height: 100%;
         width: 0;
-        background: var(--accent, #6a6a6a);
+        border-radius: inherit;
+        background: var(--ink);
       }
       [data-part='time'] {
-        margin-top: 1.5vh;
-        font-size: 2.4vh;
+        margin-top: calc(10 * var(--u));
+        font-family: ui-monospace, monospace;
+        font-size: calc(14 * var(--u));
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        color: var(--ink-soft);
+      }
+
+      /* Up next: the queue card of the NoMercy TV player, bottom right above the bar. */
+      [data-part='now-playing'] > [data-part='next'] {
+        position: absolute;
+        right: calc(48 * var(--u));
+        bottom: calc(112 * var(--u));
+        box-sizing: border-box;
+        width: calc(360 * var(--u));
+        padding: calc(16 * var(--u)) calc(24 * var(--u));
+        border-radius: calc(16 * var(--u));
+        background: rgba(22, 26, 31, 0.85);
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+        column-gap: calc(12 * var(--u));
+        font-size: calc(14 * var(--u));
+        font-weight: 600;
+      }
+      [data-part='next']::before {
+        content: 'Up next';
+        grid-column: 1 / -1;
+        margin-bottom: calc(12 * var(--u));
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        font-weight: 400;
+        color: var(--ink-faint);
+      }
+      [data-part='next-cover'] {
+        width: calc(40 * var(--u));
+        height: calc(40 * var(--u));
+        border-radius: calc(4 * var(--u));
+        object-fit: cover;
+      }
+      [data-part='next-cover'][hidden] + [data-part='next-title'] {
+        grid-column: 1 / -1;
+      }
+      [data-part='next-title'] {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      [data-part='now-playing'] > [data-part='brand'] {
+        position: absolute;
+        top: calc(32 * var(--u));
+        left: calc(48 * var(--u));
+        display: flex;
+        align-items: center;
+        gap: calc(10 * var(--u));
+        font-size: calc(16 * var(--u));
+        font-weight: 600;
+        color: var(--ink-soft);
+      }
+      [data-part='brand-logo'] {
+        height: calc(28 * var(--u));
+        width: auto;
       }
     </style>
   </head>

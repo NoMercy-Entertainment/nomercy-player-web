@@ -7,7 +7,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { dominantColor } from './color';
+import { dominantColor, groundColor } from './color';
 import { activeEntry, parseFeedMessage } from './feed';
 import { SCREEN_NAMESPACE } from './protocol';
 import { startReceiver } from './receiver';
@@ -579,6 +579,30 @@ describe('cast receiver colors and branding', () => {
 
   beforeEach(() => {
     root = freshRoot();
+  });
+
+  it('darkens a light theme color into the ground and keeps a dark one', () => {
+    expect(groundColor('#ffffff')).toBe('77, 77, 77');
+    expect(groundColor('#331122')).toBe('51, 17, 34');
+    expect(groundColor('rgb(170, 51, 102)')).toBe('118, 35, 71');
+    expect(groundColor('#abc')).toBe('57, 76, 96');
+    expect(groundColor('tomato')).toBe('');
+  });
+
+  it('sets the ground from the theme color and clears it with the accent', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    mock.load({
+      ...track,
+      customData: { themeColor: '#331122' },
+    });
+
+    expect(root.style.getPropertyValue('--ground')).toBe('51, 17, 34');
+
+    mock.load(track);
+    expect(root.style.getPropertyValue('--ground')).toBe('');
   });
 
   it('picks the accent from the cover when no color was sent', async () => {

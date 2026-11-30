@@ -31,6 +31,74 @@ function readPixels(url: string): Promise<Uint8ClampedArray> {
   });
 }
 
+function channels(color: string): [number, number, number] | null {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1];
+
+  if (hex) {
+    const full = hex.length === 3
+      ? [...hex].map((c) => c + c).join('')
+      : hex;
+    const n = Number.parseInt(full, 16);
+
+    return [(n >> 16) & 0xFF, (n >> 8) & 0xFF, n & 0xFF];
+  }
+
+  const rgb = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/i.exec(color.trim());
+
+  return rgb
+    ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]
+    : null;
+}
+
+/** The ground as `'r, g, b'`: lightness capped at 0.3, hue kept (CastGroundColor.kt); `''` when unreadable. */
+export function groundColor(color: string, maxLightness = 0.3): string {
+  const rgb = channels(color);
+
+  if (!rgb)
+    return '';
+
+  const r = rgb[0] / 255;
+  const g = rgb[1] / 255;
+  const b = rgb[2] / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const lightness = (max + min) / 2;
+
+  if (lightness <= maxLightness)
+    return rgb.join(', ');
+
+  const delta = max - min;
+  const saturation = delta === 0
+    ? 0
+    : delta / (1 - Math.abs(2 * lightness - 1));
+  let hue = 0;
+
+  if (delta !== 0) {
+    if (max === r) {
+      hue = 60 * (((g - b) / delta + 6) % 6);
+    } else if (max === g) {
+      hue = 60 * ((b - r) / delta + 2);
+    } else {
+      hue = 60 * ((r - g) / delta + 4);
+    }
+  }
+
+  const chroma = (1 - Math.abs(2 * maxLightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs((hue / 60) % 2 - 1));
+  const m = maxLightness - chroma / 2;
+  const sectors = [
+    [chroma, x, 0],
+    [x, chroma, 0],
+    [0, chroma, x],
+    [0, x, chroma],
+    [x, 0, chroma],
+    [chroma, 0, x],
+  ] as const;
+  const sector = sectors[Math.min(5, Math.floor(hue / 60))] ?? sectors[0];
+
+  return sector.map((v) => Math.round((v + m) * 255)).join(', ');
+}
+
 /** A cheap dominant-color pick: the mean of the opaque pixels that are neither near black, near white nor gray. */
 export const dominantColor = {
   fromPixels(data: Uint8ClampedArray): string | null {
