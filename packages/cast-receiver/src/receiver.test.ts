@@ -459,6 +459,21 @@ describe('cast receiver metadata feed', () => {
     expect(text(root, 'title')).toBe('Song A');
   });
 
+  it('keeps a feed that arrives before the first load for that load', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'feed',
+      entries,
+    });
+
+    mock.load(long);
+    mock.time(120);
+    expect(text(root, 'title')).toBe('Song B');
+  });
+
   it('applies a live entry at once and keeps it while the media clock runs', () => {
     const mock = mockCast();
 

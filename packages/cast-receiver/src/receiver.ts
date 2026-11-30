@@ -161,7 +161,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
       current = request.media ?? null;
       duration = current?.duration ?? 0;
 
-      if (current?.contentId !== previous?.contentId) {
+      // A feed sent before the first load (a sender feeds on connect) belongs to that load.
+      if (previous !== null && current?.contentId !== previous.contentId) {
         feed = [];
         live = null;
         applied = -1;
