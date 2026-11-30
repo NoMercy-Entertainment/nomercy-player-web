@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.11.1] — 2026-11-30
+
 ### Fixed
 
 - Cast-sender: the player takes the TV's volume when a cast starts and on every TV-side change (a `volume` event with the TV level, not sent back). Before, a volume control kept the local level, so the first move of a slider sent the TV that old level.

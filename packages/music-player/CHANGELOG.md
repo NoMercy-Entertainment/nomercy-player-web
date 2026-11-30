@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.11.1] — 2026-11-30
+
+### Changed
+
+- Released with core 2.11.1 (cast sender takes the TV volume on connect). No music player changes.
+
 ## [2.11.0] — 2026-11-30
 
 ### Added
