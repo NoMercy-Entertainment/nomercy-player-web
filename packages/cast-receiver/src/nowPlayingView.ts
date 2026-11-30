@@ -57,6 +57,8 @@ export class NowPlayingView {
 
     this.image('cover', info.cover);
     this.image('backdrop', info.backdrop);
+    // A cover is too small and square to fill a TV sharp, so a cover sent as backdrop is shown blurred.
+    this.parts.get('backdrop')!.toggleAttribute('data-blur', info.backdrop !== '' && info.backdrop === info.cover);
 
     this.accent(info.themeColor || info.brand?.accent || '');
 

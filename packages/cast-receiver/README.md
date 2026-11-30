@@ -36,7 +36,7 @@ cast.screen(false); // back to dark
 
 ## Backdrop and theme color
 
-A playlist item (or a `MediaSessionPlugin` metadata write) may carry `backdrop` (an image URL) and `themeColor` (a plain CSS color). The sender puts both in `MediaInfo.customData` on LOAD and on the in-place follow-up. The now-playing view follows the NoMercy TV player: the backdrop fills the screen from the top, and a wash made from the color (its lightness capped at 0.3) runs down to black over it. Without a backdrop the wash is solid. A `QUEUE_UPDATE` with new values changes them in place. When a value is missing or is not a plain color, the receiver keeps its dark default.
+A playlist item (or a `MediaSessionPlugin` metadata write) may carry `backdrop` (an image URL) and `themeColor` (a plain CSS color). The sender puts both in `MediaInfo.customData` on LOAD and on the in-place follow-up. The now-playing view follows the NoMercy TV player: the backdrop fills the screen from the top, and a wash made from the color (its lightness capped at 0.3) runs down to black over it. Without a backdrop the wash is solid. A backdrop that is the same URL as the cover is shown blurred and centered, because a cover is too small and square to fill a TV sharp. A `QUEUE_UPDATE` with new values changes them in place. When a value is missing or is not a plain color, the receiver keeps its dark default.
 
 ## Metadata feed
 

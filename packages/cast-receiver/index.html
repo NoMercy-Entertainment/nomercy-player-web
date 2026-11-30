@@ -64,6 +64,13 @@
         transform: scale(1.35);
         transform-origin: 50% 0;
       }
+      /* A cover as backdrop: blurred once (static, no animation), scaled past the soft edges. */
+      [data-part='backdrop'][data-blur] {
+        object-position: center;
+        filter: blur(calc(48 * var(--u)));
+        transform: scale(1.2);
+        transform-origin: 50% 50%;
+      }
       /* The ground color over the backdrop down to black, then the bottom wash for the text. */
       [data-part='tint'] {
         background:

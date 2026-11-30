@@ -178,6 +178,27 @@ describe('cast receiver', () => {
     expect(root.style.getPropertyValue('--accent')).toBe('#3366aa');
   });
 
+  it('blurs a backdrop that is the cover itself, and only that one', () => {
+    const mock = mockCast();
+    const backdrop = () => root.querySelector<HTMLImageElement>('[data-part="backdrop"]')!;
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    mock.load({
+      ...track,
+      customData: { backdrop: 'https://media.example.com/cover-one.jpg' },
+    });
+
+    expect(backdrop().hasAttribute('data-blur')).toBe(true);
+
+    mock.load({
+      ...track,
+      customData: { backdrop: 'https://media.example.com/back-one.jpg' },
+    });
+
+    expect(backdrop().hasAttribute('data-blur')).toBe(false);
+  });
+
   it('hides an image that fails to load and shows it again for a new url', () => {
     const mock = mockCast();
 
