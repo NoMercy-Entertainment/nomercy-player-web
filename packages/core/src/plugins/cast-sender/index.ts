@@ -14,9 +14,11 @@ import type {
   Translations,
   WithCurrentItem,
 } from '../../types';
+import type { MediaSessionMetadata } from '../media-session';
 import { ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { BrowserPolicyError } from '../../errors';
+import { MediaSessionPlugin } from '../media-session';
 
 import enBundle from './i18n/en';
 import nlBundle from './i18n/nl';
@@ -38,6 +40,9 @@ import nlBundle from './i18n/nl';
  *
  * Player → Cast: forward `current` (loadMedia), `play`/`pause`/`stop`, `seek`,
  * `volume`, `mute` to the active session via the RemotePlayerController.
+ *
+ * Now playing: a `media-session` `metadata(meta)` write updates the cast item in
+ * place (`queueUpdateItems`, no reload). Override `nowPlayingMetadata()` to map it.
  *
  * Cast → Player: subscribe to RemotePlayerController events and mirror the
  * receiver's state back as player events tagged `{source: 'cast', silent: true}`
@@ -143,7 +148,20 @@ interface CastSessionLike {
   loadMedia: (req: unknown) => Promise<unknown>;
   getSessionId?: () => string;
   getCastDevice?: () => { friendlyName?: string };
-  getMediaSession?: () => null | { idleReason?: null | string };
+  getMediaSession?: () => null | CastMediaSessionLike;
+}
+
+/** The slice of the SDK's `chrome.cast.media.Media` the now-playing follow-up reads. */
+interface CastMediaSessionLike {
+  idleReason?: null | string;
+  currentItemId?: number;
+  media?: {
+    contentId?: string;
+    contentType?: string;
+    streamType?: string;
+    duration?: number | null;
+  };
+  queueUpdateItems?: (request: unknown, onSuccess: () => void, onError: (error: { description?: null | string }) => void) => void;
 }
 
 interface CastContextLike {
@@ -272,6 +290,10 @@ export class CastSenderPlugin<
    * prevent re-broadcast loops when the bridge mirrors receiver state back.
    */
   override use(): void {
+    this.on(MediaSessionPlugin, 'metadata', (meta) => {
+      this.followNowPlaying(meta);
+    });
+
     this.on('item', (_data) => {
       if (!this.isConnected() || this.routed || this.applyingFromRemote) return;
 
@@ -471,6 +493,23 @@ export class CastSenderPlugin<
     meta['title'] = titled.title ?? titled.name ?? '';
 
     return meta;
+  }
+
+  /** Map now-playing metadata to cast metadata for the in-place update; override per library. */
+  protected nowPlayingMetadata(meta: MediaSessionMetadata, ctors: ChromeCastMediaCtors): unknown {
+    const out = new ctors.GenericMediaMetadata();
+
+    out['title'] = meta.title ?? '';
+
+    if (meta.artist) {
+      out['subtitle'] = meta.artist;
+    }
+
+    if (meta.artwork?.length) {
+      out['images'] = meta.artwork.map((art) => ({ url: art.src }));
+    }
+
+    return out;
   }
 
   /** `true`: the subclass takes playback over in `attachRemote()`, and the event forwarders stay off. */
@@ -1010,6 +1049,46 @@ export class CastSenderPlugin<
       return 'application/dash+xml';
 
     return this.defaultContentType();
+  }
+
+  /** Update the cast item in place (no reload) while the session plays this player's media. */
+  private followNowPlaying(meta: MediaSessionMetadata): void {
+    if (!this.connected || this.lastSentContentId === null) return;
+
+    const ctors = this.chromeCastMedia();
+    const QueueItem = ctors?.['QueueItem'] as (new (info: unknown) => Record<string, unknown>) | undefined;
+    const UpdateRequest = ctors?.['QueueUpdateItemsRequest'] as (new (items: unknown[]) => unknown) | undefined;
+    const media = this.castContext()?.getCurrentSession?.()
+      ?.getMediaSession?.();
+    const playing = media?.media;
+
+    if (!ctors || !QueueItem || !UpdateRequest || !media?.queueUpdateItems) return;
+
+    if (!playing?.contentId || playing.contentId !== this.lastSentContentId) return;
+
+    if (typeof media.currentItemId !== 'number') return;
+
+    try {
+      const info = new ctors.MediaInfo(playing.contentId, playing.contentType ?? this.defaultContentType());
+
+      info.metadata = this.nowPlayingMetadata(meta, ctors);
+      info.streamType = playing.streamType ?? ctors.StreamType.BUFFERED;
+      info['duration'] = playing.duration;
+
+      const item = new QueueItem(info);
+
+      item['itemId'] = media.currentItemId;
+
+      media.queueUpdateItems(new UpdateRequest([item]), () => {}, (error) => {
+        this.emit('cast:error', { error: new Error(error.description ?? 'Cast queueUpdateItems failed') });
+      });
+    } catch (err) {
+      this.emit('cast:error', {
+        error: err instanceof Error
+          ? err
+          : new Error(String(err)),
+      });
+    }
   }
 
   private async forwardCurrent(startTime?: number, autoplay?: boolean): Promise<void> {

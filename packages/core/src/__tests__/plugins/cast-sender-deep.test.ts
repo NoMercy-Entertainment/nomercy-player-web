@@ -796,6 +796,95 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
     });
   });
 
+  describe('now-playing follow-up (media-session metadata → queueUpdateItems)', () => {
+    const TRACK_URL = 'https://example.com/mix.mp3';
+    const NEXT = {
+      title: 'Next Title',
+      artist: 'Next Artist',
+      artwork: [{ src: 'https://example.com/next.jpg' }],
+    };
+    let queueUpdateItems: ReturnType<typeof vi.fn>;
+
+    function sendMeta(): void {
+      (player as unknown as { emit: (event: string, data: unknown) => void }).emit('plugin:media-session:metadata', NEXT);
+    }
+
+    let player: ReturnType<typeof makeStubPlayer> & { item: () => { url: string } };
+
+    async function castOwnMedia(playingContentId?: string): Promise<void> {
+      buildFakeSdk();
+      const chromeMedia = (globalThis as unknown as { chrome: { cast: { media: Record<string, unknown> } } }).chrome.cast.media;
+
+      chromeMedia['QueueItem'] = function (this: Record<string, unknown>, mediaInfo: unknown) { this['media'] = mediaInfo; };
+      chromeMedia['QueueUpdateItemsRequest'] = function (this: Record<string, unknown>, items: unknown) { this['items'] = items; };
+
+      queueUpdateItems = vi.fn();
+      player = makeStubPlayer() as typeof player;
+      player.item = () => ({ url: TRACK_URL });
+      const plugin = wirePluginForPlayer(player);
+
+      await plugin.connect();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      const sent = (fakeSdk.session.loadMedia.mock.calls[0]![0] as { mediaInfo: { contentId: string } }).mediaInfo.contentId;
+
+      (fakeSdk.session as unknown as Record<string, unknown>)['getMediaSession'] = () => ({
+        currentItemId: 7,
+        media: {
+          contentId: playingContentId ?? sent,
+          contentType: 'audio/mpeg',
+          streamType: 'BUFFERED',
+          duration: 3600,
+        },
+        queueUpdateItems,
+      });
+    }
+
+    it('updates the cast item in place with the new title and cover', async () => {
+      await castOwnMedia();
+      fakeSdk.session.loadMedia.mockClear();
+
+      sendMeta();
+
+      expect(fakeSdk.session.loadMedia).not.toHaveBeenCalled();
+      expect(queueUpdateItems).toHaveBeenCalledTimes(1);
+      const request = queueUpdateItems.mock.calls[0]![0] as { items: Array<{ itemId: number; media: Record<string, unknown> & { metadata: Record<string, unknown> } }> };
+      const item = request.items[0]!;
+
+      expect(item.itemId).toBe(7);
+      expect(item.media['contentId']).toBe(TRACK_URL);
+      expect(item.media['duration']).toBe(3600);
+      expect(item.media.metadata['title']).toBe('Next Title');
+      expect(item.media.metadata['images']).toEqual([{ url: 'https://example.com/next.jpg' }]);
+    });
+
+    it('sends nothing when no cast session is connected', async () => {
+      await castOwnMedia();
+      (fakeSdk.context as unknown as Record<string, unknown>)['getCurrentSession'] = () => null;
+
+      sendMeta();
+
+      expect(queueUpdateItems).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing when the session plays other media', async () => {
+      await castOwnMedia('https://example.com/someone-elses.mp3');
+
+      sendMeta();
+
+      expect(queueUpdateItems).not.toHaveBeenCalled();
+    });
+
+    it('is a no-op when the SDK lacks queueUpdateItems support', async () => {
+      await castOwnMedia();
+      delete (globalThis as unknown as { chrome: { cast: { media: Record<string, unknown> } } }).chrome.cast.media['QueueUpdateItemsRequest'];
+
+      sendMeta();
+
+      expect(queueUpdateItems).not.toHaveBeenCalled();
+    });
+  });
+
   // ── static metadata ───────────────────────────────────────────────────────
 
   describe('static metadata', () => {

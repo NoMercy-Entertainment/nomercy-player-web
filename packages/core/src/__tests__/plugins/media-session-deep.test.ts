@@ -532,6 +532,29 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
       expect((session.metadata as { title: string }).title).toBe('Test Song');
       expect(inst.metadata()?.title).toBe('Test Song');
     });
+
+    it('emits plugin:media-session:metadata with the written metadata', async () => {
+      const mockPlayer = makePlayer('ms-meta-3').setup({});
+
+      mockPlayer.addPlugin(MediaSessionPlugin);
+      await mockPlayer.ready();
+      const inst = mockPlayer.getPluginById('media-session') as MediaSessionPlugin;
+      const seen: unknown[] = [];
+
+      mockPlayer.on('plugin:media-session:metadata' as never, ((data: unknown) => {
+        seen.push(data);
+      }) as never);
+
+      const meta = {
+        title: 'Track B',
+        artist: 'Artist B',
+        artwork: [{ src: 'https://example.com/b.jpg' }],
+      };
+
+      inst.metadata(meta);
+
+      expect(seen).toEqual([meta]);
+    });
   });
 
   // ── item event with null item ──────────────────────────────────────────────

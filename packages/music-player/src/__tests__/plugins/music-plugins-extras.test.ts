@@ -113,6 +113,32 @@ describe('NMMusicPlayer — remaining plugin stubs', () => {
       });
     });
 
+    it('maps now-playing metadata to a MusicTrackMediaMetadata with title, artist, album and cover', () => {
+      class MusicMeta {}
+      const plugin = new CastSenderPlugin() as unknown as {
+        nowPlayingMetadata: (meta: unknown, ctors: unknown) => Record<string, unknown>;
+      };
+
+      const out = plugin.nowPlayingMetadata(
+        {
+          title: 'Track B',
+          artist: 'Artist B',
+          album: 'Mix',
+          artwork: [{ src: 'https://example.com/b.jpg' }],
+        },
+        { MusicTrackMediaMetadata: MusicMeta, GenericMediaMetadata: class {} },
+      );
+
+      expect(out).toBeInstanceOf(MusicMeta);
+
+      expect(out).toMatchObject({
+        title: 'Track B',
+        artist: 'Artist B',
+        albumName: 'Mix',
+        images: [{ url: 'https://example.com/b.jpg' }],
+      });
+    });
+
     it('forwards player current → loadMedia with a properly-shaped MusicTrackMediaMetadata', async () => {
       const loadMedia = vi.fn().mockResolvedValue(undefined);
       const requestSession = vi.fn().mockResolvedValue(undefined);

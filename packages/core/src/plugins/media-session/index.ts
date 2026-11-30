@@ -62,6 +62,12 @@ export interface MediaSessionMetadata {
   }>;
 }
 
+/** Events emitted by {@link MediaSessionPlugin} (namespaced `plugin:media-session:<event>`). */
+export interface MediaSessionEvents {
+  /** `metadata(meta)` wrote new now-playing metadata; other plugins (cast) follow it. */
+  metadata: MediaSessionMetadata;
+}
+
 /** Action handler keys we may register via `setActionHandler`. */
 type Action =
   | 'play' |
@@ -88,6 +94,8 @@ type Action =
  *   than keep showing stale artwork for a track that is no longer playing.
  * - `time` + `seek` → calls `setPositionState` so the lock-screen scrubber
  *   tracks the current position.
+ * - `metadata(meta)` also emits `plugin:media-session:metadata` (typed
+ *   {@link MediaSessionEvents}), so the cast sender can follow the now-playing text.
  * - OS action handlers: `play`, `pause`, `stop`, `previoustrack`, `nexttrack`,
  *   `seekbackward`, `seekforward`, `seekto`.
  *
@@ -115,7 +123,7 @@ type Action =
 export class MediaSessionPlugin<
   I extends BasePlaylistItem = BasePlaylistItem,
   P extends IPlayer<BaseEventMap> & WithCurrentItem<I> = IPlayer<BaseEventMap> & WithCurrentItem<I>,
-> extends Plugin<P, MediaSessionOptions> {
+> extends Plugin<P, MediaSessionOptions, MediaSessionEvents> {
   static override readonly id: string = 'media-session';
   static override readonly version: string = '2.0.0';
   static override readonly description: string = 'Browser MediaSession bridge — OS lock screen / hardware keys';
@@ -252,6 +260,7 @@ export class MediaSessionPlugin<
     }
 
     this._lastMetadata = meta;
+    this.emit('metadata', meta);
 
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 

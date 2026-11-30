@@ -140,7 +140,7 @@ The player parses the tracks and emits `subtitleCue` events. It paints nothing i
 | `KeyHandlerPlugin` | The keyboard binding set, with each group overridable. |
 | `TvKeyHandlerPlugin` | Adapts the keyboard set for a TV remote. |
 | `TouchZonesPlugin` | A tap grid over the picture: tap to toggle controls or playback, double tap to seek. |
-| `CastSenderPlugin` | Chromecast sender with video metadata. |
+| `CastSenderPlugin` | Chromecast sender with video metadata. The cast item follows `MediaSessionPlugin` metadata writes in place, with no reload. |
 | `MediaSessionPlugin` | Fills the OS Now Playing text and controls from the current item. |
 | `DrmPlugin` | Key-system probing and license requests for Widevine, PlayReady and FairPlay. |
 | `LiveTranscodingPlugin` | Coordinates playback with a server that transcodes segment by segment on demand. |

@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { CastRemoteSession, ChromeCastMediaCtors, Translations } from '@nomercy-entertainment/nomercy-player-core';
+import type { MediaSessionMetadata } from '@nomercy-entertainment/nomercy-player-core/plugins/media-session';
 import type { IAudioBackend } from '../../adapters/audio-backend/IAudioBackend';
 import type { NMMusicPlayer } from '../../index';
 import type { MusicPlaylistItem } from '../../types';
@@ -71,6 +72,31 @@ export class CastSenderPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> e
   /** Returns `'audio/mpeg'` as the default content type for music items. */
   protected override defaultContentType(): string {
     return 'audio/mpeg';
+  }
+
+  /** Maps now-playing metadata to `MusicTrackMediaMetadata` (or `GenericMediaMetadata` fallback). */
+  protected override nowPlayingMetadata(
+    meta: MediaSessionMetadata,
+    ctors: ChromeCastMediaCtors & { MusicTrackMediaMetadata?: new () => Record<string, unknown> },
+  ): unknown {
+    const Music = ctors.MusicTrackMediaMetadata ?? ctors.GenericMediaMetadata;
+    const out = new Music();
+
+    out['title'] = meta.title ?? '';
+
+    if (meta.artist) {
+      out['artist'] = meta.artist;
+    }
+
+    if (meta.album) {
+      out['albumName'] = meta.album;
+    }
+
+    if (meta.artwork?.length) {
+      out['images'] = meta.artwork.map((art) => ({ url: art.src }));
+    }
+
+    return out;
   }
 
   /** Builds a `MusicTrackMediaMetadata` (or `GenericMediaMetadata` fallback) from the music item. */
