@@ -181,6 +181,7 @@ interface CastSessionLike {
   getSessionId?: () => string;
   getCastDevice?: () => { friendlyName?: string };
   getMediaSession?: () => null | CastMediaSessionLike;
+  setVolume?: (level: number) => Promise<unknown>;
   sendMessage?: (namespace: string, message: unknown) => Promise<unknown> | void;
   addMessageListener?: (namespace: string, listener: (namespace: string, message: unknown) => void) => void;
 }
@@ -1330,20 +1331,15 @@ export class CastSenderPlugin<
   }
 
   /**
-   * Forward the player's 0-100 volume level to the Cast SDK.
-   * The SDK's `volumeLevel` field expects a 0-1 float, so we divide at the
-   * boundary and clamp to keep the value in spec range.
+   * Sends the player's 0-100 level to the receiver as 0-1, clamped. Uses `session.setVolume()`:
+   * `RemotePlayerController.setVolumeLevel()` applied late or never on an Android TV box.
    */
   private forwardVolume(level: number): void {
-    const remote = this.remotePlayer;
-    const ctrl = this.remoteController;
+    const session = this.castContext()?.getCurrentSession?.();
 
-    if (!remote || !ctrl) return;
+    if (!session?.setVolume) return;
 
-    try {
-      remote.volumeLevel = Math.max(0, Math.min(1, level / 100));
-      ctrl.setVolumeLevel();
-    } catch { /* receiver gone — drop. */ }
+    session.setVolume(Math.max(0, Math.min(1, level / 100))).catch(() => { /* receiver gone — drop. */ });
   }
 
   /** Calls `RemotePlayerController.muteOrUnmute()` only when the receiver's mute state differs from `muted`. */

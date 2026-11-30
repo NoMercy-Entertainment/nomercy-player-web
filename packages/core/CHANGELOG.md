@@ -14,6 +14,10 @@
 
 - `transferTo('cast')` and the cast-sender plugin open the library receiver (`DEFAULT_CAST_RECEIVER_APP_ID = '67363BCF'`) when the consumer names no receiver. Before, they opened Google's Default Media Receiver. To keep that receiver, pass `cast: { receiverApplicationId: 'CC1AD845' }` or `chromecastAppId: 'CC1AD845'`.
 
+### Fixed
+
+- Cast-sender: a volume change while casting reaches the TV at once. The plugin now sends it with `session.setVolume()`. `RemotePlayerController.setVolumeLevel()` applied late or never on an Android TV streaming box.
+
 ## [2.10.1] — 2026-11-29
 
 ### Fixed

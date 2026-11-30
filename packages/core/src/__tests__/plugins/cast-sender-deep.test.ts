@@ -60,6 +60,7 @@ interface FakeSdk {
   controller: FakeController;
   session: {
     loadMedia: ReturnType<typeof vi.fn>;
+    setVolume: ReturnType<typeof vi.fn>;
     getSessionId: () => string;
     getCastDevice: () => { friendlyName: string };
   };
@@ -104,6 +105,7 @@ function buildFakeSdk(overrides: { requestSessionRejects?: boolean } = {}): void
 
     session: {
       loadMedia: vi.fn().mockResolvedValue(undefined),
+      setVolume: vi.fn().mockResolvedValue(undefined),
       getSessionId: () => 'sess-1',
       getCastDevice: () => ({ friendlyName: 'Living Room TV' }),
     },
@@ -430,17 +432,22 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       expect(fakeSdk.remote.currentTime).toBe(0);
     });
 
-    it('volume event divides by 100 and calls setVolumeLevel()', async () => {
+    // RemotePlayerController.setVolumeLevel() landed late or never on a Nokia Streaming Box; session.setVolume() applied at once.
+    it('volume event sends every level to the session, divided by 100', async () => {
       buildFakeSdk();
       const player = makeStubPlayer();
       const plugin = wirePluginForPlayer(player);
 
       await plugin.connect();
 
-      (player as typeof player & { emit: (eventName: string, data: unknown) => void }).emit('volume', { level: 75 });
+      const emit = (player as typeof player & { emit: (eventName: string, data: unknown) => void }).emit.bind(player);
 
-      expect(fakeSdk.remote.volumeLevel).toBeCloseTo(0.75);
-      expect(fakeSdk.controller.setVolumeLevel).toHaveBeenCalledOnce();
+      emit('volume', { level: 30 });
+      emit('volume', { level: 80 });
+      emit('volume', { level: 100 });
+
+      expect(fakeSdk.session.setVolume.mock.calls.map(([level]) => level)).toEqual([0.3, 0.8, 1]);
+      expect(fakeSdk.controller.setVolumeLevel).not.toHaveBeenCalled();
     });
 
     it('volume level clamped to 0..1 range', async () => {
@@ -451,10 +458,10 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       await plugin.connect();
 
       (player as typeof player & { emit: (eventName: string, data: unknown) => void }).emit('volume', { level: 150 });
-      expect(fakeSdk.remote.volumeLevel).toBe(1);
+      expect(fakeSdk.session.setVolume).toHaveBeenLastCalledWith(1);
 
       (player as typeof player & { emit: (eventName: string, data: unknown) => void }).emit('volume', { level: -20 });
-      expect(fakeSdk.remote.volumeLevel).toBe(0);
+      expect(fakeSdk.session.setVolume).toHaveBeenLastCalledWith(0);
     });
 
     it('mute event calls muteOrUnmute when receiver mute state differs', async () => {
