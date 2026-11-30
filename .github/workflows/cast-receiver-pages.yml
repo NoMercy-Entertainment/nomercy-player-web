@@ -1,0 +1,65 @@
+name: Cast receiver (Pages)
+
+# Serves the default cast receiver (packages/cast-receiver) from GitHub Pages at
+# https://nomercy-entertainment.github.io/nomercy-player-web/cast-receiver/
+# That address is the Receiver URL registered in the Google Cast console.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'packages/cast-receiver/**'
+      - '.github/workflows/cast-receiver-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: cast-receiver-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # Before setup-node: its yarn cache step runs the global yarn 1 otherwise.
+      - name: Enable Corepack
+        run: corepack enable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build the receiver
+        run: yarn workspace @nomercy-entertainment/nomercy-cast-receiver run build
+
+      - name: Lay out the site
+        run: |
+          mkdir -p site/cast-receiver
+          cp -R packages/cast-receiver/dist/. site/cast-receiver/
+          touch site/.nojekyll
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}cast-receiver/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
