@@ -1,10 +1,14 @@
 import type { CastLike } from './receiver';
 import {
+  afterEach,
   beforeEach,
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
+import { dominantColor } from './color';
+import { activeEntry, parseFeedMessage } from './feed';
 import { SCREEN_NAMESPACE } from './protocol';
 import { startReceiver } from './receiver';
 
@@ -18,6 +22,12 @@ interface MockCast {
   message: (namespace: string, data: unknown) => void;
   started: () => any;
   setDuration: (seconds: number) => void;
+  error: (event: Record<string, unknown>) => void;
+  sent: Array<{
+    namespace: string;
+    senderId: unknown;
+    message: any;
+  }>;
 }
 
 function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: true }): MockCast {
@@ -26,6 +36,7 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
   const custom = new Map<string, Handler>();
   let startOptions: any;
   let duration = 0;
+  const sent: MockCast['sent'] = [];
   const playerManager = {
     setMessageInterceptor: (type: string, handler: Handler) => void interceptors.set(type, handler),
     addEventListener: (type: string, handler: Handler) => void listeners.set(type, handler),
@@ -35,6 +46,11 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
     getPlayerManager: () => playerManager,
     addCustomMessageListener: (ns: string, handler: Handler) => void custom.set(ns, handler),
     getDeviceCapabilities: () => capabilities,
+    sendCustomMessage: (namespace: string, senderId: unknown, message: unknown) => void sent.push({
+      namespace,
+      senderId,
+      message,
+    }),
     start: (options: unknown) => {
       startOptions = options;
     },
@@ -49,7 +65,12 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
           QUEUE_UPDATE: 'QUEUE_UPDATE',
         },
       },
-      events: { EventType: { TIME_UPDATE: 'TIME_UPDATE' } },
+      events: {
+        EventType: {
+          TIME_UPDATE: 'TIME_UPDATE',
+          ERROR: 'ERROR',
+        },
+      },
       system: {
         MessageType: { JSON: 'JSON' },
         DeviceCapabilities: { DISPLAY_SUPPORTED: 'DISPLAY_SUPPORTED' },
@@ -67,6 +88,8 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
     setDuration: (seconds) => {
       duration = seconds;
     },
+    error: (event) => void listeners.get('ERROR')?.(event),
+    sent,
   };
 }
 
@@ -321,5 +344,397 @@ describe('cast receiver', () => {
     mock.time(11);
 
     expect(fill().style.width).toBe('5.5%');
+  });
+});
+
+const entries = [
+  {
+    at: 0,
+    title: 'Song A',
+    artist: 'Artist A',
+    cover: 'https://media.example.com/a.jpg',
+    range: {
+      start: 0,
+      end: 100,
+    },
+    next: {
+      title: 'Song B',
+      cover: 'https://media.example.com/b.jpg',
+    },
+  },
+  {
+    at: 100,
+    title: 'Song B',
+    artist: 'Artist B',
+    backdrop: 'https://media.example.com/b-back.jpg',
+    themeColor: '#aa3366',
+    range: {
+      start: 100,
+      end: 250,
+    },
+  },
+  {
+    at: 250,
+    title: 'Song C',
+  },
+];
+
+const long = {
+  ...track,
+  duration: 600,
+};
+
+function freshRoot(): HTMLElement {
+  const root = document.createElement('div');
+
+  root.innerHTML = '<cast-media-player></cast-media-player>';
+
+  return root;
+}
+
+describe('cast receiver metadata feed', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = freshRoot();
+  });
+
+  it('applies each entry on the media clock, forward and after a seek back', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+    mock.load(long);
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'feed',
+      entries,
+    });
+
+    mock.time(5);
+    expect(text(root, 'title')).toBe('Song A');
+    mock.time(120);
+    expect(text(root, 'title')).toBe('Song B');
+    expect(text(root, 'artist')).toBe('Artist B');
+    expect(root.querySelector('[data-part="backdrop"]')?.getAttribute('src')).toBe('https://media.example.com/b-back.jpg');
+    expect(root.style.getPropertyValue('--accent')).toBe('#aa3366');
+    mock.time(300);
+    expect(text(root, 'title')).toBe('Song C');
+    mock.time(10);
+    expect(text(root, 'title')).toBe('Song A');
+  });
+
+  it('applies a live entry at once and keeps it while the media clock runs', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+    mock.load(long);
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'live',
+      entry: {
+        title: 'Now On Air',
+        artist: 'Host',
+      },
+    });
+
+    expect(text(root, 'title')).toBe('Now On Air');
+    mock.time(30);
+    mock.time(31);
+    expect(text(root, 'title')).toBe('Now On Air');
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'live',
+      entry: { title: 'Next Show' },
+    });
+
+    expect(text(root, 'title')).toBe('Next Show');
+  });
+
+  it('shows the up next line of the entry, and hides it when the entry has none', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+    mock.load(long);
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'feed',
+      entries,
+    });
+
+    mock.time(5);
+    expect(text(root, 'next-title')).toBe('Song B');
+    expect(root.querySelector<HTMLElement>('[data-part="next"]')?.hidden).toBe(false);
+    expect(root.querySelector('[data-part="next-cover"]')?.getAttribute('src')).toBe('https://media.example.com/b.jpg');
+    mock.time(120);
+    expect(root.querySelector<HTMLElement>('[data-part="next"]')?.hidden).toBe(true);
+  });
+
+  it('draws the range of the entry in the progress bar and the media time without a range', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+    mock.load(long);
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'feed',
+      entries,
+    });
+
+    mock.time(150);
+    expect(root.querySelector<HTMLElement>('[data-part="fill"]')?.style.width).toBe('33.3%');
+    expect(text(root, 'time')).toBe('0:50 / 2:30');
+    mock.time(300);
+    expect(root.querySelector<HTMLElement>('[data-part="fill"]')?.style.width).toBe('50%');
+    expect(text(root, 'time')).toBe('5:00 / 10:00');
+  });
+
+  it('ignores malformed feed messages and sorts the entries', () => {
+    expect(parseFeedMessage({
+      type: 'feed',
+      entries: 'x',
+    })).toBeNull();
+
+    expect(parseFeedMessage({
+      type: 'live',
+      entry: 3,
+    })).toBeNull();
+
+    expect(parseFeedMessage({
+      type: 'feed',
+      entries: [{ at: 'x' }, {
+        at: 5,
+        title: 'Five',
+      }, {
+        at: 1,
+        title: 'One',
+      }],
+    })).toEqual({
+      type: 'feed',
+      entries: [{
+        at: 1,
+        title: 'One',
+      }, {
+        at: 5,
+        title: 'Five',
+      }],
+    });
+
+    expect(activeEntry([{
+      at: 5,
+      title: 'Five',
+    }], 2)).toBe(-1);
+
+    expect(activeEntry([{ at: 1 }, { at: 5 }], 5)).toBe(1);
+  });
+
+  it('forgets the feed on a load of another item', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+    mock.load(long);
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'feed',
+      entries,
+    });
+
+    mock.load({
+      ...track,
+      contentId: 'https://media.example.com/other.mp3',
+    });
+
+    mock.time(120);
+    expect(text(root, 'title')).toBe('First Song');
+  });
+});
+
+describe('cast receiver colors and branding', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = freshRoot();
+  });
+
+  it('picks the accent from the cover when no color was sent', async () => {
+    const mock = mockCast();
+    const pickColor = vi.fn(() => Promise.resolve('#336699'));
+
+    startReceiver(mock.cast, root, {
+      screen: true,
+      pickColor,
+    });
+
+    mock.load(track);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pickColor).toHaveBeenCalledWith('https://media.example.com/cover-one.jpg');
+    expect(root.style.getPropertyValue('--accent')).toBe('#336699');
+  });
+
+  it('keeps the sent theme color and keeps the default when the cover cannot be read', async () => {
+    const mock = mockCast();
+    const pickColor = vi.fn(() => Promise.resolve(null));
+
+    startReceiver(mock.cast, root, {
+      screen: true,
+      pickColor,
+    });
+
+    mock.load({
+      ...track,
+      customData: { themeColor: '#112233' },
+    });
+
+    await Promise.resolve();
+    expect(pickColor).not.toHaveBeenCalled();
+    mock.load(track);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(root.style.getPropertyValue('--accent')).toBe('');
+  });
+
+  it('computes a dominant color from pixels and gives null for a blocked canvas', async () => {
+    const red = new Uint8ClampedArray([200, 20, 20, 255, 210, 30, 25, 255, 10, 10, 10, 255]);
+
+    expect(dominantColor.fromPixels(red)).toBe('rgb(205, 25, 23)');
+    expect(dominantColor.fromPixels(new Uint8ClampedArray([0, 0, 0, 0]))).toBeNull();
+
+    await expect(dominantColor.fromUrl('https://media.example.com/blocked.jpg', () => {
+      throw new Error('tainted');
+    })).resolves.toBeNull();
+  });
+
+  it('shows the brand small and uses its accent when no theme color is set', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    mock.load({
+      ...track,
+      customData: {
+        brand: {
+          name: 'Example FM',
+          logoUrl: 'https://media.example.com/logo.png',
+          accent: '#cc5500',
+        },
+      },
+    });
+
+    expect(text(root, 'brand-name')).toBe('Example FM');
+    expect(root.querySelector('[data-part="brand-logo"]')?.getAttribute('src')).toBe('https://media.example.com/logo.png');
+    expect(root.style.getPropertyValue('--accent')).toBe('#cc5500');
+
+    mock.load({
+      ...track,
+      customData: {
+        themeColor: '#112233',
+        brand: {
+          name: 'Example FM',
+          accent: '#cc5500',
+        },
+      },
+    });
+
+    expect(root.style.getPropertyValue('--accent')).toBe('#112233');
+    mock.load(track);
+    expect(root.querySelector<HTMLElement>('[data-part="brand"]')?.hidden).toBe(true);
+  });
+});
+
+describe('cast receiver burn-in guard', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    root = freshRoot();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('drifts the block and dims after idle while the view is lit', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, {
+      screen: true,
+      burnIn: {
+        driftMs: 1000,
+        dimAfterMs: 5000,
+      },
+    });
+
+    mock.load(track);
+    const start = root.style.getPropertyValue('--drift-x') + root.style.getPropertyValue('--drift-y');
+
+    vi.advanceTimersByTime(1000);
+    expect(root.style.getPropertyValue('--drift-x') + root.style.getPropertyValue('--drift-y')).not.toBe(start);
+    expect(root.dataset['dim']).toBe('off');
+    vi.advanceTimersByTime(5000);
+    expect(root.dataset['dim']).toBe('on');
+
+    mock.load({
+      ...track,
+      contentId: 'https://media.example.com/next.mp3',
+    });
+
+    expect(root.dataset['dim']).toBe('off');
+  });
+
+  it('does nothing in the dark screen-less state, and stops when the screen goes off', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, {
+      burnIn: {
+        driftMs: 1000,
+        dimAfterMs: 5000,
+      },
+    });
+
+    mock.load(track);
+    vi.advanceTimersByTime(20000);
+    expect(root.style.getPropertyValue('--drift-x')).toBe('');
+    expect(root.dataset['dim']).toBe('off');
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'screen',
+      on: true,
+    });
+
+    vi.advanceTimersByTime(6000);
+    expect(root.dataset['dim']).toBe('on');
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'screen',
+      on: false,
+    });
+
+    expect(root.dataset['dim']).toBe('off');
+    expect(root.style.getPropertyValue('--drift-x')).toBe('');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('cast receiver errors', () => {
+  it('sends a play failure back to the senders on the namespace', () => {
+    const root = freshRoot();
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    mock.error({
+      detailedErrorCode: 311,
+      reason: 'MEDIA_SRC_NOT_SUPPORTED',
+    });
+
+    expect(mock.sent).toEqual([{
+      namespace: SCREEN_NAMESPACE,
+      senderId: undefined,
+      message: {
+        type: 'error',
+        reason: 'MEDIA_SRC_NOT_SUPPORTED',
+        code: 311,
+      },
+    }]);
   });
 });

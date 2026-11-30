@@ -1,10 +1,23 @@
+import type { FeedEntry } from './feed';
+
 /** The fields of a Cast `MediaInformation` the receiver reads. */
 export interface CastMedia {
   contentId?: string;
   contentType?: string;
   duration?: number | null;
   metadata?: CastMetadata | null;
-  customData?: { backdrop?: string; themeColor?: string } | null;
+  customData?: {
+    backdrop?: string;
+    themeColor?: string;
+    brand?: Brand;
+  } | null;
+}
+
+/** Optional branding the sender passes in `customData.brand`. */
+export interface Brand {
+  name?: string;
+  logoUrl?: string;
+  accent?: string;
 }
 
 export interface CastMetadata {
@@ -26,6 +39,16 @@ export interface NowPlaying {
   backdrop: string;
   /** A plain CSS color, or `''`. */
   themeColor: string;
+  /** The "up next" line, or `null`. */
+  next: { title: string; cover: string } | null;
+  /** The span the progress bar draws, in media seconds, or `null` for the whole media. */
+  range: { start: number; end: number } | null;
+  /** Branding, or `null`. `accent` is `''` when invalid. */
+  brand: {
+    name: string;
+    logoUrl: string;
+    accent: string;
+  } | null;
 }
 
 const PLAIN_COLOR = /^(?:#[0-9a-f]{3,8}|[a-z]+|(?:rgb|hsl)a?\([\d\s.,%/]+\))$/i;
@@ -42,18 +65,54 @@ export function mediaKind(media: CastMedia): 'audio' | 'video' {
     : 'video';
 }
 
-export function nowPlaying(media: CastMedia): NowPlaying {
-  const meta = media.metadata ?? {};
+function plainColor(value: string | undefined): string {
+  return PLAIN_COLOR.test(value ?? '')
+    ? value!
+    : '';
+}
+
+/** The entry's fields over the base; a missing field keeps the base value. */
+export function applyEntry(base: NowPlaying, entry: FeedEntry): NowPlaying {
+  const themeColor = plainColor(entry.themeColor);
 
   return {
+    ...base,
+    title: entry.title ?? base.title,
+    artist: entry.artist ?? base.artist,
+    album: entry.album ?? base.album,
+    cover: entry.cover ?? base.cover,
+    backdrop: entry.backdrop ?? base.backdrop,
+    themeColor: themeColor || base.themeColor,
+    range: entry.range ?? null,
+    next: entry.next?.title
+      ? {
+          title: entry.next.title,
+          cover: entry.next.cover ?? '',
+        }
+      : null,
+  };
+}
+
+export function nowPlaying(media: CastMedia): NowPlaying {
+  const meta = media.metadata ?? {};
+  const brand = media.customData?.brand;
+
+  return {
+    next: null,
+    range: null,
+    brand: brand && (brand.name || brand.logoUrl)
+      ? {
+          name: brand.name ?? '',
+          logoUrl: brand.logoUrl ?? '',
+          accent: plainColor(brand.accent),
+        }
+      : null,
     title: meta.title ?? '',
     artist: meta.artist ?? meta.albumArtist ?? meta.subtitle ?? '',
     album: meta.albumName ?? '',
     cover: meta.images?.[0]?.url ?? '',
     backdrop: media.customData?.backdrop ?? '',
-    themeColor: PLAIN_COLOR.test(media.customData?.themeColor ?? '')
-      ? media.customData!.themeColor!
-      : '',
+    themeColor: plainColor(media.customData?.themeColor),
   };
 }
 

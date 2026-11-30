@@ -35,8 +35,10 @@ function makeFramework(castState: string): {
   contextEvent: (event: string, data: Record<string, unknown>) => void;
   setOptions: ReturnType<typeof vi.fn>;
   sendMessage: ReturnType<typeof vi.fn>;
+  receiverMessage: (namespace: string, message: unknown) => void;
 } {
   const handlers = new Map<string, Set<Listener>>();
+  const messageListeners: Array<[string, (namespace: string, message: unknown) => void]> = [];
   const setOptions = vi.fn();
   const sendMessage = vi.fn(() => Promise.resolve(undefined));
   const context = {
@@ -46,6 +48,9 @@ function makeFramework(castState: string): {
       loadMedia: vi.fn(() => Promise.resolve(undefined)),
       getCastDevice: () => ({ friendlyName: 'Test TV' }),
       sendMessage,
+      addMessageListener: (namespace: string, fn: (namespace: string, message: unknown) => void) => {
+        messageListeners.push([namespace, fn]);
+      },
     }),
     getCastState: () => castState,
     addEventListener: (event: string, fn: Listener) => {
@@ -76,6 +81,13 @@ function makeFramework(castState: string): {
         SESSION_RESUMED: 'SESSION_RESUMED',
         SESSION_ENDED: 'SESSION_ENDED',
       },
+    },
+    receiverMessage(namespace: string, message: unknown) {
+      for (const [ns, fn] of messageListeners) {
+        if (ns === namespace) {
+          fn(namespace, message);
+        }
+      }
     },
     contextEvent(event: string, data: Record<string, unknown>) {
       for (const fn of [...handlers.get(event) ?? []]) {
@@ -222,6 +234,59 @@ describe('CastSenderPlugin loads the Cast SDK and reports availability', () => {
     await flush();
 
     expect(fake.sendMessage).toHaveBeenCalledWith(CAST_RECEIVER_NAMESPACE, { type: 'screen', on: true });
+  });
+
+  it('sends a metadata feed and a live entry to the receiver, and nothing without a session', async () => {
+    const fake = makeFramework('NOT_CONNECTED');
+
+    globalScope['cast'] = { framework: fake.framework };
+    globalScope['chrome'] = { cast: { media: {}, AutoJoinPolicy: {} } };
+    const { plugin } = mount();
+    const entries = [{
+      at: 0,
+      title: 'One',
+      range: { start: 0, end: 90 },
+    }, { at: 90, title: 'Two' }];
+
+    await flush();
+    plugin.feed(entries);
+    plugin.pushLive({ title: 'On air' });
+    expect(fake.sendMessage).not.toHaveBeenCalled();
+
+    fake.contextEvent('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
+    await flush();
+    plugin.feed(entries);
+    plugin.pushLive({ title: 'On air' });
+
+    expect(fake.sendMessage).toHaveBeenNthCalledWith(1, CAST_RECEIVER_NAMESPACE, { type: 'feed', entries });
+    expect(fake.sendMessage).toHaveBeenNthCalledWith(2, CAST_RECEIVER_NAMESPACE, { type: 'live', entry: { title: 'On air' } });
+  });
+
+  it('emits cast:error with the reason when the receiver reports a failure', async () => {
+    const fake = makeFramework('NOT_CONNECTED');
+
+    globalScope['cast'] = { framework: fake.framework };
+    globalScope['chrome'] = { cast: { media: {}, AutoJoinPolicy: {} } };
+    const { player } = mount();
+    const errors: Array<{ error: Error; reason: string }> = [];
+
+    player.on('plugin:cast-sender:cast:error' as never, (data: unknown) => { errors.push(data as never); });
+    await flush();
+    fake.contextEvent('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
+    await flush();
+
+    fake.receiverMessage(CAST_RECEIVER_NAMESPACE, JSON.stringify({
+      type: 'error',
+      reason: 'MEDIA_SRC_NOT_SUPPORTED',
+      code: 311,
+    }));
+
+    fake.receiverMessage(CAST_RECEIVER_NAMESPACE, { type: 'error', reason: 'LOAD_FAILED' });
+    fake.receiverMessage(CAST_RECEIVER_NAMESPACE, 'not json');
+    fake.receiverMessage(CAST_RECEIVER_NAMESPACE, { type: 'screen' });
+
+    expect(errors.map((entry) => entry.reason)).toEqual(['MEDIA_SRC_NOT_SUPPORTED', 'LOAD_FAILED']);
+    expect(errors[0]!.error.message).toBe('MEDIA_SRC_NOT_SUPPORTED');
   });
 
   it('survives a receiver that rejects the screen message', async () => {

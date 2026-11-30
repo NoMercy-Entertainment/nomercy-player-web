@@ -1,7 +1,8 @@
 import type { NowPlaying } from './media';
 import { formatClock } from './media';
 
-type Part = 'backdrop' | 'tint' | 'cover' | 'title' | 'artist' | 'album' | 'fill' | 'time';
+type Part = 'backdrop' | 'tint' | 'cover' | 'title' | 'artist' | 'album' | 'fill' | 'time' |
+  'next' | 'next-cover' | 'next-title' | 'brand' | 'brand-logo' | 'brand-name';
 
 /** The now-playing block: plain elements, no animation, no gradients (Chromecast hardware is weak). */
 export class NowPlayingView {
@@ -31,6 +32,18 @@ export class NowPlayingView {
     this.add(bar, 'fill', 'div');
     this.element.append(bar);
     this.add(this.element, 'time', 'div');
+
+    const next = this.add(this.element, 'next', 'div');
+
+    this.add(next, 'next-cover', 'img');
+    this.add(next, 'next-title', 'div');
+    next.hidden = true;
+
+    const brand = this.add(this.element, 'brand', 'div');
+
+    this.add(brand, 'brand-logo', 'img');
+    this.add(brand, 'brand-name', 'div');
+    brand.hidden = true;
     root.append(this.element);
   }
 
@@ -42,10 +55,25 @@ export class NowPlayingView {
     this.image('cover', info.cover);
     this.image('backdrop', info.backdrop);
 
-    if (info.themeColor === '') {
+    this.accent(info.themeColor || info.brand?.accent || '');
+
+    const next = this.parts.get('next')!;
+
+    next.hidden = info.next === null;
+    this.set('next-title', info.next?.title ?? '');
+    this.image('next-cover', info.next?.cover ?? '');
+
+    this.parts.get('brand')!.hidden = info.brand === null;
+    this.set('brand-name', info.brand?.name ?? '');
+    this.image('brand-logo', info.brand?.logoUrl ?? '');
+  }
+
+  /** Sets the accent color, or the default for `''`. */
+  accent(color: string): void {
+    if (color === '') {
       this.root.style.removeProperty('--accent');
     } else {
-      this.root.style.setProperty('--accent', info.themeColor);
+      this.root.style.setProperty('--accent', color);
     }
   }
 
@@ -65,23 +93,29 @@ export class NowPlayingView {
     }
   }
 
-  /** Redraws at most once per whole second. */
-  progress(current: number, duration: number): void {
+  /** Redraws at most once per whole second. A `range` draws that span of the media instead of the whole. */
+  progress(current: number, duration: number, range: { start: number; end: number } | null = null): void {
     const second = Math.floor(current);
 
     if (second === this.drawnSecond) return;
 
     this.drawnSecond = second;
 
-    const percent = duration > 0
-      ? Math.min(100, (current / duration) * 100)
+    const position = range
+      ? Math.min(Math.max(current - range.start, 0), range.end - range.start)
+      : current;
+    const span = range
+      ? range.end - range.start
+      : duration;
+    const percent = span > 0
+      ? Math.min(100, (position / span) * 100)
       : 0;
 
     this.parts.get('fill')!.style.width = `${Number(percent.toFixed(1))}%`;
 
-    this.set('time', duration > 0
-      ? `${formatClock(current)} / ${formatClock(duration)}`
-      : formatClock(current));
+    this.set('time', span > 0
+      ? `${formatClock(position)} / ${formatClock(span)}`
+      : formatClock(position));
   }
 
   /** Forgets the drawn second so the next progress call draws. */
@@ -89,12 +123,14 @@ export class NowPlayingView {
     this.drawnSecond = -1;
   }
 
-  private add(parent: HTMLElement, part: Part, tag: string): void {
+  private add(parent: HTMLElement, part: Part, tag: string): HTMLElement {
     const element = parent.ownerDocument.createElement(tag);
 
     element.dataset['part'] = part;
     this.parts.set(part, element);
     parent.append(element);
+
+    return element;
   }
 
   private set(part: Part, value: string): void {

@@ -753,6 +753,28 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       expect(info.customData).toEqual({ backdrop: 'https://example.com/back.jpg', themeColor: '#3366aa' });
     });
 
+    it('carries the brand option in customData on load', async () => {
+      buildFakeSdk();
+
+      const player = makeStubPlayer() as ReturnType<typeof makeStubPlayer> & { item: () => Record<string, string> };
+
+      player.item = () => ({ url: 'https://example.com/track.mp3' });
+
+      const brand = {
+        name: 'Example FM',
+        logoUrl: 'https://example.com/logo.png',
+        accent: '#cc5500',
+      };
+      const plugin = wirePluginForPlayer(player, { brand });
+
+      await plugin.connect();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      const info = (fakeSdk.session.loadMedia.mock.calls[0]![0] as { mediaInfo: { customData?: unknown } }).mediaInfo;
+
+      expect(info.customData).toEqual({ brand });
+    });
+
     it('sends no customData on load when the item has neither field', async () => {
       buildFakeSdk();
 

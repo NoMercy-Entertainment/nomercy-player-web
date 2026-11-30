@@ -1,5 +1,10 @@
-import type { CastMedia } from './media';
-import { mediaKind, nowPlaying } from './media';
+import type { BurnInOptions } from './burnIn';
+import type { FeedEntry } from './feed';
+import type { CastMedia, NowPlaying } from './media';
+import { BurnInGuard } from './burnIn';
+import { dominantColor } from './color';
+import { activeEntry, parseFeedMessage } from './feed';
+import { applyEntry, mediaKind, nowPlaying } from './media';
 import { NowPlayingView } from './nowPlayingView';
 import { parseScreenMessage, SCREEN_NAMESPACE } from './protocol';
 
@@ -16,13 +21,14 @@ export interface CastLike {
           getDurationSec: () => number;
         };
         addCustomMessageListener: (namespace: string, handler: Handler) => void;
+        sendCustomMessage: (namespace: string, senderId: string | undefined, message: unknown) => void;
         getDeviceCapabilities: () => Record<string, boolean> | null;
         start: (options: unknown) => void;
       };
     };
     CastReceiverOptions: new () => { customNamespaces?: Record<string, string> };
     messages: { MessageType: { LOAD: string; QUEUE_UPDATE: string } };
-    events: { EventType: { TIME_UPDATE: string } };
+    events: { EventType: { TIME_UPDATE: string; ERROR: string } };
     system: {
       MessageType: { JSON: string };
       DeviceCapabilities: { DISPLAY_SUPPORTED: string };
@@ -33,6 +39,10 @@ export interface CastLike {
 export interface ReceiverOptions {
   /** Start with the now-playing view on. Default `false`: dark until a screen message asks for it. */
   screen?: boolean;
+  /** Burn-in guard while the view is lit; `false` turns it off. */
+  burnIn?: BurnInOptions | false;
+  /** Picks an accent from a cover URL (`null` when it cannot). Default: a small canvas sample. */
+  pickColor?: (url: string) => Promise<string | null>;
 }
 
 interface QueueItem {
@@ -49,9 +59,20 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   const hasDisplay = capabilities?.[framework.system.DeviceCapabilities.DISPLAY_SUPPORTED] !== false;
   const player = root.querySelector<HTMLElement>('cast-media-player');
   const view = new NowPlayingView(root);
+  const guard = options.burnIn === false
+    ? null
+    : new BurnInGuard(root, options.burnIn);
+  const pickColor = options.pickColor ?? ((url: string) => dominantColor.fromUrl(url));
+  const picked = new Map<string, string | null>();
   let current: CastMedia | null = null;
   let duration = 0;
   let screen = hasDisplay && options.screen === true;
+  let feed: FeedEntry[] = [];
+  let live: FeedEntry | null = null;
+  let applied = -1;
+  let clock = 0;
+  let range: NowPlaying['range'] = null;
+  let shownCover = '';
 
   const render = (): void => {
     const kind = current === null
@@ -69,18 +90,90 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     }
 
     view.element.hidden = !hasDisplay || kind !== 'audio';
+
+    if (screen && kind === 'audio') {
+      guard?.start();
+    } else {
+      guard?.stop();
+    }
+  };
+
+  const accentFromCover = (info: NowPlaying): void => {
+    shownCover = info.cover;
+
+    if (info.themeColor || info.brand?.accent || info.cover === '') return;
+
+    const url = info.cover;
+
+    const apply = (color: string | null): void => {
+      if (color !== null && shownCover === url) {
+        view.accent(color);
+      }
+    };
+
+    if (picked.has(url)) {
+      apply(picked.get(url) ?? null);
+
+      return;
+    }
+
+    void pickColor(url).then((color) => {
+      picked.set(url, color);
+      apply(color);
+    });
+  };
+
+  const show = (): void => {
+    if (!hasDisplay || current === null) return;
+
+    const base = nowPlaying(current);
+    const entry = live ?? feed[applied];
+    const info = entry
+      ? applyEntry(base, entry)
+      : base;
+
+    range = info.range;
+    view.reset();
+    view.show(info);
+    accentFromCover(info);
+    guard?.poke();
+  };
+
+  const reportError = (reason: string, code?: number): void => {
+    try {
+      context.sendCustomMessage(SCREEN_NAMESPACE, undefined, code === undefined
+        ? {
+            type: 'error',
+            reason,
+          }
+        : {
+            type: 'error',
+            reason,
+            code,
+          });
+    } catch { /* no sender connected: drop. */ }
   };
 
   playerManager.setMessageInterceptor(framework.messages.MessageType.LOAD, (request) => {
-    current = request.media ?? null;
-    duration = current?.duration ?? 0;
-    view.reset();
+    try {
+      const previous = current;
 
-    if (hasDisplay && current) {
-      view.show(nowPlaying(current));
+      current = request.media ?? null;
+      duration = current?.duration ?? 0;
+
+      if (current?.contentId !== previous?.contentId) {
+        feed = [];
+        live = null;
+        applied = -1;
+      }
+
+      show();
+      render();
+    } catch (error) {
+      reportError(error instanceof Error
+        ? error.message
+        : 'load-failed');
     }
-
-    render();
 
     return request;
   });
@@ -103,9 +196,7 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
         },
       };
 
-      if (hasDisplay) {
-        view.show(nowPlaying(current));
-      }
+      show();
     }
 
     return request;
@@ -114,16 +205,52 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   playerManager.addEventListener(framework.events.EventType.TIME_UPDATE, (event) => {
     if (!hasDisplay || current === null) return;
 
-    view.progress(event.currentMediaTime ?? 0, duration || playerManager.getDurationSec());
+    clock = event.currentMediaTime ?? 0;
+
+    const index = activeEntry(feed, clock);
+
+    if (live === null && index !== applied) {
+      applied = index;
+      show();
+    }
+
+    view.progress(clock, duration || playerManager.getDurationSec(), range);
+  });
+
+  playerManager.addEventListener(framework.events.EventType.ERROR, (event) => {
+    const code = typeof event?.detailedErrorCode === 'number'
+      ? event.detailedErrorCode
+      : undefined;
+
+    reportError(String(event?.reason ?? (code === undefined
+      ? 'unknown'
+      : `error-${code}`)), code);
   });
 
   context.addCustomMessageListener(SCREEN_NAMESPACE, (event) => {
+    if (!hasDisplay) return;
+
     const on = parseScreenMessage(event.data);
 
-    if (on === null || !hasDisplay) return;
+    if (on !== null) {
+      screen = on;
+      render();
+      guard?.poke();
 
-    screen = on;
-    render();
+      return;
+    }
+
+    const message = parseFeedMessage(event.data);
+
+    if (message?.type === 'feed') {
+      feed = message.entries;
+      live = null;
+      applied = activeEntry(feed, clock);
+      show();
+    } else if (message?.type === 'live') {
+      live = message.entry;
+      show();
+    }
   });
 
   const startOptions = new framework.CastReceiverOptions();

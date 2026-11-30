@@ -38,6 +38,46 @@ cast.screen(false); // back to dark
 
 A playlist item (or a `MediaSessionPlugin` metadata write) may carry `backdrop` (an image URL) and `themeColor` (a plain CSS color). The sender puts both in `MediaInfo.customData` on LOAD and on the in-place follow-up. The receiver shows the backdrop dimmed behind the now-playing view, and uses the color for the progress bar and a faint tint. A `QUEUE_UPDATE` with new values changes them in place. When a value is missing or is not a plain color, the receiver keeps its dark default.
 
+## Metadata feed
+
+For a mix, a radio or a stream, the sender gives the receiver timed entries. The receiver applies each entry on its own media clock, so titles keep changing while the phone sleeps. The receiver never works out tracks: the sender says where each one starts and ends.
+
+```ts
+cast.feed([
+  {
+    at: 0, // media seconds where the entry starts
+    title: 'Song A',
+    artist: 'Artist A',
+    album: 'Album A',
+    cover: 'https://media.example.com/a.jpg',
+    backdrop: 'https://media.example.com/a-back.jpg',
+    themeColor: '#aa3366',
+    range: { start: 0, end: 214 }, // the progress bar draws this span
+    next: { title: 'Song B', cover: 'https://media.example.com/b.jpg' }, // small "Up next" line
+  },
+  { at: 214, title: 'Song B', range: { start: 214, end: 390 } },
+]);
+
+cast.pushLive({ title: 'Now on air', artist: 'Host' }); // a live stream: show this entry now
+```
+
+- A missing field keeps the value from the load. Without `range` the progress bar shows the media time.
+- `feed()` replaces an earlier feed. A live entry stays until the next live entry, a new feed or a load of another item. A load of another item clears both.
+- Without a `themeColor` (entry, load or brand accent) the receiver samples the cover on a 16 by 16 canvas and uses the dominant color. A cover without CORS headers cannot be read: the receiver keeps its default.
+- While the view is lit, the block drifts a few pixels every 30 seconds and dims after 5 minutes without a change. Both stop in the dark state. `startReceiver(cast, root, { burnIn: { driftMs, dimAfterMs, driftPx } })` tunes them, `burnIn: false` turns them off.
+
+## Branding
+
+Pass `brand` to the cast-sender plugin. It travels in `customData.brand` on every load. The receiver shows the name and logo small in a corner, and uses `accent` when no `themeColor` is set.
+
+```ts
+{ brand: { name: 'Example FM', logoUrl: 'https://media.example.com/logo.png', accent: '#cc5500' } }
+```
+
+## Errors
+
+A load or play failure on the receiver goes back to the sender as `{ "type": "error", "reason": "MEDIA_SRC_NOT_SUPPORTED", "code": 311 }` (`code` is CAF's detailed error code when it has one). The cast-sender plugin emits `cast:error` with `{ error, reason }`.
+
 ## Protocol
 
 Standard Cast messages (LOAD, play, pause, seek, volume, stop, `QUEUE_UPDATE`) are handled by CAF. One custom namespace is added:
@@ -46,6 +86,9 @@ Standard Cast messages (LOAD, play, pause, seek, volume, stop, `QUEUE_UPDATE`) a
 |---|---|---|
 | `urn:x-cast:entertainment.nomercy.player` | `{ "type": "screen", "on": true }` | now-playing view on |
 | same | `{ "type": "screen", "on": false }` | back to dark |
+| same | `{ "type": "feed", "entries": [...] }` | timed metadata, see above |
+| same | `{ "type": "live", "entry": {...} }` | show one entry now |
+| same, receiver to sender | `{ "type": "error", "reason": "...", "code": 311 }` | a load or play failure |
 
 The sender's `CAST_RECEIVER_NAMESPACE` (core, `plugins/cast-sender`) and this package's `SCREEN_NAMESPACE` are the same string. A video item always uses the full-screen player, whatever the screen flag says. An item is audio when its content type starts with `audio/` or its metadata type is a music track. Anything else goes to CAF's player.
 

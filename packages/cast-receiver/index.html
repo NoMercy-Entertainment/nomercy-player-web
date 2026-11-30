@@ -59,6 +59,48 @@
       body[data-screen='off'] [data-part='now-playing'] {
         visibility: hidden;
       }
+      [data-part='now-playing'] > :not([data-part='backdrop']):not([data-part='tint']) {
+        transform: translate(var(--drift-x, 0), var(--drift-y, 0));
+        transition: transform 4s linear;
+      }
+      body[data-dim='on'] [data-part='now-playing'] {
+        opacity: 0.35;
+      }
+      [data-part='next'][hidden],
+      [data-part='brand'][hidden],
+      [data-part='next-cover'][hidden],
+      [data-part='brand-logo'][hidden] {
+        display: none;
+      }
+      [data-part='next'] {
+        display: flex;
+        align-items: center;
+        gap: 1.5vh;
+        margin-top: 3vh;
+        font-size: 2.2vh;
+      }
+      [data-part='next']::before {
+        content: 'Up next';
+        opacity: 0.7;
+      }
+      [data-part='next-cover'] {
+        width: 4vh;
+        height: 4vh;
+        object-fit: cover;
+      }
+      [data-part='brand'] {
+        position: absolute;
+        top: 4vh;
+        left: 4vw;
+        display: flex;
+        align-items: center;
+        gap: 1.2vh;
+        font-size: 2vh;
+      }
+      [data-part='brand-logo'] {
+        height: 3.5vh;
+        width: auto;
+      }
       [data-part='cover'] {
         width: 30vh;
         height: 30vh;

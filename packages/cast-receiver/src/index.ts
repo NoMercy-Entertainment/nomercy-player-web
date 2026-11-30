@@ -1,6 +1,11 @@
+export type { BurnInOptions } from './burnIn';
+export { dominantColor } from './color';
+export type { FeedEntry, FeedMessage } from './feed';
+export { activeEntry, parseFeedMessage } from './feed';
 export type { CastMedia, CastMetadata, NowPlaying } from './media';
 export { formatClock, mediaKind, nowPlaying } from './media';
+export type { Brand } from './media';
 export { parseScreenMessage, SCREEN_NAMESPACE } from './protocol';
-export type { ScreenMessage } from './protocol';
+export type { ErrorMessage, ScreenMessage } from './protocol';
 export { startReceiver } from './receiver';
 export type { CastLike, ReceiverOptions } from './receiver';

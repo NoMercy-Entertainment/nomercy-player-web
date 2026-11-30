@@ -60,6 +60,28 @@ export const DEFAULT_CAST_RECEIVER_APP_ID = 'CC1AD845';
 /** The custom message namespace of the library's cast receiver (`@nomercy-entertainment/nomercy-cast-receiver`). */
 export const CAST_RECEIVER_NAMESPACE = 'urn:x-cast:entertainment.nomercy.player';
 
+/** Branding for the library receiver, passed in `customData.brand` on load. */
+export interface CastBrand {
+  name?: string;
+  logoUrl?: string;
+  /** A plain CSS color. */
+  accent?: string;
+}
+
+/** One timed entry the receiver applies on its media clock. `at` and `range` are media seconds. */
+export interface CastFeedEntry {
+  at?: number;
+  title?: string;
+  artist?: string;
+  album?: string;
+  cover?: string;
+  backdrop?: string;
+  themeColor?: string;
+  range?: { start: number; end: number };
+  /** The small "up next" line. */
+  next?: { title?: string; cover?: string };
+}
+
 /** Options for {@link CastSenderPlugin}. */
 export interface CastSenderOptions {
   /** Chromecast app id. */
@@ -70,6 +92,8 @@ export interface CastSenderOptions {
   customReceiverNamespace?: string;
   /** Ask the receiver for its screen right after the session starts: `true` on, `false` dark. Default: send nothing. */
   screen?: boolean;
+  /** Branding the library receiver shows small (name, logo) and uses as the accent when no theme color is set. Sent with every load. */
+  brand?: CastBrand;
   /**
    * Resume local playback after the receiver disconnects, restoring the
    * receiver's last `currentTime` and play/pause state. Default `true`.
@@ -113,7 +137,8 @@ export interface CastSenderEvents {
   'cast:availability': { available: boolean };
   'cast:connected': { deviceName: string };
   'cast:disconnected': void;
-  'cast:error': { error: Error };
+  /** `reason` is set when the receiver reported the failure (a load or play error on the TV). */
+  'cast:error': { error: Error; reason?: string };
   'cast:remote-state': { time: number; state: 'playing' | 'paused' | 'buffering' };
   'cast:media-changed': { contentId: string };
   unsupported: { reason: string };
@@ -158,6 +183,7 @@ interface CastSessionLike {
   getCastDevice?: () => { friendlyName?: string };
   getMediaSession?: () => null | CastMediaSessionLike;
   sendMessage?: (namespace: string, message: unknown) => Promise<unknown> | void;
+  addMessageListener?: (namespace: string, listener: (namespace: string, message: unknown) => void) => void;
 }
 
 /** The slice of the SDK's `chrome.cast.media.Media` the now-playing follow-up reads. */
@@ -400,17 +426,63 @@ export class CastSenderPlugin<
 
   /** Ask the receiver for its screen (`true`) or dark (`false`); a no-op without a session or on a receiver that ignores the namespace. */
   screen(on: boolean): void {
+    this.sendToReceiver({
+      type: 'screen',
+      on,
+    });
+  }
+
+  /** Gives the receiver timed entries; it follows its own media clock, so titles change while this device sleeps. */
+  feed(entries: readonly CastFeedEntry[]): void {
+    this.sendToReceiver({
+      type: 'feed',
+      entries,
+    });
+  }
+
+  /** Shows one entry on the receiver now, for a live stream whose metadata rotates. A no-op without a session. */
+  pushLive(entry: CastFeedEntry): void {
+    this.sendToReceiver({
+      type: 'live',
+      entry,
+    });
+  }
+
+  private sendToReceiver(message: unknown): void {
     const session = this.castContext()?.getCurrentSession?.();
     const namespace = this.opts?.customReceiverNamespace ?? CAST_RECEIVER_NAMESPACE;
 
     if (!this.connected || !session?.sendMessage) return;
 
     try {
-      void Promise.resolve(session.sendMessage(namespace, {
-        type: 'screen',
-        on,
-      })).catch(() => {});
+      void Promise.resolve(session.sendMessage(namespace, message)).catch(() => {});
     } catch { /* receiver gone: drop. */ }
+  }
+
+  /** Turns a receiver error message on the library namespace into `cast:error`. */
+  private listenToReceiver(session: CastSessionLike | null | undefined): void {
+    const namespace = this.opts?.customReceiverNamespace ?? CAST_RECEIVER_NAMESPACE;
+
+    session?.addMessageListener?.(namespace, (_namespace, raw) => {
+      let message: unknown = raw;
+
+      if (typeof raw === 'string') {
+        try {
+          message = JSON.parse(raw);
+        } catch {
+          return;
+        }
+      }
+
+      const { type, reason } = (message ?? {}) as { type?: unknown; reason?: unknown };
+
+      if (type !== 'error' || typeof reason !== 'string') return;
+
+      this.emit('cast:error', {
+        error: new Error(reason),
+        reason,
+      });
+    });
   }
 
   /** The connected device's name, or `null` when no session is active. */
@@ -715,6 +787,7 @@ export class CastSenderPlugin<
     this.routed = this.routesPlayback();
     this.attachRemoteListeners();
     this.emit('cast:connected', { deviceName: this.device });
+    this.listenToReceiver(session);
 
     if (this.opts?.screen !== undefined) {
       this.screen(this.opts.screen);
@@ -1078,9 +1151,21 @@ export class CastSenderPlugin<
     return this.defaultContentType();
   }
 
-  /** The optional `backdrop` (image URL) and `themeColor` (CSS color) for the receiver, or `undefined` when neither is set. */
-  private receiverCustomData(source: { backdrop?: string; themeColor?: string }): undefined | { backdrop?: string; themeColor?: string } {
-    const data: { backdrop?: string; themeColor?: string } = {};
+  /** The optional `backdrop` (image URL), `themeColor` (CSS color) and `brand` for the receiver, or `undefined` when none is set. */
+  private receiverCustomData(source: { backdrop?: string; themeColor?: string }): undefined | {
+    backdrop?: string;
+    themeColor?: string;
+    brand?: CastBrand;
+  } {
+    const data: {
+      backdrop?: string;
+      themeColor?: string;
+      brand?: CastBrand;
+    } = {};
+
+    if (this.opts?.brand) {
+      data.brand = this.opts.brand;
+    }
 
     if (source.backdrop) {
       data.backdrop = source.backdrop;

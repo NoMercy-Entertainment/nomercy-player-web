@@ -7,6 +7,13 @@ export interface ScreenMessage {
   on: boolean;
 }
 
+/** Receiver to sender, on the same namespace: a load or play failure. `code` is the CAF detailed error code when there is one. */
+export interface ErrorMessage {
+  type: 'error';
+  reason: string;
+  code?: number;
+}
+
 /** Returns the requested screen state, or `null` when the data is not a screen message. */
 export function parseScreenMessage(data: unknown): boolean | null {
   if (typeof data !== 'object' || data === null)
