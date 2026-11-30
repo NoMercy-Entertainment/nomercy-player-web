@@ -54,14 +54,22 @@ import nlBundle from './i18n/nl';
  * can wire `cast:*` events before the SDK loads.
  */
 
+/** The receiver app id used when neither the plugin nor the player options name one. One line to switch the library default. */
+export const DEFAULT_CAST_RECEIVER_APP_ID = 'CC1AD845';
+
+/** The custom message namespace of the library's cast receiver (`@nomercy-entertainment/nomercy-cast-receiver`). */
+export const CAST_RECEIVER_NAMESPACE = 'urn:x-cast:entertainment.nomercy.player';
+
 /** Options for {@link CastSenderPlugin}. */
 export interface CastSenderOptions {
   /** Chromecast app id. */
   chromecastAppId?: string;
   /** Whether AirPlay is allowed (Safari only). */
   enableAirPlay?: boolean;
-  /** Custom receiver namespace for messages. */
+  /** Custom receiver namespace for messages. Default {@link CAST_RECEIVER_NAMESPACE}. */
   customReceiverNamespace?: string;
+  /** Ask the receiver for its screen right after the session starts: `true` on, `false` dark. Default: send nothing. */
+  screen?: boolean;
   /**
    * Resume local playback after the receiver disconnects, restoring the
    * receiver's last `currentTime` and play/pause state. Default `true`.
@@ -149,6 +157,7 @@ interface CastSessionLike {
   getSessionId?: () => string;
   getCastDevice?: () => { friendlyName?: string };
   getMediaSession?: () => null | CastMediaSessionLike;
+  sendMessage?: (namespace: string, message: unknown) => Promise<unknown> | void;
 }
 
 /** The slice of the SDK's `chrome.cast.media.Media` the now-playing follow-up reads. */
@@ -389,6 +398,21 @@ export class CastSenderPlugin<
     return this.available;
   }
 
+  /** Ask the receiver for its screen (`true`) or dark (`false`); a no-op without a session or on a receiver that ignores the namespace. */
+  screen(on: boolean): void {
+    const session = this.castContext()?.getCurrentSession?.();
+    const namespace = this.opts?.customReceiverNamespace ?? CAST_RECEIVER_NAMESPACE;
+
+    if (!this.connected || !session?.sendMessage) return;
+
+    try {
+      void Promise.resolve(session.sendMessage(namespace, {
+        type: 'screen',
+        on,
+      })).catch(() => {});
+    } catch { /* receiver gone: drop. */ }
+  }
+
   /** The connected device's name, or `null` when no session is active. */
   deviceName(): string | null {
     return this.device;
@@ -599,8 +623,7 @@ export class CastSenderPlugin<
       ctx.setOptions?.({
         receiverApplicationId: opts.chromecastAppId ??
           this.playerCastConfig()?.receiverApplicationId ??
-          chromeCast?.media?.DEFAULT_MEDIA_RECEIVER_APP_ID ??
-          'CC1AD845',
+          DEFAULT_CAST_RECEIVER_APP_ID,
         autoJoinPolicy: chromeCast?.AutoJoinPolicy?.ORIGIN_SCOPED,
         resumeSavedSession: this.playerCastConfig()?.resumeSavedSession ?? true,
       });
@@ -692,6 +715,10 @@ export class CastSenderPlugin<
     this.routed = this.routesPlayback();
     this.attachRemoteListeners();
     this.emit('cast:connected', { deviceName: this.device });
+
+    if (this.opts?.screen !== undefined) {
+      this.screen(this.opts.screen);
+    }
 
     if (!this.routed) {
       void this.forwardCurrent(this.player.time());
@@ -1051,6 +1078,23 @@ export class CastSenderPlugin<
     return this.defaultContentType();
   }
 
+  /** The optional `backdrop` (image URL) and `themeColor` (CSS color) for the receiver, or `undefined` when neither is set. */
+  private receiverCustomData(source: { backdrop?: string; themeColor?: string }): undefined | { backdrop?: string; themeColor?: string } {
+    const data: { backdrop?: string; themeColor?: string } = {};
+
+    if (source.backdrop) {
+      data.backdrop = source.backdrop;
+    }
+
+    if (source.themeColor) {
+      data.themeColor = source.themeColor;
+    }
+
+    return Object.keys(data).length > 0
+      ? data
+      : undefined;
+  }
+
   /** Update the cast item in place (no reload) while the session plays this player's media. */
   private followNowPlaying(meta: MediaSessionMetadata): void {
     if (!this.connected || this.lastSentContentId === null) return;
@@ -1074,6 +1118,12 @@ export class CastSenderPlugin<
       info.metadata = this.nowPlayingMetadata(meta, ctors);
       info.streamType = playing.streamType ?? ctors.StreamType.BUFFERED;
       info['duration'] = playing.duration;
+
+      const customData = this.receiverCustomData(meta);
+
+      if (customData) {
+        info['customData'] = customData;
+      }
 
       const item = new QueueItem(info);
 
@@ -1123,6 +1173,12 @@ export class CastSenderPlugin<
       const metadata = await this.buildMetadata(item, ctors);
 
       mediaInfo.metadata = metadata;
+
+      const customData = this.receiverCustomData(item as { backdrop?: string; themeColor?: string });
+
+      if (customData) {
+        mediaInfo['customData'] = customData;
+      }
 
       mediaInfo.streamType = opts.live
         ? ctors.StreamType.LIVE

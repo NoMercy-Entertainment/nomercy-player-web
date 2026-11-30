@@ -140,7 +140,7 @@ player.addPlugin(AudioGraphPlugin).addPlugin(EqualizerPlugin);
 | `ScrobblePlugin` | Reports listens to an `IScrobbler` backend after a threshold, and does nothing until you supply one. |
 | `MediaSessionPlugin` | Fills the OS Now Playing text and lock-screen controls from the current track, and emits `plugin:media-session:metadata` on every write. |
 | `KeyHandlerPlugin` | Keyboard bindings, with `n`, `p`, `r` and `s` added for next, previous, repeat and shuffle. |
-| `CastSenderPlugin` | Chromecast sender with audio metadata. The cast item follows `MediaSessionPlugin` metadata writes in place, with no reload. |
+| `CastSenderPlugin` | Chromecast sender with audio metadata. The cast item follows `MediaSessionPlugin` metadata writes in place, with no reload. An item or metadata write may carry `backdrop` (image URL) and `themeColor` (CSS color); both go to the receiver in `customData`. `screen(on)` asks the receiver for its now-playing screen. |
 | `AudioGraphPlugin` | Owns the `AudioContext` and the signal chain the audio plugins share. |
 | `EqualizerPlugin` | Ten peaking filters and a pre-gain, with presets. Needs `AudioGraphPlugin`. |
 | `MixerPlugin` | Master gain in decibels and stereo pan. |

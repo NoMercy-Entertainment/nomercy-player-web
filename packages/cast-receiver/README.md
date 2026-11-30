@@ -1,0 +1,79 @@
+# @nomercy-entertainment/nomercy-cast-receiver
+
+The default Google Cast web receiver for the NoMercy player trio. One small static page, plain TypeScript and the CAF receiver SDK. No framework, no NoMercy server, no login.
+
+- **Audio:** dark and screen-less by default. The page stays black while the audio plays. A sender can ask for a minimal now-playing view (cover, title, artist, album, progress) and send it back to dark.
+- **Video:** plays full screen through CAF's own `<cast-media-player>`.
+- **Audio-only Cast devices:** supported. The receiver draws nothing there.
+- **Now playing follows the sender:** a `QUEUE_UPDATE` that carries new metadata for the current item updates the view in place, with no reload. Google's Default Media Receiver ignores that message.
+
+## Use it
+
+Serve the built folder from any HTTPS host and register its URL in the Google Cast console (see below).
+
+```sh
+yarn workspace @nomercy-entertainment/nomercy-cast-receiver run build
+# the static site is in packages/cast-receiver/dist (index.html + one small bundle)
+```
+
+Open the page with `?screen=on` to start with the now-playing view visible instead of dark.
+
+Then point the sender at the registered app id. A consumer uses only the published player API:
+
+```ts
+// CastSenderPlugin options
+{
+  chromecastAppId: '<your receiver app id>',
+  screen: true, // optional: ask for the now-playing view when a session starts
+}
+
+// at runtime, on the CastSenderPlugin instance
+cast.screen(true);  // now-playing view on
+cast.screen(false); // back to dark
+```
+
+`screen()` is a no-op without a session, and a receiver that does not know the namespace ignores it.
+
+## Backdrop and theme color
+
+A playlist item (or a `MediaSessionPlugin` metadata write) may carry `backdrop` (an image URL) and `themeColor` (a plain CSS color). The sender puts both in `MediaInfo.customData` on LOAD and on the in-place follow-up. The receiver shows the backdrop dimmed behind the now-playing view, and uses the color for the progress bar and a faint tint. A `QUEUE_UPDATE` with new values changes them in place. When a value is missing or is not a plain color, the receiver keeps its dark default.
+
+## Protocol
+
+Standard Cast messages (LOAD, play, pause, seek, volume, stop, `QUEUE_UPDATE`) are handled by CAF. One custom namespace is added:
+
+| Namespace | Message | Effect |
+|---|---|---|
+| `urn:x-cast:entertainment.nomercy.player` | `{ "type": "screen", "on": true }` | now-playing view on |
+| same | `{ "type": "screen", "on": false }` | back to dark |
+
+The sender's `CAST_RECEIVER_NAMESPACE` (core, `plugins/cast-sender`) and this package's `SCREEN_NAMESPACE` are the same string. A video item always uses the full-screen player, whatever the screen flag says. An item is audio when its content type starts with `audio/` or its metadata type is a music track. Anything else goes to CAF's player.
+
+## What a web receiver can and cannot do
+
+Sources are the Google Cast developer docs, read on 2026-11-30.
+
+- **Custom messages work.** A receiver listens with `context.addCustomMessageListener(namespace, handler)` and the namespace must be declared in `CastReceiverOptions.customNamespaces` before `context.start()`. [Core features: custom messages](https://developers.google.com/cast/docs/web_receiver/core_features), [CastReceiverOptions](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.CastReceiverOptions).
+- **A receiver cannot switch the TV on or off.** The docs list no CEC, HDMI power or screen control for a web receiver. The page is a web page on the Cast device. It can only draw black or draw content. The TV and CEC behavior belongs to the Cast device and the TV, not to this app. What "screen on" does here is switch the now-playing view on. Whether a sleeping TV wakes for a new cast session is the Cast device's own behavior: not documented in the pages above, not controlled by this receiver. `cast.framework.system.StandbyState` only reports the platform state; it does not set it. [system reference](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.system).
+- **Audio-only devices.** They show no video or graphics, so the receiver must keep graphics work small, and critical information must stay on the sender. The receiver reads `DeviceCapabilities.DISPLAY_SUPPORTED` and draws nothing when it is `false`. The device also sends the HTTP header `CAST-DEVICE-CAPABILITIES: {"display_supported":false}` when it loads the page. Never send a video stream to an audio-only device. [Audio devices](https://developers.google.com/cast/docs/audio), [system.DeviceCapabilities](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.system).
+- **Weak hardware.** The view uses plain elements, no animation or gradients, and redraws progress at most once per second, as the audio-device guide advises.
+- **Queue updates.** `QueueUpdateRequestData` / `MessageType.QUEUE_UPDATE` is a standard message; the receiver intercepts it to refresh the view. [Queueing](https://developers.google.com/cast/docs/web_receiver/queueing), [messages reference](https://developers.google.com/cast/docs/reference/web_receiver/cast.framework.messages).
+
+## Cast console registration (needs the owner of the Cast developer account)
+
+[Registration docs](https://developers.google.com/cast/docs/registration)
+
+1. Register a **Custom Receiver** application.
+2. App URL: the HTTPS URL where this built folder is served. HTTP is allowed only while the app is unpublished. It cannot be `localhost`.
+3. Check **Supports casting to audio-only devices**, so the app is discovered by Google Cast for audio devices.
+4. Add test devices while the app is unpublished, then publish.
+5. Put the new app id in `DEFAULT_CAST_RECEIVER_APP_ID` (core, `plugins/cast-sender/index.ts`), or pass `chromecastAppId` per app.
+
+## Develop
+
+```sh
+yarn workspace @nomercy-entertainment/nomercy-cast-receiver run test
+yarn workspace @nomercy-entertainment/nomercy-cast-receiver run typecheck
+```
+
+The tests mock `cast.framework`. `src/receiver.ts` is the only file that touches the SDK.

@@ -597,6 +597,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@nomercy-entertainment/nomercy-cast-receiver@workspace:packages/cast-receiver":
+  version: 0.0.0-use.local
+  resolution: "@nomercy-entertainment/nomercy-cast-receiver@workspace:packages/cast-receiver"
+  languageName: unknown
+  linkType: soft
+
 "@nomercy-entertainment/nomercy-music-player@workspace:packages/music-player":
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/nomercy-music-player@workspace:packages/music-player"

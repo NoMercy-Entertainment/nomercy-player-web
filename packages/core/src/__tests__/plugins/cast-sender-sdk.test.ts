@@ -12,7 +12,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CastSenderPlugin } from '../../plugins/cast-sender';
+import { CAST_RECEIVER_NAMESPACE, CastSenderPlugin, DEFAULT_CAST_RECEIVER_APP_ID } from '../../plugins/cast-sender';
 import { StubPlayer } from '../../testing/stub-player';
 
 type Listener = (data: Record<string, unknown>) => void;
@@ -34,15 +34,18 @@ function makeFramework(castState: string): {
   framework: Record<string, unknown>;
   contextEvent: (event: string, data: Record<string, unknown>) => void;
   setOptions: ReturnType<typeof vi.fn>;
+  sendMessage: ReturnType<typeof vi.fn>;
 } {
   const handlers = new Map<string, Set<Listener>>();
   const setOptions = vi.fn();
+  const sendMessage = vi.fn(() => Promise.resolve(undefined));
   const context = {
     setOptions,
     requestSession: vi.fn(() => Promise.resolve(undefined)),
     getCurrentSession: () => ({
       loadMedia: vi.fn(() => Promise.resolve(undefined)),
       getCastDevice: () => ({ friendlyName: 'Test TV' }),
+      sendMessage,
     }),
     getCastState: () => castState,
     addEventListener: (event: string, fn: Listener) => {
@@ -58,6 +61,7 @@ function makeFramework(castState: string): {
 
   return {
     setOptions,
+    sendMessage,
     framework: {
       CastContext: { getInstance: () => context },
       CastContextEventType: { CAST_STATE_CHANGED: 'caststatechanged', SESSION_STATE_CHANGED: 'sessionstatechanged' },
@@ -173,6 +177,67 @@ describe('CastSenderPlugin loads the Cast SDK and reports availability', () => {
     fake.contextEvent('sessionstatechanged', { sessionState: 'SESSION_ENDED' });
     expect(plugin.isConnected()).toBe(false);
     expect(plugin.deviceName()).toBeNull();
+  });
+
+  it('uses the library default receiver app id when no option names one', async () => {
+    const fake = makeFramework('NOT_CONNECTED');
+
+    globalScope['cast'] = { framework: fake.framework };
+    globalScope['chrome'] = { cast: { media: { DEFAULT_MEDIA_RECEIVER_APP_ID: 'SDK-DEFAULT' }, AutoJoinPolicy: {} } };
+    mount();
+    await flush();
+
+    expect(fake.setOptions.mock.calls.at(-1)?.[0]).toMatchObject({ receiverApplicationId: DEFAULT_CAST_RECEIVER_APP_ID });
+  });
+
+  it('asks the receiver for its screen on the library namespace, and on a custom one', async () => {
+    const fake = makeFramework('NOT_CONNECTED');
+
+    globalScope['cast'] = { framework: fake.framework };
+    globalScope['chrome'] = { cast: { media: {}, AutoJoinPolicy: {} } };
+    const { plugin } = mount();
+    const custom = mount({ customReceiverNamespace: 'urn:x-cast:example.screen' }).plugin;
+
+    await flush();
+    plugin.screen(true);
+    expect(fake.sendMessage).not.toHaveBeenCalled();
+
+    fake.contextEvent('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
+    await flush();
+    plugin.screen(true);
+    custom.screen(false);
+
+    expect(fake.sendMessage).toHaveBeenNthCalledWith(1, CAST_RECEIVER_NAMESPACE, { type: 'screen', on: true });
+    expect(fake.sendMessage).toHaveBeenNthCalledWith(2, 'urn:x-cast:example.screen', { type: 'screen', on: false });
+  });
+
+  it('sends the screen request when a session starts with the screen option set', async () => {
+    const fake = makeFramework('NOT_CONNECTED');
+
+    globalScope['cast'] = { framework: fake.framework };
+    globalScope['chrome'] = { cast: { media: {}, AutoJoinPolicy: {} } };
+    mount({ screen: true });
+    await flush();
+    fake.contextEvent('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
+    await flush();
+
+    expect(fake.sendMessage).toHaveBeenCalledWith(CAST_RECEIVER_NAMESPACE, { type: 'screen', on: true });
+  });
+
+  it('survives a receiver that rejects the screen message', async () => {
+    const fake = makeFramework('NOT_CONNECTED');
+
+    fake.sendMessage.mockRejectedValue(new Error('unknown namespace'));
+    globalScope['cast'] = { framework: fake.framework };
+    globalScope['chrome'] = { cast: { media: {}, AutoJoinPolicy: {} } };
+    const { plugin } = mount();
+
+    await flush();
+    fake.contextEvent('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
+    await flush();
+
+    expect(() => plugin.screen(true)).not.toThrow();
+    await flush();
   });
 
   it('loads nothing outside Chromium', () => {

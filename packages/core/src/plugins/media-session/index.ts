@@ -51,6 +51,12 @@ export interface MediaSessionMetadata {
   /** Album or series name. */
   album?: string;
 
+  /** Backdrop image URL; the cast receiver shows it. The browser MediaMetadata ignores it. */
+  backdrop?: string;
+
+  /** CSS color the cast receiver uses as its accent. The browser MediaMetadata ignores it. */
+  themeColor?: string;
+
   /**
    * Artwork images for the lock screen. The browser picks the closest size
    * match from the array. Each entry follows the `MediaImage` shape.

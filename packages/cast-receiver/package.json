@@ -1,0 +1,30 @@
+{
+  "name": "@nomercy-entertainment/nomercy-cast-receiver",
+  "type": "module",
+  "version": "0.1.0",
+  "description": "A minimal Google Cast web receiver for the NoMercy player trio. Screen-less audio by default, full-screen video, screen wake-up on request.",
+  "author": {
+    "name": "NoMercy Entertainment",
+    "email": "info@nomercy.tv",
+    "url": "https://nomercy.tv"
+  },
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/NoMercy-Entertainment/nomercy-player-web/tree/master/packages/cast-receiver#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NoMercy-Entertainment/nomercy-player-web.git",
+    "directory": "packages/cast-receiver"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "run -T vite build",
+    "typecheck": "run -T tsc --noEmit",
+    "test": "run -T vitest run"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

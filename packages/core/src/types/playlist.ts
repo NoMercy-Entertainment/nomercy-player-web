@@ -26,6 +26,10 @@ export interface BasePlaylistItem {
   title?: string;
   /** Cross-library canonical cover art / poster URL. */
   image?: string;
+  /** Backdrop image URL. The cast sender passes it to the receiver. */
+  backdrop?: string;
+  /** CSS color for the cast receiver's accent. */
+  themeColor?: string;
   /**
    * Cross-library canonical media source URL. The `load()` pipeline resolves
    * this field through the auth transformer and passes it to the backend.

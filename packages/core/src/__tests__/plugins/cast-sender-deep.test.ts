@@ -732,6 +732,43 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       expect(fakeSdk.session.loadMedia).toHaveBeenCalled();
     });
 
+    it('carries the item backdrop and themeColor in customData on load', async () => {
+      buildFakeSdk();
+
+      const player = makeStubPlayer() as ReturnType<typeof makeStubPlayer> & { item: () => Record<string, string> };
+
+      player.item = () => ({
+        url: 'https://example.com/track.mp3',
+        backdrop: 'https://example.com/back.jpg',
+        themeColor: '#3366aa',
+      });
+
+      const plugin = wirePluginForPlayer(player);
+
+      await plugin.connect();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      const info = (fakeSdk.session.loadMedia.mock.calls[0]![0] as { mediaInfo: { customData?: unknown } }).mediaInfo;
+
+      expect(info.customData).toEqual({ backdrop: 'https://example.com/back.jpg', themeColor: '#3366aa' });
+    });
+
+    it('sends no customData on load when the item has neither field', async () => {
+      buildFakeSdk();
+
+      const player = makeStubPlayer() as ReturnType<typeof makeStubPlayer> & { item: () => { url: string } };
+
+      player.item = () => ({ url: 'https://example.com/track.mp3' });
+      const plugin = wirePluginForPlayer(player);
+
+      await plugin.connect();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      const info = (fakeSdk.session.loadMedia.mock.calls[0]![0] as { mediaInfo: { customData?: unknown } }).mediaInfo;
+
+      expect(info.customData).toBeUndefined();
+    });
+
     it('skips loadMedia when there is no current item', async () => {
       buildFakeSdk();
 
@@ -856,6 +893,29 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       expect(item.media['duration']).toBe(3600);
       expect(item.media.metadata['title']).toBe('Next Title');
       expect(item.media.metadata['images']).toEqual([{ url: 'https://example.com/next.jpg' }]);
+    });
+
+    it('carries the backdrop and themeColor of the metadata in customData', async () => {
+      await castOwnMedia();
+
+      (player as unknown as { emit: (event: string, data: unknown) => void }).emit('plugin:media-session:metadata', {
+        ...NEXT,
+        backdrop: 'https://example.com/back2.jpg',
+        themeColor: '#aa3366',
+      });
+
+      const request = queueUpdateItems.mock.calls[0]![0] as { items: Array<{ media: { customData?: unknown } }> };
+
+      expect(request.items[0]!.media.customData).toEqual({ backdrop: 'https://example.com/back2.jpg', themeColor: '#aa3366' });
+    });
+
+    it('sends no customData on the follow-up when the metadata has neither field', async () => {
+      await castOwnMedia();
+      sendMeta();
+
+      const request = queueUpdateItems.mock.calls[0]![0] as { items: Array<{ media: { customData?: unknown } }> };
+
+      expect(request.items[0]!.media.customData).toBeUndefined();
     });
 
     it('sends nothing when no cast session is connected', async () => {
