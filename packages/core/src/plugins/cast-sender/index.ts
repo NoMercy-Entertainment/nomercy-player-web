@@ -15,7 +15,7 @@ import type {
   WithCurrentItem,
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
-import { ensureCastSdkLoaded } from '../../core/mixins/cast';
+import { castReceiverAppId, ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { BrowserPolicyError } from '../../errors';
 import { MediaSessionPlugin } from '../media-session';
@@ -54,8 +54,7 @@ import nlBundle from './i18n/nl';
  * can wire `cast:*` events before the SDK loads.
  */
 
-/** The receiver app id used when neither the plugin nor the player options name one. One line to switch the library default. */
-export const DEFAULT_CAST_RECEIVER_APP_ID = 'CC1AD845';
+export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
 
 /** The custom message namespace of the library's cast receiver (`@nomercy-entertainment/nomercy-cast-receiver`). */
 export const CAST_RECEIVER_NAMESPACE = 'urn:x-cast:entertainment.nomercy.player';
@@ -693,9 +692,7 @@ export class CastSenderPlugin<
 
     try {
       ctx.setOptions?.({
-        receiverApplicationId: opts.chromecastAppId ??
-          this.playerCastConfig()?.receiverApplicationId ??
-          DEFAULT_CAST_RECEIVER_APP_ID,
+        receiverApplicationId: opts.chromecastAppId ?? castReceiverAppId(this.playerCastConfig()),
         autoJoinPolicy: chromeCast?.AutoJoinPolicy?.ORIGIN_SCOPED,
         resumeSavedSession: this.playerCastConfig()?.resumeSavedSession ?? true,
       });

@@ -8,6 +8,11 @@
 
 - The media-session plugin emits a `metadata` event (`plugin:media-session:metadata`) each time `metadata(meta)` writes the now-playing info.
 - While the cast session plays this player's media, the cast sender follows that event: it updates the cast item's title, artist and cover in place with a standard Cast queue update, with no new load and no gap. `nowPlayingMetadata(meta, ctors)` is the overridable mapping. Google's Default Media Receiver ignores the update; the NoMercy receiver shows it.
+- The library has its own default cast receiver (`packages/cast-receiver`, app id `67363BCF`): screen-less audio on speakers, a now-playing view with backdrop, theme color, up next and branding on TVs, and full-screen video. The cast sender gains `screen(on)`, `feed(entries)`, `pushLive(entry)`, a `brand` option, and `cast:error` with the receiver's `reason`.
+
+### Changed
+
+- `transferTo('cast')` and the cast-sender plugin open the library receiver (`DEFAULT_CAST_RECEIVER_APP_ID = '67363BCF'`) when the consumer names no receiver. Before, they opened Google's Default Media Receiver. To keep that receiver, pass `cast: { receiverApplicationId: 'CC1AD845' }` or `chromecastAppId: 'CC1AD845'`.
 
 ## [2.10.1] — 2026-11-29
 

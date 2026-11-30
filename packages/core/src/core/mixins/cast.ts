@@ -65,6 +65,14 @@ let _castLoadPromise: Promise<void> | null = null;
  */
 let _castContextConfigured = false;
 
+/** The library's own receiver (packages/cast-receiver); `'CC1AD845'` selects Google's Default Media Receiver. */
+export const DEFAULT_CAST_RECEIVER_APP_ID = '67363BCF';
+
+/** The receiver app id for a cast config: the consumer's own, or the library default. */
+export function castReceiverAppId(cfg: Pick<CastConfig, 'receiverApplicationId'> | undefined): string {
+  return cfg?.receiverApplicationId ?? DEFAULT_CAST_RECEIVER_APP_ID;
+}
+
 /** Probe whether the Cast Web Sender SDK is loaded on the page. */
 function _isCastAvailable(): boolean {
   // An element with id="cast" is also window.cast, so look for the SDK's own namespace.
@@ -198,10 +206,8 @@ function _initCastContext(cfg: CastConfig | undefined): void {
   const policyKey = policyMap[cfg?.autoJoinPolicy ?? 'origin-scoped'];
   const autoJoinPolicy = castGlobal.chrome?.cast?.AutoJoinPolicy?.[policyKey];
 
-  const defaultAppId = castGlobal.chrome?.cast?.media?.DEFAULT_MEDIA_RECEIVER_APP_ID ?? 'CC1AD845';
-
   castGlobal.cast.framework.CastContext.getInstance().setOptions({
-    receiverApplicationId: cfg?.receiverApplicationId ?? defaultAppId,
+    receiverApplicationId: castReceiverAppId(cfg),
     autoJoinPolicy,
     resumeSavedSession: cfg?.resumeSavedSession ?? true,
   });

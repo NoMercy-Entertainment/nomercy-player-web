@@ -110,7 +110,9 @@ Sources are the Google Cast developer docs, read on 2026-11-30.
 2. App URL: the HTTPS URL where this built folder is served. HTTP is allowed only while the app is unpublished. It cannot be `localhost`.
 3. Check **Supports casting to audio-only devices**, so the app is discovered by Google Cast for audio devices.
 4. Add test devices while the app is unpublished, then publish.
-5. Put the new app id in `DEFAULT_CAST_RECEIVER_APP_ID` (core, `plugins/cast-sender/index.ts`), or pass `chromecastAppId` per app.
+5. Put the new app id in `DEFAULT_CAST_RECEIVER_APP_ID` (core, `core/mixins/cast.ts`), or pass `chromecastAppId` per app.
+
+The library receiver is registered as app id `67363BCF`, served from `https://nomercy-entertainment.github.io/nomercy-player-web/cast-receiver/`. It is the default for `transferTo('cast')` and the cast-sender plugin. A consumer with its own receiver passes `cast.receiverApplicationId` or `chromecastAppId`; `'CC1AD845'` selects Google's Default Media Receiver.
 
 ## Develop
 
