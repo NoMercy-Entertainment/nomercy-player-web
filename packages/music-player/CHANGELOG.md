@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.11.0] — 2026-11-30
+
+### Added
+
+- The cast sender's now-playing follow-up sends `MusicTrackMediaMetadata` (title, artist, album, cover), so a cast music item shows each new title and cover the player's media session gets. Needs core 2.11.0.
+
 ## [2.10.1] — 2026-11-29
 
 ### Changed

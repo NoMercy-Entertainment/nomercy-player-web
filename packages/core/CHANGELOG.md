@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.11.0] — 2026-11-30
+
+### Added
+
+- The media-session plugin emits a `metadata` event (`plugin:media-session:metadata`) each time `metadata(meta)` writes the now-playing info.
+- While the cast session plays this player's media, the cast sender follows that event: it updates the cast item's title, artist and cover in place with a standard Cast queue update, with no new load and no gap. `nowPlayingMetadata(meta, ctors)` is the overridable mapping. Google's Default Media Receiver ignores the update; the NoMercy receiver shows it.
+
 ## [2.10.1] — 2026-11-29
 
 ### Fixed
