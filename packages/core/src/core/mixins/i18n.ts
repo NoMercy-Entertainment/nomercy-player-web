@@ -175,7 +175,7 @@ export const i18nMethods = {
           // One marker per chain level, so a subclass bundle never hides its base's.
           const levelDedupId = `${staticDedupId}::${level++}`;
 
-          if (Object.hasOwn(cur, 'translations')) {
+          if (Object.prototype.hasOwnProperty.call(cur, 'translations')) {
             const withT = cur as { translations?: Translations };
             const lazy = withT.translations
               ? getLazyTranslationLoader(withT.translations)

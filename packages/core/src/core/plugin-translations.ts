@@ -57,7 +57,7 @@ export function loadPluginStaticTranslations(
   let cur: unknown = ctor;
 
   while (cur && cur !== Function.prototype) {
-    if (Object.hasOwn(cur, 'translations')) {
+    if (Object.prototype.hasOwnProperty.call(cur, 'translations')) {
       const withTranslations = cur as { translations?: Translations };
 
       if (withTranslations.translations) {
