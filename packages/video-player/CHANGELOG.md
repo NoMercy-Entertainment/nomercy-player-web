@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.1] — 2026-12-01
+
+### Changed
+
+- Released with core 2.11.1, the same core as music-player 2.12.0, so an app that uses both installs one core. No video player changes.
+
 ## [2.12.0] — 2026-11-28
 
 ### Changed
