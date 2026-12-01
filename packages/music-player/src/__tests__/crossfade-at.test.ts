@@ -49,7 +49,7 @@ describe('WebAudioBackend crossfade at a planned audio-clock time', () => {
   it('schedules both ramps from `at`, not from the current clock time', async () => {
     const ctx = MockAudioContext.lastInstance!;
     const el = await loadSecondary(backend, container);
-    const gains = (ctx.createGain as ReturnType<typeof vi.fn>).mock.results.map(r => r.value as MockGainNode);
+    const gains = (ctx.createGain as ReturnType<typeof vi.fn>).mock.results.map((result) => result.value as MockGainNode);
     const secondary = gains[gains.length - 1]!;
 
     ctx.currentTime = 2;

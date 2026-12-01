@@ -111,6 +111,8 @@ export interface CrossfadeOptions {
   curve?: CrossfadeCurve;
   /** Start position of the incoming item in milliseconds (default 0). */
   startAt?: number;
+  /** Fade start in seconds on `player.audioClock()`; omitted or past = now. */
+  at?: number;
 }
 
 /**
@@ -134,6 +136,10 @@ export interface IMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   backend(): IAudioBackend;
   backend(kind: AudioBackendKind): Promise<void>;
   crossfadeTo(item: T, opts?: CrossfadeOptions & ActionOptions): Promise<void>;
+  /** Fade to a file that is not a queue item; the cursor stays and no `item` fires. */
+  crossfadeToSource(url: string, opts: CrossfadeOptions): Promise<void>;
+  /** The clock `CrossfadeOptions.at` is read on, in seconds. */
+  audioClock(): number;
   isTransitioning(): boolean;
 
   /** Swap the transition strategy (crossfade / gapless / cut) at runtime. */

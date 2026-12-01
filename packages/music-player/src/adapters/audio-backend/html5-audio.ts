@@ -513,7 +513,9 @@ export class AudioElementBackend
       throw new Error('crossfade() called without a loaded secondary');
 
     // No audio clock here: `at` is read on performance.now() seconds, best effort.
-    const waitMs = at === undefined ? 0 : at * 1000 - performance.now();
+    const waitMs = at === undefined
+      ? 0
+      : at * 1000 - performance.now();
 
     if (waitMs > 0) {
       await new Promise<void>((resolve) => setTimeout(resolve, waitMs));

@@ -18,6 +18,7 @@ import type {
 import type { BackendEventPayload, IAudioBackend } from './adapters/audio-backend/IAudioBackend';
 import type {
   AudioBackendKind,
+  CrossfadeCurve,
   CrossfadeOptions,
   IMusicPlayer,
   MusicEventMap,
@@ -39,6 +40,8 @@ import { AudioElementBackend } from './adapters/audio-backend/html5-audio';
 import { WebAudioBackend } from './adapters/audio-backend/web-audio';
 import { MusicPreloadStrategy } from './player/preload';
 import { PlayState } from './types';
+
+const SOURCE_MOUNT_ID = 'nm:source';
 
 export { MusicPreloadStrategy } from './player/preload';
 
@@ -338,6 +341,9 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // The outgoing track of a crossfade may end before the swap; the incoming one plays on.
       if (this._isTransitioning) return;
 
+      // A non-item source (crossfadeToSource) ending is not the item's end.
+      if ((this as unknown as { _mountedItemId?: string | number })._mountedItemId === SOURCE_MOUNT_ID) return;
+
       if (internals._phase !== 'ended') {
         internals._transitionPhase('ended');
       }
@@ -513,9 +519,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       await backend.loadSecondary(resolvedUrl);
       await backend.primeSecondary(opts?.startAt);
 
-      await (curve === undefined
-        ? backend.crossfade(targetDurationMs)
-        : backend.crossfade(targetDurationMs, curve));
+      await this._backendCrossfade(targetDurationMs, curve, opts?.at);
     } catch (err) {
       this._isTransitioning = false;
       throw err;
@@ -533,8 +537,54 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     this.emit('crossfadeComplete', { item: targetItem });
   }
 
+  /** Fade to `url`, a non-item file: cursor stays, no `item`, positions dropped; `source-late` if not ready by `at`. */
+  async crossfadeToSource(url: string, opts: CrossfadeOptions): Promise<void> {
+    const backend = this.backend();
+    const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
+
+    await backend.loadSecondary(resolvedUrl);
+    await backend.primeSecondary(opts.startAt);
+
+    if (opts.at !== undefined && this.audioClock() > opts.at) {
+      backend.disposeSecondary();
+
+      throw new StateError({
+        code: 'core:player/source-late',
+        severity: 'warning',
+        scope: { kind: 'core' },
+        message: 'crossfadeToSource(): the source was not ready by the planned start.',
+        context: {
+          at: opts.at,
+          clock: this.audioClock(),
+        },
+      });
+    }
+
+    await this._backendCrossfade(opts.duration * 1000, opts.curve, opts.at);
+
+    // A mount id no item has: every position and the end of the file read as stale.
+    (this as unknown as { _mountedItemId?: string | number })._mountedItemId = SOURCE_MOUNT_ID;
+  }
+
+  /** The clock `CrossfadeOptions.at` is read on, in seconds. */
+  audioClock(): number {
+    return this.backend().audioContext?.()?.currentTime ?? performance.now() / 1000;
+  }
+
   isTransitioning(): boolean {
     return this._isTransitioning;
+  }
+
+  private _backendCrossfade(durationMs: number, curve: CrossfadeCurve | undefined, at: number | undefined): Promise<void> {
+    const backend = this.backend();
+
+    // The curve and at arguments are left out when unset, so old backends see the old call.
+    if (at !== undefined)
+      return backend.crossfade(durationMs, curve, at);
+
+    return curve === undefined
+      ? backend.crossfade(durationMs)
+      : backend.crossfade(durationMs, curve);
   }
 
   /** @internal */
