@@ -356,8 +356,10 @@ export class CastBackend implements IAudioBackend {
     return this.inner.primeSecondary(seekMs);
   }
 
-  crossfade(durationMs: number, curve?: CrossfadeCurve): Promise<void> {
-    return this.inner.crossfade(durationMs, curve);
+  crossfade(durationMs: number, curve?: CrossfadeCurve, at?: number): Promise<void> {
+    return at === undefined
+      ? this.inner.crossfade(durationMs, curve)
+      : this.inner.crossfade(durationMs, curve, at);
   }
 
   secondaryGain(): number;

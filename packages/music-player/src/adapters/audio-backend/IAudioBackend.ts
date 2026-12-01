@@ -235,8 +235,11 @@ export interface IAudioBackend {
    * @param curve - Gain trajectory. `'equal-power'` applies the constant-power
    * cosine fade (both gains pass ≈ 0.707 at the midpoint — no perceived volume
    * dip); omitted or `'linear'` keeps the plain linear ramp.
+   * @param at - Fade start in seconds on `audioContext().currentTime` (else
+   * `performance.now() / 1000`); omitted or past = now. A secondary disposed
+   * before the fade ends is not promoted.
    */
-  crossfade(durationMs: number, curve?: CrossfadeCurve): Promise<void>;
+  crossfade(durationMs: number, curve?: CrossfadeCurve, at?: number): Promise<void>;
 
   /**
    * Read the secondary's current gain (0..1). Returns `0` when no secondary

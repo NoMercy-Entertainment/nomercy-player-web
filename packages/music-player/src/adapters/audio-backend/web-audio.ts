@@ -675,7 +675,7 @@ export class WebAudioBackend
    * `'equal-power'` schedules the constant-power cosine trajectory via
    * `setValueCurveAtTime`. Both are sample-accurate per the Web Audio spec.
    */
-  async crossfade(durationMs: number, curve?: CrossfadeCurve): Promise<void> {
+  async crossfade(durationMs: number, curve?: CrossfadeCurve, at?: number): Promise<void> {
     const secondaryEl = this._secondaryEl;
     const secondaryGain = this._secondaryGain;
 
@@ -695,10 +695,11 @@ export class WebAudioBackend
       ? primaryGain.gain.value
       : this.element.volume;
 
-    const now = this.ctx.currentTime;
+    const now = Math.max(at ?? 0, this.ctx.currentTime);
+    const waitMs = (now - this.ctx.currentTime) * 1000;
     const endTime = now + durationMs / 1000;
 
-    if (durationMs <= 0) {
+    if (durationMs <= 0 && waitMs <= 0) {
       if (primaryGain) {
         primaryGain.gain.value = 0;
       }
@@ -731,15 +732,35 @@ export class WebAudioBackend
       secondaryGain.gain.linearRampToValueAtTime(targetVolume, endTime);
     }
 
-    secondaryEl.play().catch(() => {
-      /* best-effort — autoplay may block */
-    });
+    const startSecondary = (): void => {
+      if (this._secondaryEl !== secondaryEl) return;
 
-    if (durationMs > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, durationMs));
+      secondaryEl.play().catch(() => {
+        /* best-effort — autoplay may block */
+      });
+    };
+
+    if (waitMs > 0) {
+      setTimeout(startSecondary, waitMs);
+    } else {
+      startSecondary();
+    }
+
+    if (durationMs > 0 || waitMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, waitMs + durationMs));
     }
 
     this.activeEqualPowerFade = undefined;
+
+    // Dropped while the fade waited (a canceled planned switch): the primary plays on.
+    if (this._secondaryEl !== secondaryEl) {
+      if (primaryGain) {
+        primaryGain.gain.cancelScheduledValues(this.ctx.currentTime);
+        primaryGain.gain.setValueAtTime(targetVolume, this.ctx.currentTime);
+      }
+
+      return;
+    }
 
     // ── Promote secondary → primary ────────────────────────────────────────
 

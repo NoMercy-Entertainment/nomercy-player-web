@@ -506,11 +506,20 @@ export class AudioElementBackend
    * cosine (same math as the kit's `CrossfadeTransitionStrategy`); omitted or
    * `'linear'` keeps the plain linear ramp.
    */
-  async crossfade(durationMs: number, curve?: CrossfadeCurve): Promise<void> {
+  async crossfade(durationMs: number, curve?: CrossfadeCurve, at?: number): Promise<void> {
     const secondary = this._secondary;
 
     if (!secondary)
       throw new Error('crossfade() called without a loaded secondary');
+
+    // No audio clock here: `at` is read on performance.now() seconds, best effort.
+    const waitMs = at === undefined ? 0 : at * 1000 - performance.now();
+
+    if (waitMs > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+
+      if (this._secondary !== secondary) return;
+    }
 
     const startVolume = this.element.volume;
     const equalPower = curve === 'equal-power';
