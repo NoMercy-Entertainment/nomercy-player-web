@@ -217,6 +217,9 @@ export interface BasePlayerConfig {
   /** Transport used by every kit-internal fetch (native bridge, proxy, test double). Default: the global `fetch`. */
   fetch?: IFetch;
 
+  /** Milliseconds `load()` waits for an item's chapters file before it goes on without chapters. Default: 5000. */
+  chapterFetchTimeoutMs?: number;
+
   /** Source of generated ids (runtime subtitle tracks). Default: `defaultIdGenerator` (`crypto.randomUUID()`). */
   idGenerator?: IIdGenerator;
 

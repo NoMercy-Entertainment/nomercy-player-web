@@ -107,8 +107,12 @@ export type { ItemWithDefinedTracks, ItemWithTracks, SidecarTrack } from './side
  * `Chapter[]` shape. Network or parse failures resolve to an empty list —
  * chapters are an enhancement; a failed fetch should never prevent playback.
  */
+const DEFAULT_CHAPTER_FETCH_TIMEOUT_MS = 5000;
+
 async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]> {
   const ctrl = new AbortController();
+  // load() awaits this; an unanswered request must not keep the item from mounting.
+  const timer = setTimeout(() => ctrl.abort(), self.options?.chapterFetchTimeoutMs ?? DEFAULT_CHAPTER_FETCH_TIMEOUT_MS);
 
   try {
     const text = await authFetch<string>({
@@ -132,6 +136,8 @@ async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]
     }));
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
 

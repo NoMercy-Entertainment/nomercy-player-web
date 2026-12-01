@@ -1903,6 +1903,45 @@ describe('resolveItemTrackUrls()', () => {
     }
   });
 
+  // A chapters request the server never answers held load() forever: the new episode never mounted.
+  it('gives up on a chapters fetch that never answers, so the load goes on', async () => {
+    vi.useFakeTimers();
+    const player = setupPlayer();
+
+    vi.stubGlobal('fetch', vi.fn((input: Request | string, init?: { signal?: AbortSignal }) => new Promise((_resolve, reject) => {
+      const signal = init?.signal ?? (input instanceof Request
+        ? input.signal
+        : undefined);
+
+      const onAbort = (): void => reject(new DOMException('aborted', 'AbortError'));
+
+      signal?.addEventListener('abort', onAbort);
+    })));
+
+    const item = {
+      id: '1',
+      title: 'Test',
+      tracks: [{ kind: 'chapters', file: 'https://cdn.example.com/chapters.vtt' }],
+    };
+
+    try {
+      let settled = false;
+      const pending = player.resolveItemTrackUrls(item).then((result) => {
+        settled = true;
+
+        return result;
+      });
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(settled).toBe(true);
+      expect((await pending as { chapters?: unknown }).chapters).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('returns withTracks including chapters when fetch succeeds and VTT has cues', async () => {
     const player = setupPlayer();
     // Stub fetch to return a minimal VTT
