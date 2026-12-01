@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [2.12.0] — 2026-12-01
+
+### Added
+
+- `TransitionPlugin` (`./plugins/transition`): plays a server-supplied transition between two items. The current item plays up to a stop, then the transition file plays, then the next item continues from a resume position. Each switch is a 30 ms fade timed on the audio clock. `item` fires once, for the next item. Events: `started`, `ended`, `canceled`, `position`. A late, failed or overtaken file cancels, and the normal crossfade runs instead.
+- `crossfadeToSource(url, opts)`: sounds a file that is not a queue item, and leaves the cursor where it is.
+- `cancelCrossfade()` and `audioClock()`.
+- `CrossfadeOptions.at`, and an optional `at` argument on `IAudioBackend.crossfade`: start a fade at a planned time on the audio clock. Old callers and custom backends are unchanged.
+
 ## [2.11.1] — 2026-11-30
 
 ### Changed
