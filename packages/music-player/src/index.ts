@@ -159,6 +159,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   // lives inside each backend implementation (loadSecondary / crossfade / etc.).
   private _backend?: IAudioBackend | undefined;
   private _isTransitioning = false;
+  private _crossfadeGeneration = 0;
   private _automaticCrossfadeWired = false;
 
   private _createBackend(kind: AudioBackendKind, opts: MusicPlayerConfig<T> | undefined): IAudioBackend {
@@ -498,6 +499,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     }
 
     this._isTransitioning = true;
+    const generation = ++this._crossfadeGeneration;
 
     this.emit('crossfadeStart', {
       from: result.data.from,
@@ -525,6 +527,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       throw err;
     }
 
+    if (generation !== this._crossfadeGeneration) return;
+
     // Cursor only, not the `item()` setter: the setter loads, and the swapped
     // element already plays the incoming track.
     const state = this as unknown as { _queueList: { setCurrent: (target: T | string | number) => void }; _mountedItemId?: string | number };
@@ -540,10 +544,13 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   /** Fade to `url`, a non-item file: cursor stays, no `item`, positions dropped; `source-late` if not ready by `at`. */
   async crossfadeToSource(url: string, opts: CrossfadeOptions): Promise<void> {
     const backend = this.backend();
+    const generation = ++this._crossfadeGeneration;
     const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
 
     await backend.loadSecondary(resolvedUrl);
     await backend.primeSecondary(opts.startAt);
+
+    if (generation !== this._crossfadeGeneration) return;
 
     if (opts.at !== undefined && this.audioClock() > opts.at) {
       backend.disposeSecondary();
@@ -562,8 +569,17 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
     await this._backendCrossfade(opts.duration * 1000, opts.curve, opts.at);
 
+    if (generation !== this._crossfadeGeneration) return;
+
     // A mount id no item has: every position and the end of the file read as stale.
     (this as unknown as { _mountedItemId?: string | number })._mountedItemId = SOURCE_MOUNT_ID;
+  }
+
+  /** Drop a planned or running crossfade: the secondary is released and the cursor stays. */
+  cancelCrossfade(): void {
+    this._crossfadeGeneration += 1;
+    this._isTransitioning = false;
+    this.backend().disposeSecondary();
   }
 
   /** The clock `CrossfadeOptions.at` is read on, in seconds. */

@@ -56,6 +56,7 @@ export class AudioElementBackend
   private _secondary?: HTMLAudioElement | undefined;
   private _secondaryHls?: HlsHandle | undefined;
   private _secondaryVol: number = 0;
+  private _abortFade?: (() => void) | undefined;
 
   constructor(container?: HTMLElement, opts?: { element?: HTMLAudioElement }) {
     const resolved = AudioElementBackend.resolveElement(container, opts);
@@ -471,6 +472,8 @@ export class AudioElementBackend
 
     if (!this._secondary) return;
 
+    const abortFade = this._abortFade;
+
     try {
       this._secondary.pause();
     } catch {
@@ -485,6 +488,7 @@ export class AudioElementBackend
 
     this._secondary = undefined;
     this._secondaryVol = 0;
+    abortFade?.();
   }
 
   /** Wait for the secondary to be ready to play, then optionally seek to `seekMs`. */
@@ -518,7 +522,16 @@ export class AudioElementBackend
       : at * 1000 - performance.now();
 
     if (waitMs > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, waitMs);
+
+        this._abortFade = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+
+      this._abortFade = undefined;
 
       if (this._secondary !== secondary) return;
     }

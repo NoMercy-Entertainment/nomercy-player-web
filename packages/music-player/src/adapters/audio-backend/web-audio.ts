@@ -107,6 +107,7 @@ export class WebAudioBackend
   // pair because createMediaElementSource() permanently binds an element to a
   // context — the same element cannot be reattached to a different source node.
   private _secondaryEl?: HTMLAudioElement | undefined;
+  private _abortFade?: (() => void) | undefined;
   private _secondarySource?: MediaElementAudioSourceNode | undefined;
   private _secondaryGain?: GainNode | undefined;
   private _secondaryAnalyser?: AnalyserNode | undefined;
@@ -607,6 +608,9 @@ export class WebAudioBackend
 
     if (!el) return;
 
+    this._secondaryEl = undefined;
+    this._abortFade?.();
+
     if (gain) {
       try {
         const now = this.ctx.currentTime;
@@ -747,7 +751,16 @@ export class WebAudioBackend
     }
 
     if (durationMs > 0 || waitMs > 0) {
-      await new Promise<void>((resolve) => setTimeout(resolve, waitMs + durationMs));
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, waitMs + durationMs);
+
+        this._abortFade = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+
+      this._abortFade = undefined;
     }
 
     this.activeEqualPowerFade = undefined;

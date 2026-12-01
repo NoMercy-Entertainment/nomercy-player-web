@@ -104,6 +104,34 @@ describe('crossfade on a planned time and to a non-item source', () => {
     expect(seen).toEqual([]);
   });
 
+  it('cancelCrossfade drops a planned crossfadeTo: the cursor stays and no item fires', async () => {
+    const { player, backend } = await setup();
+    const seen: string[] = [];
+    let wake = (): void => {};
+
+    backend.crossfade = (() => new Promise<void>((resolve) => {
+      wake = resolve;
+    })) as any;
+
+    player.on('item', () =>
+      seen.push('item'));
+
+    const pending = player.crossfadeTo(items[1]!, { duration: 0.03, at: 50 });
+
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
+    player.cancelCrossfade();
+    wake();
+    await pending;
+
+    expect(backend.disposeSecondary).toHaveBeenCalled();
+    expect(player.item()?.id).toBe('a');
+    expect(player.isTransitioning()).toBe(false);
+    expect(seen).toEqual([]);
+  });
+
   it('rejects with source-late and drops the file when it was not ready by `at`', async () => {
     const { player, backend } = await setup();
 

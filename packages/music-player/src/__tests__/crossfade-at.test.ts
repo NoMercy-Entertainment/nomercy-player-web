@@ -76,11 +76,13 @@ describe('WebAudioBackend crossfade at a planned audio-clock time', () => {
     ctx.currentTime = 0;
     const done = backend.crossfade(30, undefined, 1);
 
+    const outcome = done.then(() => 'resolved', (error: Error) => error.name);
+
     await vi.advanceTimersByTimeAsync(500);
     backend.disposeSecondary();
-    await vi.advanceTimersByTimeAsync(600);
-    await done;
+    await vi.advanceTimersByTimeAsync(1);
 
+    expect(await Promise.race([outcome, Promise.resolve('pending')])).toBe('resolved');
     expect(backend.mediaElement()).toBe(primary);
   });
 });

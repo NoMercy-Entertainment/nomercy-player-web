@@ -138,6 +138,8 @@ export interface IMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   crossfadeTo(item: T, opts?: CrossfadeOptions & ActionOptions): Promise<void>;
   /** Fade to a file that is not a queue item; the cursor stays and no `item` fires. */
   crossfadeToSource(url: string, opts: CrossfadeOptions): Promise<void>;
+  /** Drop a planned or running crossfade: the secondary is released and the cursor stays. */
+  cancelCrossfade(): void;
   /** The clock `CrossfadeOptions.at` is read on, in seconds. */
   audioClock(): number;
   isTransitioning(): boolean;

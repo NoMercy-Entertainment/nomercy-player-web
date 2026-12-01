@@ -236,8 +236,8 @@ export interface IAudioBackend {
    * cosine fade (both gains pass ≈ 0.707 at the midpoint — no perceived volume
    * dip); omitted or `'linear'` keeps the plain linear ramp.
    * @param at - Fade start in seconds on `audioContext().currentTime` (else
-   * `performance.now() / 1000`); omitted or past = now. A secondary disposed
-   * before the fade ends is not promoted.
+   * `performance.now() / 1000`); omitted or past = now. Disposing the
+   * secondary before the fade ends resolves at once, without a promote.
    */
   crossfade(durationMs: number, curve?: CrossfadeCurve, at?: number): Promise<void>;
 
