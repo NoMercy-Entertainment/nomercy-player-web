@@ -76,6 +76,10 @@
       "types": "./dist/plugins/scrobble/index.d.ts",
       "import": "./dist/plugins/scrobble/index.js"
     },
+    "./plugins/transition": {
+      "types": "./dist/plugins/transition/index.d.ts",
+      "import": "./dist/plugins/transition/index.js"
+    },
     "./streams/native": {
       "types": "./dist/streams/native.d.ts",
       "import": "./dist/streams/native.js"

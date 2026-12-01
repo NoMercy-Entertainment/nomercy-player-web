@@ -34,6 +34,16 @@ export type {
   ScrobbleOptions,
 } from './scrobble';
 
+export { transitionPlugin, TransitionPlugin } from './transition';
+
+export type {
+  TransitionCancelReason,
+  TransitionEvents,
+  TransitionOptions,
+  TransitionPosition,
+  TransitionRequest,
+} from './transition';
+
 // Audio-graph plugins re-exported from core for ergonomic imports.
 // Layered composition: addPlugin(audioGraphPlugin) → addPlugin(equalizerPlugin / mixerPlugin / spectrumPlugin / canvasPlugin / visualizers).
 // All opt-in — none allocate AudioContext / canvas / RAF unless registered.

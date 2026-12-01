@@ -101,6 +101,7 @@ const EXPECTED_EXPORT_KEYS = [
   './plugins/lyrics',
   './plugins/media-session',
   './plugins/scrobble',
+  './plugins/transition',
   './streams/native',
   './streams/hls',
   './types',
