@@ -111,6 +111,9 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
   /** Memoised font name→blobUrl map for the active playlist item. Null = not yet fetched. */
   private _availableFontsForCurrent: Record<string, string> | null = null;
   private fontsEpoch = 0;
+  private firstFrameSeen = false;
+  /** URL of the track whose renderer started without item fonts. */
+  private fontsDeferredFor: string | null = null;
   /** Blob URLs created during load — revoked in resetFonts() to avoid memory leaks. */
   private ownedBlobs: string[] = [];
   /** The track as fetched, before the viewer's size is applied. Null when nothing is shown. */
@@ -155,6 +158,10 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
       this.applyStyle();
     });
 
+    this.on('firstFrame', () => {
+      this.firstFrame();
+    });
+
     // The generic T hides the video-only event keys from Plugin.on; videoRect is in VideoEventMap.
     (this as unknown as { on: (event: 'videoRect', fn: () => void) => void }).on('videoRect', () => {
       this.placeFrame();
@@ -163,6 +170,7 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
     // The item already lists its tracks, so the carried selection is redrawn
     // now; a slow media load must not leave the next item without captions.
     this.on('item', () => {
+      this.firstFrameSeen = false;
       this.destroy();
       this.resetFonts();
       this.reapplyCarriedSelection();
@@ -244,6 +252,25 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
   /** Raw renderer handle for advanced consumers. Plugin retains lifecycle ownership. */
   renderer(): SubtitleOctopusInstance | null {
     return this.instance;
+  }
+
+  /** Fetches the item fonts that the first renderer skipped, then reloads the same track once with them. */
+  private firstFrame(): void {
+    this.firstFrameSeen = true;
+    const url = this.fontsDeferredFor;
+
+    if (!url) return;
+
+    this.fontsDeferredFor = null;
+    const seq = this.loadSeq;
+
+    void this.resolveFontsForCurrent().then((fonts) => {
+      if (seq !== this.loadSeq || Object.keys(fonts).length === 0) return;
+
+      this.destroy();
+
+      return this.load(url);
+    });
   }
 
   private reapplyCarriedSelection(): void {
@@ -522,7 +549,11 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
 
       const subResolved = prefetched ?? (await this.resolveUrl(url, 'subtitle'));
       const subContent = await this.fetch(subResolved.href);
-      const availableFonts = await this.resolveFontsForCurrent();
+      // With a fallback font the first frame must not wait on item fonts.
+      const deferFonts = !!this.opts?.fallbackFont && !this.firstFrameSeen;
+      const availableFonts = deferFonts
+        ? {}
+        : await this.resolveFontsForCurrent();
 
       // A newer load or destroy() ran during the awaits above.
       if (seq !== this.loadSeq) return;
@@ -547,6 +578,10 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
       };
 
       this.instance = new OctopusCtor(opts);
+
+      this.fontsDeferredFor = deferFonts
+        ? url
+        : null;
 
       this.instance.on('rendererReady', () => {
         this.emit('renderer:ready', { url });
@@ -630,6 +665,7 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
 
   private destroy(): void {
     this.loadSeq++;
+    this.fontsDeferredFor = null;
     this.subtitleBox?.remove();
     this.subtitleBox = null;
     this.currentLoadedUrl = null;
