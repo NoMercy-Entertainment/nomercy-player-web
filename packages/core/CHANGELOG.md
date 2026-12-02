@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.12.0] — 2026-12-02
+
+### Added
+
+- `chapterFetchTimeoutMs` (default 5000): how long `load()` waits for an item's chapters file before it goes on without chapters.
+
+### Fixed
+
+- A chapters file that never answered held `load()` forever. The item never mounted, every position tick was dropped as stale, and the clock stayed at 0 while the media played.
+
 ## [2.11.1] — 2026-11-30
 
 ### Fixed

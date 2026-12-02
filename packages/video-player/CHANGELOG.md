@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.2] — 2026-12-02
+
+### Fixed
+
+- Released with core 2.12.0: a chapters file that never answers no longer freezes the clock at 0 after a `next()`.
+
 ## [2.12.1] — 2026-12-01
 
 ### Changed
