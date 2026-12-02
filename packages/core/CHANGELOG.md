@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.13.0] — 2026-12-02
+
+### Added
+
+- `normalizeLanguage` is exported: it maps ISO 639-2 codes ("eng", "ger", "deu") to their ISO 639-1 form ("en", "de"), so two forms of one language compare equal.
+
 ## [2.12.0] — 2026-12-02
 
 ### Added

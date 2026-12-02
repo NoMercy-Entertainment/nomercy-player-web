@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.3] — 2026-12-02
+
+### Fixed
+
+- `defaultAudioLanguage` / `defaultSubtitleLanguage` "en" now selects an "eng" track (and the other way round). Before, nothing matched, the stream default played and no audio track was selected.
+
 ## [2.12.2] — 2026-12-02
 
 ### Fixed
