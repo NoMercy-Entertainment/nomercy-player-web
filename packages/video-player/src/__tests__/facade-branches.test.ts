@@ -275,6 +275,22 @@ describe('NMVideoPlayer — facade branches', () => {
       expect(probe.subtitleSelections).toEqual([1]);
     });
 
+    // 2026-12-02: the account said "en", the stream's audio said "eng": nothing matched,
+    // the stream default (the Japanese dub) played and the remote showed no audio track.
+    it('a two-letter audio setting matches a three-letter track', async () => {
+      const audio = await buildTrackProbe({ defaultAudioLanguage: 'en' }, [], ['jpn', 'eng']);
+
+      audio.player.emit('mediaReady' as any, {} as any);
+      expect(audio.audioSelections).toEqual([1]);
+    });
+
+    it('a three-letter subtitle setting matches a two-letter track', async () => {
+      const subtitle = await buildTrackProbe({ defaultSubtitleLanguage: 'eng' }, ['ja', 'en']);
+
+      subtitle.player.emit('mediaReady' as any, {} as any);
+      expect(subtitle.subtitleSelections).toEqual([1]);
+    });
+
     it('an exact match beats an earlier prefix match', async () => {
       const probe = await buildTrackProbe({ defaultSubtitleLanguage: 'en' }, ['en-US', 'en']);
 

@@ -45,6 +45,7 @@ import {
   composeMixins,
   EventEmitter,
   GaplessTransitionStrategy,
+  normalizeLanguage,
   NotImplementedError,
   playerCoreMethods,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -147,7 +148,9 @@ const _instances: Map<string, NMVideoPlayer<BasePlaylistItem>> = new Map();
  */
 function _matchLanguage(candidates: Array<string | undefined>, target: string): number {
   const lower = target.toLowerCase();
+  const base = (tag: string): string | undefined => normalizeLanguage(tag.split('-')[0]);
   let prefixMatch = -1;
+  let codeMatch = -1;
 
   for (let i = 0; i < candidates.length; i++) {
     const lang = candidates[i]?.toLowerCase();
@@ -160,9 +163,16 @@ function _matchLanguage(candidates: Array<string | undefined>, target: string): 
     if (prefixMatch < 0 && (lang.startsWith(`${lower}-`) || lower.startsWith(`${lang}-`))) {
       prefixMatch = i;
     }
+
+    // "en" and "eng" name one language: an account setting and a manifest may use either form.
+    if (codeMatch < 0 && base(lang) === base(lower)) {
+      codeMatch = i;
+    }
   }
 
-  return prefixMatch;
+  return prefixMatch >= 0
+    ? prefixMatch
+    : codeMatch;
 }
 
 export interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> extends ComposedPlayerMethods<T> {}

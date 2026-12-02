@@ -267,6 +267,9 @@ export {
   formatSeconds,
 } from './core/format';
 
+// "en", "eng" and "ger"/"deu" forms of one language compare equal after this.
+export { normalizeLanguage } from './core/mixins/sidecar-util';
+
 // Plugin runtime
 export type { ComposedPlayerMethods } from './core/player-surface';
 export { Plugin, PluginThrow } from './core/plugin';
