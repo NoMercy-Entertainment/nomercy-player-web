@@ -10,6 +10,7 @@ import type { ResolvedUrl } from '@nomercy-entertainment/nomercy-player-core';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import { mergeConfig, Plugin } from '@nomercy-entertainment/nomercy-player-core';
+import { assFontNames } from './ass-font-names';
 import { readFontFamilyNames } from './font-names';
 import { scaleAssFontSize } from './style-scale';
 
@@ -23,7 +24,11 @@ const DEFAULT_FONT_FETCH_CONCURRENCY = 2;
 interface FontManifestEntry {
   file: string;
   mimeType?: string;
+  /** The family and full names the font declares; servers before this field leave it out. */
+  family?: string[];
 }
+
+const hasFamilies = (entry: FontManifestEntry): boolean => Array.isArray(entry.family) && entry.family.length > 0;
 
 function isFontEntry(value: unknown): value is FontManifestEntry {
   return (
@@ -113,6 +118,8 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
   private _ctor: SubtitleOctopusCtor | null | undefined = undefined;
   /** Memoised font name→blobUrl map for the active playlist item. Null = not yet fetched. */
   private _availableFontsForCurrent: Record<string, string> | null = null;
+  /** The track font names the memo was picked for; null when it holds every font of the item. */
+  private fontsPickedFor: string | null = null;
   private fontsEpoch = 0;
   private firstFrameSeen = false;
   /** URL of the track whose renderer started without item fonts. */
@@ -267,7 +274,7 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
     this.fontsDeferredFor = null;
     const seq = this.loadSeq;
 
-    void this.resolveFontsForCurrent().then((fonts) => {
+    void this.resolveFontsForCurrent(this.trackSource ?? '').then((fonts) => {
       if (seq !== this.loadSeq || Object.keys(fonts).length === 0) return;
 
       this.destroy();
@@ -392,16 +399,22 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
    * Blob URLs are tracked in `ownedBlobs` and revoked when the renderer
    * is torn down. Memoised per item — the `current` event resets the cache.
    */
-  private async resolveFontsForCurrent(): Promise<Record<string, string>> {
-    if (this._availableFontsForCurrent)
+  private async resolveFontsForCurrent(trackText: string): Promise<Record<string, string>> {
+    const named = new Set(assFontNames(trackText).map((name) => name.toLowerCase()));
+    const namedKey = [...named].sort().join('\n');
+
+    // A map picked by name serves only a track that names the same fonts.
+    if (this._availableFontsForCurrent && (this.fontsPickedFor === null || this.fontsPickedFor === namedKey))
       return this._availableFontsForCurrent;
 
     const epoch = this.fontsEpoch;
+    let pickedBy: string | null = null;
 
     // Memoise only if the item did not change while the fonts downloaded.
     const remember = (map: Record<string, string>): Record<string, string> => {
       if (epoch === this.fontsEpoch) {
         this._availableFontsForCurrent = map;
+        this.fontsPickedFor = pickedBy;
       }
 
       return map;
@@ -434,10 +447,19 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
         const validEntries: FontManifestEntry[] = Array.isArray(rawEntries)
           ? rawEntries.filter(isFontEntry)
           : [];
+        // With every family known, fetch only the fonts this track names (issue #11: 31 fonts delayed the cast start).
+        const byName = validEntries.length > 0 && validEntries.every(hasFamilies);
+        const wanted = byName
+          ? validEntries.filter((entry) => entry.family!.some((family) => named.has(family.toLowerCase())))
+          : validEntries;
+
+        if (byName) {
+          pickedBy = namedKey;
+        }
 
         const baseFolder = manifestUrl.replace(/\/[^/]*$/u, '');
 
-        for (const entry of validEntries) {
+        for (const entry of wanted) {
           fontUrls.push(await this.resolveFontUrl(`${baseFolder}/${entry.file}`));
         }
       } catch (error) {
@@ -576,7 +598,7 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
       const deferFonts = !!this.opts?.fallbackFont && !this.firstFrameSeen;
       const availableFonts = deferFonts
         ? {}
-        : await this.resolveFontsForCurrent();
+        : await this.resolveFontsForCurrent(String(subContent));
 
       // A newer load or destroy() ran during the awaits above.
       if (seq !== this.loadSeq) return;
@@ -711,6 +733,7 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
     this.fontsEpoch++;
     this.revokeOwnedBlobs();
     this._availableFontsForCurrent = null;
+    this.fontsPickedFor = null;
   }
 
   private revokeOwnedBlobs(): void {
