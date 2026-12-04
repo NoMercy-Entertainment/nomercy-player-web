@@ -265,7 +265,9 @@ describe('OctopusPlugin', () => {
       let maxInFlight = 0;
 
       (fetchSpy as any).mockImplementation(async (input: RequestInfo | URL) => {
-        const url = String(input instanceof Request ? input.url : input);
+        const url = String(input instanceof Request
+          ? input.url
+          : input);
 
         if (!url.includes('/fonts/'))
           return new Response('[Script Info]\n\n[Events]\n', { status: 200, headers: { 'Content-Type': 'text/plain' } });
