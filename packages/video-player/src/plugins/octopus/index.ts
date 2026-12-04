@@ -18,6 +18,7 @@ const MIN_FONT_SCALE = 0.1;
 
 // One more try for a track that failed to load, after the connection has had a moment.
 const LOAD_RETRY_DELAY_MS = 400;
+const DEFAULT_FONT_FETCH_CONCURRENCY = 2;
 
 interface FontManifestEntry {
   file: string;
@@ -69,6 +70,8 @@ export interface OctopusOptions {
   fallbackFont?: string;
   /** Optional list of font file URLs to preload. */
   fonts?: string[];
+  /** How many font files download at once, so fonts never crowd out the video segments. Default 2. */
+  fontFetchConcurrency?: number;
   /** Lazy-load subtitle file chunks — useful for huge ASS files. */
   lazyFileLoading?: boolean;
   /** Turns on the render probe (per-frame render time, dropped requests, frame-clock skew). */
@@ -473,18 +476,38 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
    * rare release whose attachments are named after the family.
    */
   private async buildFontMap(urls: string[]): Promise<Record<string, string>> {
-    const entries = await Promise.allSettled(
-      urls.map(async (fontUrl) => {
-        const buffer = await this.fetch<ArrayBuffer>(fontUrl, { responseType: 'arrayBuffer' });
-        const blob = new Blob([buffer]);
-        const blobUrl = URL.createObjectURL(blob);
+    const loadFont = async (fontUrl: string): Promise<[string[], string]> => {
+      const buffer = await this.fetch<ArrayBuffer>(fontUrl, { responseType: 'arrayBuffer' });
+      const blob = new Blob([buffer]);
+      const blobUrl = URL.createObjectURL(blob);
 
-        this.ownedBlobs.push(blobUrl);
-        const names = [...readFontFamilyNames(buffer), this.fontNameFromUrl(fontUrl)];
+      this.ownedBlobs.push(blobUrl);
+      const names = [...readFontFamilyNames(buffer), this.fontNameFromUrl(fontUrl)];
 
-        return [names, blobUrl] as [string[], string];
-      }),
-    );
+      return [names, blobUrl];
+    };
+
+    const entries: PromiseSettledResult<[string[], string]>[] = Array.from({ length: urls.length });
+    const workers = Math.max(1, this.opts?.fontFetchConcurrency ?? DEFAULT_FONT_FETCH_CONCURRENCY);
+    let next = 0;
+
+    // A few at a time: all fonts at once took every connection from the video segments.
+    await Promise.all(Array.from({ length: Math.min(workers, urls.length) }, async () => {
+      while (next < urls.length) {
+        const index = next++;
+
+        entries[index] = await loadFont(urls[index]!).then(
+          (value) => ({
+            status: 'fulfilled',
+            value,
+          }) as const,
+          (reason: unknown) => ({
+            status: 'rejected',
+            reason,
+          }) as const,
+        );
+      }
+    }));
 
     const map: Record<string, string> = {};
 

@@ -259,6 +259,42 @@ describe('OctopusPlugin', () => {
       );
     });
 
+    // 30 parallel font downloads starved the video segments on a cast receiver (2026-12-04).
+    it('downloads at most two fonts at a time', async () => {
+      let inFlight = 0;
+      let maxInFlight = 0;
+
+      (fetchSpy as any).mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input instanceof Request ? input.url : input);
+
+        if (!url.includes('/fonts/'))
+          return new Response('[Script Info]\n\n[Events]\n', { status: 200, headers: { 'Content-Type': 'text/plain' } });
+
+        inFlight++;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        inFlight--;
+
+        return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'Content-Type': 'font/ttf' } });
+      });
+
+      const player = setup();
+
+      player.addPlugin(octopusPlugin);
+      await player.ready();
+
+      (player as any)._current = {
+        fonts: ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => ({ file: `https://cdn.example.com/fonts/${name}.ttf` })),
+      };
+
+      (player as any).item = () => (player as any)._current;
+
+      await player.getPlugin(OctopusPlugin)!.subtitle('https://cdn.example.com/sub.ass');
+
+      expect(maxInFlight).toBe(2);
+      expect(Object.keys(octopusCalls[0].availableFonts)).toEqual(expect.arrayContaining(['a', 'f']));
+    });
+
     it('combines a manifest entry with direct font files', async () => {
       mockText('[Script Info]\n\n[Events]\n');
       mockJson([{ file: 'Inter.ttf' }]);
