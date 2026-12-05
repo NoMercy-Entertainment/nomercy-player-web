@@ -39,6 +39,21 @@ function isFontEntry(value: unknown): value is FontManifestEntry {
   );
 }
 
+/** The fonts.json a NoMercy item lists as a track beside its direct font files. */
+function fontsTrackFile(item: unknown): string | undefined {
+  if (item === null || typeof item !== 'object' || !('tracks' in item) || !Array.isArray(item.tracks))
+    return undefined;
+
+  const track: unknown = item.tracks.find((entry: unknown) => entry !== null && typeof entry === 'object' &&
+    'kind' in entry && entry.kind === 'fonts' && 'file' in entry && typeof entry.file === 'string');
+
+  return track !== null && typeof track === 'object' && 'file' in track && typeof track.file === 'string'
+    ? track.file
+    : undefined;
+}
+
+const fileKey = (path: string): string => (path.split('?')[0]!.split('/').pop() ?? '').toLowerCase();
+
 /** Minimal interface describing the subset of NMSubtitleOctopus we call. */
 interface SubtitleOctopusInstance {
   on(event: string, fn: (...args: unknown[]) => void): void;
@@ -431,7 +446,7 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
       .filter((entry) => typeof entry?.file === 'string' && entry.file.length > 0);
     const isManifest = (file: string): boolean => /\.json(?:$|\?)/iu.test(file);
     const manifestUrl = typedFonts.find((entry) => isManifest(entry.file))?.file;
-    const directFiles = typedFonts.filter((entry) => !isManifest(entry.file)).map((entry) => entry.file);
+    let directFiles = typedFonts.filter((entry) => !isManifest(entry.file)).map((entry) => entry.file);
 
     if (!manifestUrl && directFiles.length === 0) {
       return remember(await this.buildFontMap(this.opts?.fonts ?? []));
@@ -474,6 +489,19 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
       }
     }
 
+    const familiesUrl = manifestUrl
+      ? undefined
+      : fontsTrackFile(item);
+
+    if (familiesUrl && directFiles.length > 0) {
+      const unnamed = await this.unnamedFontFiles(familiesUrl, named);
+
+      if (unnamed) {
+        directFiles = directFiles.filter((file) => !unnamed.has(fileKey(file)));
+        pickedBy = namedKey;
+      }
+    }
+
     // Direct font paths are server-relative on the wire — resolve through
     // the player's url pipeline (baseUrl + auth transform) before fetching.
     for (const file of directFiles) {
@@ -486,6 +514,26 @@ export class OctopusPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exte
     return manifestFailed
       ? map
       : remember(map);
+  }
+
+  /** File names (lowercase) of the fonts.json entries the track does not name; null when an entry lacks families or the read fails. */
+  private async unnamedFontFiles(manifestUrl: string, named: Set<string>): Promise<Set<string> | null> {
+    try {
+      const resolved = await this.resolveUrl(manifestUrl, 'font');
+      const rawEntries = await this.fetch<FontManifestEntry[]>(resolved.href, { responseType: 'json' });
+      const entries = Array.isArray(rawEntries)
+        ? rawEntries.filter(isFontEntry)
+        : [];
+
+      if (entries.length === 0 || !entries.every(hasFamilies))
+        return null;
+
+      return new Set(entries
+        .filter((entry) => !entry.family!.some((family) => named.has(family.toLowerCase())))
+        .map((entry) => fileKey(entry.file)));
+    } catch {
+      return null;
+    }
   }
 
   /**

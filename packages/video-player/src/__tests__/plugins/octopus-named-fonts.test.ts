@@ -136,3 +136,55 @@ describe('OctopusPlugin — only the fonts the subtitle names', () => {
     expect(fontFetches()).toEqual([`${BASE}/fonts/Albino.TTF`, `${BASE}/fonts/unused.ttf`]);
   });
 });
+
+// NoMercy items send the direct font list and a separate fonts.json track (VideoPlaylistResponseDto).
+describe('OctopusPlugin — direct font list filtered by the fonts.json track', () => {
+  const direct = (...files: string[]): Array<{ file: string }> => files.map((file) => ({ file: `${BASE}/fonts/${file}` }));
+
+  const setupDirect = (): NMVideoPlayer => {
+    const player = setup();
+    const item = {
+      fonts: direct('Albino.TTF', 'comic.ttf', 'unused.ttf'),
+      tracks: [{ kind: 'fonts', file: MANIFEST }],
+    };
+
+    (player as unknown as { item: () => unknown }).item = () => item;
+
+    return player;
+  };
+
+  it('fetches only the direct fonts whose family the subtitle names', async () => {
+    manifest = [
+      { file: 'albino.ttf', family: ['Albino'] },
+      { file: 'comic.ttf', family: ['Comic Neue'] },
+      { file: 'unused.ttf', family: ['Unused Font'] },
+    ];
+
+    const player = setupDirect();
+
+    await player.ready();
+    await player.getPlugin(OctopusPlugin)!.subtitle(SUB_A);
+
+    expect(fontFetches()).toEqual([`${BASE}/fonts/Albino.TTF`, `${BASE}/fonts/comic.ttf`]);
+  });
+
+  it('keeps a direct font that fonts.json does not list', async () => {
+    manifest = [{ file: 'albino.ttf', family: ['Albino'] }, { file: 'unused.ttf', family: ['Unused Font'] }];
+    const player = setupDirect();
+
+    await player.ready();
+    await player.getPlugin(OctopusPlugin)!.subtitle(SUB_A);
+
+    expect(fontFetches()).toEqual([`${BASE}/fonts/Albino.TTF`, `${BASE}/fonts/comic.ttf`]);
+  });
+
+  it('fetches every direct font when the fonts.json track carries no family names', async () => {
+    manifest = [{ file: 'Albino.TTF' }, { file: 'comic.ttf' }, { file: 'unused.ttf' }];
+    const player = setupDirect();
+
+    await player.ready();
+    await player.getPlugin(OctopusPlugin)!.subtitle(SUB_A);
+
+    expect(fontFetches()).toEqual(direct('Albino.TTF', 'comic.ttf', 'unused.ttf').map((entry) => entry.file));
+  });
+});
