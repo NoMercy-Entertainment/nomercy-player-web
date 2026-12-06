@@ -627,3 +627,61 @@ describe('loadingMethods — fadeIn interrupted by a newer load', () => {
     expect(volume.volume()).toBe(80);
   });
 });
+
+// A new file plays its own default rendition, so the last item's audio pick no
+// longer describes what plays and must not survive the load.
+describe('loadingMethods — a new item clears the last item\'s audio pick', () => {
+  beforeEach(() => {
+    MockPlayer._resetRegistry();
+  });
+
+  afterEach(() => {
+    MockPlayer._resetRegistry();
+    document.body.innerHTML = '';
+  });
+
+  it('reports no audio pick at the next item\'s mediaReady', async () => {
+    const player = makeSetupPlayer('load-audio-pick');
+
+    await player.ready();
+
+    const tracks = [
+      {
+        id: 'a0',
+        language: 'eng',
+        label: 'English',
+      },
+      {
+        id: 'a1',
+        language: 'jpn',
+        label: 'Japanese',
+      },
+    ];
+
+    (player as unknown as { backend: () => unknown }).backend = (): unknown => ({
+      load: async (): Promise<void> => {},
+      audioTracks: () => tracks,
+      setAudioTrack: (): void => {},
+    });
+
+    const audio = player as unknown as {
+      audioTrack: { (): { index: number } | null; (idx: number): Promise<void> };
+    };
+
+    await player.load(ITEM);
+    await audio.audioTrack(1);
+
+    expect(audio.audioTrack()?.index).toBe(1);
+
+    let pickAtMediaReady: { index: number } | null | undefined;
+
+    player.on('mediaReady' as keyof BaseEventMap, () => {
+      pickAtMediaReady = audio.audioTrack();
+    });
+
+    await player.load(ITEM_B);
+
+    expect(pickAtMediaReady).toBeNull();
+    expect(audio.audioTrack()).toBeNull();
+  });
+});

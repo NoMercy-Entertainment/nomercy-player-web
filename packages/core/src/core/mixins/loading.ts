@@ -18,6 +18,7 @@ import {
   stateError,
 } from '../../errors';
 
+import { AudioTrackState } from '../../types';
 import { authFetch } from '../auth-fetch';
 import { PlayState } from '../state';
 import { hasTracksField } from './sidecar-util';
@@ -253,6 +254,14 @@ export const loadingMethods = {
     // Reset the itemEndingSoon one-shot latch so the event fires exactly once
     // for each new item that starts loading.
     this._itemEndingSoonEmitted = false;
+
+    // The new file plays its own default audio: a kept pick would make the
+    // wanted language at the same index look applied when it is not.
+    if (this._currentAudioTrackIdx !== null) {
+      this._currentAudioTrackIdx = null;
+      this._audioTrackState = AudioTrackState.DEFAULT;
+      this.emit('audioTrackState', { state: this._audioTrackState });
+    }
 
     // Read off the event: it carries opts.startAt, and a listener's value wins.
     const requestedStartAt = beforeResult.data.startAt;
