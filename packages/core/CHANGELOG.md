@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.13.1] — 2026-12-06
+
+### Fixed
+
+- `load()` clears the last item's audio pick: `audioTrack()` is `null` until the new item gets its own. Before, the old index stayed, so a language default at the same index looked applied and the next episode played the file's default language.
+
 ## [2.13.0] — 2026-12-02
 
 ### Added

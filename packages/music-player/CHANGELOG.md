@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.2] — 2026-12-06
+
+### Changed
+
+- Built on core 2.13.1, so an app that uses the music and the video player keeps one copy of core.
+
 ## [2.12.0] — 2026-12-01
 
 ### Added

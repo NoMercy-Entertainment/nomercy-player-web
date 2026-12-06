@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.9] — 2026-12-06
+
+### Fixed
+
+- The next episode opens in the remembered audio language again (core 2.13.1). Before, when that language sat at the same track index as in the last episode, the switch was skipped and the file's default language played.
+
 ## [2.12.3] — 2026-12-02
 
 ### Fixed
