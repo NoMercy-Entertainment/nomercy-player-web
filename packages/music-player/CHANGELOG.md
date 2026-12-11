@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.4] — 2026-12-11
+
+### Changed
+
+- Built on core 2.14.1: two tabs with `TabLeaderPlugin` and `takeOverOnPlay` no longer take the lock from each other in a loop.
+
 ## [2.12.3] — 2026-12-11
 
 ### Changed

@@ -342,6 +342,15 @@ describe('TabLeaderPlugin extended', () => {
   describe('two tabs on one origin', () => {
     interface Holder { reject: (reason: unknown) => void; resolve: () => void }
 
+    /** The events of one real `play()`: the guard, the play, then the media element's own play without a source. */
+    function playLike(player: MockPlayer, source?: string): void {
+      const emitter = player as any;
+
+      emitter.emit('beforePlay', { data: { source } });
+      emitter.emit('play', { source });
+      emitter.emit('play', undefined);
+    }
+
     /** Minimal Web Locks model: one holder, a FIFO queue, `steal` and `signal` support. */
     function stubLockManager(): void {
       let holder: Holder | null = null;
@@ -471,7 +480,7 @@ describe('TabLeaderPlugin extended', () => {
       otherPlugin.use();
       await Promise.resolve();
 
-      (otherPlayer as any).emit('play', {});
+      playLike(otherPlayer);
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(otherPlugin.isLeader()).toBe(true);
@@ -509,7 +518,7 @@ describe('TabLeaderPlugin extended', () => {
       otherPlugin.use();
       await Promise.resolve();
 
-      (otherPlayer as any).emit('play', { source: 'remote' });
+      playLike(otherPlayer, 'remote');
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(leaderPlugin.isLeader()).toBe(true);

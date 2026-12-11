@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.14.1] — 2026-12-11
+
+### Fixed
+
+- `TabLeaderPlugin` with `takeOverOnPlay` takes the lock on a `play()` call only. Before, the media element's own `play` event, which has no source, counted as a user play, so two tabs under one sync session took the lock from each other in a loop.
+
 ## [2.14.0] — 2026-12-11
 
 ### Added

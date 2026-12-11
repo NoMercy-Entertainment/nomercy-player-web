@@ -6,7 +6,12 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { ActionSource, BaseEventMap, IPlayer } from '../../types';
+import type {
+  ActionSource,
+  BaseEventMap,
+  BeforeEvent,
+  IPlayer,
+} from '../../types';
 import { Plugin } from '../../core/plugin';
 import { ACTION_SOURCE } from '../../types/player';
 
@@ -160,13 +165,15 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
 
     this._group().members.add(this._member);
 
-    this.on('play' as keyof BaseEventMap, ((data?: { source?: ActionSource }) => {
-      if (this.isLeader()) return;
-
-      // A remote play reaches every tab, so it never moves the lock.
-      if (this.opts?.takeOverOnPlay === true && data?.source !== ACTION_SOURCE.REMOTE) {
+    // `beforePlay` only: the media element's own `play` carries no source, so a remote one looks like a user's.
+    this.on('beforePlay' as keyof BaseEventMap, ((event: BeforeEvent<{ source?: ActionSource }>) => {
+      if (this.opts?.takeOverOnPlay === true && event.data.source !== ACTION_SOURCE.REMOTE) {
         void this.takeOver();
-      } else {
+      }
+    }) as never);
+
+    this.on('play' as keyof BaseEventMap, (() => {
+      if (!this.isLeader() && !this._group().takingOver) {
         this._applyLost();
       }
     }) as never);
