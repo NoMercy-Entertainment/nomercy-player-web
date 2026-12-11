@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.3] — 2026-12-11
+
+### Changed
+
+- Built on core 2.14.0: `TabLeaderPlugin` shares leadership between the players of one tab and can take over on play (`takeOverOnPlay`).
+
 ## [2.12.2] — 2026-12-06
 
 ### Changed

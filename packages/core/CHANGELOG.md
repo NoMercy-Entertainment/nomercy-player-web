@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-11
+
+### Added
+
+- `TabLeaderPlugin` option `takeOverOnPlay`: a `play` in a tab that is not the leader takes the lock, and the old tab gets `onLost`. Default `false`.
+- `TabLeaderPlugin` option `scope`: players in one tab with the same scope and lock key lead and lose together. Default: one scope per tab.
+
+### Fixed
+
+- Two players in one tab with `TabLeaderPlugin` (a music and a video player) now lead together. Before, each asked for the lock alone, so the second player never led and its `play` was paused.
+
 ## [2.13.1] — 2026-12-06
 
 ### Fixed
