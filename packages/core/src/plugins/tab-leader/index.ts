@@ -6,8 +6,9 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { BaseEventMap, IPlayer } from '../../types';
+import type { ActionSource, BaseEventMap, IPlayer } from '../../types';
 import { Plugin } from '../../core/plugin';
+import { ACTION_SOURCE } from '../../types/player';
 
 /** Options for {@link TabLeaderPlugin}. */
 export interface TabLeaderOptions {
@@ -152,18 +153,19 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     if (typeof document !== 'undefined') {
       this.listen(document, 'visibilitychange', () => {
         if (document.visibilityState === 'visible' && (this.opts?.handoffOnVisible !== false)) {
-          void this._takeOver();
+          void this.takeOver();
         }
       });
     }
 
     this._group().members.add(this._member);
 
-    this.on('play' as keyof BaseEventMap, (() => {
+    this.on('play' as keyof BaseEventMap, ((data?: { source?: ActionSource }) => {
       if (this.isLeader()) return;
 
-      if (this.opts?.takeOverOnPlay === true) {
-        void this._takeOver();
+      // A remote play reaches every tab, so it never moves the lock.
+      if (this.opts?.takeOverOnPlay === true && data?.source !== ACTION_SOURCE.REMOTE) {
+        void this.takeOver();
       } else {
         this._applyLost();
       }
@@ -264,6 +266,8 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
           this.emit('leader-released' as keyof TabLeaderEvents);
           this._applyLost();
           this._tellOthers((member) => member.groupLost());
+          // Wait in line again, so this tab leads once the tab that took over is gone.
+          void this._acquire(false);
         }
       },
     );
@@ -273,8 +277,11 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     return pending;
   }
 
-  /** Steal the lock for a tab that is not the leader; one member steals for its whole group. */
-  private _takeOver(): Promise<void> {
+  /** Take the lock from the tab that leads now; one player takes it for every player of its tab. */
+  takeOver(): Promise<void> {
+    if (!this._supported())
+      return Promise.resolve();
+
     const group = this._group();
 
     if (this.isLeader() || group.takingOver)
@@ -347,7 +354,8 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     if ((this.opts?.onLost ?? 'pause') === 'mute') {
       this.player.mute?.();
     } else {
-      void this.player.pause?.();
+      // Another tab caused it: a sync plugin must not send this pause on.
+      void this.player.pause?.({ source: ACTION_SOURCE.REMOTE });
     }
   }
 

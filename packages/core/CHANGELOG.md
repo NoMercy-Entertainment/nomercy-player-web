@@ -6,8 +6,13 @@
 
 ### Added
 
-- `TabLeaderPlugin` option `takeOverOnPlay`: a `play` in a tab that is not the leader takes the lock, and the old tab gets `onLost`. Default `false`.
+- `TabLeaderPlugin` option `takeOverOnPlay`: a `play` in a tab that is not the leader takes the lock, and the old tab gets `onLost`. A play with source `remote` never takes it. Default `false`.
+- `TabLeaderPlugin.takeOver()`: takes the lock for this tab now. Use it for a user action that does not start with a local `play`.
 - `TabLeaderPlugin` option `scope`: players in one tab with the same scope and lock key lead and lose together. Default: one scope per tab.
+
+### Changed
+
+- `TabLeaderPlugin` pauses a tab that lost the lock with source `remote`, so a sync plugin does not send that pause on. The tab waits in line again and leads when the tab that took over is gone.
 
 ### Fixed
 

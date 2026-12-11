@@ -481,5 +481,57 @@ describe('TabLeaderPlugin extended', () => {
       expect(musicPlayer.pause).toHaveBeenCalled();
       expect(videoPlayer.pause).toHaveBeenCalled();
     });
+
+    it('pauses the old tab as a remote action, so a sync plugin does not send it on', async () => {
+      stubLockManager();
+      const oldPlayer = makePlayer('tl-two-6a');
+      const oldPlugin = makePlugin(oldPlayer, { scope: 'tab-a' });
+      const newPlugin = makePlugin(makePlayer('tl-two-6b'), { scope: 'tab-b' });
+
+      oldPlugin.use();
+      newPlugin.use();
+      await Promise.resolve();
+
+      void newPlugin.takeOver();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(newPlugin.isLeader()).toBe(true);
+      expect(oldPlayer.pause).toHaveBeenCalledWith({ source: 'remote' });
+    });
+
+    it('does not take over on a remote play, and pauses it', async () => {
+      stubLockManager();
+      const leaderPlugin = makePlugin(makePlayer('tl-two-7a'), { scope: 'tab-a', takeOverOnPlay: true });
+      const otherPlayer = makePlayer('tl-two-7b');
+      const otherPlugin = makePlugin(otherPlayer, { scope: 'tab-b', takeOverOnPlay: true });
+
+      leaderPlugin.use();
+      otherPlugin.use();
+      await Promise.resolve();
+
+      (otherPlayer as any).emit('play', { source: 'remote' });
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(leaderPlugin.isLeader()).toBe(true);
+      expect(otherPlugin.isLeader()).toBe(false);
+      expect(otherPlayer.pause).toHaveBeenCalledWith({ source: 'remote' });
+    });
+
+    it('gives the lock back to the old tab when the tab that took over is gone', async () => {
+      stubLockManager();
+      const oldPlugin = makePlugin(makePlayer('tl-two-8a'), { scope: 'tab-a' });
+      const newPlugin = makePlugin(makePlayer('tl-two-8b'), { scope: 'tab-b' });
+
+      oldPlugin.use();
+      newPlugin.use();
+      await Promise.resolve();
+
+      void newPlugin.takeOver();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      newPlugin.dispose();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(oldPlugin.isLeader()).toBe(true);
+    });
   });
 });
