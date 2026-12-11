@@ -35,6 +35,12 @@ export interface TabLeaderOptions {
    * leadership to a specific player or content item.
    */
   getLockKey?: () => string;
+
+  /** `true`: a `play` in a tab that is not the leader takes the lock. `false` (default): that `play` gets `onLost`. */
+  takeOverOnPlay?: boolean;
+
+  /** Players in one tab with the same scope and lock key lead and lose together. Default: one scope per tab. */
+  scope?: string;
 }
 
 /** Events emitted by {@link TabLeaderPlugin}. */
@@ -62,6 +68,27 @@ export interface TabLeaderEvents {
 }
 
 const DEFAULT_LOCK_KEY = 'nomercy-player-leader';
+const DEFAULT_SCOPE = 'tab';
+
+/** What a group needs from each of its members. */
+interface TabLeaderMember {
+  holdsLock: () => boolean;
+  groupAcquired: () => void;
+  groupLost: () => void;
+}
+
+/** The players of this tab that share one scope and lock key. */
+interface TabLeaderGroup {
+  members: Set<TabLeaderMember>;
+  /** A member is taking the lock from another tab right now. */
+  takingOver: boolean;
+}
+
+const groups = new Map<string, TabLeaderGroup>();
+
+function groupLeads(group: TabLeaderGroup): boolean {
+  return [...group.members].some((member) => member.holdsLock());
+}
 
 /**
  * Single-tab playback enforcer using the Web Locks API. Only one tab on the
@@ -130,8 +157,14 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       });
     }
 
+    this._group().members.add(this._member);
+
     this.on('play' as keyof BaseEventMap, (() => {
-      if (!this._isLeader) {
+      if (this.isLeader()) return;
+
+      if (this.opts?.takeOverOnPlay === true) {
+        void this._takeOver();
+      } else {
         this._applyLost();
       }
     }) as never);
@@ -147,11 +180,12 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
    */
   override dispose(): void {
     this.releaseLock();
+    this._leaveGroup();
   }
 
   /** Returns `true` when this tab currently holds the leader lock. */
   isLeader(): boolean {
-    return this._isLeader;
+    return this._isLeader || groupLeads(this._group());
   }
 
   /**
@@ -193,8 +227,16 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       : { signal: controller.signal }, () => {
       granted = true;
       this._abortController = null;
+      const group = this._group();
+      const ledBefore = groupLeads(group);
+
+      group.takingOver = false;
       this._isLeader = true;
       this.emit('leader-acquired' as keyof TabLeaderEvents);
+
+      if (!ledBefore) {
+        this._tellOthers((member) => member.groupAcquired());
+      }
 
       return new Promise<void>((resolve) => {
         this._release = resolve;
@@ -211,12 +253,17 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
           this._abortController = null;
         }
 
+        if (steal && !granted) {
+          this._group().takingOver = false;
+        }
+
         // A granted lock that rejects was stolen by another tab.
         if (granted && this._isLeader) {
           this._isLeader = false;
           this._release = null;
           this.emit('leader-released' as keyof TabLeaderEvents);
           this._applyLost();
+          this._tellOthers((member) => member.groupLost());
         }
       },
     );
@@ -226,16 +273,74 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     return pending;
   }
 
-  /** Steal the lock for a visible tab that is not the leader. */
+  /** Steal the lock for a tab that is not the leader; one member steals for its whole group. */
   private _takeOver(): Promise<void> {
-    if (this._isLeader)
+    const group = this._group();
+
+    if (this.isLeader() || group.takingOver)
       return Promise.resolve();
+
+    group.takingOver = true;
 
     this._abortController?.abort();
     this._abortController = null;
     this._pending = null;
 
     return this._acquire(true);
+  }
+
+  /** This plugin as its group sees it. */
+  private readonly _member: TabLeaderMember = {
+    holdsLock: () => this._isLeader,
+    groupAcquired: () => {
+      this.emit('leader-acquired' as keyof TabLeaderEvents);
+    },
+    groupLost: () => {
+      this.emit('leader-released' as keyof TabLeaderEvents);
+      this._applyLost();
+    },
+  };
+
+  private _groupId(): string {
+    return `${this.opts?.scope ?? DEFAULT_SCOPE}\n${this.getLockKey()}`;
+  }
+
+  private _group(): TabLeaderGroup {
+    const id = this._groupId();
+    const known = groups.get(id);
+
+    if (known)
+      return known;
+
+    const created: TabLeaderGroup = {
+      members: new Set(),
+      takingOver: false,
+    };
+
+    groups.set(id, created);
+
+    return created;
+  }
+
+  private _leaveGroup(): void {
+    const id = this._groupId();
+    const group = groups.get(id);
+
+    if (!group) return;
+
+    group.members.delete(this._member);
+
+    if (group.members.size === 0) {
+      groups.delete(id);
+    }
+  }
+
+  private _tellOthers(tell: (member: TabLeaderMember) => void): void {
+    for (const member of this._group().members) {
+      if (member !== this._member) {
+        tell(member);
+      }
+    }
   }
 
   private _applyLost(): void {

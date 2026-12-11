@@ -52,10 +52,14 @@ function makePlayer(divId: string): MockPlayer {
   return mockPlayer;
 }
 
+/** Every plugin a test made; disposed after the test so no tab group outlives it. */
+const madePlugins: TabLeaderPlugin[] = [];
+
 function makePlugin(player: MockPlayer, opts?: TabLeaderOptions): TabLeaderPlugin {
   const plugin = new TabLeaderPlugin();
 
   plugin.initialize(player as any, opts ?? {}, new LifecycleRegistry());
+  madePlugins.push(plugin);
 
   return plugin;
 }
@@ -94,6 +98,7 @@ describe('TabLeaderPlugin extended', () => {
   });
 
   afterEach(() => {
+    madePlugins.splice(0).forEach((plugin) => plugin.dispose());
     MockPlayer._resetRegistry();
     restoreLocks();
     document.body.innerHTML = '';
@@ -379,9 +384,9 @@ describe('TabLeaderPlugin extended', () => {
 
     it('pauses a play that starts in a tab that is not the leader', async () => {
       stubLockManager();
-      const leaderPlugin = makePlugin(makePlayer('tl-two-1a'));
+      const leaderPlugin = makePlugin(makePlayer('tl-two-1a'), { scope: 'tab-a' });
       const otherPlayer = makePlayer('tl-two-1b');
-      const otherPlugin = makePlugin(otherPlayer);
+      const otherPlugin = makePlugin(otherPlayer, { scope: 'tab-b' });
 
       leaderPlugin.use();
       otherPlugin.use();
@@ -397,8 +402,8 @@ describe('TabLeaderPlugin extended', () => {
     it('lets the tab that becomes visible take over and pauses the old leader', async () => {
       stubLockManager();
       const leaderPlayer = makePlayer('tl-two-2a');
-      const leaderPlugin = makePlugin(leaderPlayer);
-      const otherPlugin = makePlugin(makePlayer('tl-two-2b'));
+      const leaderPlugin = makePlugin(leaderPlayer, { scope: 'tab-a' });
+      const otherPlugin = makePlugin(makePlayer('tl-two-2b'), { scope: 'tab-b', handoffOnVisible: true });
 
       leaderPlugin.use();
       otherPlugin.use();
@@ -410,6 +415,71 @@ describe('TabLeaderPlugin extended', () => {
       expect(otherPlugin.isLeader()).toBe(true);
       expect(leaderPlugin.isLeader()).toBe(false);
       expect(leaderPlayer.pause).toHaveBeenCalled();
+    });
+
+    it('lets two players in one tab lead together', async () => {
+      stubLockManager();
+      const musicPlugin = makePlugin(makePlayer('tl-two-3a'));
+      const videoPlayer = makePlayer('tl-two-3b');
+      const videoPlugin = makePlugin(videoPlayer);
+
+      musicPlugin.use();
+      videoPlugin.use();
+      await Promise.resolve();
+
+      (videoPlayer as any).emit('play', {});
+
+      expect(musicPlugin.isLeader()).toBe(true);
+      expect(videoPlugin.isLeader()).toBe(true);
+      expect(videoPlayer.pause).not.toHaveBeenCalled();
+    });
+
+    it('keeps the lock in the tab when one of its two players is disposed', async () => {
+      stubLockManager();
+      const musicPlugin = makePlugin(makePlayer('tl-two-4a'));
+      const videoPlugin = makePlugin(makePlayer('tl-two-4b'));
+      const otherTabPlugin = makePlugin(makePlayer('tl-two-4c'), { scope: 'tab-b' });
+
+      musicPlugin.use();
+      videoPlugin.use();
+      otherTabPlugin.use();
+      await Promise.resolve();
+
+      musicPlugin.dispose();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(videoPlugin.isLeader()).toBe(true);
+      expect(otherTabPlugin.isLeader()).toBe(false);
+
+      videoPlugin.dispose();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(otherTabPlugin.isLeader()).toBe(true);
+    });
+
+    it('takes over on play with takeOverOnPlay and pauses every player of the old tab', async () => {
+      stubLockManager();
+      const musicPlayer = makePlayer('tl-two-5a');
+      const videoPlayer = makePlayer('tl-two-5b');
+      const musicPlugin = makePlugin(musicPlayer, { scope: 'tab-a', takeOverOnPlay: true });
+      const videoPlugin = makePlugin(videoPlayer, { scope: 'tab-a', takeOverOnPlay: true });
+      const otherPlayer = makePlayer('tl-two-5c');
+      const otherPlugin = makePlugin(otherPlayer, { scope: 'tab-b', takeOverOnPlay: true });
+
+      musicPlugin.use();
+      videoPlugin.use();
+      otherPlugin.use();
+      await Promise.resolve();
+
+      (otherPlayer as any).emit('play', {});
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+      expect(otherPlugin.isLeader()).toBe(true);
+      expect(otherPlayer.pause).not.toHaveBeenCalled();
+      expect(musicPlugin.isLeader()).toBe(false);
+      expect(videoPlugin.isLeader()).toBe(false);
+      expect(musicPlayer.pause).toHaveBeenCalled();
+      expect(videoPlayer.pause).toHaveBeenCalled();
     });
   });
 });
