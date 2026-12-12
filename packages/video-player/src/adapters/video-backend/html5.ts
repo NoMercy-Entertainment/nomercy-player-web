@@ -90,8 +90,8 @@ interface HlsConstructor {
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor };
   Events: Record<
-    'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED'
-    | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
+    'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
+    'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
     string
   >;
   ErrorTypes: Record<string, string>;
@@ -724,14 +724,14 @@ export class Html5VideoBackend
 
   /** Whether a swap can carry this playback over: a plain hls.js VOD on an element the backend created. */
   private _canStandby(): boolean {
-    return this._standbyEnabled
-      && this.ownsElement
-      && this.hls !== undefined
-      && this._hlsCtor !== undefined
-      && !this._live
-      && !this._customSource
-      && this._sourceNode === undefined
-      && !this.element.mediaKeys;
+    return this._standbyEnabled &&
+      this.ownsElement &&
+      this.hls !== undefined &&
+      this._hlsCtor !== undefined &&
+      !this._live &&
+      !this._customSource &&
+      this._sourceNode === undefined &&
+      !this.element.mediaKeys;
   }
 
   async prerollAt(seconds: number): Promise<void> {
@@ -782,7 +782,8 @@ export class Html5VideoBackend
   override currentTime(): number;
   override currentTime(seconds: number): void;
   override currentTime(seconds?: number): number | void {
-    if (seconds === undefined) return super.currentTime();
+    if (seconds === undefined)
+      return super.currentTime();
 
     if (this.isPrerolled(seconds) && this._swapToStandby(seconds)) return;
 
@@ -794,7 +795,8 @@ export class Html5VideoBackend
     const handOver = this._standby?.take();
     const Hls = this._hlsCtor;
 
-    if (!handOver || !Hls) return false;
+    if (!handOver || !Hls)
+      return false;
 
     const old = this.element;
     const oldHls = this.hls;
@@ -802,7 +804,9 @@ export class Html5VideoBackend
     const next = handOver.element;
 
     for (const { name, value } of Array.from(old.attributes)) {
-      if (name !== 'src') next.setAttribute(name, value);
+      if (name !== 'src') {
+        next.setAttribute(name, value);
+      }
     }
 
     next.volume = old.volume;
@@ -816,7 +820,9 @@ export class Html5VideoBackend
     old.pause();
     old.before(next);
 
-    if (oldHls) destroyHlsInstance(oldHls);
+    if (oldHls) {
+      destroyHlsInstance(oldHls);
+    }
 
     resetMediaElement(old);
     old.remove();

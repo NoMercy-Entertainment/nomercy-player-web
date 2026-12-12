@@ -697,7 +697,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     };
 
     on('elementswap', (data) => {
-      if (data) this.videoElement = data.element;
+      if (data) {
+        this.videoElement = data.element;
+      }
     });
 
     on('canplay', () => {

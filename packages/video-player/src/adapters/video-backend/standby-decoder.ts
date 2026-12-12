@@ -63,6 +63,7 @@ export class StandbyDecoder<H extends StandbyHls> {
         this._ready = this._element === element;
         resolve();
       }, { once: true });
+
       hls.on(this._options.errorEvent, (_event, data) => {
         if (!data?.fatal) return;
 
@@ -81,14 +82,15 @@ export class StandbyDecoder<H extends StandbyHls> {
 
   /** `true` when the standby holds the first frame within the tolerance of `at` for `url`. */
   isReady(url: string | undefined, at: number): boolean {
-    return this._ready
-      && this._url === url
-      && Math.abs(this._target - at) <= STANDBY_TOLERANCE_SECONDS;
+    return this._ready &&
+      this._url === url &&
+      Math.abs(this._target - at) <= STANDBY_TOLERANCE_SECONDS;
   }
 
   /** Hand the decoder over to the caller, which then owns and destroys both. */
   take(): StandbyHandOver<H> | undefined {
-    if (!this._ready || !this._element || !this._hls) return undefined;
+    if (!this._ready || !this._element || !this._hls)
+      return undefined;
 
     const handOver = {
       element: this._element,

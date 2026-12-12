@@ -19,7 +19,12 @@ vi.mock('hls.js', () => {
     nextLevel = -1;
     autoLevelCapping = -1;
     config: Record<string, unknown> = {};
-    record: { config: Record<string, unknown>; destroyed: boolean; media: HTMLVideoElement | undefined };
+    record: {
+      config: Record<string, unknown>;
+      destroyed: boolean;
+      media: HTMLVideoElement | undefined;
+    };
+
     static isSupported = (): boolean => true;
     static Events: Record<string, string> = {
       MANIFEST_PARSED: 'm',
@@ -41,6 +46,7 @@ vi.mock('hls.js', () => {
         destroyed: false,
         media: undefined,
       };
+
       created.push(this.record);
     }
 
