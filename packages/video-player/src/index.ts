@@ -1238,6 +1238,11 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** Remove a sidecar subtitle track added via `addSubtitleTrack()`, by id. */
   declare removeSubtitleTrack: (id: string, opts?: ActionOptions) => void;
 
+  /** Description tracks of the item, selection and cue stream; composed in via `mediaTracksMethods`. */
+  declare descriptionTracks: () => SubtitleTrack[];
+  declare descriptionTrack: () => SubtitleTrack | null;
+  declare setDescriptionTrack: (id: string | null) => Promise<void>;
+
   /** Composed in via `mediaTracksMethods` — see that mixin for the full contract. */
   declare cycleAudioTracks: () => void;
 

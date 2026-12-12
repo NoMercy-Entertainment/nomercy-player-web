@@ -95,6 +95,12 @@ export interface MediaTracksState {
     onListenersChanged: (data: { name: string; count: number }) => void;
   };
 
+  /** Active description cue stream, independent of the subtitle one. Cleared on item change. */
+  _descriptionSidecar?: SidecarSubtitleContext;
+  _descriptionEpoch?: number;
+  _descriptionAbort?: AbortController;
+  _currentDescriptionId?: string;
+
   /** Subtitle style patch cache. Seeded on first read; mutated by `subtitleStyle(patch)`. */
   _subtitleStyle?: SubtitleStyle;
 }
@@ -227,6 +233,31 @@ function _resolveSidecarSubtitle(
   };
 }
 
+/** The state slots and event of one sidecar cue stream; subtitles and descriptions each own one. */
+interface SidecarChannel {
+  event: 'subtitleCue' | 'descriptionCue';
+  slot: '_sidecarSubtitle' | '_descriptionSidecar';
+  epoch: '_sidecarEpoch' | '_descriptionEpoch';
+  abort: '_sidecarAbort' | '_descriptionAbort';
+  trackerId: string;
+}
+
+const SUBTITLE_CHANNEL: SidecarChannel = {
+  event: 'subtitleCue',
+  slot: '_sidecarSubtitle',
+  epoch: '_sidecarEpoch',
+  abort: '_sidecarAbort',
+  trackerId: 'subtitle-sidecar',
+};
+
+const DESCRIPTION_CHANNEL: SidecarChannel = {
+  event: 'descriptionCue',
+  slot: '_descriptionSidecar',
+  epoch: '_descriptionEpoch',
+  abort: '_descriptionAbort',
+  trackerId: 'description-sidecar',
+};
+
 /**
  * Fetch + parse a sidecar VTT and start a `CueTracker` whose `enter` /
  * `exit` events feed the player-level `subtitleCue` channel. Active cue
@@ -237,13 +268,14 @@ function _resolveSidecarSubtitle(
 async function _startSidecarSubtitle(
   self: Internals,
   track: { url?: string; language?: string },
+  channel: SidecarChannel = SUBTITLE_CHANNEL,
 ): Promise<void> {
   if (!track.url) return;
 
   const ctrl = new AbortController();
-  const epoch = self._sidecarEpoch ?? 0;
+  const epoch = self[channel.epoch] ?? 0;
 
-  self._sidecarAbort = ctrl;
+  self[channel.abort] = ctrl;
   let raw: string;
 
   try {
@@ -262,9 +294,9 @@ async function _startSidecarSubtitle(
   } catch {
     ctrl.abort();
 
-    if ((self._sidecarEpoch ?? 0) !== epoch) return;
+    if ((self[channel.epoch] ?? 0) !== epoch) return;
 
-    self.emit('subtitleCue', {
+    self.emit(channel.event, {
       cues: [],
       language: track.language,
     });
@@ -273,12 +305,12 @@ async function _startSidecarSubtitle(
   }
 
   // Every selection change bumps the epoch, so a superseded fetch bails here.
-  if ((self._sidecarEpoch ?? 0) !== epoch) return;
+  if ((self[channel.epoch] ?? 0) !== epoch) return;
 
-  delete self._sidecarAbort;
+  delete self[channel.abort];
 
   const cueList = parseVttSubtitles(raw);
-  const tracker = new CueTracker<VTTSubtitlePayload>(cueList, { trackerId: 'subtitle-sidecar' });
+  const tracker = new CueTracker<VTTSubtitlePayload>(cueList, { trackerId: channel.trackerId });
   const ctx: SidecarSubtitleContext = {
     tracker,
     active: new Set<Cue<VTTSubtitlePayload>>(),
@@ -287,12 +319,12 @@ async function _startSidecarSubtitle(
       : {}),
   };
 
-  self._sidecarSubtitle = ctx;
+  self[channel.slot] = ctx;
 
   const emitChange = (): void => {
     const cues: SubtitleCuePayload[] = [...ctx.active].map((cue) => _toSubtitleCue(cue.payload));
 
-    self.emit('subtitleCue', {
+    self.emit(channel.event, {
       cues,
       language: ctx.language,
     });
@@ -386,7 +418,7 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
     ? typedField as Array<Partial<SubtitleTrack>>
     : [])
     .filter((track): track is Partial<SubtitleTrack> & { url: string } =>
-      typeof track?.url === 'string' && track.url.length > 0)
+      typeof track?.url === 'string' && track.url.length > 0 && track.kind !== 'descriptions')
     .map((track, idx): SubtitleTrack => ({
       id: track.id ?? `subtitle-item-${idx}`,
       ...(track.language !== undefined
@@ -423,6 +455,45 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
     }));
 
   return [...fromTypedField, ...fromWireTracks];
+}
+
+/** Description tracks of the active item: the typed `subtitles` field and the wire `tracks`, both kind `descriptions`. */
+function _sidecarDescriptionTracks(self: Internals): SubtitleTrack[] {
+  const rawCur = self.item?.();
+  const typedField = (rawCur as { subtitles?: unknown } | undefined | null)?.subtitles;
+  const typed = (Array.isArray(typedField)
+    ? typedField as Array<Partial<SubtitleTrack>>
+    : [])
+    .filter((track): track is Partial<SubtitleTrack> & { url: string } =>
+      typeof track?.url === 'string' && track.url.length > 0 && track.kind === 'descriptions');
+  const wire = (rawCur && hasTracksField(rawCur)
+    ? rawCur.tracks
+    : [])
+    .filter((track): track is SidecarTrack & { file: string } =>
+      track?.kind === 'descriptions' && typeof track.file === 'string' && track.file.length > 0);
+
+  return [
+    ...typed.map((track, idx): SubtitleTrack => ({
+      id: track.id ?? `description-item-${idx}`,
+      ...(track.language !== undefined
+        ? { language: track.language }
+        : {}),
+      label: track.label ?? track.language ?? `Descriptions ${idx + 1}`,
+      kind: 'descriptions',
+      url: track.url,
+      default: false,
+    })),
+    ...wire.map((track, idx): SubtitleTrack => ({
+      id: track.id ?? `description-sidecar-${idx}`,
+      ...(track.language !== undefined
+        ? { language: track.language }
+        : {}),
+      label: track.label ?? track.language ?? `Descriptions ${idx + 1}`,
+      kind: 'descriptions',
+      url: track.file,
+      default: false,
+    })),
+  ];
 }
 
 /**
@@ -680,6 +751,61 @@ export const mediaTracksMethods = {
     } catch { /* defensive */ }
 
     delete this._sidecarSubtitle;
+  },
+
+  /** Stop the description cue stream and forget the selection. Runs on item change. */
+  _disposeDescriptionSidecar(this: Internals): void {
+    this._descriptionEpoch = (this._descriptionEpoch ?? 0) + 1;
+    this._descriptionAbort?.abort();
+    delete this._descriptionAbort;
+    delete this._currentDescriptionId;
+
+    const ctx = this._descriptionSidecar;
+
+    if (!ctx) return;
+
+    try {
+      ctx.tracker.dispose();
+    } catch { /* defensive */ }
+
+    delete this._descriptionSidecar;
+  },
+
+  /** The `kind: 'descriptions'` tracks of the active item. `subtitles()` never lists them. */
+  descriptionTracks(this: Internals): ReadonlyArray<SubtitleTrack> {
+    return _sidecarDescriptionTracks(this);
+  },
+
+  /** The selected description track, or `null` when none is active. */
+  descriptionTrack(this: Internals): SubtitleTrack | null {
+    const id = this._currentDescriptionId;
+
+    return id === undefined
+      ? null
+      : _sidecarDescriptionTracks(this).find((track) => track.id === id) ?? null;
+  },
+
+  /** Select a description track by id (`null` = off); cues arrive on `descriptionCue`. Unknown id is a no-op. */
+  async setDescriptionTrack(this: Internals, id: string | null): Promise<void> {
+    const target = id === null
+      ? undefined
+      : _sidecarDescriptionTracks(this).find((track) => track.id === id);
+
+    if (id !== null && !target) return;
+
+    this._disposeDescriptionSidecar();
+
+    if (!target) {
+      this.emit('descriptionCue', {
+        cues: [],
+        language: undefined,
+      });
+
+      return;
+    }
+
+    this._currentDescriptionId = target.id;
+    await _startSidecarSubtitle(this, target, DESCRIPTION_CHANNEL);
   },
 
   /**

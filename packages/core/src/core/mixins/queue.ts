@@ -111,6 +111,7 @@ function _wireQueue(self: Internals): void {
 
   self._queueList.on('item', (data) => {
     self._disposeSidecarSubtitle();
+    self._disposeDescriptionSidecar();
 
     // The cursor moves before the media switch, so the position and duration
     // on the internal slots still describe the OUTGOING item. Drop them here

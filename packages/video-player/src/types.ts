@@ -574,6 +574,15 @@ export interface IVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   subtitleStyle(): SubtitleStyle;
   subtitleStyle(patch: Partial<SubtitleStyle>): void;
 
+  /** The item's `kind: 'descriptions'` tracks. `subtitles()` never lists them. */
+  descriptionTracks(): KitSubtitleTrack[];
+
+  /** The selected description track, or `null`. */
+  descriptionTrack(): KitSubtitleTrack | null;
+
+  /** Select a description track by id (`null` = off). Its cues arrive on `descriptionCue`. */
+  setDescriptionTrack(id: string | null): Promise<void>;
+
   /**
    * Inject a sidecar subtitle track into the currently-playing item at
    * runtime — no reload. The player-side foundation for a "search and

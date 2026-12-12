@@ -394,6 +394,9 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
 
   subtitleCue: SubtitleCueChange;
 
+  /** Active cues of the selected `descriptions` track; never drawn by the subtitle overlay. */
+  descriptionCue: SubtitleCueChange;
+
   // ── Subtitle styling ──────────────────────────────────────────────────────
   // Written by `player.subtitleStyle({...})`, read by overlay renderers and
   // settings menus. The merged record is emitted so subscribers don't need
