@@ -100,6 +100,7 @@ type Action =
  *   than keep showing stale artwork for a track that is no longer playing.
  * - `time` + `seek` → calls `setPositionState` so the lock-screen scrubber
  *   tracks the current position.
+ * - `waiting` / `stalled` hold the position at rate 0; `playing` counts again.
  * - `metadata(meta)` also emits `plugin:media-session:metadata` (typed
  *   {@link MediaSessionEvents}), so the cast sender can follow the now-playing text.
  * - OS action handlers: `play`, `pause`, `stop`, `previoustrack`, `nexttrack`,
@@ -139,6 +140,9 @@ export class MediaSessionPlugin<
 
   /** Last metadata passed to `metadata(meta)`, for the reader overload. */
   private _lastMetadata: MediaSessionMetadata | undefined;
+
+  /** Last position pushed, so a wait can hold it still. */
+  private _lastPosition = 0;
 
   /** Bumped by every push and clear; a push that resolves late is dropped. */
   private _pushToken = 0;
@@ -187,6 +191,17 @@ export class MediaSessionPlugin<
 
     this.on('seek' as keyof BaseEventMap, ((data: BaseEventMap['seek']) => {
       this.updatePositionState(data?.time ?? 0);
+    }) as never);
+
+    // A wait for data stands still (rate 0); `playing` counts again. Same as KMP.
+    for (const waitEvent of ['waiting', 'stalled']) {
+      this.on(waitEvent as keyof BaseEventMap, (() => {
+        this.updatePositionState(this._lastPosition, 0);
+      }) as never);
+    }
+
+    this.on('playing' as keyof BaseEventMap, (() => {
+      this.updatePositionState(this._lastPosition);
     }) as never);
 
     this.addPlaybackActions();
@@ -329,8 +344,10 @@ export class MediaSessionPlugin<
    *
    * Called automatically by the `time` and `seek` player event listeners.
    */
-  protected updatePositionState(position: number): void {
+  protected updatePositionState(position: number, rate?: number): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+
+    this._lastPosition = position;
 
     const duration = typeof this.player.duration === 'function'
       ? this.player.duration()
@@ -345,9 +362,9 @@ export class MediaSessionPlugin<
       navigator.mediaSession.setPositionState({
         duration,
         position: Math.max(0, Math.min(position, duration)),
-        playbackRate: typeof playbackRate === 'number'
+        playbackRate: rate ?? (typeof playbackRate === 'number'
           ? playbackRate
-          : 1,
+          : 1),
       });
     } catch {
       // setPositionState rejects invalid combos in some browsers — drop silently.

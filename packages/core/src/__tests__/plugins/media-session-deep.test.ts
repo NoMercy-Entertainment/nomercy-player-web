@@ -324,6 +324,26 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
 
       expect(positionCalls[0]?.position).toBe(100);
     });
+
+    it('waiting and stalled hold the position at rate 0 and playing counts again at the real rate', async () => {
+      const mockPlayer = makePlayer('ms-pos-wait').setup({});
+      const emit = (mockPlayer as MockPlayer & { emit: (eventName: string, data?: unknown) => void }).emit.bind(mockPlayer);
+
+      (mockPlayer as MockPlayer & { duration: () => number }).duration = () => 180;
+      (mockPlayer as MockPlayer & { playbackRate: () => number }).playbackRate = () => 1.5;
+      mockPlayer.addPlugin(MediaSessionPlugin);
+      await mockPlayer.ready();
+
+      emit('time', { time: 30 });
+      emit('waiting');
+      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 0 });
+
+      emit('playing');
+      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 1.5 });
+
+      emit('stalled');
+      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 0 });
+    });
   });
 
   // ── OS action handlers ─────────────────────────────────────────────────────
