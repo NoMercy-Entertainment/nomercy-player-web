@@ -316,6 +316,16 @@ export class CastBackend implements IVideoBackend {
     }
   }
 
+  async prerollAt(seconds: number): Promise<void> {
+    if (!this.remote) {
+      await this.inner.prerollAt?.(seconds);
+    }
+  }
+
+  setStandbyDecoder(enabled: boolean): void {
+    this.inner.setStandbyDecoder?.(enabled);
+  }
+
   isPrerolled(seconds: number): boolean {
     return !this.remote && (this.inner.isPrerolled?.(seconds) ?? false);
   }

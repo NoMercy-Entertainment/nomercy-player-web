@@ -536,6 +536,11 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     await this._backend?.prefetchAt?.(seconds, opts);
   }
 
+  /** Decode the first frame at `seconds` ahead on a hidden standby decoder, so a seek there shows it at once. Needs the `standbyDecoder` option; a no-op without it. */
+  async prerollAt(seconds: number): Promise<void> {
+    await this._backend?.prerollAt?.(seconds);
+  }
+
   /** `true` when a seek to `seconds` shows its first frame at once. A prefetch alone is not enough: the frame still decodes from its keyframe. */
   isPrerolled(seconds: number): boolean {
     return this._backend?.isPrerolled?.(seconds) ?? false;
@@ -609,6 +614,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     instance.setHdrOnSdrFallback?.(this.options?.hdrOnSdr ?? 'play');
     instance.setLiveSync?.(this.options?.liveSync ?? {});
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
+    instance.setStandbyDecoder?.(this.options?.standbyDecoder ?? false);
 
     // Mount the ResizeObserver that keeps videoRect() fresh. Done here so
     // the observer sees the real video element immediately after backend init.
@@ -689,6 +695,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       instance.on(event, fn);
       this._backendUnwire.push(() => { instance.off(event, fn); });
     };
+
+    on('elementswap', (data) => {
+      if (data) this.videoElement = data.element;
+    });
 
     on('canplay', () => {
       if (this._firstFrameEmitted) return;

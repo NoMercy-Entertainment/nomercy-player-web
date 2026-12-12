@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `prerollAt(seconds)` and the `standbyDecoder` option. With the option on, the html5 backend decodes the first frame at `seconds` on a hidden second decoder, `isPrerolled(seconds)` turns true once it has that frame, and a seek there swaps to it. The `elementswap` backend event reports the new media element, and `videoElement` follows it. Off by default: it holds a second hardware decoder.
+
 ## [2.13.0] — 2026-12-12
 
 ### Added

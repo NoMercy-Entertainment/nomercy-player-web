@@ -117,6 +117,8 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
    * Fires on every ABR-driven switch as well as on explicit `setQuality()` calls.
    */
   'level-switched': { level: number };
+  /** A seek swapped in the standby decoder: this is the media element now. */
+  elementswap: { element: HTMLVideoElement };
   /**
    * Audio track list became available. Fires after MANIFEST_PARSED when the
    * manifest declares multiple audio renditions.
@@ -222,6 +224,12 @@ export interface IVideoBackend {
 
   /** `true` when a seek to `seconds` shows its first frame at once (KMP `isPrerolled`). Fetched or buffered bytes are not enough: they still decode from the keyframe. Optional. */
   isPrerolled?(seconds: number): boolean;
+
+  /** Decode the first frame at `seconds` on a hidden standby decoder, so the next seek there swaps to it and shows its frame at once (KMP `prerollAt`). Only runs after `setStandbyDecoder(true)`; resolves when the standby is ready or gave up. Optional. */
+  prerollAt?(seconds: number): Promise<void>;
+
+  /** Opt in to the standby decoder. Off by default: it holds a second hardware decoder. Optional. */
+  setStandbyDecoder?(enabled: boolean): void;
 
   // Transport
   play(): Promise<void>;

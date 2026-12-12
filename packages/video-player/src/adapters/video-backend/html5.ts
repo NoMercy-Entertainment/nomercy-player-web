@@ -46,12 +46,15 @@ import { drainCaptionCache } from './hls-caption-drain';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
 import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
+import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */
 const WARM_MAX_BYTES = 24 * 1024 * 1024;
 const DEFAULT_LIVE_TARGET_LATENCY = 6;
 const DEFAULT_MAX_CATCH_UP_RATE = 1.05;
 const DEFAULT_LIVE_FORWARD_BUFFER = 12;
+/** How far ahead the standby decoder buffers: enough for the first frame and a little play. */
+const STANDBY_BUFFER_SECONDS = 12;
 const VIDEO_CODEC_RE = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
 
 interface HlsLevel {
@@ -86,7 +89,11 @@ interface HlsConstructor {
   new(config?: Record<string, unknown>): HlsInstance;
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor };
-  Events: Record<'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED', string>;
+  Events: Record<
+    'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED'
+    | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
+    string
+  >;
   ErrorTypes: Record<string, string>;
 }
 
@@ -492,45 +499,8 @@ export class Html5VideoBackend
 
       this.hls = hlsInstance;
       this.hlsInstance = hlsInstance;
-
-      hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-        performance.mark('nm:backend:manifest-parsed');
-        this._emitHlsTrackLists();
-        // Start on the level that was warmed so its playlist and segments are the ones served from memory.
-        const warmedLevel = warmed?.levelUrl
-          ? hlsInstance.levels.findIndex((level) => level.uri === warmed.levelUrl)
-          : -1;
-
-        if (warmedLevel >= 0) {
-          hlsInstance.startLevel = warmedLevel;
-        }
-      });
-
-      // hls.js fills its audio list after the manifest parse, then fires this.
-      hlsInstance.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
-        if (data?.type === 'audiovideo') {
-          drainCaptionCache(hlsInstance);
-        }
-      });
-
-      hlsInstance.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
-        const live = Boolean(data?.details?.live);
-
-        this._setLive(live);
-
-        if (live) {
-          hlsInstance.config.maxBufferLength = this._liveSync.forwardBuffer ?? DEFAULT_LIVE_FORWARD_BUFFER;
-        }
-      });
-
-      hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-        this._emitAudioTracks();
-      });
-
-      // The payload id is manifest-wide; `audioTrack` is the index setAudioTrack takes.
-      hlsInstance.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
-        this.emit('audio-track-switched', { index: hlsInstance.audioTrack });
-      });
+      this._hlsCtor = Hls;
+      this._wireHls(Hls, hlsInstance, warmed?.levelUrl);
 
       performance.mark('nm:backend:loadSource');
       hlsInstance.loadSource(url);
@@ -561,6 +531,48 @@ export class Html5VideoBackend
       url,
       kind: this.kind,
       duration: this.element.duration,
+    });
+  }
+
+  /** Listen to the hls.js events that feed the backend's own events. Runs for the playing instance, never the standby. */
+  private _wireHls(Hls: HlsConstructor, hlsInstance: HlsInstance, warmedLevelUrl: string | undefined): void {
+    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+      performance.mark('nm:backend:manifest-parsed');
+      this._emitHlsTrackLists();
+      // Start on the level that was warmed so its playlist and segments are the ones served from memory.
+      const warmedLevel = warmedLevelUrl
+        ? hlsInstance.levels.findIndex((level) => level.uri === warmedLevelUrl)
+        : -1;
+
+      if (warmedLevel >= 0) {
+        hlsInstance.startLevel = warmedLevel;
+      }
+    });
+
+    // hls.js fills its audio list after the manifest parse, then fires this.
+    hlsInstance.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
+      if (data?.type === 'audiovideo') {
+        drainCaptionCache(hlsInstance);
+      }
+    });
+
+    hlsInstance.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+      const live = Boolean(data?.details?.live);
+
+      this._setLive(live);
+
+      if (live) {
+        hlsInstance.config.maxBufferLength = this._liveSync.forwardBuffer ?? DEFAULT_LIVE_FORWARD_BUFFER;
+      }
+    });
+
+    hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+      this._emitAudioTracks();
+    });
+
+    // The payload id is manifest-wide; `audioTrack` is the index setAudioTrack takes.
+    hlsInstance.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
+      this.emit('audio-track-switched', { index: hlsInstance.audioTrack });
     });
   }
 
@@ -691,13 +703,147 @@ export class Html5VideoBackend
     });
   }
 
+  private _standbyEnabled = false;
+  private _hlsCtor: HlsConstructor | undefined;
+  private _standby: StandbyDecoder<HlsInstance> | undefined;
+
+  setStandbyDecoder(enabled: boolean): void {
+    this._standbyEnabled = enabled;
+
+    if (!enabled) {
+      this._standby?.dispose();
+      this._standby = undefined;
+    }
+  }
+
   // Held bytes still decode from the segment keyframe before the first frame shows,
-  // and there is no standby decoder here yet (KMP prerollAt), so no seek is instant.
-  isPrerolled(_seconds: number): boolean {
-    return false;
+  // so only a decoded standby frame counts (KMP prerollAt).
+  isPrerolled(seconds: number): boolean {
+    return this._standby?.isReady(this.currentUrl, seconds) ?? false;
+  }
+
+  /** Whether a swap can carry this playback over: a plain hls.js VOD on an element the backend created. */
+  private _canStandby(): boolean {
+    return this._standbyEnabled
+      && this.ownsElement
+      && this.hls !== undefined
+      && this._hlsCtor !== undefined
+      && !this._live
+      && !this._customSource
+      && this._sourceNode === undefined
+      && !this.element.mediaKeys;
+  }
+
+  async prerollAt(seconds: number): Promise<void> {
+    const url = this.currentUrl;
+    const Hls = this._hlsCtor;
+
+    if (!url || !Hls || !this._canStandby()) return;
+
+    this._standby ??= new StandbyDecoder<HlsInstance>({
+      errorEvent: Hls.Events.ERROR,
+      createElement: () => this._createStandbyElement(),
+      createHls: (startPosition) => this._createStandbyHls(Hls, startPosition),
+    });
+
+    await this._standby.prepare(url, seconds);
+  }
+
+  private _createStandbyElement(): HTMLVideoElement {
+    const standby = this.element.ownerDocument.createElement('video');
+
+    standby.muted = true;
+    standby.preload = 'auto';
+    standby.preservesPitch = true;
+    standby.style.display = 'none';
+    this.element.after(standby);
+
+    return standby;
+  }
+
+  private _createStandbyHls(Hls: HlsConstructor, startPosition: number): HlsInstance {
+    const BaseLoader = Hls.DefaultConfig?.loader;
+    const warmLoader = BaseLoader
+      ? createWarmLoader(BaseLoader, this._seekPrefetch.entries)
+      : undefined;
+
+    return new Hls({
+      ...(warmLoader
+        ? { loader: warmLoader }
+        : {}),
+      autoStartLoad: true,
+      enableWorker: true,
+      maxBufferLength: STANDBY_BUFFER_SECONDS,
+      startPosition,
+      xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
+    });
+  }
+
+  override currentTime(): number;
+  override currentTime(seconds: number): void;
+  override currentTime(seconds?: number): number | void {
+    if (seconds === undefined) return super.currentTime();
+
+    if (this.isPrerolled(seconds) && this._swapToStandby(seconds)) return;
+
+    super.currentTime(seconds);
+  }
+
+  /** Make the decoded standby the media element; the old element and its hls.js go away. */
+  private _swapToStandby(seconds: number): boolean {
+    const handOver = this._standby?.take();
+    const Hls = this._hlsCtor;
+
+    if (!handOver || !Hls) return false;
+
+    const old = this.element;
+    const oldHls = this.hls;
+    const wasPlaying = !old.paused && !old.ended;
+    const next = handOver.element;
+
+    for (const { name, value } of Array.from(old.attributes)) {
+      if (name !== 'src') next.setAttribute(name, value);
+    }
+
+    next.volume = old.volume;
+    next.muted = old.muted;
+    next.playbackRate = old.playbackRate;
+    next.preservesPitch = old.preservesPitch;
+    next.style.cssText = old.style.cssText;
+
+    this.detachDomBridges(old);
+    this.detachActiveTextTrack();
+    old.pause();
+    old.before(next);
+
+    if (oldHls) destroyHlsInstance(oldHls);
+
+    resetMediaElement(old);
+    old.remove();
+
+    this.element = next;
+    this.hls = handOver.hls;
+    this.hlsInstance = handOver.hls;
+    this.wireElementEvents();
+    this._watchTextTracks();
+    this._wireHls(Hls, handOver.hls, undefined);
+    this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
+    this._attachHlsLevelSwitchedHandler(Hls);
+    this._emitHlsTrackLists();
+    this._emitAudioTracks();
+    this.emit('elementswap', { element: next });
+
+    next.currentTime = seconds;
+
+    if (wasPlaying) {
+      void this.play();
+    }
+
+    return true;
   }
 
   unload(): void {
+    this._standby?.dispose();
     this._seekPrefetch.clear();
     this._state = 'idle';
     this._ended = false;
