@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.13.0] — 2026-12-12
+
+### Added
+
+- `descriptionTracks()`, `setDescriptionTrack()` and the `descriptionCue` event, from core 2.15.0.
+
+### Changed
+
+- Built on core 2.15.0: the media session holds the lock-screen position still while the player waits for data.
+
 ## [2.12.11] — 2026-12-11
 
 ### Changed

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [2.15.0] — 2026-12-12
+
+### Added
+
+- A descriptions text track. `descriptionTracks()` lists the sidecar tracks of kind `descriptions`, `setDescriptionTrack(id | null)` picks one, and `descriptionCue` fires for each cue. `subtitles()` and the overlay never list them, so the subtitle menu stays clean.
+
+### Fixed
+
+- `MediaSessionPlugin` holds the lock-screen position still (rate 0) while the player waits or stalls for data, and restores the rate on `playing`.
+
 ## [2.14.1] — 2026-12-11
 
 ### Fixed

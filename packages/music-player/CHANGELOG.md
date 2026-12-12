@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.5] — 2026-12-12
+
+### Changed
+
+- Built on core 2.15.0: the media session holds the lock-screen position still while the player waits for data.
+
 ## [2.12.4] — 2026-12-11
 
 ### Changed
