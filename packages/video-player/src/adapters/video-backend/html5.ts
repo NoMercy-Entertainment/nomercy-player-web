@@ -55,6 +55,8 @@ const DEFAULT_MAX_CATCH_UP_RATE = 1.05;
 const DEFAULT_LIVE_FORWARD_BUFFER = 12;
 /** How far ahead the standby decoder buffers: enough for the first frame and a little play. */
 const STANDBY_BUFFER_SECONDS = 12;
+/** A standby this close to the seek target already shows it. */
+const STANDBY_LANDED_SECONDS = 0.1;
 const VIDEO_CODEC_RE = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
 
 interface HlsLevel {
@@ -839,7 +841,10 @@ export class Html5VideoBackend
     this._emitAudioTracks();
     this.emit('elementswap', { element: next });
 
-    next.currentTime = seconds;
+    // A seek to where the standby already sits would flush the decoded frame and decode again.
+    if (Math.abs(next.currentTime - seconds) > STANDBY_LANDED_SECONDS) {
+      next.currentTime = seconds;
+    }
 
     if (wasPlaying) {
       void this.play();

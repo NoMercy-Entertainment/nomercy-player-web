@@ -136,6 +136,46 @@ describe('Html5VideoBackend standby decoder', () => {
     expect(swapped).toHaveBeenCalledWith({ element: standby });
   });
 
+  it('seeks the standby only when it sits away from the target', async () => {
+    backend.setStandbyDecoder(true);
+
+    const standby = await preroll(100);
+    const writes: number[] = [];
+    let position = 100;
+
+    Object.defineProperty(standby, 'currentTime', {
+      configurable: true,
+      get: () => position,
+      set: (value: number) => {
+        writes.push(value);
+        position = value;
+      },
+    });
+
+    backend.currentTime(100);
+    expect(writes).toEqual([]);
+
+    position = 100.6;
+    await preroll(100.5);
+    backend.currentTime(100.5);
+    expect(writes).toEqual([]);
+
+    position = 100;
+    const farther = await preroll(100.9);
+
+    Object.defineProperty(farther, 'currentTime', {
+      configurable: true,
+      get: () => position,
+      set: (value: number) => {
+        writes.push(value);
+        position = value;
+      },
+    });
+
+    backend.currentTime(100.9);
+    expect(writes).toEqual([100.9]);
+  });
+
   it('keeps the playing element for a seek away from the standby target', async () => {
     backend.setStandbyDecoder(true);
 

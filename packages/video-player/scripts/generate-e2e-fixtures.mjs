@@ -128,6 +128,46 @@ function generateEpisodePair(ffmpeg) {
   }
 }
 
+/** 40 s of 1080p in 10 s segments with one keyframe each: a skip lands far from its keyframe. */
+function generateLongSegmentStream(ffmpeg) {
+  mkdirSync(join(mediaDir, 'long'), { recursive: true });
+
+  run(ffmpeg, [
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc2=duration=40:size=1920x1080:rate=24',
+    '-f',
+    'lavfi',
+    '-i',
+    'sine=frequency=330:duration=40',
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-b:v',
+    '8M',
+    '-g',
+    '240',
+    '-keyint_min',
+    '240',
+    '-sc_threshold',
+    '0',
+    '-c:a',
+    'aac',
+    '-shortest',
+    '-f',
+    'hls',
+    '-hls_time',
+    '10',
+    '-hls_list_size',
+    '0',
+    '-hls_segment_filename',
+    'long/seg_%03d.ts',
+    'long/index.m3u8',
+  ]);
+}
+
 async function main() {
   const ffmpeg = await ensureFfmpeg();
 
@@ -174,6 +214,7 @@ async function main() {
   writeFileSync(join(mediaDir, 'sample.ass'), SAMPLE_ASS);
 
   generateEpisodePair(ffmpeg);
+  generateLongSegmentStream(ffmpeg);
 
   console.log(`e2e fixtures generated in ${mediaDir} using ${ffmpeg}`);
 }
