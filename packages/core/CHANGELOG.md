@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.15.1] — 2026-12-13
+
+### Fixed
+
+- `EmbedPlugin` ignores a `seek` or `volume` command whose value is not a finite number (`"abc"`, `""`, `NaN`, `Infinity`). Before, it passed `NaN` to the player. A numeric string such as `"45"` still works.
+
 ## [2.15.0] — 2026-12-12
 
 ### Added

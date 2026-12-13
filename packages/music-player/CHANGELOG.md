@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.6] — 2026-12-13
+
+### Changed
+
+- Built on core 2.15.1: the embed plugin ignores `seek` and `volume` commands that are not a finite number.
+
 ## [2.12.5] — 2026-12-12
 
 ### Changed

@@ -2,9 +2,19 @@
 
 ## [Unreleased]
 
+## [2.14.0] — 2026-12-13
+
 ### Added
 
 - `prerollAt(seconds)` and the `standbyDecoder` option. With the option on, the html5 backend decodes the first frame at `seconds` on a hidden second decoder, `isPrerolled(seconds)` turns true once it has that frame, and a seek there swaps to it. The `elementswap` backend event reports the new media element, and `videoElement` follows it. Off by default: it holds a second hardware decoder.
+
+### Fixed
+
+- The swap to the standby decoder keeps its decoded frame: it seeks only when the standby is more than 0.1 s away from the target. A skip that lands on a prerolled point now shows the picture at once (measured 435 ms before, 5 ms after).
+
+### Changed
+
+- Built on core 2.15.1: the embed plugin ignores `seek` and `volume` commands that are not a finite number.
 
 ## [2.13.0] — 2026-12-12
 
