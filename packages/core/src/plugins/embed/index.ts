@@ -13,6 +13,18 @@ import type { ActionOptions, BaseEventMap, IPlayer } from '../../types';
 
 import { Plugin } from '../../core/plugin';
 
+/** A number or numeric string from an embed command, or undefined when it is not finite. */
+function finiteNumber(value: unknown): number | undefined {
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === ''))
+    return undefined;
+
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed)
+    ? parsed
+    : undefined;
+}
+
 /**
  * Plain, structured-clone-safe representation of a player error forwarded to
  * the host page. All fields are primitives or plain objects — no class instances,
@@ -351,12 +363,27 @@ export class EmbedPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends Plug
       case 'stop':
         void player.stop?.({ source: 'embed' });
         break;
-      case 'seek':
-        player.time?.((msg as { time: number }).time);
+
+      case 'seek': {
+        const time = finiteNumber((msg as { time?: unknown }).time);
+
+        if (time !== undefined) {
+          player.time?.(time);
+        }
+
         break;
-      case 'volume':
-        player.volume?.((msg as { level: number }).level);
+      }
+
+      case 'volume': {
+        const level = finiteNumber((msg as { level?: unknown }).level);
+
+        if (level !== undefined) {
+          player.volume?.(level);
+        }
+
         break;
+      }
+
       case 'mute':
         player.mute?.();
         break;

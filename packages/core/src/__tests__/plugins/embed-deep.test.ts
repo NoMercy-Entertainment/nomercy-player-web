@@ -204,6 +204,46 @@ describe('EmbedPlugin — deep behavioral coverage', () => {
       expect(volumeCalls[0]).toBe(75);
     });
 
+    // Same rule as the KMP EmbedProtocol (nomercy-player-kmp 633ef7db): a value
+    // that is not a finite number never reaches the player.
+    it.each([
+      ['seek', 'time', 'Infinity', undefined],
+      ['seek', 'time', 'NaN', undefined],
+      ['seek', 'time', 'abc', undefined],
+      ['seek', 'time', '', undefined],
+      ['seek', 'time', Number.POSITIVE_INFINITY, undefined],
+      ['seek', 'time', '45', 45],
+      ['seek', 'time', -5, -5],
+      ['volume', 'level', 'Infinity', undefined],
+      ['volume', 'level', 'NaN', undefined],
+      ['volume', 'level', null, undefined],
+      ['volume', 'level', '75', 75],
+      ['volume', 'level', -1, -1],
+    ])('%s with %s=%j passes %j to the player', async (action, field, value, expected) => {
+      const mockPlayer = makePlayer(`embed-hc-finite-${action}-${String(value)}`).setup({});
+
+      mockPlayer.addPlugin(EmbedPlugin);
+      await mockPlayer.ready();
+      const inst = mockPlayer.getPlugin(EmbedPlugin)!;
+
+      const calls: unknown[] = [];
+      const method = action === 'seek'
+        ? 'time'
+        : 'volume';
+
+      (mockPlayer as unknown as Record<string, (received: unknown) => void>)[method] = (received: unknown) => { calls.push(received); };
+
+      (inst as unknown as { handleCommand: (cmd: unknown) => void }).handleCommand({
+        type: 'nm:command',
+        action,
+        [field]: value,
+      });
+
+      expect(calls).toEqual(expected === undefined
+        ? []
+        : [expected]);
+    });
+
     it('mute action calls player.mute()', async () => {
       const mockPlayer = makePlayer('embed-hc-mute').setup({});
 
