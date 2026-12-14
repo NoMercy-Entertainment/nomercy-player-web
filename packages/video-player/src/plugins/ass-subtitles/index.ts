@@ -295,8 +295,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	private files(): string[] {
 		const item = this.player.item?.();
 		const files = item?.fonts?.map((font) => font.file) ?? [];
+		const embedded = files.filter((file) => !/\.json(?:[?#]|$)/iu.test(file));
 
-		if (item && 'tracks' in item && Array.isArray(item.tracks)) {
+		if (!embedded.length && item && 'tracks' in item && Array.isArray(item.tracks)) {
 			for (const track of item.tracks) {
 				if ('kind' in track && track.kind === 'fonts' &&
 					'file' in track && typeof track.file === 'string') {
@@ -305,7 +306,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			}
 		}
 
-		const unique = new Set(files);
+		const unique = new Set(embedded.length
+			? embedded
+			: files);
 
 		for (const font of this.opts?.fonts ?? []) {
 			unique.add(font);

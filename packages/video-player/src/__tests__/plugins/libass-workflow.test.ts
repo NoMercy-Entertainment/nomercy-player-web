@@ -12,6 +12,7 @@ const commands: {
 	kind: string;
 	text?: string;
 	fonts?: { name: string }[];
+	font?: { name: string };
 }[] = [];
 const terminated = vi.fn();
 const painted = vi.fn();
@@ -67,6 +68,10 @@ let player: NMVideoPlayer;
 let plugin: AssSubtitlesPlugin;
 let host: HTMLDivElement;
 const loads = () => commands.filter((command) => command.kind === 'load');
+const receivedFonts = () => commands.flatMap((command) =>
+	command.font
+		? [command.font.name]
+		: []);
 const requested = () => network.mock.calls.map(([path]) => path);
 
 beforeEach(async () => {
@@ -256,7 +261,7 @@ describe('player bridge', () => {
 });
 
 describe('fonts and item boundaries', () => {
-	it('honors style and inline aliases and keeps unlisted direct fonts', async () => {
+	it('uses embedded font files without requesting the redundant manifest', async () => {
 		const manifest = `${base}fonts.json`;
 
 		const fonts = [
@@ -268,23 +273,25 @@ describe('fonts and item boundaries', () => {
 		Object.assign(player, { item: () => ({ file: url, fonts }) });
 
 		await plugin.subtitle(url);
-		expect(requested().sort()).toEqual([url, manifest, `${base}a.ttf`, `${base}b.ttf`, `${base}extra.ttf`].sort());
-		expect(loads()[0]?.fonts).toHaveLength(3);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
+		expect(requested().sort()).toEqual([url, `${base}c.ttf`, `${base}extra.ttf`].sort());
 	});
 
 	it('keeps all direct fonts when the server omits families', async () => {
 		await plugin.fonts([`${base}one.ttf`, `${base}two.ttf`]);
 		await plugin.subtitle(url);
-		expect(loads()[0]?.fonts).toHaveLength(2);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
 		await plugin.fonts([`${base}three.ttf`]);
-		expect(loads()[1]?.fonts).toHaveLength(1);
+		await vi.waitFor(() => expect(receivedFonts()).toContain('three.ttf'));
 		expect(plugin.fonts()).toEqual([`${base}three.ttf`]);
 	});
 
 	it('does not refetch a cached font on a track switch within the same item', async () => {
 		await plugin.fonts([`${base}one.ttf`]);
 		await plugin.subtitle(url);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(1));
 		await plugin.subtitle(`${base}two.ssa`);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
 		expect(requested().filter((path) => path.endsWith('.ttf'))).toHaveLength(1);
 		expect(loads()).toHaveLength(2);
 	});
@@ -292,9 +299,11 @@ describe('fonts and item boundaries', () => {
 	it('releases the cache when leaving an item', async () => {
 		await plugin.fonts([`${base}one.ttf`]);
 		await plugin.subtitle(url);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(1));
 		Object.assign(player, { item: () => ({ file: `${base}other.mp4` }) });
 		player.emit('subtitle', { track: null });
 		await plugin.subtitle(url);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
 		expect(requested().filter((path) => path.endsWith('.ttf'))).toHaveLength(2);
 	});
 
@@ -302,7 +311,7 @@ describe('fonts and item boundaries', () => {
 		await plugin.fonts([`${base}bad.ttf`, `${base}ok.ttf`]);
 		network.mockResolvedValueOnce(new Response(script)).mockRejectedValueOnce(new Error('missing'));
 		await plugin.subtitle(url);
-		expect(loads()[0]?.fonts).toHaveLength(1);
+		await vi.waitFor(() => expect(receivedFonts()).toEqual(['ok.ttf']));
 	});
 });
 
@@ -323,7 +332,7 @@ describe('font request policy', () => {
 		expect(loads()[0]?.fonts).toHaveLength(0);
 		await plugin.subtitle(`${base}other.ass`);
 		expect(requested().filter((path) => path === manifest)).toHaveLength(2);
-		expect(loads()[1]?.fonts).toHaveLength(2);
+		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['a.ttf', 'b.ttf']));
 	});
 
 	it('downloads all files from an older manifest without family names', async () => {
@@ -333,7 +342,7 @@ describe('font request policy', () => {
 			.mockResolvedValueOnce(Response.json(['a.ttf', 'b.ttf', 'c.ttf']));
 
 		await plugin.subtitle(url);
-		expect(loads()[0]?.fonts).toHaveLength(3);
+		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['a.ttf', 'b.ttf', 'c.ttf']));
 	});
 
 	it('permits a retry when a response contains HTML instead of a font', async () => {
@@ -342,10 +351,10 @@ describe('font request policy', () => {
 		await plugin.subtitle(url);
 		expect(loads()[0]?.fonts).toHaveLength(0);
 		await plugin.subtitle(`${base}other.ass`);
-		expect(loads()[1]?.fonts).toHaveLength(1);
+		await vi.waitFor(() => expect(receivedFonts()).toEqual(['font.ttf']));
 	});
 
-	it('limits font downloads to two and keeps response ordering', async () => {
+	it('renders while an earlier font is pending and installs each response once', async () => {
 		const urls = ['1.ttf', '2.ttf', '3.ttf'].map((name) => base + name);
 		let finish: (value: Response) => void = () => {};
 
@@ -356,16 +365,14 @@ describe('font request policy', () => {
 
 		const done = plugin.subtitle(url);
 
-		await vi.waitFor(() => expect(requested()).toHaveLength(3));
-		expect(requested()).toEqual([url, ...urls.slice(0, 2)]);
+		await done;
+		expect(plugin.renderer()?.state()).toBe('ready');
+		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['2.ttf', '3.ttf']));
+		expect(requested()).toEqual([url, ...urls]);
 		const body = new Uint8Array(face);
 
 		finish(new Response(body));
-		await done;
-
-		const names = loads()[0]?.fonts?.map((font) => font.name);
-
-		expect(names).toEqual(['1.ttf', '2.ttf', '3.ttf']);
+		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['1.ttf', '2.ttf', '3.ttf']));
 	});
 
 	it('keeps URL credentials out of worker requests', async () => {
