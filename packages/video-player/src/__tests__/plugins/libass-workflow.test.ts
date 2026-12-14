@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
-import { OctopusPlugin, octopusPlugin } from '../../plugins/octopus';
 
 const base = 'https://example.test/';
 const url = `${base}sub.ass`;
@@ -102,10 +101,8 @@ afterEach(async () => {
 });
 
 describe('player bridge', () => {
-  it('keeps the previous exports as constructor aliases for one minor', () => {
-    expect(OctopusPlugin).toBe(AssSubtitlesPlugin);
-    expect(octopusPlugin).toBe(AssSubtitlesPlugin);
-    expect(player.getPlugin(OctopusPlugin)).toBe(plugin);
+  it('registers the plugin under its class', () => {
+    expect(player.getPlugin(AssSubtitlesPlugin)).toBe(plugin);
   });
 
   it.each(['ass', 'ssa', 'ASS?version=1', 'sSa#cue'])('loads %s through player fetch', async (ext) => {

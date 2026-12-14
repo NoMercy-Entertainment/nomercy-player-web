@@ -97,8 +97,7 @@ import { KeyHandlerPlugin, TouchZonesPlugin } from '@nomercy-entertainment/nomer
 player.addPlugin(KeyHandlerPlugin).addPlugin(TouchZonesPlugin);
 ```
 
-`addPlugin` returns the player, so calls chain. Each plugin also has its own subpath import, such as `@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles`. The old names `LibassPlugin` and `OctopusPlugin`, and the `plugins/libass` and `plugins/octopus` subpaths, still work for one minor release and are deprecated.
-
+`addPlugin` returns the player, so calls chain. Each plugin also has its own subpath import, such as `@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles`.
 ### Subtitles
 
 ```ts

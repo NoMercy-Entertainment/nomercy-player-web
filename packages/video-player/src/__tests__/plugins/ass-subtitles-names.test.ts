@@ -2,8 +2,6 @@ import type { AssSubtitlesEvents, AssSubtitlesOptions } from '../../plugins/ass-
 import { describe, expect, it } from 'vitest';
 import * as barrel from '../../plugins';
 import { AssSubtitlesPlugin, assSubtitlesPlugin } from '../../plugins/ass-subtitles';
-import { LibassPlugin } from '../../plugins/libass';
-import { OctopusPlugin, octopusPlugin } from '../../plugins/octopus';
 
 describe('ass-subtitles plugin names', () => {
   it('exposes the plugin under the id ass-subtitles', () => {
@@ -22,15 +20,14 @@ describe('ass-subtitles plugin names', () => {
     expect(ready.url).toBe('a.ass');
   });
 
-  it('keeps libass and octopus as deprecated aliases of the same class', () => {
-    expect(LibassPlugin).toBe(AssSubtitlesPlugin);
-    expect(OctopusPlugin).toBe(AssSubtitlesPlugin);
-    expect(octopusPlugin).toBe(AssSubtitlesPlugin);
+  it('carries no libass or octopus alias names', () => {
+    for (const name of ['LibassPlugin', 'OctopusPlugin', 'octopusPlugin']) {
+      expect(barrel, name).not.toHaveProperty(name);
+    }
   });
 
-  it('exports the plugin from the plugins barrel under every name', () => {
+  it('exports the plugin from the plugins barrel under both names', () => {
     expect(barrel.AssSubtitlesPlugin).toBe(AssSubtitlesPlugin);
     expect(barrel.assSubtitlesPlugin).toBe(AssSubtitlesPlugin);
-    expect(barrel.LibassPlugin).toBe(AssSubtitlesPlugin);
   });
 });

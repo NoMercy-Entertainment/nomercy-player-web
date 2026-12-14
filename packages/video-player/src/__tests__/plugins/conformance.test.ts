@@ -44,11 +44,11 @@ import { describePlugin } from '@nomercy-entertainment/nomercy-player-core/testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
+import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 import { CastSenderPlugin } from '../../plugins/cast-sender';
 import { DesktopUiPlugin } from '../../plugins/desktop-ui/index';
 import { DrmPlugin } from '../../plugins/drm';
 import { KeyHandlerPlugin } from '../../plugins/key-handler';
-import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 import { LiveTranscodingPlugin } from '../../plugins/live-transcoding';
 import { MediaSessionPlugin } from '../../plugins/media-session';
 import { SubtitleOverlayPlugin } from '../../plugins/subtitle-overlay/index';
@@ -311,7 +311,7 @@ describePlugin(MediaSessionPlugin, (ctx) => {
 // AssSubtitlesPlugin — StubPlayer-compatible
 // ---------------------------------------------------------------------------
 
-describePlugin(AssSubtitlesPlugin,(ctx) => {
+describePlugin(AssSubtitlesPlugin, (ctx) => {
   it('exposes static id = "ass-subtitles"', () => {
     expect(AssSubtitlesPlugin.id).toBe('ass-subtitles');
   });

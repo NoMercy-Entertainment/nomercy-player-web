@@ -28,7 +28,6 @@ import RootDefault, {
   PipState,
   PlayState,
   KeyHandlerPlugin as RootKeyHandlerPlugin,
-  OctopusPlugin as RootOctopusPlugin,
   StorageBackedSubtitleStyleStore,
   SubtitleState,
   TheaterState,
@@ -45,7 +44,6 @@ import * as pluginsBarrel from '../plugins/index';
 import * as keyHandlerModule from '../plugins/key-handler/index';
 import * as liveTranscodingModule from '../plugins/live-transcoding/index';
 import * as mediaSessionModule from '../plugins/media-session/index';
-import * as octopusModule from '../plugins/octopus/index';
 import * as subtitleOverlayModule from '../plugins/subtitle-overlay/index';
 import * as touchZonesModule from '../plugins/touch-zones/index';
 import * as tvKeyHandlerModule from '../plugins/tv-key-handler/index';
@@ -62,7 +60,6 @@ const EXPECTED_EXPORT_KEYS = [
   './plugins/key-handler',
   './plugins/live-transcoding',
   './plugins/media-session',
-  './plugins/octopus',
   './plugins/subtitle-overlay',
   './plugins/touch-zones',
   './plugins/twitch',
@@ -71,7 +68,6 @@ const EXPECTED_EXPORT_KEYS = [
   './streams/hls',
   './package.json',
   './plugins/ass-subtitles',
-  './plugins/libass',
 ];
 
 describe('subpath-exports', () => {
@@ -80,7 +76,7 @@ describe('subpath-exports', () => {
       readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
     ) as { exports: Record<string, unknown> };
 
-    it('contains exactly the 19 documented export keys', () => {
+    it('contains exactly the 17 documented export keys', () => {
       expect(Object.keys(packageJson.exports)).toEqual(EXPECTED_EXPORT_KEYS);
     });
 
@@ -121,7 +117,6 @@ describe('subpath-exports', () => {
     it('VideoPreloadStrategy and the ergonomic plugin re-exports are on the root barrel', () => {
       expect(typeof VideoPreloadStrategy).toBe('function');
       expect(typeof RootKeyHandlerPlugin).toBe('function');
-      expect(typeof RootOctopusPlugin).toBe('function');
       expect(typeof V1VideoCompatPlugin).toBe('function');
     });
 
@@ -151,8 +146,6 @@ describe('subpath-exports', () => {
       expect(pluginsBarrel.liveTranscodingPlugin).toBe(pluginsBarrel.LiveTranscodingPlugin);
       expect(typeof pluginsBarrel.MediaSessionPlugin).toBe('function');
       expect(pluginsBarrel.mediaSessionPlugin).toBe(pluginsBarrel.MediaSessionPlugin);
-      expect(typeof pluginsBarrel.OctopusPlugin).toBe('function');
-      expect(pluginsBarrel.octopusPlugin).toBe(pluginsBarrel.OctopusPlugin);
       expect(typeof pluginsBarrel.SubtitleOverlayPlugin).toBe('function');
       expect(pluginsBarrel.subtitleOverlayPlugin).toBe(pluginsBarrel.SubtitleOverlayPlugin);
       expect(typeof pluginsBarrel.TouchZonesPlugin).toBe('function');
@@ -207,11 +200,6 @@ describe('subpath-exports', () => {
     it('./plugins/media-session → MediaSessionPlugin', () => {
       expect(typeof mediaSessionModule.MediaSessionPlugin).toBe('function');
       expect(mediaSessionModule.mediaSessionPlugin).toBe(mediaSessionModule.MediaSessionPlugin);
-    });
-
-    it('./plugins/octopus → OctopusPlugin', () => {
-      expect(octopusModule.OctopusPlugin).toBe(pluginsBarrel.AssSubtitlesPlugin);
-      expect(octopusModule.octopusPlugin).toBe(octopusModule.OctopusPlugin);
     });
 
     it('./plugins/subtitle-overlay → SubtitleOverlayPlugin', () => {

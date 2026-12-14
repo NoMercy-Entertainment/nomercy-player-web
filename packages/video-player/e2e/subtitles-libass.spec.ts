@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { NMVideoPlayer } from '../src/index';
-import type { LibassPlugin } from '../src/plugins/libass';
+import type { AssSubtitlesPlugin } from '../src/plugins/ass-subtitles';
 import { createRequire } from 'node:module';
 import { expect, test } from '@playwright/test';
 
@@ -202,9 +202,9 @@ async function setupLibass(page: import('@playwright/test').Page, synchronizedVi
   await page.waitForFunction(() => Reflect.get(window, '__playerReady'));
 
   await page.evaluate(async (sync) => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
-    host.player.addPlugin(host.LibassPlugin, {
+    host.player.addPlugin(host.AssSubtitlesPlugin, {
       workerUrl: '/libass-worker/renderer.js',
       engine: { synchronizedVideo: sync },
     });
@@ -247,12 +247,12 @@ test('pairs the playing frame and cue through pause, resume and a backwards seek
     }));
 
   await page.evaluate(async () => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
     const video = host.player.videoElement;
 
     video.pause();
     video.currentTime = 0.8;
-    await host.player.getPlugin(host.LibassPlugin)!.subtitle(new URL('/timing.ass', location.href).href);
+    await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(new URL('/timing.ass', location.href).href);
   });
 
   await page.addStyleTag({ content: 'body * { visibility: hidden !important } .nomercy-libass-box { visibility: visible !important }' });
@@ -300,11 +300,11 @@ test('pairs the playing frame and cue through pause, resume and a backwards seek
   expect(errors).toEqual([]);
 });
 
-test('LibassPlugin loads the packaged worker, renders ASS and clears on off', async ({ page }) => {
+test('AssSubtitlesPlugin loads the packaged worker, renders ASS and clears on off', async ({ page }) => {
   const errors = await setupLibass(page, false);
   const loaded = await page.evaluate(async () => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
-    const plugin = host.player.getPlugin(host.LibassPlugin)!;
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
+    const plugin = host.player.getPlugin(host.AssSubtitlesPlugin)!;
 
     host.player.videoElement.pause();
     host.player.videoElement.currentTime = 0.5;
@@ -317,9 +317,9 @@ test('LibassPlugin loads the packaged worker, renders ASS and clears on off', as
   await expect(page.locator('.nomercy-libass-box')).toBeVisible();
 
   await page.waitForFunction(() => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
-    return (host.player.getPlugin(host.LibassPlugin)?.renderer()
+    return (host.player.getPlugin(host.AssSubtitlesPlugin)?.renderer()
       ?.stats().frames ?? 0) > 0;
   });
 
@@ -329,9 +329,9 @@ test('LibassPlugin loads the packaged worker, renders ASS and clears on off', as
   const visible = await canvas.screenshot({ animations: 'disabled' });
 
   await page.evaluate(async () => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
-    await host.player.getPlugin(host.LibassPlugin)!.subtitle(null);
+    await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(null);
   });
 
   const cleared = await canvas.screenshot({ animations: 'disabled' });
@@ -364,9 +364,9 @@ test('carried selection paints the second ASS track and off stays off on the thi
   await page.waitForFunction(() => Reflect.get(window, '__playerReady'));
 
   await page.evaluate(async () => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
-    host.player.addPlugin(host.LibassPlugin, { workerUrl: '/libass-worker/renderer.js' });
+    host.player.addPlugin(host.AssSubtitlesPlugin, { workerUrl: '/libass-worker/renderer.js' });
     const playlist = ['one', 'two', 'three'].map((id) => ({
       id,
       title: id,
@@ -399,8 +399,8 @@ test('carried selection paints the second ASS track and off stays off on the thi
 
   const waitForTrack = async (id: string) => {
     await page.waitForFunction((id) => {
-      const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
-      const plugin = host.player.getPlugin(host.LibassPlugin)!;
+      const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
+      const plugin = host.player.getPlugin(host.AssSubtitlesPlugin)!;
 
       return plugin.subtitle()?.endsWith(`?${id}`) && (plugin.renderer()?.stats().frames ?? 0) > 0;
     }, id, { timeout: 5000 });
@@ -442,21 +442,21 @@ test('uses the media clock without frame callbacks after pause and backwards see
   const errors = await setupLibass(page, true);
 
   await page.evaluate(async () => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
     const video = host.player.videoElement;
 
     video.pause();
     video.currentTime = 0.4;
-    await host.player.getPlugin(host.LibassPlugin)!.subtitle(new URL('/e2e/media/sample.ass', location.href).href);
+    await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(new URL('/e2e/media/sample.ass', location.href).href);
   });
 
   await page.addStyleTag({ content: 'body * { visibility: hidden !important } .nomercy-libass-box { visibility: visible !important }' });
   const canvas = page.locator('.nomercy-libass-box');
 
   await page.waitForFunction(() => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
-    return !host.player.videoElement.seeking && (host.player.getPlugin(host.LibassPlugin)?.renderer()
+    return !host.player.videoElement.seeking && (host.player.getPlugin(host.AssSubtitlesPlugin)?.renderer()
       ?.stats().frames ?? 0) > 0;
   });
 
@@ -473,9 +473,9 @@ test('uses the media clock without frame callbacks after pause and backwards see
   await expect.poll(async () => (await snapshot()).equals(first)).toBe(true);
 
   await page.evaluate(async () => {
-    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
-    await host.player.getPlugin(host.LibassPlugin)!.subtitle(null);
+    await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(null);
   });
 
   const empty = await snapshot();

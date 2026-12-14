@@ -6,6 +6,9 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+export { assSubtitlesPlugin, AssSubtitlesPlugin } from './ass-subtitles';
+export type { AssSubtitlesEvents, AssSubtitlesOptions } from './ass-subtitles';
+
 // Video-specific plugins
 export { castSenderPlugin, CastSenderPlugin } from './cast-sender';
 export type { CastSenderEvents, CastSenderOptions } from './cast-sender';
@@ -17,16 +20,11 @@ export { drmPlugin, DrmPlugin } from './drm';
 export type { DrmEvents, DrmOptions } from './drm';
 // Cross-library plugins (from the kit, with video-specific defaults where applicable)
 export { keyHandlerPlugin, KeyHandlerPlugin } from './key-handler';
-export { assSubtitlesPlugin, AssSubtitlesPlugin } from './ass-subtitles';
-export type { AssSubtitlesEvents, AssSubtitlesOptions } from './ass-subtitles';
-export { type LibassOptions, LibassPlugin } from './libass';
 // Heavy orchestration plugins — server coordination, DRM, cast handoff, skip ranges
 export { liveTranscodingPlugin, LiveTranscodingPlugin } from './live-transcoding';
 
 export type { LiveTranscodingEvents, LiveTranscodingOptions } from './live-transcoding';
 export { mediaSessionPlugin, MediaSessionPlugin } from './media-session';
-export { octopusPlugin, OctopusPlugin } from './octopus';
-export type { OctopusOptions } from './octopus';
 export { subtitleOverlayPlugin, SubtitleOverlayPlugin } from './subtitle-overlay/index';
 export type { SubtitleOverlayOptions } from './subtitle-overlay/index';
 export { touchZonesPlugin, TouchZonesPlugin } from './touch-zones';
