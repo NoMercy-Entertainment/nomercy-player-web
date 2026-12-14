@@ -1,5 +1,6 @@
 import antfu from '@antfu/eslint-config';
 import player from '@nomercy-entertainment/eslint-plugin-player';
+import strict from '@nomercy-entertainment/strict-typescript';
 import pluginStylistic from '@stylistic/eslint-plugin';
 
 import { arrowTernaryBody } from './config/eslint-rules/arrow-ternary-body.ts';
@@ -41,7 +42,16 @@ const nomzbotFormat = Object.fromEntries(
   }).rules).map(([name, value]) => [name.replace(/^@stylistic\//, 'style/'), value]),
 );
 
-export default antfu({
+// The ASS subtitle plugin and its tests follow the NoMercy strict standard (tabs, width 4).
+// The rest of the repo stays on the antfu preset below until it migrates.
+const STRICT_FILES = [
+  'packages/video-player/src/plugins/ass-subtitles/**/*.ts',
+  'packages/video-player/src/__tests__/plugins/ass-subtitles-names.test.ts',
+  'packages/video-player/src/__tests__/plugins/libass-workflow.test.ts',
+  'packages/video-player/src/__tests__/plugins/libass.test.ts',
+];
+
+const standard = await antfu({
   ignores: [
     '**/README.md',
     '**/CHANGELOG.md',
@@ -256,3 +266,41 @@ export default antfu({
   files: ['packages/core/src/adapters/logger/default.ts'],
   rules: { 'no-console': 'off' },
 });
+
+// A global ignore (a config with only `ignores`) stays as it is; every other config skips the strict files.
+const withoutStrictFiles = standard.map((config) => {
+  const isGlobalIgnore = config.ignores && Object.keys(config).every((key) => key === 'ignores' || key === 'name');
+
+  return isGlobalIgnore ? config : { ...config, ignores: [...(config.ignores ?? []), ...STRICT_FILES] };
+});
+
+// The strict preset spreads typescript-eslint's recommended configs, which carry no `files`; pin each to the strict files.
+const onlyStrictFiles = strict({ files: STRICT_FILES }).map((config) => {
+  const isGlobalIgnore = config.ignores && Object.keys(config).every((key) => key === 'ignores' || key === 'name');
+
+  if (isGlobalIgnore) return config;
+
+  // A nested pair means both globs must match, so a config with its own `files` keeps only the strict ones.
+  const files = config.files
+    ? config.files.flatMap((own) => STRICT_FILES.map((strictFile) => [own, strictFile].flat()))
+    : STRICT_FILES;
+
+  return { ...config, files };
+});
+
+export default [
+  ...withoutStrictFiles,
+  ...onlyStrictFiles,
+  {
+    // The player-specific plugin hygiene rules still apply to the plugin source.
+    files: ['packages/video-player/src/plugins/ass-subtitles/**/*.ts'],
+    plugins: { player },
+    rules: {
+      'player/no-raw-player-bus': 'error',
+      'player/no-raw-timers-in-plugin': 'error',
+      'player/no-raw-throw-in-plugin': 'error',
+      'player/no-raw-fetch-in-plugin': 'error',
+      'player/plugin-id-required': 'error',
+    },
+  },
+];
