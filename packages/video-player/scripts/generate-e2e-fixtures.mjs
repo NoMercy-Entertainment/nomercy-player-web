@@ -15,7 +15,7 @@
  *   sample.mp4   3s 320x180 H264 + AAC tone
  *   stream.m3u8  HLS playlist + seg_000.ts (from sample.mp4)
  *   sample.vtt   two WebVTT cues
- *   sample.ass   two ASS cues (drives the libass/octopus path)
+ *   sample.ass   two ASS cues (drives the libass path)
  *
  * Run: `node scripts/generate-e2e-fixtures.mjs` (also exposed as `pretest:e2e`).
  */

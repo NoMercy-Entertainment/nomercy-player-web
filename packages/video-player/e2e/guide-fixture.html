@@ -29,7 +29,7 @@
       import { DesktopUiPlugin } from '/src/plugins/desktop-ui/index.ts';
       import { KeyHandlerPlugin } from '/src/plugins/key-handler/index.ts';
       import { SubtitleOverlayPlugin } from '/src/plugins/subtitle-overlay/index.ts';
-      import { OctopusPlugin } from '/src/plugins/octopus/index.ts';
+      import { LibassPlugin } from '/src/plugins/libass/index.ts';
       import { MediaSessionPlugin } from '/src/plugins/media-session/index.ts';
       import { CastSenderPlugin } from '/src/plugins/cast-sender/index.ts';
 
@@ -47,7 +47,7 @@
         player.addPlugin(DesktopUiPlugin, { inactivityMs: 2000 });
         player.addPlugin(KeyHandlerPlugin);
         player.addPlugin(SubtitleOverlayPlugin);
-        player.addPlugin(OctopusPlugin);
+        player.addPlugin(LibassPlugin);
         player.addPlugin(MediaSessionPlugin);
         player.addPlugin(CastSenderPlugin);
 

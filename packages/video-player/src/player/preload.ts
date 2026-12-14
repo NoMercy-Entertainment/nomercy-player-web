@@ -22,14 +22,10 @@ import { DefaultPreloadStrategy } from '@nomercy-entertainment/nomercy-player-co
  *  - Chapter VTT sidecars from `tracks[].kind === 'chapters'` (the legacy
  *    field the normalizer preserves) — `'chapter'` / `auto`
  *  - Font manifests from `item.fonts` (ASS/SSA rendering — same `'font'`
- *    category `OctopusPlugin` resolves with) — `'font'` / `auto`
+ *    category `LibassPlugin` resolves with) — `'font'` / `auto`
  *
- * Video crossfade is disabled by default (`GaplessTransitionStrategy`). Asset
- * preloading still runs, and what it does is issue one `HEAD` request per asset
- * with `mode: 'no-cors'` (`core/mixins/lifecycle.ts` `_runPreload`). A `HEAD`
- * returns no body and an opaque response caches nothing a later load can use,
- * so this warms no media and the next item does not start any sooner. The
- * observable output is `preloadProgress` and `preloadComplete`.
+ * Automatic preloads discard response bodies. The engine selects ASS fonts
+ * after reading the chosen track and holds leases on those resources.
  */
 export class VideoPreloadStrategy extends DefaultPreloadStrategy {
   override assetsToPreload(item: BasePlaylistItem): PreloadAsset[] {
@@ -62,7 +58,12 @@ export class VideoPreloadStrategy extends DefaultPreloadStrategy {
       });
     }
 
+    let styled = false;
     for (const subtitle of videoItem.subtitles ?? []) {
+      if (/\.(?:ass|ssa)(?:[?#]|$)/iu.test(subtitle.url ?? '')) {
+        styled = true;
+        continue;
+      }
       if (subtitle.url) {
         assets.push({
           url: subtitle.url,
@@ -81,6 +82,8 @@ export class VideoPreloadStrategy extends DefaultPreloadStrategy {
         });
       }
     }
+
+    if (styled) return assets;
 
     for (const font of videoItem.fonts ?? []) {
       if (font.file) {

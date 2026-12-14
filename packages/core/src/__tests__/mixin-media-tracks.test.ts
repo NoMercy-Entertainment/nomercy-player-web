@@ -176,6 +176,47 @@ function makeBackendWithTracks(opts: {
 // subtitle() — setter paths
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe('styled subtitle handoff', () => {
+  beforeEach(() => MockPlayer._resetRegistry());
+  afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });
+
+  it.each(['ass', 'SSA?version=1'])('leaves %s downloading to the renderer', async extension => {
+    const player = setupPlayer();
+    const fetch = vi.fn();
+    player.options['fetch'] = fetch;
+    player.queue([{ id: 'one', url: '/one', title: 'one',
+      subtitles: [{ id: 'en', language: 'en', label: 'English', url: '/one.' + extension }] }]);
+    player.item(0);
+    const seen = vi.fn();
+    player.on('subtitle', seen);
+    await player.subtitle(0);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: 0 });
+    await player.dispose();
+  });
+
+  it('core/subtitle-event-on-item-change', async () => {
+    const player = setupPlayer();
+    const items = ['one', 'two', 'three'].map(id => ({
+      id, url: '/' + id, title: id,
+      subtitles: [{ id: 'en', language: 'en', label: 'English', url: '/' + id + '.ass' }],
+    }));
+    player.queue(items);
+    player.item(0);
+    await player.subtitle(0);
+    const seen = vi.fn();
+
+    player.on('subtitle', seen);
+    player.item(1);
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: 0 });
+    expect(player.subtitle()).toMatchObject({ track: { url: '/two.ass' } });
+    await player.subtitle(null);
+    seen.mockClear();
+    player.item(2);
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: null });
+  });
+});
+
 describe('subtitle() — setter paths', () => {
   it('attaches a native VTT track without a cue renderer and removes it when one subscribes', async () => {
     const player = setupPlayer();

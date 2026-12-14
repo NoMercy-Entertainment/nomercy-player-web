@@ -92,6 +92,7 @@ export { VideoPreloadStrategy } from './player/preload';
 
 // Plugins re-exported from the main barrel for ergonomic imports.
 export { KeyHandlerPlugin } from './plugins/key-handler';
+export { LibassPlugin, type LibassOptions } from './plugins/libass';
 export { OctopusPlugin } from './plugins/octopus';
 export { V1VideoCompatPlugin } from './plugins/v1-compat';
 
@@ -966,7 +967,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
    * Whether any subtitle track is currently active.
    *
    * The canonical answer comes from the kit's selection (`subtitle()`)
-   * because plugin-rendered subtitles (ASS via libass / Octopus, image-based
+   * because plugin-rendered subtitles (ASS via libass, image-based
    * VOBSUB / PGS, future formats) render to their own surfaces and never
    * appear in `videoElement.textTracks`. Falls back to scanning `textTracks`
    * for the case where a backend (HLS.js) toggled a native track without

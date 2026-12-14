@@ -276,7 +276,7 @@ export function wireMenuKeyboardNav(
  * canonical state after a new item finishes loading (`mediaReady`).
  *
  * Reads the kit's actual selection via `subtitle()` / `audioTrack()` first —
- * those are the source of truth for plugin-rendered tracks (ASS via Octopus,
+ * those are the source of truth for plugin-rendered tracks (ASS via libass,
  * etc.) that never appear in the backend's native track lists. Falls back to a
  * default-track heuristic when the kit has no selection yet.
  */

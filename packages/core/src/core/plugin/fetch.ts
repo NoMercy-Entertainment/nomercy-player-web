@@ -20,6 +20,7 @@ import { authFetch } from '../auth-fetch';
  * `fetch:*` telemetry names or `'silent'` to emit nothing.
  */
 interface FetchHttp {
+  signal?: AbortSignal;
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
   body?: BodyInit;
   headers?: Record<string, string>;
@@ -89,5 +90,11 @@ export function pluginFetch<T = string>(host: PluginFetchHost, url: string, opti
     emit: (event: string, data: unknown) => host.player.emit(event, data),
   };
 
-  return authFetch<T>(fetchOpts);
+  const signal = options?.signal;
+  const abort = () => ctrl.abort();
+
+  if (signal?.aborted) abort();
+  else signal?.addEventListener('abort', abort, { once: true });
+
+  return authFetch<T>(fetchOpts).finally(() => signal?.removeEventListener('abort', abort));
 }

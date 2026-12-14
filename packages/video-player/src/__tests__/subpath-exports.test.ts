@@ -70,6 +70,7 @@ const EXPECTED_EXPORT_KEYS = [
   './streams/native',
   './streams/hls',
   './package.json',
+  './plugins/libass',
 ];
 
 describe('subpath-exports', () => {
@@ -78,7 +79,7 @@ describe('subpath-exports', () => {
       readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'),
     ) as { exports: Record<string, unknown> };
 
-    it('contains exactly the 17 documented export keys', () => {
+    it('contains exactly the 18 documented export keys', () => {
       expect(Object.keys(packageJson.exports)).toEqual(EXPECTED_EXPORT_KEYS);
     });
 
@@ -208,7 +209,7 @@ describe('subpath-exports', () => {
     });
 
     it('./plugins/octopus → OctopusPlugin', () => {
-      expect(typeof octopusModule.OctopusPlugin).toBe('function');
+      expect(octopusModule.OctopusPlugin).toBe(pluginsBarrel.LibassPlugin);
       expect(octopusModule.octopusPlugin).toBe(octopusModule.OctopusPlugin);
     });
 

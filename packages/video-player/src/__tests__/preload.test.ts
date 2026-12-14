@@ -308,3 +308,16 @@ describe('VideoPreloadStrategy — shouldPreload lead-seconds gate', () => {
     expect(() => strategy.cancel()).not.toThrow();
   });
 });
+
+it('leaves styled sidecars and their font set to the renderer while preloading plain tracks', () => {
+  const item: PreloadableItem = {
+    id: 'episode',
+    url: 'https://cdn/episode.mp4',
+    subtitles: ['one.ass', 'two.SSA?version=1', 'three.vtt'].map(id => ({
+      id, language: 'en', label: id, url: 'https://cdn/' + id,
+    })),
+    fonts: [{ file: 'https://cdn/fonts.json' }, { file: 'https://cdn/unused.ttf' }],
+  };
+  const assets = new VideoPreloadStrategy().assetsToPreload(item);
+  expect(assets.map(asset => asset.url)).toEqual([item.url, 'https://cdn/three.vtt']);
+});

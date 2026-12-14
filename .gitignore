@@ -34,3 +34,5 @@ packages/*/SECURITY.md
 *.log
 scripts/screenshots/
 nm-probe*.mjs
+
+/*.tgz

@@ -97,14 +97,16 @@ import { KeyHandlerPlugin, TouchZonesPlugin } from '@nomercy-entertainment/nomer
 player.addPlugin(KeyHandlerPlugin).addPlugin(TouchZonesPlugin);
 ```
 
-`addPlugin` returns the player, so calls chain. Each plugin also has its own subpath import, such as `@nomercy-entertainment/nomercy-video-player/plugins/octopus`.
+`addPlugin` returns the player, so calls chain. Each plugin also has its own subpath import, such as `@nomercy-entertainment/nomercy-video-player/plugins/libass`.
 
 ### Subtitles
 
 ```ts
-import { OctopusPlugin, SubtitleOverlayPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins';
+import { LibassPlugin, SubtitleOverlayPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins';
 
-player.addPlugin(SubtitleOverlayPlugin).addPlugin(OctopusPlugin);
+player.addPlugin(SubtitleOverlayPlugin).addPlugin(LibassPlugin, {
+  workerUrl: '/libass/renderer.js',
+});
 
 player.queue([
   {
@@ -122,7 +124,12 @@ await player.subtitle(0);     // pick a track by its position in subtitles()
 await player.subtitle(null);  // captions off
 ```
 
-The player parses the tracks and emits `subtitleCue` events. It paints nothing itself, so register a renderer. `SubtitleOverlayPlugin` draws WebVTT as DOM. `OctopusPlugin` renders ASS and SSA through libass, including embedded fonts. Register both if your library holds both formats. `cycleSubtitles()` steps through the tracks and back to off.
+Copy the complete `dist/worker` directory from `@nomercy-entertainment/nomercy-libass` to the
+public `/libass/` path. Keep the JavaScript, Wasm, data file and fallback font together.
+The previous plugin name resolves to the same constructor for one minor release.
+Use the worker URL above when migrating a custom worker path.
+
+The player parses the tracks and emits `subtitleCue` events. It paints nothing itself, so register a renderer. `SubtitleOverlayPlugin` draws WebVTT as DOM. `LibassPlugin` renders ASS and SSA through libass, including embedded fonts. Register both if your library holds both formats. `cycleSubtitles()` steps through the tracks and back to off.
 
 ### The built-in UI
 
@@ -136,7 +143,7 @@ The player parses the tracks and emits `subtitleCue` events. It paints nothing i
 | --- | --- |
 | `DesktopUiPlugin` | The prebuilt overlay: top bar, scrubber, menu panes. |
 | `SubtitleOverlayPlugin` | Draws WebVTT cues as a positioned DOM tree over the video. |
-| `OctopusPlugin` | Renders ASS and SSA subtitles with libass, with embedded fonts. |
+| `LibassPlugin` | Renders ASS and SSA subtitles with libass, with embedded fonts. |
 | `KeyHandlerPlugin` | The keyboard binding set, with each group overridable. |
 | `TvKeyHandlerPlugin` | Adapts the keyboard set for a TV remote. |
 | `TouchZonesPlugin` | A tap grid over the picture: tap to toggle controls or playback, double tap to seek. |

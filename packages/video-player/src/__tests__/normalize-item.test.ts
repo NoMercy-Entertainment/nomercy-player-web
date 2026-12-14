@@ -145,7 +145,7 @@ describe('normalizeVideoPlaylistItem()', () => {
   it('maps wire font descriptors (file_name) to FontTrackRef — the no-fonts regression', () => {
     // The server ships BOTH a typed fonts list (file descriptors) and a
     // fonts.json track. The typed list wins; its file_name must become
-    // `file` or the octopus plugin sees no usable URLs at all.
+    // `file` or the libass plugin sees no usable URLs at all.
     const item = normalizeVideoPlaylistItem({
       id: 1,
       url: 'https://cdn.test/a.m3u8',

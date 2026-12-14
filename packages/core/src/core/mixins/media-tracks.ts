@@ -715,7 +715,7 @@ async function _startNativeSubtitle(self: Internals, track: {
 // Mixin: media tracks — subtitles / audio tracks / quality levels / chapters.
 // Reads delegate to the active backend (when present); no-ops when the
 // backend doesn't expose the surface (audio-only / pre-load). Setters emit
-// the corresponding `subtitle` / `audioTrack` event so plugins (octopus,
+// the corresponding `subtitle` / `audioTrack` event so plugins (libass,
 // playlist UI, etc.) can react regardless of backend support.
 // ──────────────────────────────────────────────────────────────────────────
 
@@ -1104,7 +1104,11 @@ export const mediaTracksMethods = {
 
       this.emit('subtitle', { track: targetIdx });
 
-      if (!sidecar?.url) {
+      // ASS and SSA use the renderer's authenticated fetch. Sending them to
+      // the plain-text cue tracker as well duplicates downloads on selection.
+      const styled = /\.(?:ass|ssa)(?:[?#]|$)/iu.test(sidecar?.url ?? '')
+        || /^(?:(?:text|application)\/(?:x-)?)?(?:ass|ssa)$/iu.test(sidecar?.type ?? '');
+      if (!sidecar?.url || styled) {
         this.emit('subtitleCue', {
           cues: [],
           language: undefined,

@@ -9,7 +9,7 @@
 /**
  * Pluggable subtitle renderer contract. The default implementation (`dom.ts`)
  * builds a `DocumentFragment` from parsed VTT cue markup. Alternative
- * implementations can render to a canvas (Octopus/libass) or a WebGL surface.
+ * implementations can render to a canvas (libass) or a WebGL surface.
  *
  * Consumers inject a custom renderer via a plugin — the kit does not expose
  * this as a direct `setup()` field because rendering is always plugin-driven.

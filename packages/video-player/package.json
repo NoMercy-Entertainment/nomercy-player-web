@@ -108,7 +108,11 @@
       "types": "./dist/streams/hls.d.ts",
       "import": "./dist/streams/hls.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./plugins/libass": {
+      "types": "./dist/plugins/libass/index.d.ts",
+      "import": "./dist/plugins/libass/index.js"
+    }
   },
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -142,8 +146,8 @@
     "prepublishOnly": "yarn build:all"
   },
   "dependencies": {
-    "@nomercy-entertainment/nomercy-player-core": "workspace:*",
-    "@nomercy-entertainment/nomercy-subtitle-octopus": "^0.2.4"
+    "@nomercy-entertainment/nomercy-libass": "0.17.5-3",
+    "@nomercy-entertainment/nomercy-player-core": "workspace:*"
   },
   "devDependencies": {
     "@nomercy-entertainment/test-support": "workspace:*",

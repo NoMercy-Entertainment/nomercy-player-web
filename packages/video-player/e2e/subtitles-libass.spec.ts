@@ -6,35 +6,15 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-/**
- * subtitles-libass.spec.ts
- *
- * Proves two subtitle rendering surfaces that jsdom cannot test:
- *
- *   1. SubtitleOverlayPlugin DOM rendering — the plugin's `.subtitle-area`
- *      nodes must appear in the real browser DOM when a `subtitleCue` event
- *      carries active cues. We drive this by emitting `subtitleCue` directly
- *      on the player (the same channel the kit and backend use) rather than
- *      waiting for a real sidecar load, which would require network round-trips
- *      and precise seek timing in CI.
- *
- *   2. OctopusPlugin (libass WASM) — the plugin is added at runtime, a real
- *      ASS file is loaded, and we assert either:
- *        a. The renderer canvas appears in the DOM (WASM initialized), or
- *        b. The exact error captured + test.skip() annotation when the WASM
- *           worker cannot instantiate in this environment (honest residue).
- *
- *   The VTT cue text from sample.vtt:
- *     00:00:00.000 → 00:00:01.500  "First cue line"
- *     00:00:01.500 → 00:00:03.000  "Second cue line"
- */
-
+import { createRequire } from 'node:module';
+import type { LibassPlugin } from '../src/plugins/libass';
+import type { NMVideoPlayer } from '../src/index';
 import { expect, test } from '@playwright/test';
 
 // ── fixture ────────────────────────────────────────────────────────────────────
 
 /**
- * Load fixture-full.html (has SubtitleOverlayPlugin + OctopusPlugin registered
+ * Load fixture-full.html (has SubtitleOverlayPlugin registered
  * in the plugin queue) and call setup() so the plugin queue runs and use()
  * is called for every queued plugin — which mounts the overlay DOM and
  * wires the subtitleCue listener.
@@ -193,89 +173,210 @@ test.describe('SubtitleOverlayPlugin — DOM cue rendering', () => {
   });
 });
 
-// ── OctopusPlugin (libass WASM) — canvas initialization ───────────────────────
 
-test.describe('OctopusPlugin — libass WASM initialization', () => {
-  test('OctopusPlugin canvas appears or WASM failure is annotated as real residue', async ({ page }) => {
-    await page.goto('/e2e/fixture-full.html');
-
-    await page.waitForFunction(
-      () => (window as any).__playerReady === true,
-      { timeout: 10_000 },
-    );
-
-    const setupError = await page.evaluate(() => (window as any).__playerError);
-
-    if (setupError) {
-      throw new Error(`Player init failed: ${setupError}`);
-    }
-
-    // Load a real MP4 with autoPlay:true so videoElement is created.
-    await page.evaluate(() => {
-      (window as any).player.setup({
-        playlist: [{
-          id: 'octopus-src',
-          file: '/e2e/media/sample.mp4',
-        }],
-        muted: true,
-        autoPlay: true,
-      });
+async function serveWorker(page: import('@playwright/test').Page) {
+  const local = createRequire(import.meta.url);
+  await page.route('**/libass-worker/*', async route => {
+    const file = new URL(route.request().url()).pathname.split('/').pop();
+    if (!file || !/^[a-z0-9.-]+$/iu.test(file)) return route.abort();
+    await route.fulfill({
+      path: local.resolve('@nomercy-entertainment/nomercy-libass/worker/' + file),
+      ...(file.endsWith('.wasm') ? { contentType: 'application/wasm' } : {}),
     });
-
-    // Wait for the video element to be ready before adding OctopusPlugin.
-    await page.waitForFunction(
-      () => {
-        const el = (window as any).player.videoElement;
-
-        return el && typeof el.duration === 'number' && el.duration > 0;
-      },
-      { timeout: 20_000 },
-    );
-
-    // Add OctopusPlugin after setup (post-setup addPlugin runs inline).
-    const addError: string | null = null;
-    const addResult = await page.evaluate(async () => {
-      const player = (window as any).player;
-      const { OctopusPlugin } = window as any;
-
-      try {
-        player.addPlugin(OctopusPlugin);
-      } catch (e: unknown) {
-        return {
-          threw: true,
-          message: (e as Error).message ?? String(e),
-        };
-      }
-
-      // Give the async WASM worker time to spin up.
-      await new Promise((r) => setTimeout(r, 2500));
-
-      // Check whether a canvas was mounted by the libass renderer.
-      const canvas = player.container.querySelector('canvas');
-
-      return {
-        threw: false,
-        canvasPresent: !!canvas,
-        message: null,
-      };
-    });
-
-    if (!addResult.canvasPresent) {
-      // Honest residue: the WASM worker URL in the fork defaults to a
-      // `/public/` bundle path that is not served by this bare Vite dev-server
-      // setup. The test.skip() documents the gap — do not fake-pass.
-      test.skip(
-        true,
-        `OctopusPlugin WASM canvas did not appear in headless Chromium. ` +
-        `Real residue: the libass WASM worker requires a served worker URL ` +
-        `not available in this bare Vite dev-server (needs workerUrl option ` +
-        `pointing to the built worker bundle). ` +
-        `addPlugin() threw: ${addResult.threw}. Message: ${addResult.message ?? addError ?? 'none'}.`,
-      );
-
-      return;
-    }
-
-    expect(addResult.canvasPresent).toBe(true);
   });
+}
+
+async function setupLibass(page: import('@playwright/test').Page, synchronizedVideo: boolean) {
+  await serveWorker(page);
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/e2e/fixture-full.html');
+  await page.waitForFunction(() => Reflect.get(window, '__playerReady'));
+  await page.evaluate(async sync => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    host.player.addPlugin(host.LibassPlugin, {
+      workerUrl: '/libass-worker/renderer.js', engine: { synchronizedVideo: sync },
+    });
+    host.player.setup({ playlist: [{ id: 'episode', file: '/e2e/media/sample.mp4' }], muted: true, autoPlay: true });
+    await host.player.ready();
+  }, synchronizedVideo);
+  await page.waitForFunction(() => document.querySelector('video')?.readyState! >= 2);
+  return errors;
+}
+
+test('pairs the playing frame and cue through pause, resume and a backwards seek', async ({ page }) => {
+  const errors = await setupLibass(page, true);
+  // A red then green box in the centre of the video test pattern.
+  const text = [
+    '[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 320', 'PlayResY: 180', '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 0,0:00:00.00,0:00:01.50,Default,,0,0,0,,{\\an7\\pos(140,80)\\bord0\\shad0\\1c&H0000FF&\\p1}m 0 0 l 40 0 40 20 0 20',
+    'Dialogue: 0,0:00:01.50,0:00:03.00,Default,,0,0,0,,{\\an7\\pos(140,80)\\bord0\\shad0\\1c&H00FF00&\\p1}m 0 0 l 40 0 40 20 0 20',
+  ].join('\n');
+  await page.route('**/timing.ass', route => route.fulfill({ contentType: 'text/plain', body: text }));
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const video = host.player.videoElement;
+    video.pause();
+    video.currentTime = 0.8;
+    await host.player.getPlugin(host.LibassPlugin)!.subtitle(new URL('/timing.ass', location.href).href);
+  });
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important } .nomercy-libass-box { visibility: visible !important }' });
+  const canvas = page.locator('.nomercy-libass-box');
+  const pixels = async () => {
+    const png = await canvas.screenshot({ animations: 'disabled' });
+    return page.evaluate(async data => {
+      const bitmap = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob());
+      const temp = document.createElement('canvas');
+      temp.width = 320;
+      temp.height = 180;
+      const ctx = temp.getContext('2d')!;
+      ctx.drawImage(bitmap, 0, 0, 320, 180);
+      bitmap.close();
+      const colour = (x: number) => Array.from(ctx.getImageData(x, 90, 1, 1).data.slice(0, 3), v => v > 200 ? 1 : 0);
+      // The magenta bar belongs to the underlying video. The centre is the ASS box.
+      return [colour(100), colour(160)];
+    }, png.toString('base64'));
+  };
+  const first = [[1, 0, 1], [1, 0, 0]];
+  await expect.poll(pixels).toEqual(first);
+  await page.evaluate(() => document.querySelector('video')!.play());
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.8);
+  await page.evaluate(() => document.querySelector('video')!.pause());
+  await expect.poll(pixels).toEqual([[1, 0, 1], [0, 1, 0]]);
+  // At 15 fps the picture at 1.500 s started at 1.467 s. The green
+  // cue must first be visible on the following picture at 1.533 s.
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 1.5; });
+  await expect.poll(pixels).toEqual(first);
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 1.54; });
+  await expect.poll(pixels).toEqual([[1, 0, 1], [0, 1, 0]]);
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 0.5; });
+  await expect.poll(pixels).toEqual(first);
+  await page.evaluate(() => (Reflect.get(window, 'player') as NMVideoPlayer).dispose());
+  expect(errors).toEqual([]);
+});
+
+test('LibassPlugin loads the packaged worker, renders ASS and clears on off', async ({ page }) => {
+  const errors = await setupLibass(page, false);
+  const loaded = await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const plugin = host.player.getPlugin(host.LibassPlugin)!;
+    host.player.videoElement.pause();
+    host.player.videoElement.currentTime = 0.5;
+    await plugin.subtitle(new URL('/e2e/media/sample.ass', location.href).href);
+    return plugin.renderer()?.state();
+  });
+  expect(loaded).toBe('ready');
+  await expect(page.locator('.nomercy-libass-box')).toBeVisible();
+  await page.waitForFunction(() => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    return (host.player.getPlugin(host.LibassPlugin)?.renderer()?.stats().frames ?? 0) > 0;
+  });
+  // Compare just the overlay against the same background in both screenshots.
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important } .nomercy-libass-box { visibility: visible !important }' });
+  const canvas = page.locator('.nomercy-libass-box');
+  const visible = await canvas.screenshot({ animations: 'disabled' });
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    await host.player.getPlugin(host.LibassPlugin)!.subtitle(null);
+  });
+  const cleared = await canvas.screenshot({ animations: 'disabled' });
+  expect(visible.equals(cleared)).toBe(false);
+  await page.evaluate(async () => {
+    const player: NMVideoPlayer = Reflect.get(window, 'player');
+    await player.dispose();
+  });
+  await expect(page.locator('.nomercy-libass-box')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('carried selection paints the second ASS track and off stays off on the third episode', async ({ page }) => {
+  await serveWorker(page);
+  const requests: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith('.ass')) requests.push(url.search);
+  });
+  await page.goto('/e2e/fixture-full.html');
+  await page.waitForFunction(() => Reflect.get(window, '__playerReady'));
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    host.player.addPlugin(host.LibassPlugin, { workerUrl: '/libass-worker/renderer.js' });
+    const playlist = ['one', 'two', 'three'].map(id => ({
+      id, title: id, file: new URL('/e2e/media/sample.mp4?' + id, location.href).href,
+      subtitles: [{ id: 'en', language: 'en', label: 'English',
+        url: new URL('/e2e/media/sample.ass?' + id, location.href).href }],
+    }));
+    host.player.setup({ playlist, muted: true, autoPlay: true });
+    await host.player.ready();
+  });
+  await page.waitForFunction(() => document.querySelector('video')?.readyState! >= 2);
+  await page.evaluate(async () => {
+    const player: NMVideoPlayer = Reflect.get(window, 'player');
+    player.videoElement.pause();
+    await player.subtitle(0);
+  });
+  const waitForTrack = async (id: string) => {
+    await page.waitForFunction(id => {
+      const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+      const plugin = host.player.getPlugin(host.LibassPlugin)!;
+      return plugin.subtitle()?.endsWith('?' + id) && (plugin.renderer()?.stats().frames ?? 0) > 0;
+    }, id, { timeout: 5000 });
+  };
+  await waitForTrack('one');
+  await page.evaluate(() => {
+    const player: NMVideoPlayer = Reflect.get(window, 'player');
+    player.item(1);
+  });
+  await waitForTrack('two');
+  await page.evaluate(async () => {
+    const player: NMVideoPlayer = Reflect.get(window, 'player');
+    await player.subtitle(null);
+    player.item(2);
+  });
+  await page.waitForFunction(() => (document.querySelector('video')?.currentSrc ?? '').endsWith('?three'));
+  await expect(page.locator('.nomercy-libass-box')).toHaveCount(0);
+  expect(requests).toEqual(['?one', '?two']);
+  await page.evaluate(async () => {
+    const player: NMVideoPlayer = Reflect.get(window, 'player');
+    await player.dispose();
+  });
+});
+
+test('uses the media clock without frame callbacks after pause and backwards seek', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback', { value: undefined });
+  });
+  const errors = await setupLibass(page, true);
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    const video = host.player.videoElement;
+    video.pause();
+    video.currentTime = 0.4;
+    await host.player.getPlugin(host.LibassPlugin)!.subtitle(new URL('/e2e/media/sample.ass', location.href).href);
+  });
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important } .nomercy-libass-box { visibility: visible !important }' });
+  const canvas = page.locator('.nomercy-libass-box');
+  await page.waitForFunction(() => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    return !host.player.videoElement.seeking && (host.player.getPlugin(host.LibassPlugin)?.renderer()?.stats().frames ?? 0) > 0;
+  });
+  const snapshot = () => canvas.screenshot({ animations: 'disabled' });
+  const first = await snapshot();
+  await page.evaluate(() => document.querySelector('video')!.play());
+  await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.8);
+  await page.evaluate(() => document.querySelector('video')!.pause());
+  await expect.poll(async () => (await snapshot()).equals(first)).toBe(false);
+  const second = await snapshot();
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 0.4; });
+  await expect.poll(async () => (await snapshot()).equals(first)).toBe(true);
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; LibassPlugin: typeof LibassPlugin };
+    await host.player.getPlugin(host.LibassPlugin)!.subtitle(null);
+  });
+  const empty = await snapshot();
+  expect(empty.equals(first)).toBe(false);
+  expect(empty.equals(second)).toBe(false);
+  expect(errors).toEqual([]);
+  await page.evaluate(() => (Reflect.get(window, 'player') as NMVideoPlayer).dispose());
 });

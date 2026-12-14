@@ -594,6 +594,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@nomercy-entertainment/nomercy-libass@portal:../nomercy-libass/engine-web::locator=nomercy-player-web%40workspace%3A.":
+  version: 0.0.0-use.local
+  resolution: "@nomercy-entertainment/nomercy-libass@portal:../nomercy-libass/engine-web::locator=nomercy-player-web%40workspace%3A."
+  languageName: node
+  linkType: soft
+
 "@nomercy-entertainment/nomercy-music-player@workspace:packages/music-player":
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/nomercy-music-player@workspace:packages/music-player"
@@ -612,19 +618,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@nomercy-entertainment/nomercy-subtitle-octopus@npm:^0.2.4":
-  version: 0.2.4
-  resolution: "@nomercy-entertainment/nomercy-subtitle-octopus@npm:0.2.4"
-  checksum: 10c0/313b2768b1d20f66bfdb484bf46dda8dfdf01ed43ed5616617b1121daac0319680f0f371713e800cbadb57405c4655ce5d3351cc5d16e355fe51452e73d96002
-  languageName: node
-  linkType: hard
-
 "@nomercy-entertainment/nomercy-video-player@workspace:packages/video-player":
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/nomercy-video-player@workspace:packages/video-player"
   dependencies:
+    "@nomercy-entertainment/nomercy-libass": "npm:0.17.5-3"
     "@nomercy-entertainment/nomercy-player-core": "workspace:*"
-    "@nomercy-entertainment/nomercy-subtitle-octopus": "npm:^0.2.4"
     "@nomercy-entertainment/test-support": "workspace:*"
     hls.js: "npm:^1.7.4"
   languageName: unknown

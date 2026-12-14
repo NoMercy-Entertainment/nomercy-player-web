@@ -39,7 +39,7 @@ export type ChapterRef = KitChapter;
 /**
  * A single font manifest entry for the `fonts` sidecar field on
  * `VideoPlaylistItem`. Each entry points to a fonts.json manifest URL or a
- * direct font file URL that the `OctopusPlugin` should pre-fetch for ASS
+ * direct font file URL that the `LibassPlugin` should pre-fetch for ASS
  * subtitle rendering.
  */
 export interface FontTrackRef {
@@ -82,7 +82,7 @@ export interface VideoPlaylistItem extends BasePlaylistItem {
   chapters?: ChapterRef[];
   previewSpriteUrl?: string;
   /**
-   * Font manifests for ASS/SSA subtitle rendering via `OctopusPlugin`.
+   * Font manifests for ASS/SSA subtitle rendering via `LibassPlugin`.
    * Each entry is a `fonts.json` manifest URL or a direct font file URL.
    * Canonical alternative to `tracks[].kind === 'fonts'`.
    */

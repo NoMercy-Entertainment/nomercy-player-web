@@ -182,7 +182,7 @@ export interface CastConfig {
  * Configuration accepted by both music and video players at `setup()`. Each
  * library extends this interface with its own domain-specific fields
  * (e.g. `NMMusicPlayerConfig` adds `crossfadeEnabled`; `NMVideoPlayerConfig`
- * adds `octopus`).
+ * adds `libass`).
  */
 export interface BasePlayerConfig {
   /** Logger verbosity. Controls output from the player and all registered plugins. */

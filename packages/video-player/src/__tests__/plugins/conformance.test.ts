@@ -26,7 +26,7 @@
  *
  *   StubPlayer-compatible (no DOM builder, no player.options):
  *     CastSenderPlugin, DrmPlugin, LiveTranscodingPlugin, MediaSessionPlugin,
- *     OctopusPlugin
+ *     LibassPlugin
  *
  *   Needs real NMVideoPlayer (reads player.options or uses createElement builder):
  *     DesktopUiPlugin, KeyHandlerPlugin, SubtitleOverlayPlugin,
@@ -50,7 +50,7 @@ import { DrmPlugin } from '../../plugins/drm';
 import { KeyHandlerPlugin } from '../../plugins/key-handler';
 import { LiveTranscodingPlugin } from '../../plugins/live-transcoding';
 import { MediaSessionPlugin } from '../../plugins/media-session';
-import { OctopusPlugin } from '../../plugins/octopus';
+import { LibassPlugin } from '../../plugins/libass';
 import { SubtitleOverlayPlugin } from '../../plugins/subtitle-overlay/index';
 import { TouchZonesPlugin } from '../../plugins/touch-zones';
 import { TvKeyHandlerPlugin } from '../../plugins/tv-key-handler';
@@ -308,12 +308,12 @@ describePlugin(MediaSessionPlugin, (ctx) => {
 });
 
 // ---------------------------------------------------------------------------
-// OctopusPlugin — StubPlayer-compatible (peer import is absent in test env)
+// LibassPlugin — StubPlayer-compatible
 // ---------------------------------------------------------------------------
 
-describePlugin(OctopusPlugin, (ctx) => {
-  it('exposes static id = "octopus"', () => {
-    expect(OctopusPlugin.id).toBe('octopus');
+describePlugin(LibassPlugin, (ctx) => {
+  it('exposes static id = "libass"', () => {
+    expect(LibassPlugin.id).toBe('libass');
   });
 
   it('subtitle() getter returns null before any track is loaded', () => {

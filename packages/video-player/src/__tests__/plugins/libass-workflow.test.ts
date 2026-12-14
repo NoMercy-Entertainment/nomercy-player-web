@@ -1,0 +1,312 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { NMVideoPlayer } from '../../index';
+import { LibassPlugin } from '../../plugins/libass';
+import { OctopusPlugin, octopusPlugin } from '../../plugins/octopus';
+
+const base = 'https://example.test/';
+const url = base + 'sub.ass';
+const script = '[V4+ Styles]\nStyle: Default,Display,22\n[Events]\nDialogue: 0,0:00:00.00,0:00:02.00,Default,{\\fnSign}hello';
+const face = Uint8Array.from(atob('dHRjZgABAAAAAAACAAAAFAAAAEgAAQAAAAEAAAAAAABuYW1lAAAAAAAAADAAAAAYAAAAAQASAAMAAQQJAAEABgAAAE8AbgBlAAEAAAABAAAAAAAAbmFtZQAAAAAAAABkAAAAGAAAAAEAEgABAAAAAAABAAYAAABUAHcAbw=='), char => char.charCodeAt(0));
+const receipts: unknown[] = [];
+const commands: { kind: string; text?: string; fonts?: { name: string }[] }[] = [];
+const terminated = vi.fn();
+const painted = vi.fn();
+const cleared = vi.fn();
+const scale = vi.fn();
+const network = vi.fn(async (path: string) => {
+  if (path.endsWith('.json')) return Response.json([
+    { file: 'a.ttf', family: ['Display'] }, { file: 'b.ttf', family: ['Sign'] },
+    { file: 'c.ttf', family: ['Unused'] },
+  ]);
+  if (path.endsWith('.ttf')) return new Response(new Uint8Array(face));
+  return new Response(script);
+});
+
+vi.mock('@nomercy-entertainment/nomercy-libass', async importOriginal => {
+  const api = await importOriginal<typeof import('@nomercy-entertainment/nomercy-libass')>();
+  return {
+    ...api,
+    MaskCompositor: class {
+      clear = cleared;
+      paint = painted;
+      setSurface = vi.fn();
+      dispose = vi.fn();
+    },
+    async createLibassEngine(options: Parameters<typeof api.createLibassEngine>[0]) {
+      const renderer = await api.createLibassEngine(options);
+      vi.spyOn(renderer, 'setFontScale').mockImplementation(scale);
+      return renderer;
+    },
+  };
+});
+
+class RendererWorker {
+  onmessage?: (event: MessageEvent) => void;
+  terminate = terminated;
+  postMessage(message: { id: number; command: typeof commands[number] }) {
+    receipts.push(message);
+    commands.push(message.command);
+    queueMicrotask(() => this.onmessage?.(new MessageEvent('message', { data: { id: message.id } })));
+  }
+}
+
+let player: NMVideoPlayer;
+let plugin: LibassPlugin;
+let host: HTMLDivElement;
+const loads = () => commands.filter(command => command.kind === 'load');
+const requested = () => network.mock.calls.map(([path]) => path);
+
+beforeEach(async () => {
+  receipts.length = commands.length = 0;
+  vi.clearAllMocks();
+  host = document.createElement('div');
+  host.id = 'libass-workflow';
+  document.body.appendChild(host);
+  vi.stubGlobal('Worker', RendererWorker);
+  vi.stubGlobal('fetch', (input: string | Request | URL) => network(typeof input === 'object' && 'url' in input ? input.url : String(input)));
+  player = new NMVideoPlayer(host.id).setup({});
+  player.addPlugin(LibassPlugin);
+  await player.ready();
+  const installed = player.getPlugin(LibassPlugin);
+  if (!installed) throw Error('Plugin missing');
+  plugin = installed;
+});
+
+afterEach(async () => {
+  await player.dispose();
+  host.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('player bridge', () => {
+  it('keeps the previous exports as constructor aliases for one minor', () => {
+    expect(OctopusPlugin).toBe(LibassPlugin);
+    expect(octopusPlugin).toBe(LibassPlugin);
+    expect(player.getPlugin(OctopusPlugin)).toBe(plugin);
+  });
+
+  it.each(['ass', 'ssa', 'ASS?version=1', 'sSa#cue'])('loads %s through player fetch', async ext => {
+    const path = base + 'one.' + ext;
+    await plugin.subtitle(path);
+    expect(plugin.subtitle()).toBe(path);
+    expect(plugin.renderer()).toBeTruthy();
+    expect(loads()[0]?.text).toBe(script);
+    expect(JSON.stringify(receipts)).not.toContain(base);
+    expect(requested()).toHaveLength(1);
+  });
+
+  it.each(['vtt', 'srt', 'txt'])('clears for %s or off', async ext => {
+    await plugin.subtitle(url);
+    await plugin.subtitle(base + 'one.' + ext);
+    expect(loads()).toHaveLength(1);
+    expect(plugin.renderer()).toBeNull();
+    expect(terminated).toHaveBeenCalledOnce();
+    await plugin.subtitle(null);
+    expect(plugin.subtitle()).toBeNull();
+  });
+
+  it('starts with an empty selection and font list', () => {
+    expect(plugin.renderer()).toBeNull();
+    expect(plugin.subtitle()).toBeNull();
+    expect(plugin.fonts()).toEqual([]);
+  });
+
+  it('plugin/second-item-draws through the core selection event alone', async () => {
+    const next = base + 'episode2.ass';
+    const items = [url, next].map((path, i) => ({
+      id: String(i), title: 'Episode ' + i, file: base + i + '.mp4',
+      subtitles: [{ id: 'en', language: 'en', label: 'English', url: path }],
+    }));
+    player.queue(items);
+    player.item(0);
+    await player.subtitle(0);
+    await vi.waitFor(() => expect(plugin.subtitle()).toBe(url));
+    player.item(1);
+    expect(plugin.renderer()).toBeNull();
+    await vi.waitFor(() => expect(plugin.subtitle()).toBe(next));
+    player.emit('mediaReady');
+    expect(loads()).toHaveLength(2);
+    expect(requested()).toEqual([url, next]);
+  });
+
+  it('plugin/off-clears-same-frame and readiness cannot undo the selection', async () => {
+    await plugin.subtitle(url);
+    Object.assign(player, { subtitle: () => ({ index: 0, track: { url } }) });
+    player.emit('subtitle', { track: null });
+    expect(plugin.renderer()).toBeNull();
+    expect(cleared).toHaveBeenCalled();
+    player.emit('mediaReady');
+    await Promise.resolve();
+    expect(plugin.subtitle()).toBeNull();
+    expect(requested()).toEqual([url]);
+  });
+
+  it('plugin/track-switch-replaces-overlay-same-frame', async () => {
+    const next = base + 'next.ass';
+    await plugin.subtitle(url);
+    Object.assign(player, { subtitles: () => [{ url }, { url: next }] });
+    player.emit('subtitle', { track: 1 });
+    expect(cleared).toHaveBeenCalled();
+    expect(plugin.renderer()).toBeNull();
+    await vi.waitFor(() => expect(plugin.subtitle()).toBe(next));
+  });
+
+  it('plugin/quick-switches-one-load', async () => {
+    const next = base + 'last.ass';
+    Object.assign(player, { subtitles: () => [{ url }, { url: next }] });
+    for (const track of [0, 1, 0, 1]) player.emit('subtitle', { track });
+    await vi.waitFor(() => expect(plugin.subtitle()).toBe(next));
+    expect(requested()).toEqual([next]);
+  });
+
+  it('coalesces repeated selection while pending and after success', async () => {
+    await Promise.all([plugin.subtitle(url), plugin.subtitle(url)]);
+    await plugin.subtitle(url);
+    expect(loads()).toHaveLength(1);
+    expect(requested()).toEqual([url]);
+  });
+
+  it.each([null, base + 'new.ssa'])('rejects stale bytes after selecting %s', async next => {
+    let finish: (value: Response) => void = () => {};
+    network.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const first = plugin.subtitle(url);
+    await vi.waitFor(() => expect(network).toHaveBeenCalledOnce());
+    await plugin.subtitle(next);
+    finish(new Response('stale'));
+    await first;
+    expect(plugin.subtitle()).toBe(next);
+    expect(loads().map(load => load.text)).toEqual(next ? [script] : []);
+  });
+
+  it('retries one transient fetch failure', async () => {
+    network.mockRejectedValueOnce(Error('offline'));
+    await plugin.subtitle(url);
+    expect(requested()).toEqual([url, url]);
+    expect(loads()).toHaveLength(1);
+  });
+
+  it('surfaces a repeated failure and allows a later retry', async () => {
+    network.mockRejectedValueOnce(Error('offline')).mockRejectedValueOnce(Error('offline'));
+    await plugin.subtitle(url);
+    expect(plugin.subtitle()).toBeNull();
+    expect(requested()).toEqual([url, url]);
+    await plugin.subtitle(url);
+    expect(plugin.subtitle()).toBe(url);
+  });
+
+  it('delivers current and changed caption size without reparsing dialogue', async () => {
+    player.subtitleStyle({ fontSize: 150 });
+    await plugin.subtitle(url);
+    expect(scale).toHaveBeenLastCalledWith(1.5);
+    player.subtitleStyle({ fontSize: 100 });
+    expect(scale).toHaveBeenLastCalledWith(1);
+    expect(loads()).toHaveLength(1);
+  });
+
+  it('closes the native worker once on repeated disposal', async () => {
+    await plugin.subtitle(url);
+    plugin.dispose();
+    plugin.dispose();
+    expect(terminated).toHaveBeenCalledOnce();
+    expect(plugin.renderer()).toBeNull();
+  });
+});
+
+describe('fonts and item boundaries', () => {
+  it('honors style and inline aliases and keeps unlisted direct fonts', async () => {
+    const manifest = base + 'fonts.json';
+    Object.assign(player, { item: () => ({ file: url, fonts: [
+      { file: manifest }, { file: base + 'c.ttf' }, { file: base + 'extra.ttf' },
+    ] }) });
+    await plugin.subtitle(url);
+    expect(requested().sort()).toEqual([url, manifest, base + 'a.ttf', base + 'b.ttf', base + 'extra.ttf'].sort());
+    expect(loads()[0]?.fonts).toHaveLength(3);
+  });
+
+  it('keeps all direct fonts when the server omits families', async () => {
+    await plugin.fonts([base + 'one.ttf', base + 'two.ttf']);
+    await plugin.subtitle(url);
+    expect(loads()[0]?.fonts).toHaveLength(2);
+    await plugin.fonts([base + 'three.ttf']);
+    expect(loads()[1]?.fonts).toHaveLength(1);
+    expect(plugin.fonts()).toEqual([base + 'three.ttf']);
+  });
+
+  it('does not refetch a cached font on a track switch within the same item', async () => {
+    await plugin.fonts([base + 'one.ttf']);
+    await plugin.subtitle(url);
+    await plugin.subtitle(base + 'two.ssa');
+    expect(requested().filter(path => path.endsWith('.ttf'))).toHaveLength(1);
+    expect(loads()).toHaveLength(2);
+  });
+
+  it('releases the cache when leaving an item', async () => {
+    await plugin.fonts([base + 'one.ttf']);
+    await plugin.subtitle(url);
+    Object.assign(player, { item: () => ({ file: base + 'other.mp4' }) });
+    player.emit('subtitle', { track: null });
+    await plugin.subtitle(url);
+    expect(requested().filter(path => path.endsWith('.ttf'))).toHaveLength(2);
+  });
+
+  it('continues after an unavailable font', async () => {
+    await plugin.fonts([base + 'bad.ttf', base + 'ok.ttf']);
+    network.mockResolvedValueOnce(new Response(script)).mockRejectedValueOnce(Error('missing'));
+    await plugin.subtitle(url);
+    expect(loads()[0]?.fonts).toHaveLength(1);
+  });
+});
+
+describe('font request policy', () => {
+  const manifest = base + 'fonts.json';
+
+  it.each(['invalid', 'offline'])('does not cache an %s manifest', async problem => {
+    await plugin.fonts([manifest]);
+    network.mockResolvedValueOnce(new Response(script));
+    if (problem === 'invalid') network.mockResolvedValueOnce(new Response('<html>'));
+    else network.mockRejectedValueOnce(Error('offline'));
+    await plugin.subtitle(url);
+    expect(loads()[0]?.fonts).toHaveLength(0);
+    await plugin.subtitle(base + 'other.ass');
+    expect(requested().filter(path => path === manifest)).toHaveLength(2);
+    expect(loads()[1]?.fonts).toHaveLength(2);
+  });
+
+  it('downloads all files from an older manifest without family names', async () => {
+    Object.assign(player, { item: () => ({ tracks: [{ kind: 'fonts', file: manifest }] }) });
+    network.mockResolvedValueOnce(new Response(script))
+      .mockResolvedValueOnce(Response.json(['a.ttf', 'b.ttf', 'c.ttf']));
+    await plugin.subtitle(url);
+    expect(loads()[0]?.fonts).toHaveLength(3);
+  });
+
+  it('permits a retry when a response contains HTML instead of a font', async () => {
+    await plugin.fonts([base + 'font.ttf']);
+    network.mockResolvedValueOnce(new Response(script)).mockResolvedValueOnce(new Response('<html>'));
+    await plugin.subtitle(url);
+    expect(loads()[0]?.fonts).toHaveLength(0);
+    await plugin.subtitle(base + 'other.ass');
+    expect(loads()[1]?.fonts).toHaveLength(1);
+  });
+
+  it('limits font downloads to two and keeps response ordering', async () => {
+    const urls = ['1.ttf', '2.ttf', '3.ttf'].map(name => base + name);
+    let finish: (value: Response) => void = () => {};
+    await plugin.fonts(urls);
+    network.mockResolvedValueOnce(new Response(script))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const done = plugin.subtitle(url);
+    await vi.waitFor(() => expect(requested()).toHaveLength(3));
+    expect(requested()).toEqual([url, ...urls.slice(0, 2)]);
+    finish(new Response(new Uint8Array(face)));
+    await done;
+    expect(loads()[0]?.fonts?.map(font => font.name)).toEqual(['1.ttf', '2.ttf', '3.ttf']);
+  });
+
+  it('keeps URL credentials out of worker requests', async () => {
+    await plugin.fonts([base + 'font.ttf?access_token=secret']);
+    await plugin.subtitle(url + '?access_token=secret');
+    expect(JSON.stringify(receipts)).not.toContain('secret');
+  });
+});

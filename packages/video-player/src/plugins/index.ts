@@ -22,6 +22,7 @@ export { liveTranscodingPlugin, LiveTranscodingPlugin } from './live-transcoding
 export type { LiveTranscodingEvents, LiveTranscodingOptions } from './live-transcoding';
 
 export { mediaSessionPlugin, MediaSessionPlugin } from './media-session';
+export { LibassPlugin, type LibassOptions } from './libass';
 export { octopusPlugin, OctopusPlugin } from './octopus';
 export type { OctopusOptions } from './octopus';
 export { subtitleOverlayPlugin, SubtitleOverlayPlugin } from './subtitle-overlay/index';
