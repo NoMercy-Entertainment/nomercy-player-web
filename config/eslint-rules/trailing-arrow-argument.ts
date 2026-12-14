@@ -13,12 +13,12 @@ import {
 
 } from '@typescript-eslint/utils';
 
-// Owner 2026-10-13: an arrow after another call argument breaks its line, and "lets move the arrow
-// to the first line". So `setQueryData(queryKey, (current) =>` ends the line and the body starts
-// on the next line, one level in. Only the last argument: a lone or first callback, an arrow with
-// more arguments after it, and a block body stay as they are.
-// Owner 2026-10-13, on `() =>` with `({` on the next line: "this is terrible for reading". An object
-// or array body opens on the `=>` line, like a block body.
+// Decision (2026-10-13): `setQueryData(queryKey, (current) =>` ends the line and the body
+// starts on the next line, one level in. Only the last argument; a lone or first callback,
+// an arrow with arguments after it, and a block body stay as they are.
+
+// Decision (2026-10-13): `() =>` with `({` on the next line reads badly. An object or array
+// body opens on the `=>` line, like a block body.
 
 const indentUnit = '  ';
 
@@ -45,8 +45,8 @@ function isTrailingArrowArgument(arrow: TSESTree.ArrowFunctionExpression): boole
   );
 }
 
-// Owner 2026-10-18: "callbacks that return a boolean or a single variable should not linewrap".
-// A literal, an identifier, or a plain `a.b.c` access has nothing to break, so it stays.
+// Decision (2026-10-18): callbacks that return a boolean or a single variable do not wrap,
+// because there is nothing to break. A literal, an identifier, or a plain `a.b.c` access has nothing to break, so it stays.
 function isBareValue(node: TSESTree.Node): boolean {
   switch (node.type) {
     case AST_NODE_TYPES.Literal:

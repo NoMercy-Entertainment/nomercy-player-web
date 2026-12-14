@@ -13,11 +13,9 @@ import {
 
 } from '@typescript-eslint/utils';
 
-// Owner 2026-10-13: "if statements may only directly return void, when a value is set then i
-// want a proper codeblock, and when a value is returned i want the return on the next line
-// indented". So a bare `return`, `break` or `continue` stays on the if line, a returned or thrown
-// value goes on the next line one level in, and every other body sits in a block. A loop body
-// always sits in a block.
+// Decision (2026-10-13): an if body stays on the if line only to return void; a value needs
+// a block, and a returned or thrown value goes on the next line, one level in. Every other
+// body, and every loop body, sits in a block.
 
 const indentUnit = '  ';
 

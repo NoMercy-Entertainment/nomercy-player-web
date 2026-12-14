@@ -654,7 +654,7 @@ describe('renderPlaylistPane — seasonal queue', () => {
     expect(seasonBtns.length).toBe(2);
   });
 
-  // Stoney, 2026-10-21: "Extras come after last season in the playlist."
+  // Decision (2026-10-21): Extras come after the last season in the playlist.
   it('lists Extras (season 0) after the last season, labeled Extras', async () => {
     const player = await makePlayer();
     const pane = player.container.querySelector<HTMLDivElement>('.playlist-menu')!;

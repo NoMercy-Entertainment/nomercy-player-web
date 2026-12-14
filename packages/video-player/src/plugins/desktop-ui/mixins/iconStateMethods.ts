@@ -147,8 +147,8 @@ export const iconStateMethods = {
     return null;
   },
 
-  applyFullscreen(this: DesktopUiInternals): void {
-    applyFullscreen(this.fsBtn);
+  applyFullscreen(this: DesktopUiInternals, active: boolean): void {
+    applyFullscreen(this.fsBtn, active);
   },
 
   applyTheaterIcon(this: DesktopUiInternals, active: boolean): void {

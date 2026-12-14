@@ -13,7 +13,7 @@
  * value diverges from default. The `.btn.is-active` class on a button forces the
  * filled (hover) icon path visible via CSS.
  *
- * Buttons covered (STATE-VALUE model — Stoney 2026-06-29):
+ * Buttons covered (STATE-VALUE model, decided 2026-06-29):
  *   speed    — default 1.0x; is-active when rate !== 1
  *   audio    — is-active when selected track is not the manifest default track
  *   aspect   — default 'uniform'; is-active when aspect !== 'uniform'
@@ -437,7 +437,7 @@ describe('DesktopUiPlugin — icon state (is-active divergence)', () => {
     const player = await makePlayer();
 
     Object.defineProperty(document, 'pictureInPictureElement', { value: null, configurable: true });
-    player.emit('pip' as never, {} as never);
+    player.emit('pip', { active: false });
 
     const pipBtn = document.querySelector<HTMLButtonElement>('#pip');
 
@@ -451,7 +451,7 @@ describe('DesktopUiPlugin — icon state (is-active divergence)', () => {
     const fakeVideoEl = document.createElement('video');
 
     Object.defineProperty(document, 'pictureInPictureElement', { value: fakeVideoEl, configurable: true });
-    player.emit('pip' as never, {} as never);
+    player.emit('pip', { active: true });
 
     const pipBtn = document.querySelector<HTMLButtonElement>('#pip');
 
@@ -466,11 +466,11 @@ describe('DesktopUiPlugin — icon state (is-active divergence)', () => {
     const fakeVideoEl = document.createElement('video');
 
     Object.defineProperty(document, 'pictureInPictureElement', { value: fakeVideoEl, configurable: true });
-    player.emit('pip' as never, {} as never);
+    player.emit('pip', { active: true });
     expect(document.querySelector<HTMLButtonElement>('#pip')!.classList.contains('is-active')).toBe(true);
 
     Object.defineProperty(document, 'pictureInPictureElement', { value: null, configurable: true });
-    player.emit('pip' as never, {} as never);
+    player.emit('pip', { active: false });
     expect(document.querySelector<HTMLButtonElement>('#pip')!.classList.contains('is-active')).toBe(false);
   });
 });

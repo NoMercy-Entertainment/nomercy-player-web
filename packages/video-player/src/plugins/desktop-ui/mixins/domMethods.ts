@@ -537,14 +537,14 @@ export const domMethods = {
     this.on('levels', () => { this.refreshCapabilityVisibility(); });
     this.on('audioTracks', () => { this.refreshCapabilityVisibility(); });
 
-    this.on('fullscreen', () => {
-      this.applyFullscreen();
-      this.fsActive = Boolean(document.fullscreenElement);
+    this.on('fullscreen', ({ active }) => {
+      this.fsActive = active;
+      this.applyFullscreen(active);
       this.applyStateVisibility();
     });
 
-    this.on('pip', () => {
-      this.pipActive = Boolean(document.pictureInPictureElement);
+    this.on('pip', ({ active }) => {
+      this.pipActive = active;
       this.applyPipIcon(this.pipActive);
       this.applyStateVisibility();
     });

@@ -472,7 +472,7 @@ describe('DesktopUiPlugin — applyStateVisibility (theater/pip/fullscreen)', ()
     // Simulate fullscreen active
     Object.defineProperty(document, 'fullscreenElement', { value: document.body, configurable: true });
     Object.defineProperty(document, 'pictureInPictureElement', { value: null, configurable: true });
-    player.emit('fullscreen' as never, {} as never);
+    player.emit('fullscreen', { active: true });
 
     const theaterBtn = container.querySelector<HTMLButtonElement>('[id="theater"]');
 
@@ -487,7 +487,7 @@ describe('DesktopUiPlugin — applyStateVisibility (theater/pip/fullscreen)', ()
     Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
     // Simulate PiP active
     Object.defineProperty(document, 'pictureInPictureElement', { value: document.createElement('video'), configurable: true });
-    player.emit('pip' as never, {} as never);
+    player.emit('pip', { active: true });
 
     const theaterBtn = container.querySelector<HTMLButtonElement>('[id="theater"]');
 
@@ -502,7 +502,7 @@ describe('DesktopUiPlugin — applyStateVisibility (theater/pip/fullscreen)', ()
     // First go pip-active
     Object.defineProperty(document, 'fullscreenElement', { value: null, configurable: true });
     Object.defineProperty(document, 'pictureInPictureElement', { value: document.createElement('video'), configurable: true });
-    player.emit('pip' as never, {} as never);
+    player.emit('pip', { active: true });
 
     const theaterBtn = container.querySelector<HTMLButtonElement>('[id="theater"]');
 
