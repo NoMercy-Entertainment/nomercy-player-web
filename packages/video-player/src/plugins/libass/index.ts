@@ -1,7 +1,12 @@
 import type { LibassEngineOptions, TrackInput, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
-import { createLibassEngine, FramePresenter, MaskCompositor, RendererError } from '@nomercy-entertainment/nomercy-libass';
+import {
+  createLibassEngine,
+  FramePresenter,
+  MaskCompositor,
+  RendererError,
+} from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
 
 export interface LibassOptions {
@@ -10,11 +15,11 @@ export interface LibassOptions {
   fonts?: string[];
   fallbackFont?: string;
   fontFetchConcurrency?: number;
-  /** @deprecated Only the Wasm worker is supported. */
+  /** Ignored. Only the Wasm worker is supported. */
   legacyWorkerUrl?: string;
-  /** @deprecated The renderer parses the complete track. */
+  /** Ignored. The renderer parses the complete track. */
   lazyFileLoading?: boolean;
-  /** @deprecated Use renderer().stats() instead. */
+  /** Ignored. Use renderer().stats() instead. */
   debug?: boolean;
 }
 
@@ -35,25 +40,44 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
     opts: LibassOptions,
     lifecycle: Parameters<Plugin<NMVideoPlayer<T>, LibassOptions>['initialize']>[2],
   ): void {
-    super.initialize(player, { ...this.defaults, ...opts }, lifecycle);
+    super.initialize(player, {
+      ...this.defaults,
+      ...opts,
+    }, lifecycle);
   }
 
   subtitle(): string | null;
   subtitle(url: string | null): Promise<void>;
   subtitle(url?: string | null): string | null | Promise<void> {
-    return url === undefined ? this.loaded : this.select(url ?? '');
+    return url === undefined
+      ? this.loaded
+      : this.select(url ?? '');
   }
 
-  renderer(): TrackRenderer | null { return this.loaded ? this.engine ?? null : null; }
+  renderer(): TrackRenderer | null {
+    return this.loaded
+      ? this.engine ?? null
+      : null;
+  }
 
   fonts(): readonly string[];
   fonts(urls: string[]): Promise<void>;
   fonts(urls?: string[]): readonly string[] | Promise<void> {
-    if (!urls) return this.files();
-    this.opts = { ...this.opts, fonts: [...urls] };
+    if (!urls)
+      return this.files();
+
+    this.opts = {
+      ...this.opts,
+      fonts: [...urls],
+    };
+
     const active = this.selection?.url ?? this.loaded;
-    return active ? this.select(active, true) : Promise.resolve();
+
+    return active
+      ? this.select(active, true)
+      : Promise.resolve();
   }
+
   private overlay?: MaskCompositor;
   private controller = new AbortController();
   private removeError?: () => void;
@@ -64,25 +88,36 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
   private discontinuity = 0;
   private paused?: { time: number; generation: number };
   private geometry = '';
-  private loop = 0;
-  private clock?: { video: HTMLVideoElement; frame: number; timeMs?: number };
+  private stopLoop?: () => void;
+  private clock?: {
+    video: HTMLVideoElement;
+    frame: number;
+    timeMs?: number;
+  };
 
   private invalidateTime = (): void => {
     this.discontinuity++;
     delete this.paused;
-    if (this.clock) delete this.clock.timeMs;
-    if (!this.presenter?.seek()) this.overlay?.clear();
+
+    if (this.clock) {
+      delete this.clock.timeMs;
+    }
+
+    if (!this.presenter?.seek()) {
+      this.overlay?.clear();
+    }
   };
 
   private detachVideo(): void {
     if (!this.clock) return;
+
     this.clock.video.cancelVideoFrameCallback(this.clock.frame);
-    this.clock.video.removeEventListener('seeking', this.invalidateTime);
     delete this.clock;
   }
 
   private stopClock(): void {
-    cancelAnimationFrame(this.loop);
+    this.stopLoop?.();
+    delete this.stopLoop;
     this.detachVideo();
     delete this.paused;
     this.presenter?.reset();
@@ -92,17 +127,25 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
   private presentationTime(video: HTMLVideoElement): number {
     if (typeof video.requestVideoFrameCallback === 'function' && this.clock?.video !== video) {
       this.detachVideo();
-      // Native seeks (including direct currentTime assignments) can bypass
-      // the player transport entirely. Invalidate before the next callback.
-      video.addEventListener('seeking', this.invalidateTime);
+
       const present: VideoFrameRequestCallback = (_now, metadata) => {
         if (this.clock?.video !== video) return;
+
         this.clock.timeMs = metadata.mediaTime * 1000;
-        if (!video.paused && !video.seeking) this.draw(this.clock.timeMs, video.playbackRate);
+
+        if (!video.paused && !video.seeking) {
+          this.draw(this.clock.timeMs, video.playbackRate);
+        }
+
         this.clock.frame = video.requestVideoFrameCallback(present);
       };
-      this.clock = { video, frame: video.requestVideoFrameCallback(present) };
+
+      this.clock = {
+        video,
+        frame: video.requestVideoFrameCallback(present),
+      };
     }
+
     return this.clock?.timeMs ?? video.currentTime * 1000;
   }
 
@@ -110,23 +153,52 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
     // Core reports the active index even when an item carries the same
     // selection. Different items can reuse a URL with different fonts.
     let scope = this.player.item?.();
+
+    // Capture native seeks, including currentTime assignments that bypass
+    // the player transport. The media event does not bubble.
+    this.listen(this.player.container, 'seeking', (event) => {
+      if (event.target === this.clock?.video) {
+        this.invalidateTime();
+      }
+    }, { capture: true });
+
     this.on('subtitle', ({ track }) => {
       const current = this.player.item?.();
+
       if (current !== scope) {
         this.reset();
         scope = current;
       }
+
+      if (track === null) {
+        void this.select().catch((error) => this.failure(error));
+
+        return;
+      }
+
       const tracks = this.player.subtitles();
-      const selected = track === null ? undefined
-        : typeof track === 'number' ? tracks[track] : tracks.find(row => row.id === track);
-      void this.select(selected?.url).catch(error => this.failure(error));
+      const selected = typeof track === 'number'
+        ? tracks[track]
+        : tracks.find((row) => row.id === track);
+
+      void this.select(selected?.url).catch((error) => this.failure(error));
     });
-    this.on('subtitleStyle', () => this.scale());
+
+    this.on('subtitleStyle', () =>
+      this.scale());
+
     this.on('seeked', () => {
-      if (!this.clock) this.invalidateTime();
+      if (!this.clock) {
+        this.invalidateTime();
+      }
     });
+
     const initial = this.player.subtitle?.();
-    if (initial) void this.select(initial.track.url).catch(error => this.failure(error));
+
+    if (initial) {
+      void this.select(initial.track.url).catch((error) => this.failure(error));
+    }
+
     this.lifecycle.addCleanup(() => this.dispose());
   }
 
@@ -136,12 +208,30 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
 
   private failure(error: unknown): void {
     if (this.stopped) return;
+
     if (error instanceof RendererError) {
-      const { code, id, suggestion, severity } = error;
-      this.report({ code, id, suggestion, cause: error,
-        severity: severity === 'warning' || severity === 'info' ? severity : 'error' });
+      const {
+        code,
+        id,
+        suggestion,
+        severity,
+      } = error;
+
+      this.report({
+        code,
+        id,
+        suggestion,
+        cause: error,
+        severity: severity === 'warning' || severity === 'info'
+          ? severity
+          : 'error',
+      });
     } else {
-      this.report({ code: 'libass:engine/crashed', severity: 'error', cause: error });
+      this.report({
+        code: 'libass:engine/crashed',
+        severity: 'error',
+        cause: error,
+      });
     }
   }
 
@@ -152,37 +242,63 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
     const parallel = this.opts?.fontFetchConcurrency;
     const engine = await createLibassEngine({
       ...this.opts?.engine,
-      ...(fallback ? { fallbackFonts: [{ url: fallback }] } : {}),
-      ...(parallel ? { fontTiming: { ...this.opts?.engine?.fontTiming, maxConcurrentDownloads: parallel } } : {}),
-      ...(url ? { workerUrl: new URL(url, document.baseURI) } : {}),
+      ...(fallback
+        ? { fallbackFonts: [{ url: fallback }] }
+        : {}),
+      ...(parallel
+        ? {
+            fontTiming: {
+              ...this.opts?.engine?.fontTiming,
+              maxConcurrentDownloads: parallel,
+            },
+          }
+        : {}),
+      ...(url
+        ? { workerUrl: new URL(url, document.baseURI) }
+        : {}),
       fetch: async (path, kind, signal) => {
         const { href } = await this.resolveUrl(path, kind);
-        const read = async () => new Uint8Array(await this.fetch<ArrayBuffer>(href, { responseType: 'arrayBuffer', signal }));
+        const read = async () => new Uint8Array(await this.fetch<ArrayBuffer>(href, {
+          responseType: 'arrayBuffer',
+          signal,
+        }));
+
         try {
           return await read();
         } catch (error) {
-          if (kind !== 'subtitle' || signal.aborted) throw error;
+          if (kind !== 'subtitle' || signal.aborted)
+            throw error;
+
           return read();
         }
       },
     });
-    if (this.stopped || epoch !== this.epoch) await engine.close();
-    else {
+
+    if (this.stopped || epoch !== this.epoch) {
+      await engine.close();
+    } else {
       this.engine = engine;
-      this.removeError = engine.on('error', error => this.failure(error));
+
+      this.removeError = engine.on('error', (error) =>
+        this.failure(error));
     }
+
     return engine;
   }
 
   private files(): string[] {
     const item = this.player.item?.();
-    const files = item?.fonts?.map(font => font.file) ?? [];
+    const files = item?.fonts?.map((font) => font.file) ?? [];
+
     if (item && 'tracks' in item && Array.isArray(item.tracks)) {
       for (const track of item.tracks as unknown[]) {
-        if (track && typeof track === 'object' && 'kind' in track && track.kind === 'fonts'
-          && 'file' in track && typeof track.file === 'string') files.push(track.file);
+        if (track && typeof track === 'object' && 'kind' in track && track.kind === 'fonts' &&
+          'file' in track && typeof track.file === 'string') {
+          files.push(track.file);
+        }
       }
     }
+
     return [...new Set([...files, ...this.opts?.fonts ?? []])];
   }
 
@@ -190,18 +306,44 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
     const files = this.files();
     const manifest = (file: string) => /\.json(?:[?#]|$)/iu.test(file);
     const manifestUrl = files.find(manifest);
-    const urls = files.filter(file => !manifest(file));
-    return { id: url, source: { kind: 'url', url }, fonts: { urls, ...(manifestUrl ? { manifestUrl } : {}) } };
+    const urls = files.filter((file) => !manifest(file));
+
+    return {
+      id: url,
+      source: {
+        kind: 'url',
+        url,
+      },
+      fonts: {
+        urls,
+        ...(manifestUrl
+          ? { manifestUrl }
+          : {}),
+      },
+    };
   }
 
   private select(url = '', force = false): Promise<void> {
-    if (this.stopped) return Promise.resolve();
-    if (!force && this.selection?.url === url) return this.selection.job;
-    if (!force && this.loaded === url) return Promise.resolve();
+    if (this.stopped)
+      return Promise.resolve();
+
+    if (!force && this.selection?.url === url)
+      return this.selection.job;
+
+    if (!force && this.loaded === url)
+      return Promise.resolve();
+
     const job = this.load(url).finally(() => {
-      if (this.selection?.job === job) this.selection = undefined;
+      if (this.selection?.job === job) {
+        this.selection = undefined;
+      }
     });
-    this.selection = { url, job };
+
+    this.selection = {
+      url,
+      job,
+    };
+
     return job;
   }
 
@@ -210,85 +352,142 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
     this.controller.abort();
     this.controller = new AbortController();
     const { signal } = this.controller;
+
     this.stopClock();
     this.overlay?.clear();
     await this.engine?.clearTrack();
+
     if (!url || signal.aborted) return;
+
     const resolved = await this.resolveUrl(url, 'subtitle');
+
     if (signal.aborted || !['ass', 'ssa'].includes(resolved.ext ?? '')) return;
-    this.pending ??= this.create().catch(error => {
-      if (!signal.aborted) this.pending = undefined;
+
+    this.pending ??= this.create().catch((error) => {
+      if (!signal.aborted) {
+        this.pending = undefined;
+      }
+
       throw error;
     });
+
     const engine = await this.pending;
+
     if (signal.aborted) return;
+
     this.overlay ??= new MaskCompositor(this.player.container);
     this.scale();
+
     try {
       await engine.loadTrack(this.input(url), signal);
     } catch (error) {
-      if (!(error instanceof RendererError)) throw error;
+      if (!(error instanceof RendererError))
+        throw error;
+
       return;
     }
+
     if (!signal.aborted) {
       this.loaded = url;
       this.emit('renderer:ready', { url });
+      this.stopLoop = this.frame(this.tick);
       this.tick();
     }
   }
 
   private tick = (): void => {
     if (this.stopped || this.controller.signal.aborted) return;
-    this.loop = requestAnimationFrame(this.tick);
+
     const video = this.player.videoElement;
     const rect = this.player.videoRect();
     const engine = this.engine;
+
     if (!video || !rect || !engine || this.inFlight) return;
+
     const density = window.devicePixelRatio;
     const surface = {
-      videoRect: rect, density,
-      screen: { width: screen.width * density, height: screen.height * density },
-      sourceVideo: { width: video.videoWidth, height: video.videoHeight, pixelAspect: 1 },
+      videoRect: rect,
+      density,
+      screen: {
+        width: screen.width * density,
+        height: screen.height * density,
+      },
+      sourceVideo: {
+        width: video.videoWidth,
+        height: video.videoHeight,
+        pixelAspect: 1,
+      },
     };
     const geometry = JSON.stringify(surface);
+
     if (geometry !== this.geometry) {
       this.geometry = geometry;
       engine.setSurface(surface);
       this.overlay?.setSurface(surface);
     }
+
     const time = this.presentationTime(video);
+
     if (video.seeking) return;
+
     if (video.paused) {
       // At pause the element clock may still be behind the last displayed frame.
       const current = time;
       const { generation } = engine.stats();
+
       if (this.paused?.time === current && this.paused.generation === generation) return;
-      this.paused = { time: current, generation };
+
+      this.paused = {
+        time: current,
+        generation,
+      };
+
       this.draw(current, 0);
     } else {
       delete this.paused;
-      if (this.clock?.timeMs === undefined) this.draw(time, video.playbackRate);
+
+      if (this.clock?.timeMs === undefined) {
+        this.draw(time, video.playbackRate);
+      }
     }
   };
 
   private draw(mediaTimeMs: number, rate: number): void {
     const engine = this.engine;
     const { signal } = this.controller;
+
     if (!engine || signal.aborted) return;
+
     this.presenter ??= new FramePresenter(engine, (frame, packet) => {
-      if (!signal.aborted) this.overlay?.paint(frame, packet);
-    }, this.clock ? this.opts?.engine?.presentationLeadFrames : 0);
-    this.inFlight++;
-    const source = this.opts?.engine?.synchronizedVideo === false ? undefined : this.clock?.video;
-    const time = { mediaTimeMs, rate, discontinuity: this.discontinuity };
-    void this.presenter.present(time, source).then(frame => {
-      if (!signal.aborted && frame.kind === 'held') delete this.paused;
-    }).catch(error => {
       if (!signal.aborted) {
-        delete this.paused;
-        this.failure(error);
+        this.overlay?.paint(frame, packet);
       }
-    }).finally(() => { this.inFlight--; });
+    }, this.clock
+      ? this.opts?.engine?.presentationLeadFrames
+      : 0);
+
+    this.inFlight++;
+    const source = this.opts?.engine?.synchronizedVideo === false
+      ? undefined
+      : this.clock?.video;
+    const time = {
+      mediaTimeMs,
+      rate,
+      discontinuity: this.discontinuity,
+    };
+
+    void this.presenter.present(time, source).then((frame) => {
+      if (!signal.aborted && frame.kind === 'held') {
+        delete this.paused;
+      }
+    })
+      .catch((error) => {
+        if (!signal.aborted) {
+          delete this.paused;
+          this.failure(error);
+        }
+      })
+      .finally(() => { this.inFlight--; });
   };
 
   private reset(): void {
@@ -309,6 +508,7 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
 
   override dispose(): void {
     if (this.stopped) return;
+
     this.stopped = true;
     this.reset();
   }

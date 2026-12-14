@@ -180,14 +180,27 @@ describe('styled subtitle handoff', () => {
   beforeEach(() => MockPlayer._resetRegistry());
   afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });
 
-  it.each(['ass', 'SSA?version=1'])('leaves %s downloading to the renderer', async extension => {
+  it.each(['ass', 'SSA?version=1'])('leaves %s downloading to the renderer', async (extension) => {
     const player = setupPlayer();
     const fetch = vi.fn();
+
     player.options['fetch'] = fetch;
-    player.queue([{ id: 'one', url: '/one', title: 'one',
-      subtitles: [{ id: 'en', language: 'en', label: 'English', url: '/one.' + extension }] }]);
+
+    player.queue([{
+      id: 'one',
+      url: '/one',
+      title: 'one',
+      subtitles: [{
+        id: 'en',
+        language: 'en',
+        label: 'English',
+        url: `/one.${extension}`,
+      }],
+    }]);
+
     player.item(0);
     const seen = vi.fn();
+
     player.on('subtitle', seen);
     await player.subtitle(0);
     expect(fetch).not.toHaveBeenCalled();
@@ -197,10 +210,18 @@ describe('styled subtitle handoff', () => {
 
   it('core/subtitle-event-on-item-change', async () => {
     const player = setupPlayer();
-    const items = ['one', 'two', 'three'].map(id => ({
-      id, url: '/' + id, title: id,
-      subtitles: [{ id: 'en', language: 'en', label: 'English', url: '/' + id + '.ass' }],
+    const items = ['one', 'two', 'three'].map((id) => ({
+      id,
+      url: `/${id}`,
+      title: id,
+      subtitles: [{
+        id: 'en',
+        language: 'en',
+        label: 'English',
+        url: `/${id}.ass`,
+      }],
     }));
+
     player.queue(items);
     player.item(0);
     await player.subtitle(0);

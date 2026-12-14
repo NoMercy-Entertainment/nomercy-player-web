@@ -26,27 +26,40 @@ vi.mock('@nomercy-entertainment/nomercy-libass', () => ({
 
 it('follows the selected file across episodes, cancels stale loads and clears synchronously', async () => {
   const host = document.createElement('div');
+
   host.id = 'libass-test';
   document.body.appendChild(host);
   const player = new NMVideoPlayer('libass-test').setup({});
+
   try {
     player.addPlugin(LibassPlugin);
     await player.ready();
     expect(player.getPlugin(LibassPlugin)).toBeInstanceOf(LibassPlugin);
+
     const select = (url: string) => {
-      vi.spyOn(player, 'subtitles').mockReturnValue([{ id: 'en', language: 'en', label: 'English', url }]);
+      vi.spyOn(player, 'subtitles').mockReturnValue([{
+        id: 'en',
+        language: 'en',
+        label: 'English',
+        url,
+      }]);
+
       player.emit('subtitle', { track: 0 });
     };
+
     select('https://example.test/one.ass');
     await vi.waitFor(() => expect(calls.load).toHaveBeenCalledOnce());
     const signal = calls.load.mock.calls.at(0)?.at(1);
+
     select('https://example.test/stale.ass');
     select('https://example.test/new.ssa');
     expect(signal.aborted).toBe(true);
     await vi.waitFor(() => expect(calls.load).toHaveBeenCalledTimes(2));
+
     expect(calls.load).toHaveBeenLastCalledWith(expect.objectContaining({
       source: { kind: 'url', url: 'https://example.test/new.ssa' },
     }), expect.anything());
+
     calls.clear.mockClear();
     player.emit('subtitle', { track: null });
     expect(calls.clear).toHaveBeenCalledOnce();
@@ -54,6 +67,7 @@ it('follows the selected file across episodes, cancels stale loads and clears sy
     await player.dispose();
     vi.restoreAllMocks();
   }
+
   expect(calls.close).toHaveBeenCalledOnce();
   expect(calls.dispose).toHaveBeenCalledOnce();
 });

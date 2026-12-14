@@ -124,9 +124,16 @@ function _wireQueue(self: Internals): void {
     }
 
     self.emit('item', data);
+
     // Item listeners have now adopted the incoming track list.
-    if (self._queueList.current() === data.item)
-      self.emit('subtitle', { track: data.item ? self.subtitle()?.index ?? null : null });
+    if (self._queueList.current() === data.item) {
+      self.emit('subtitle', {
+        track: data.item
+          ? self.subtitle()?.index ?? null
+          : null,
+      });
+    }
+
     void self._resolveAndEmitChapters(data.item?.id);
   });
 

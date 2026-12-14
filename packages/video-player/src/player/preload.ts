@@ -59,11 +59,13 @@ export class VideoPreloadStrategy extends DefaultPreloadStrategy {
     }
 
     let styled = false;
+
     for (const subtitle of videoItem.subtitles ?? []) {
       if (/\.(?:ass|ssa)(?:[?#]|$)/iu.test(subtitle.url ?? '')) {
         styled = true;
         continue;
       }
+
       if (subtitle.url) {
         assets.push({
           url: subtitle.url,
@@ -83,7 +85,8 @@ export class VideoPreloadStrategy extends DefaultPreloadStrategy {
       }
     }
 
-    if (styled) return assets;
+    if (styled)
+      return assets;
 
     for (const font of videoItem.fonts ?? []) {
       if (font.file) {

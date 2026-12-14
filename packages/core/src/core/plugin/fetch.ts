@@ -93,8 +93,11 @@ export function pluginFetch<T = string>(host: PluginFetchHost, url: string, opti
   const signal = options?.signal;
   const abort = () => ctrl.abort();
 
-  if (signal?.aborted) abort();
-  else signal?.addEventListener('abort', abort, { once: true });
+  if (signal?.aborted) {
+    abort();
+  } else {
+    signal?.addEventListener('abort', abort, { once: true });
+  }
 
   return authFetch<T>(fetchOpts).finally(() => signal?.removeEventListener('abort', abort));
 }

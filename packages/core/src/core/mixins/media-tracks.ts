@@ -1106,8 +1106,9 @@ export const mediaTracksMethods = {
 
       // ASS and SSA use the renderer's authenticated fetch. Sending them to
       // the plain-text cue tracker as well duplicates downloads on selection.
-      const styled = /\.(?:ass|ssa)(?:[?#]|$)/iu.test(sidecar?.url ?? '')
-        || /^(?:(?:text|application)\/(?:x-)?)?(?:ass|ssa)$/iu.test(sidecar?.type ?? '');
+      const styled = /\.(?:ass|ssa)(?:[?#]|$)/iu.test(sidecar?.url ?? '') ||
+        /^(?:(?:text|application)\/(?:x-)?)?(?:ass|ssa)$/iu.test(sidecar?.type ?? '');
+
       if (!sidecar?.url || styled) {
         this.emit('subtitleCue', {
           cues: [],
