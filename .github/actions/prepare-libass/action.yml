@@ -1,0 +1,30 @@
+name: Prepare the libass web engine
+description: Build the sibling Yarn portal used by the player and Cast tests
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        repository: NoMercy-Entertainment/nomercy-libass
+        ref: e9fe94de243cd95943ed141dd06c257d8c3592df
+        path: nomercy-libass
+        persist-credentials: false
+
+    - name: Build the TypeScript engine
+      shell: bash
+      working-directory: nomercy-libass/engine-web
+      run: |
+        npm ci --no-audit --no-fund
+        npm run build
+
+    # Only for integration tests while the new native release is unpublished.
+    - name: Stage and verify the pinned bootstrap Wasm worker
+      shell: bash
+      working-directory: nomercy-libass
+      run: |
+        archive=libass-0.17.5-2-wasm.tar.gz
+        digest=$(node -p "require('./native/bootstrap.json')['$archive']")
+        curl -fsSL --retry 3 "https://github.com/NoMercy-Entertainment/nomercy-libass/releases/download/v0.17.5-2/$archive" -o "$RUNNER_TEMP/$archive"
+        echo "$digest  $RUNNER_TEMP/$archive" | sha256sum --check -
+        tar -xzf "$RUNNER_TEMP/$archive" -C engine-web/dist/worker
+        cp native/fonts/default.ttf engine-web/dist/worker/

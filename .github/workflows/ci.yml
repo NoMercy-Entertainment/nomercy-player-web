@@ -49,8 +49,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: nomercy-player-web
     steps:
       - uses: actions/checkout@v7
+        with:
+          path: nomercy-player-web
 
       # Before setup-node: its yarn cache step runs the global yarn 1 otherwise,
       # which refuses a repo that pins yarn 4 in packageManager.
@@ -61,6 +66,9 @@ jobs:
         with:
           node-version: 24
           cache: yarn
+          cache-dependency-path: nomercy-player-web/yarn.lock
+
+      - uses: ./nomercy-player-web/.github/actions/prepare-libass
 
       - name: Install dependencies
         run: yarn install --immutable
