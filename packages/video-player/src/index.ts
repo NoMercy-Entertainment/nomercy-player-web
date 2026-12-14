@@ -92,6 +92,8 @@ export { VideoPreloadStrategy } from './player/preload';
 
 // Plugins re-exported from the main barrel for ergonomic imports.
 export { KeyHandlerPlugin } from './plugins/key-handler';
+export { assSubtitlesPlugin, AssSubtitlesPlugin } from './plugins/ass-subtitles';
+export type { AssSubtitlesEvents, AssSubtitlesOptions } from './plugins/ass-subtitles';
 export { type LibassOptions, LibassPlugin } from './plugins/libass';
 export { OctopusPlugin } from './plugins/octopus';
 export { V1VideoCompatPlugin } from './plugins/v1-compat';

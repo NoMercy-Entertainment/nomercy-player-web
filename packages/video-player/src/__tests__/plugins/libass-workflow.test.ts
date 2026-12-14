@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
-import { LibassPlugin } from '../../plugins/libass';
+import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 import { OctopusPlugin, octopusPlugin } from '../../plugins/octopus';
 
 const base = 'https://example.test/';
@@ -65,7 +65,7 @@ class RendererWorker {
 }
 
 let player: NMVideoPlayer;
-let plugin: LibassPlugin;
+let plugin: AssSubtitlesPlugin;
 let host: HTMLDivElement;
 const loads = () => commands.filter((command) => command.kind === 'load');
 const requested = () => network.mock.calls.map(([path]) => path);
@@ -84,9 +84,9 @@ beforeEach(async () => {
       : String(input)));
 
   player = new NMVideoPlayer(host.id).setup({});
-  player.addPlugin(LibassPlugin);
+  player.addPlugin(AssSubtitlesPlugin);
   await player.ready();
-  const installed = player.getPlugin(LibassPlugin);
+  const installed = player.getPlugin(AssSubtitlesPlugin);
 
   if (!installed)
     throw new Error('Plugin missing');
@@ -103,8 +103,8 @@ afterEach(async () => {
 
 describe('player bridge', () => {
   it('keeps the previous exports as constructor aliases for one minor', () => {
-    expect(OctopusPlugin).toBe(LibassPlugin);
-    expect(octopusPlugin).toBe(LibassPlugin);
+    expect(OctopusPlugin).toBe(AssSubtitlesPlugin);
+    expect(octopusPlugin).toBe(AssSubtitlesPlugin);
     expect(player.getPlugin(OctopusPlugin)).toBe(plugin);
   });
 

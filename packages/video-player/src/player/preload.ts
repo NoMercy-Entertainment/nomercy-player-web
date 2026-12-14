@@ -22,7 +22,7 @@ import { DefaultPreloadStrategy } from '@nomercy-entertainment/nomercy-player-co
  *  - Chapter VTT sidecars from `tracks[].kind === 'chapters'` (the legacy
  *    field the normalizer preserves) — `'chapter'` / `auto`
  *  - Font manifests from `item.fonts` (ASS/SSA rendering — same `'font'`
- *    category `LibassPlugin` resolves with) — `'font'` / `auto`
+ *    category `AssSubtitlesPlugin` resolves with) — `'font'` / `auto`
  *
  * Automatic preloads discard response bodies. The engine selects ASS fonts
  * after reading the chosen track and holds leases on those resources.

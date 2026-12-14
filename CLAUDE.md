@@ -48,7 +48,7 @@ Headless, event-driven video player engine. No UI; consumers build their own.
 ```
 src/
   player/       # Core modules (base, playback, volume, subtitles, etc.)
-  plugins/      # Plugin system (octopusPlugin, keyHandlerPlugin, etc.)
+  plugins/      # Plugin system (assSubtitlesPlugin, keyHandlerPlugin, etc.)
   types/        # Type definitions per feature
   __tests__/    # Test files (also co-located *.test.ts)
   index.ts      # Public API entry point

@@ -26,7 +26,7 @@
  *
  *   StubPlayer-compatible (no DOM builder, no player.options):
  *     CastSenderPlugin, DrmPlugin, LiveTranscodingPlugin, MediaSessionPlugin,
- *     LibassPlugin
+ *     AssSubtitlesPlugin
  *
  *   Needs real NMVideoPlayer (reads player.options or uses createElement builder):
  *     DesktopUiPlugin, KeyHandlerPlugin, SubtitleOverlayPlugin,
@@ -48,7 +48,7 @@ import { CastSenderPlugin } from '../../plugins/cast-sender';
 import { DesktopUiPlugin } from '../../plugins/desktop-ui/index';
 import { DrmPlugin } from '../../plugins/drm';
 import { KeyHandlerPlugin } from '../../plugins/key-handler';
-import { LibassPlugin } from '../../plugins/libass';
+import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 import { LiveTranscodingPlugin } from '../../plugins/live-transcoding';
 import { MediaSessionPlugin } from '../../plugins/media-session';
 import { SubtitleOverlayPlugin } from '../../plugins/subtitle-overlay/index';
@@ -308,12 +308,12 @@ describePlugin(MediaSessionPlugin, (ctx) => {
 });
 
 // ---------------------------------------------------------------------------
-// LibassPlugin — StubPlayer-compatible
+// AssSubtitlesPlugin — StubPlayer-compatible
 // ---------------------------------------------------------------------------
 
-describePlugin(LibassPlugin, (ctx) => {
-  it('exposes static id = "libass"', () => {
-    expect(LibassPlugin.id).toBe('libass');
+describePlugin(AssSubtitlesPlugin,(ctx) => {
+  it('exposes static id = "ass-subtitles"', () => {
+    expect(AssSubtitlesPlugin.id).toBe('ass-subtitles');
   });
 
   it('subtitle() getter returns null before any track is loaded', () => {

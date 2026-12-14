@@ -17,6 +17,8 @@ export { drmPlugin, DrmPlugin } from './drm';
 export type { DrmEvents, DrmOptions } from './drm';
 // Cross-library plugins (from the kit, with video-specific defaults where applicable)
 export { keyHandlerPlugin, KeyHandlerPlugin } from './key-handler';
+export { assSubtitlesPlugin, AssSubtitlesPlugin } from './ass-subtitles';
+export type { AssSubtitlesEvents, AssSubtitlesOptions } from './ass-subtitles';
 export { type LibassOptions, LibassPlugin } from './libass';
 // Heavy orchestration plugins — server coordination, DRM, cast handoff, skip ranges
 export { liveTranscodingPlugin, LiveTranscodingPlugin } from './live-transcoding';

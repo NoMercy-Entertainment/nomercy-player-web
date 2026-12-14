@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
-import { LibassPlugin } from '../../plugins/libass';
+import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 
 const calls = vi.hoisted(() => ({
   clear: vi.fn(),
@@ -32,9 +32,9 @@ it('follows the selected file across episodes, cancels stale loads and clears sy
   const player = new NMVideoPlayer('libass-test').setup({});
 
   try {
-    player.addPlugin(LibassPlugin);
+    player.addPlugin(AssSubtitlesPlugin);
     await player.ready();
-    expect(player.getPlugin(LibassPlugin)).toBeInstanceOf(LibassPlugin);
+    expect(player.getPlugin(AssSubtitlesPlugin)).toBeInstanceOf(AssSubtitlesPlugin);
 
     const select = (url: string) => {
       vi.spyOn(player, 'subtitles').mockReturnValue([{

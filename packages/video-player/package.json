@@ -109,6 +109,10 @@
       "import": "./dist/streams/hls.js"
     },
     "./package.json": "./package.json",
+    "./plugins/ass-subtitles": {
+      "types": "./dist/plugins/ass-subtitles/index.d.ts",
+      "import": "./dist/plugins/ass-subtitles/index.js"
+    },
     "./plugins/libass": {
       "types": "./dist/plugins/libass/index.d.ts",
       "import": "./dist/plugins/libass/index.js"
