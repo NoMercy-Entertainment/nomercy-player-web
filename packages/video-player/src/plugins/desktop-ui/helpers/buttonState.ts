@@ -125,10 +125,8 @@ export function applyQualityIcon(
 // ── Fullscreen ─────────────────────────────────────────────────────────────────
 
 /** Sync the fullscreen button icon to the current fullscreen state. */
-export function applyFullscreen(fsBtn: HTMLButtonElement): void {
-  const fs = Boolean(document.fullscreenElement);
-
-  setBtnIcon(fsBtn, svgFromIcon(fs
+export function applyFullscreen(fsBtn: HTMLButtonElement, active: boolean): void {
+  setBtnIcon(fsBtn, svgFromIcon(active
     ? fluentIcons.exitFullscreen
     : fluentIcons.fullscreen));
 }

@@ -278,7 +278,7 @@ describe('DesktopUiPlugin — applyStateVisibility', () => {
 
     // Simulate fullscreen entering
     Object.defineProperty(document, 'fullscreenElement', { value: container, configurable: true });
-    player.emit('fullscreen', {});
+    player.emit('fullscreen', { active: true });
 
     expect(theaterBtn!.hidden).toBe(true);
 
@@ -293,7 +293,7 @@ describe('DesktopUiPlugin — applyStateVisibility', () => {
     const theaterBtn = container.querySelector<HTMLButtonElement>('[id="theater"]');
 
     Object.defineProperty(document, 'pictureInPictureElement', { value: {}, configurable: true });
-    player.emit('pip', {});
+    player.emit('pip', { active: true });
 
     expect(theaterBtn!.hidden).toBe(true);
 
@@ -331,7 +331,7 @@ describe('DesktopUiPlugin — applyStateVisibility', () => {
     const castBtn = container.querySelector<HTMLButtonElement>('[id="cast-btn"]');
 
     Object.defineProperty(document, 'pictureInPictureElement', { value: {}, configurable: true });
-    player.emit('pip', {});
+    player.emit('pip', { active: true });
 
     expect(castBtn!.hidden).toBe(true);
 

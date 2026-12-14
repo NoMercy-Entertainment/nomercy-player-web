@@ -235,7 +235,7 @@ export interface DesktopUiInternals {
   applyAspectRatioIcon(): void;
   applyPipIcon(active: boolean): void;
   applyTheaterIcon(active: boolean): void;
-  applyFullscreen(): void;
+  applyFullscreen(active: boolean): void;
   applyVolume(level: number): void;
   applyMuted(muted: boolean): void;
   applyRate(): void;

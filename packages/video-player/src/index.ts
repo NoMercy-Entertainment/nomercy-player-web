@@ -1144,6 +1144,46 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     this._videoRectObserver = null;
   }
 
+  // ── Browser display state ──
+
+  private _platformUnsubscribers: Array<() => void> = [];
+
+  /** Re-emit fullscreen and PiP from the browser's own change events, so the real state wins over the requested one. */
+  /** @internal */
+  _mountPlatformSubscriptions(): void {
+    if (this._platformUnsubscribers.length > 0) {
+      return;
+    }
+
+    const platform = this.platform();
+
+    if (typeof platform.fullscreen?.subscribe === 'function') {
+      this._platformUnsubscribers.push(platform.fullscreen.subscribe((active) => {
+        if (active === this._fullscreenActive) return;
+
+        this._fullscreenActive = active;
+        this.emit('fullscreen', { active });
+      }));
+    }
+
+    if (typeof platform.pip?.subscribe === 'function') {
+      this._platformUnsubscribers.push(platform.pip.subscribe((active) => {
+        if (active === this._pipActive) return;
+
+        this._pipActive = active;
+        this.emit('pip', { active });
+      }));
+    }
+  }
+
+  private _teardownPlatformSubscriptions(): void {
+    for (const unsubscribe of this._platformUnsubscribers) {
+      unsubscribe();
+    }
+
+    this._platformUnsubscribers = [];
+  }
+
   // ── Segment / window playback ──
 
   private _segmentUnlisten: (() => void) | null = null;
@@ -1264,6 +1304,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   _disposeBackend(): void {
     this._clearSegmentInternal();
     this._teardownVideoRectObserver();
+    this._teardownPlatformSubscriptions();
 
     try { this._backend?.dispose?.(); } catch { /* defensive — kit must still finish disposing */ }
 
@@ -1396,6 +1437,10 @@ composeMixins(NMVideoPlayer.prototype, ...playerCoreMethods);
 
     void this.ready()
       .then(() => {
+        if (this.phase() !== 'disposed') {
+          this._mountPlatformSubscriptions();
+        }
+
         const items = this.queue();
 
         if (items.length === 0) return;

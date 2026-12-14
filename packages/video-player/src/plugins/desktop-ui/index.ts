@@ -645,7 +645,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   declare applyQualityIcon: () => void;
   declare playingQualityLabel: () => string | undefined;
   declare resolvePlayingQualityIdx: () => number | null;
-  declare applyFullscreen: () => void;
+  declare applyFullscreen: (active: boolean) => void;
   declare applyTheaterIcon: (active: boolean) => void;
   declare applySubsIcon: () => void;
   declare applyMenuSubsIcon: () => void;
