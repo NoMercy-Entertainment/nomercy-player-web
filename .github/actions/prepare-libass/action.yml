@@ -6,7 +6,7 @@ runs:
     - uses: actions/checkout@v7
       with:
         repository: NoMercy-Entertainment/nomercy-libass
-        ref: 646f5e0f4e40a99c63cc11f9f021e114f10929e8
+        ref: fca9cc85fa06cbc89b5c672d6c16c7eb6d9deac9
         path: nomercy-libass
         persist-credentials: false
 
