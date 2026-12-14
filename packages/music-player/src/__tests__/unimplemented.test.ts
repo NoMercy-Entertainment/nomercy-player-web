@@ -17,7 +17,7 @@
  *      queue.test.ts, etc.)
  *
  * Without this file, methods that throw `not-implemented` silently sit in the
- * codebase with zero coverage — exactly the gap Stoney pushed back on.
+ * codebase with zero coverage.
  */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

@@ -9,10 +9,9 @@
 import type { TSESLint, TSESTree } from '@typescript-eslint/utils';
 import { ESLintUtils } from '@typescript-eslint/utils';
 
-// Owner 2026-10-13 asked to wrap `type PanelQuery<T> = { data: ...; isPending: ...; isError: ... }`
-// into a formatted object, and preferred `return {\n ...labels,\n ...words(...),\n roles: ... }`
-// over the one-line object. An object type or object literal with this many entries or more puts
-// every entry on its own line, even when it fits on one.
+// Decision (2026-10-13): wrap `type PanelQuery<T> = { data: ...; isPending: ... }` because it
+// reads better. An object type or literal with this many entries or more puts every entry
+// on its own line, even when it fits on one.
 
 const minEntries = 3;
 const indentUnit = '  ';
