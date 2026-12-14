@@ -446,7 +446,9 @@ export class LibassPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> exten
     } else {
       delete this.paused;
 
-      if (this.clock?.timeMs === undefined) {
+      // A seek resets timeMs before the decoder supplies its first frame.
+      // Only the video callback can establish that frame's presentation time.
+      if (!this.clock) {
         this.draw(time, video.playbackRate);
       }
     }
