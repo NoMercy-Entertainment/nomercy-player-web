@@ -8,6 +8,7 @@ import {
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
+import { DecodedFrameMonitor } from './decoded-frame-monitor';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
@@ -98,6 +99,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	private clock?: {
 		video: HTMLVideoElement;
 		frame: number;
+		monitor: DecodedFrameMonitor;
 		timeMs?: number;
 	};
 
@@ -106,6 +108,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		delete this.paused;
 
 		if (this.clock) {
+			this.clock.monitor.stop();
 			delete this.clock.timeMs;
 		}
 
@@ -117,6 +120,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	private detachVideo(): void {
 		if (!this.clock) return;
 
+		this.clock.monitor.detach();
 		this.clock.video.cancelVideoFrameCallback(this.clock.frame);
 		delete this.clock;
 	}
@@ -137,6 +141,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			const present: VideoFrameRequestCallback = (_now, metadata) => {
 				if (this.clock?.video !== video) return;
 
+				this.clock.monitor.observed();
 				this.clock.timeMs = metadata.mediaTime * 1000;
 
 				if (!video.paused && !video.seeking) {
@@ -149,6 +154,16 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			this.clock = {
 				video,
 				frame: video.requestVideoFrameCallback(present),
+				monitor: new DecodedFrameMonitor(
+					video,
+					() => this.clock?.video === video && !!this.presenter?.canSampleVideo(video),
+					() => {
+						if (!this.clock) return;
+
+						delete this.clock.timeMs;
+						this.draw(video.currentTime * 1000, video.playbackRate);
+					},
+				),
 			};
 		}
 
@@ -494,6 +509,10 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		};
 
 		void this.presenter.present(time, source).then((frame) => {
+			if (!signal.aborted && source && !source.paused && this.clock?.video === source) {
+				this.clock.monitor.start();
+			}
+
 			if (!signal.aborted && frame.kind === 'held') {
 				delete this.paused;
 			}

@@ -227,6 +227,30 @@ async function setupLibass(page: import('@playwright/test').Page, synchronizedVi
 }
 
 test('pairs the playing frame and cue through pause, resume and a backwards seek', async ({ page }) => {
+  await checkTiming(page, false);
+});
+
+test('keeps painting timed cues when the decoder stops delivering callbacks', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Needs precise VideoFrame timestamps');
+
+  await page.addInitScript(() => {
+    const nativeCallback = HTMLVideoElement.prototype.requestVideoFrameCallback;
+
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
+      return nativeCallback.call(this, (now, metadata) => {
+        if (this.paused) {
+          callback(now, metadata);
+        } else {
+          this.requestVideoFrameCallback(callback);
+        }
+      });
+    };
+  });
+
+  await checkTiming(page, true);
+});
+
+async function checkTiming(page: import('@playwright/test').Page, missedCallbacks: boolean) {
   const errors = await setupLibass(page, true);
   // A red then green box in the centre of the video test pattern.
   const text = [
@@ -286,6 +310,12 @@ test('pairs the playing frame and cue through pause, resume and a backwards seek
   await expect.poll(pixels).toEqual(first);
   await page.evaluate(() => document.querySelector('video')!.play());
   await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.8);
+
+  if (missedCallbacks) {
+    // A redraw after pause would hide a stalled presentation clock.
+    await expect.poll(pixels, { timeout: 1000 }).toEqual([[1, 0, 1], [0, 1, 0]]);
+  }
+
   await page.evaluate(() => document.querySelector('video')!.pause());
   await expect.poll(pixels).toEqual([[1, 0, 1], [0, 1, 0]]);
   // At 15 fps the picture at 1.500 s started at 1.467 s. The green
@@ -298,7 +328,7 @@ test('pairs the playing frame and cue through pause, resume and a backwards seek
   await expect.poll(pixels).toEqual(first);
   await page.evaluate(() => (Reflect.get(window, 'player') as NMVideoPlayer).dispose());
   expect(errors).toEqual([]);
-});
+}
 
 test('AssSubtitlesPlugin loads the packaged worker, renders ASS and clears on off', async ({ page }) => {
   const errors = await setupLibass(page, false);
@@ -465,6 +495,7 @@ test('uses the media clock without frame callbacks after pause and backwards see
 
   await page.evaluate(() => document.querySelector('video')!.play());
   await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.8);
+
   await page.evaluate(() => document.querySelector('video')!.pause());
   await expect.poll(async () => (await snapshot()).equals(first)).toBe(false);
   const second = await snapshot();
