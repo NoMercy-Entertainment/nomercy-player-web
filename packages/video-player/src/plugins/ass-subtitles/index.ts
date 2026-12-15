@@ -205,9 +205,6 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			void this.select(selected?.url).catch((error) => this.failure(error));
 		});
 
-		this.on('subtitleStyle', () =>
-			this.scale());
-
 		this.on('seeked', () => {
 			if (!this.clock) {
 				this.invalidateTime();
@@ -221,10 +218,6 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 
 		this.lifecycle.addCleanup(() => this.dispose());
-	}
-
-	private scale(): void {
-		this.engine?.setFontScale(this.player.subtitleStyle().fontSize / 100);
 	}
 
 	private failure(error: Error): void {
@@ -406,7 +399,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		if (signal.aborted) return;
 
 		this.overlay ??= new MaskCompositor(this.player.container);
-		this.scale();
+		// ASS and SSA carry their own Fontsize and inline \fs overrides.
+		// A missing font changes the glyphs, never the scale of the script.
+		engine.setFontScale(1);
 
 		try {
 			await engine.loadTrack(this.input(url), signal);

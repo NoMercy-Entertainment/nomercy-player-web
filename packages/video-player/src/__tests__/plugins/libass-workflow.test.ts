@@ -4,7 +4,7 @@ import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 
 const base = 'https://example.test/';
 const url = `${base}sub.ass`;
-const script = '[V4+ Styles]\nStyle: Default,Display,22\n[Events]\nDialogue: 0,0:00:00.00,0:00:02.00,Default,{\\fnSign}hello';
+const script = '[V4+ Styles]\nStyle: Default,Display,22\n[Events]\nDialogue: 0,0:00:00.00,0:00:02.00,Default,{\\fnSign\\fs48}hello';
 const face = Uint8Array.from(atob('dHRjZgABAAAAAAACAAAAFAAAAEgAAQAAAAEAAAAAAABuYW1lAAAAAAAAADAAAAAYAAAAAQASAAMAAQQJAAEABgAAAE8AbgBlAAEAAAABAAAAAAAAbmFtZQAAAAAAAABkAAAAGAAAAAEAEgABAAAAAAABAAYAAABUAHcAbw=='), (char) =>
 	char.charCodeAt(0));
 const receipts: unknown[] = [];
@@ -242,13 +242,15 @@ describe('player bridge', () => {
 		expect(plugin.subtitle()).toBe(url);
 	});
 
-	it('delivers current and changed caption size without reparsing dialogue', async () => {
+	it.each(['ass', 'ssa'])('keeps %s script sizes independent of VTT settings', async (ext) => {
 		player.subtitleStyle({ fontSize: 150 });
-		await plugin.subtitle(url);
-		expect(scale).toHaveBeenLastCalledWith(1.5);
-		player.subtitleStyle({ fontSize: 100 });
-		expect(scale).toHaveBeenLastCalledWith(1);
+		await plugin.subtitle(`${base}sub.${ext}`);
+		expect(scale).toHaveBeenCalledWith(1);
+
+		player.subtitleStyle({ fontSize: 75 });
+		expect(scale).toHaveBeenCalledTimes(1);
 		expect(loads()).toHaveLength(1);
+		expect(loads()[0]?.text).toBe(script);
 	});
 
 	it('closes the native worker once on repeated disposal', async () => {
