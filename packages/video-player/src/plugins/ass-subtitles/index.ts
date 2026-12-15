@@ -145,7 +145,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 				this.clock.timeMs = metadata.mediaTime * 1000;
 
 				if (!video.paused && !video.seeking) {
-					this.draw(this.clock.timeMs, video.playbackRate);
+					this.draw(this.clock.timeMs, video.playbackRate, metadata);
 				}
 
 				this.clock.frame = video.requestVideoFrameCallback(present);
@@ -484,7 +484,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 	};
 
-	private draw(mediaTimeMs: number, rate: number): void {
+	private draw(mediaTimeMs: number, rate: number, display?: VideoFrameCallbackMetadata): void {
 		const engine = this.engine;
 		const { signal } = this.controller;
 
@@ -503,6 +503,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			? undefined
 			: this.clock?.video;
 		const time = {
+			display,
 			mediaTimeMs,
 			rate,
 			discontinuity: this.discontinuity,
