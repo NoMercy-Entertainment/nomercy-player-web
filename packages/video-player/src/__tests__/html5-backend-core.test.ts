@@ -23,6 +23,7 @@
  * agent — do NOT add those here.
  */
 
+import { FramePresenter } from '@nomercy-entertainment/nomercy-libass';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { HTTP_STATUS_RETRY_LIMIT, SOURCE_OUTAGE_BACKOFF_MS } from '../adapters/video-backend/source-outage';
@@ -92,6 +93,9 @@ vi.mock('hls.js', () => {
       AUDIO_TRACKS_UPDATED: 'hlsAudioTracksUpdated',
       AUDIO_TRACK_SWITCHED: 'hlsAudioTrackSwitched',
       LEVEL_LOADED: 'hlsLevelLoaded',
+      BUFFER_APPENDING: 'hlsBufferAppending',
+      BUFFER_FLUSHED: 'hlsBufferFlushed',
+      DESTROYING: 'hlsDestroying',
       BUFFER_APPENDED: 'hlsBufferAppended',
     };
 
@@ -2200,6 +2204,64 @@ describe('HLS level-switched handler', () => {
     _hlsRegistry.lastInstance!.fire('hlsLevelSwitched', { level: 2 });
     _hlsRegistry.lastInstance!.fire('hlsLevelSwitched', { level: 2 });
     expect(levelEvents).toHaveLength(1);
+  });
+
+  it('tracks only video appends and forgets timing on flush, detach and destroy', async () => {
+    const clock = {
+      append: vi.fn(),
+      remove: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const observe = vi.spyOn(FramePresenter, 'mediaSource').mockReturnValue(clock);
+
+    try {
+      const load = backend.load('https://example.invalid/test.m3u8');
+
+      await flushMicrotasks();
+      const video = container.querySelector('video')!;
+
+      Object.defineProperty(video, 'readyState', { value: 1, configurable: true });
+      video.dispatchEvent(new Event('loadedmetadata'));
+      await load;
+      const hls = _hlsRegistry.lastInstance!;
+      const data = new Uint8Array([0, 1, 2]);
+
+      hls.fire('hlsBufferAppending', { type: 'audio', data });
+      expect(observe).not.toHaveBeenCalled();
+
+      hls.fire('hlsBufferAppending', {
+        type: 'video',
+        data,
+        offset: -50,
+      });
+
+      expect(observe).toHaveBeenCalledWith(video);
+      expect(clock.append).toHaveBeenCalledWith(data);
+
+      hls.fire('hlsBufferFlushed', {
+        type: 'audio',
+        start: 5,
+        end: 9,
+      });
+
+      expect(clock.remove).not.toHaveBeenCalled();
+
+      hls.fire('hlsBufferFlushed', {
+        type: 'video',
+        start: 5,
+        end: 9,
+      });
+
+      expect(clock.remove).toHaveBeenCalledWith(5, 9);
+      video.dispatchEvent(new Event('emptied'));
+      expect(clock.dispose).toHaveBeenCalledTimes(1);
+      hls.fire('hlsBufferAppending', { type: 'audiovideo', data });
+      expect(observe).toHaveBeenCalledTimes(2);
+      hls.fire('hlsDestroying', {});
+      expect(clock.dispose).toHaveBeenCalledTimes(2);
+    } finally {
+      observe.mockRestore();
+    }
   });
 
   it('emits level-switched on FRAG_CHANGED when level differs', async () => {
