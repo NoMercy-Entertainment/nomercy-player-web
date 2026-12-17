@@ -108,8 +108,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		delete this.paused;
 
 		if (this.clock) {
-			this.clock.monitor.stop();
-			delete this.clock.timeMs;
+			// A callback queued before the seek can arrive even after seeked.
+			// Subscribe again immediately so the first new picture is observed.
+			this.watchVideo(this.clock.video);
 		}
 
 		if (!this.presenter?.seek()) {
@@ -134,37 +135,45 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		delete this.presenter;
 	}
 
+	private watchVideo(video: HTMLVideoElement): void {
+		this.detachVideo();
+
+		const present: VideoFrameRequestCallback = (_now, metadata) => {
+			if (this.clock !== clock) return;
+
+			this.clock.frame = video.requestVideoFrameCallback(present);
+
+			if (video.seeking) return;
+
+			this.clock.monitor.observed();
+			this.clock.timeMs = metadata.mediaTime * 1000;
+
+			if (!video.paused) {
+				this.draw(this.clock.timeMs, video.playbackRate, metadata);
+			}
+		};
+
+		const clock: NonNullable<typeof this.clock> = {
+			video,
+			frame: video.requestVideoFrameCallback(present),
+			monitor: new DecodedFrameMonitor(
+				video,
+				() => this.clock === clock && !!this.presenter?.canSampleVideo(video),
+				() => {
+					if (this.clock !== clock) return;
+
+					delete this.clock.timeMs;
+					this.draw(video.currentTime * 1000, video.playbackRate);
+				},
+			),
+		};
+
+		this.clock = clock;
+	}
+
 	private presentationTime(video: HTMLVideoElement): number {
 		if (typeof video.requestVideoFrameCallback === 'function' && this.clock?.video !== video) {
-			this.detachVideo();
-
-			const present: VideoFrameRequestCallback = (_now, metadata) => {
-				if (this.clock?.video !== video) return;
-
-				this.clock.monitor.observed();
-				this.clock.timeMs = metadata.mediaTime * 1000;
-
-				if (!video.paused && !video.seeking) {
-					this.draw(this.clock.timeMs, video.playbackRate, metadata);
-				}
-
-				this.clock.frame = video.requestVideoFrameCallback(present);
-			};
-
-			this.clock = {
-				video,
-				frame: video.requestVideoFrameCallback(present),
-				monitor: new DecodedFrameMonitor(
-					video,
-					() => this.clock?.video === video && !!this.presenter?.canSampleVideo(video),
-					() => {
-						if (!this.clock) return;
-
-						delete this.clock.timeMs;
-						this.draw(video.currentTime * 1000, video.playbackRate);
-					},
-				),
-			};
+			this.watchVideo(video);
 		}
 
 		return this.clock?.timeMs ?? video.currentTime * 1000;
@@ -178,7 +187,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		// Capture native seeks, including currentTime assignments that bypass
 		// the player transport. The media event does not bubble.
 		this.listen(this.player.container, 'seeking', (event) => {
-			if (event.target === this.clock?.video) {
+			if (event.target === (this.clock?.video ?? this.player.videoElement)) {
 				this.invalidateTime();
 			}
 		}, { capture: true });
@@ -496,7 +505,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		this.inFlight++;
 		const source = this.opts?.engine?.synchronizedVideo === false
 			? undefined
-			: this.clock?.video;
+			: this.clock?.video ?? (rate === 0 && typeof VideoFrame === 'undefined'
+				? this.player.videoElement
+				: undefined);
 		const time = {
 			display,
 			mediaTimeMs,

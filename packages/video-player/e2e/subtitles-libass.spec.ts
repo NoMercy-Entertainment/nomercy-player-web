@@ -279,7 +279,11 @@ async function checkTiming(page: import('@playwright/test').Page, missedCallback
     await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(new URL('/timing.ass', location.href).href);
   });
 
-  await page.addStyleTag({ content: 'body * { visibility: hidden !important } .nomercy-libass-box { visibility: visible !important }' });
+  // Without VideoFrame the native video supplies the picture underneath
+  // the transparent ASS overlay. Sample that picture and the cue together.
+  const nativeVideo = await page.evaluate(() => typeof VideoFrame === 'undefined');
+  const visible = nativeVideo ? 'video, .nomercy-libass-box' : '.nomercy-libass-box';
+  await page.addStyleTag({ content: `body * { visibility: hidden !important } ${visible} { visibility: visible !important }` });
   const canvas = page.locator('.nomercy-libass-box');
 
   const pixels = async () => {

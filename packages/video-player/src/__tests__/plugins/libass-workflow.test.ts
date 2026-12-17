@@ -10,6 +10,7 @@ const face = Uint8Array.from(atob('dHRjZgABAAAAAAACAAAAFAAAAEgAAQAAAAEAAAAAAABuY
 const receipts: unknown[] = [];
 const commands: {
 	kind: string;
+	time?: number;
 	text?: string;
 	fonts?: { name: string }[];
 	font?: { name: string };
@@ -135,6 +136,96 @@ describe('player bridge', () => {
 		expect(plugin.renderer()).toBeNull();
 		expect(plugin.subtitle()).toBeNull();
 		expect(plugin.fonts()).toEqual([]);
+	});
+
+	async function pausedPlayer(hasCallback: boolean) {
+		const video = document.createElement('video');
+		const callbacks: VideoFrameRequestCallback[] = [];
+		const request = (callback: VideoFrameRequestCallback) => callbacks.push(callback);
+
+		const notify = (index: number, mediaTime: number) => {
+			callbacks[index]!(0, { mediaTime } as VideoFrameCallbackMetadata);
+		};
+
+		const state = { seeking: false, seconds: 1 };
+
+		Object.defineProperties(video, {
+			videoWidth: { value: 1280 },
+			videoHeight: { value: 720 },
+			readyState: { value: 2 },
+			paused: { value: true },
+			currentTime: { get: () => state.seconds },
+			seeking: { get: () => state.seeking },
+			requestVideoFrameCallback: { value: hasCallback
+				? request
+				: undefined },
+			cancelVideoFrameCallback: { value: vi.fn() },
+		});
+
+		player.container.append(video);
+		player.videoElement = video;
+
+		vi.spyOn(player, 'videoRect').mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 1280,
+			height: 720,
+			scale: 1,
+		});
+
+		await plugin.subtitle(url);
+		const lastTime = () => commands.filter((command) => command.kind === 'render').at(-1)?.time;
+
+		await vi.waitFor(() => expect(lastTime()).toBe(1000));
+
+		return {
+			video,
+			state,
+			lastTime,
+			callbacks,
+			notify,
+		};
+	}
+
+	it('refreshes the same paused position without a video frame callback', async () => {
+		const { video, lastTime } = await pausedPlayer(false);
+
+		// A second seek to the same position must invalidate any pending
+		// sample lookup even when the element clock does not change.
+		const renders = () => commands.filter((command) => command.kind === 'render').length;
+		const count = renders();
+
+		video.dispatchEvent(new Event('seeking'));
+		video.dispatchEvent(new Event('seeked'));
+		await vi.waitFor(() => expect(renders()).toBeGreaterThan(count));
+		expect(lastTime()).toBe(1000);
+	});
+
+	it('ignores callbacks from before and during a paused seek', async () => {
+		const { video, state, lastTime, callbacks, notify } = await pausedPlayer(true);
+
+		state.seconds = 8;
+		state.seeking = true;
+		video.dispatchEvent(new Event('seeking'));
+		expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(1);
+		// During the seek even the latest subscription can see the old frame.
+		notify(1, 1);
+		state.seeking = false;
+		video.dispatchEvent(new Event('seeked'));
+		// Simulate a callback already dispatched before cancellation.
+		notify(0, 1);
+
+		await vi.waitFor(() => expect(lastTime()).toBe(8000));
+		expect(callbacks).toHaveLength(3);
+		// The first post-seek callback can provide a more precise frame time.
+		notify(2, 7.98);
+		await vi.waitFor(() => expect(lastTime()).toBe(7980));
+
+		state.seconds = 0.5;
+		video.dispatchEvent(new Event('seeking'));
+		video.dispatchEvent(new Event('seeked'));
+		notify(3, 7.98);
+		await vi.waitFor(() => expect(lastTime()).toBe(500));
 	});
 
 	it('plugin/second-item-draws through the core selection event alone', async () => {
