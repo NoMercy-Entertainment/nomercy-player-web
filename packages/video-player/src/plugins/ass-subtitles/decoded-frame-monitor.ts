@@ -1,10 +1,10 @@
 // Video callbacks can stall while the decoder keeps presenting.
-// Give a regular callback one turn to arrive. An indexed RGB packet
-// needs two polls at the same count before it can bypass the clock wait.
+// An indexed RGB packet needs two stable polls before it can bypass the clock wait.
 // Timestamped packets remain readable even when the count changes again.
 export class DecodedFrameMonitor {
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private count = 0;
+	private retry: { timestamp: number; until: number } | undefined;
 	private candidate: number | undefined;
 
 	constructor(
@@ -12,6 +12,7 @@ export class DecodedFrameMonitor {
 		private eligible: () => boolean,
 		private sample: (count: number) => void,
 		private indexedCount?: () => number | undefined,
+		private packetTime?: () => number | undefined,
 	) {
 		video.addEventListener('playing', this.resume);
 		video.addEventListener('seeked', this.resume);
@@ -32,6 +33,7 @@ export class DecodedFrameMonitor {
 	stop(): void {
 		clearTimeout(this.timer);
 		this.timer = undefined;
+		this.retry = undefined;
 		this.candidate = undefined;
 	}
 
@@ -56,7 +58,9 @@ export class DecodedFrameMonitor {
 			? 10
 			: 5;
 
-		this.timer = setTimeout(this.check, delay);
+		this.timer = setTimeout(this.check, this.packetTime?.() === undefined
+			? delay
+			: 4);
 	}
 
 	private check = (): void => {
@@ -71,6 +75,31 @@ export class DecodedFrameMonitor {
 		const count = video.getVideoPlaybackQuality().totalVideoFrames;
 		const advanced = count > this.count && video.readyState >= 2;
 
+		// A decoder tick can precede the readable packet by a display
+		// interval. Retry only while the same timestamp is still painted.
+		// A regular callback cancels the retry, as does a stalled clock.
+		const timestamp = this.packetTime?.();
+
+		if (timestamp !== undefined) {
+			if (advanced) {
+				this.count = count;
+				this.retry = { timestamp, until: performance.now() + 32 };
+			}
+
+			if (this.retry?.timestamp === timestamp && count === this.count &&
+				video.readyState >= 2 && performance.now() < this.retry.until) {
+				this.sample(count);
+
+				return;
+			}
+
+			this.retry = undefined;
+			this.schedule();
+
+			return;
+		}
+
+		this.retry = undefined;
 		const paired = this.indexedCount?.();
 		const confirmed = paired === undefined
 			? this.candidate !== undefined

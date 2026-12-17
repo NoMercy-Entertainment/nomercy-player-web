@@ -177,6 +177,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 					this.draw(video.currentTime * 1000, video.playbackRate, undefined, count);
 				},
 				() => this.presenter?.indexedFrameCount(video),
+				() => this.presenter?.packetTimeMs?.(video),
 			),
 		};
 

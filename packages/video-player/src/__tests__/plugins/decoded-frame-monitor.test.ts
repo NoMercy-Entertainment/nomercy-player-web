@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DecodedFrameMonitor } from '../../plugins/ass-subtitles/decoded-frame-monitor';
 
-function fixture(indexedCount?: () => number | undefined) {
+function fixture(indexedCount?: () => number | undefined, timestamp?: () => number | undefined) {
   vi.useFakeTimers();
 
   const video = document.createElement('video');
   let count = 10;
   const sample = vi.fn();
-  const monitor = new DecodedFrameMonitor(video, () => true, sample, indexedCount);
+  const monitor = new DecodedFrameMonitor(video, () => true, sample, indexedCount, timestamp);
 
   Object.defineProperties(video, {
     paused: { configurable: true, value: false },
@@ -58,6 +58,58 @@ describe('DecodedFrameMonitor', () => {
     advance();
     vi.advanceTimersByTime(10);
     expect(sample).toHaveBeenCalledExactlyOnceWith(12);
+    monitor.detach();
+  });
+
+  it('retries the same decoder count until a different packet has been painted', () => {
+    let timestamp = 0;
+    const { monitor, sample, advance } = fixture(undefined, () => timestamp);
+
+    advance();
+    vi.advanceTimersByTime(4);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(11);
+    monitor.start();
+    vi.advanceTimersByTime(4);
+    expect(sample).toHaveBeenCalledTimes(2);
+    timestamp = 42;
+    monitor.start();
+    vi.advanceTimersByTime(60);
+    expect(sample).toHaveBeenCalledTimes(2);
+    advance();
+    vi.advanceTimersByTime(4);
+    expect(sample).toHaveBeenLastCalledWith(12);
+    monitor.detach();
+  });
+
+  it('bounds retries when the counter leads a stalled timestamped picture', () => {
+    const { monitor, advance, sample } = fixture(undefined, () => 40);
+
+    sample.mockImplementation(() => monitor.start());
+    advance();
+    vi.advanceTimersByTime(150);
+    expect(sample).toHaveBeenCalledTimes(8);
+    advance();
+    vi.advanceTimersByTime(4);
+    expect(sample).toHaveBeenCalledTimes(9);
+    monitor.observed();
+    monitor.start();
+    vi.advanceTimersByTime(40);
+    expect(sample).toHaveBeenCalledTimes(9);
+    monitor.detach();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('abandons a timestamp retry when the source becomes protected', () => {
+    const { monitor, advance, sample, video } = fixture(undefined, () => 40);
+
+    advance();
+    vi.advanceTimersByTime(4);
+    expect(sample).toHaveBeenCalledOnce();
+    Object.defineProperty(video, 'mediaKeys', { value: {} });
+    monitor.start();
+    vi.advanceTimersByTime(20);
+    expect(sample).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
     monitor.detach();
   });
 
