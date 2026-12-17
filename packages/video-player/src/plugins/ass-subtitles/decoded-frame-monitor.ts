@@ -1,15 +1,17 @@
-// Chrome can suspend both animation and video callbacks while its decoder
-// keeps presenting. Give the callback one turn to arrive after a new count.
-// The presenter checks for a precise timestamp or a counted MP4 sample.
+// Video callbacks can stall while the decoder keeps presenting.
+// Give a regular callback one turn to arrive. An indexed RGB packet
+// needs two polls at the same count before it can bypass the clock wait.
+// Timestamped packets remain readable even when the count changes again.
 export class DecodedFrameMonitor {
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private count = 0;
-	private changed = false;
+	private candidate: number | undefined;
 
 	constructor(
 		private video: HTMLVideoElement,
 		private eligible: () => boolean,
-		private sample: () => void,
+		private sample: (count: number) => void,
+		private indexedCount?: () => number | undefined,
 	) {
 		video.addEventListener('playing', this.resume);
 		video.addEventListener('seeked', this.resume);
@@ -30,7 +32,7 @@ export class DecodedFrameMonitor {
 	stop(): void {
 		clearTimeout(this.timer);
 		this.timer = undefined;
-		this.changed = false;
+		this.candidate = undefined;
 	}
 
 	observed(): void {
@@ -45,8 +47,16 @@ export class DecodedFrameMonitor {
 		if (this.timer !== undefined || typeof this.video.getVideoPlaybackQuality !== 'function') return;
 
 		if (this.eligible()) {
-			this.timer = setTimeout(this.check, 10);
+			this.schedule();
 		}
+	}
+
+	private schedule(): void {
+		const delay = this.indexedCount?.() === undefined
+			? 10
+			: 5;
+
+		this.timer = setTimeout(this.check, delay);
 	}
 
 	private check = (): void => {
@@ -61,14 +71,26 @@ export class DecodedFrameMonitor {
 		const count = video.getVideoPlaybackQuality().totalVideoFrames;
 		const advanced = count > this.count && video.readyState >= 2;
 
-		if (advanced && this.changed) {
-			this.observed();
-			this.sample();
+		const paired = this.indexedCount?.();
+		const confirmed = paired === undefined
+			? this.candidate !== undefined
+			: this.candidate === count;
 
-			return;
+		if (advanced && confirmed) {
+			this.candidate = undefined;
+			this.count = count;
+
+			if (count !== paired) {
+				this.sample(count);
+
+				return;
+			}
+		} else {
+			this.candidate = advanced
+				? count
+				: undefined;
 		}
 
-		this.changed = advanced;
-		this.start();
+		this.schedule();
 	};
 }

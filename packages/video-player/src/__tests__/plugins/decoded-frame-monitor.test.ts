@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DecodedFrameMonitor } from '../../plugins/ass-subtitles/decoded-frame-monitor';
 
-function fixture() {
+function fixture(indexedCount?: () => number | undefined) {
   vi.useFakeTimers();
 
   const video = document.createElement('video');
   let count = 10;
   const sample = vi.fn();
-  const monitor = new DecodedFrameMonitor(video, () => true, sample);
+  const monitor = new DecodedFrameMonitor(video, () => true, sample, indexedCount);
 
   Object.defineProperties(video, {
     paused: { configurable: true, value: false },
@@ -48,6 +48,46 @@ describe('DecodedFrameMonitor', () => {
     vi.advanceTimersByTime(100);
     expect(sample).toHaveBeenCalledOnce();
     monitor.detach();
+  });
+
+  it('continues sampling timestamped frames when the count advances on every poll', () => {
+    const { monitor, sample, advance } = fixture();
+
+    advance();
+    vi.advanceTimersByTime(10);
+    advance();
+    vi.advanceTimersByTime(10);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(12);
+    monitor.detach();
+  });
+
+  it('only recovers an indexed picture when the same new count survives both polls', () => {
+    const { monitor, sample, advance } = fixture(() => 10);
+
+    advance();
+    vi.advanceTimersByTime(5);
+    advance();
+    vi.advanceTimersByTime(5);
+    expect(sample).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(5);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(12);
+    monitor.detach();
+  });
+
+  it('does not request a second copy of the indexed picture painted after the callback', () => {
+    let count = 10;
+    const { monitor, sample, advance } = fixture(() => count);
+
+    advance();
+    vi.advanceTimersByTime(5);
+    count++;
+    vi.advanceTimersByTime(15);
+    expect(sample).not.toHaveBeenCalled();
+    advance();
+    vi.advanceTimersByTime(10);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(12);
+    monitor.detach();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('can recover the first playing frame after a seek and releases all listeners', () => {

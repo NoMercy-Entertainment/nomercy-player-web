@@ -170,12 +170,13 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			monitor: new DecodedFrameMonitor(
 				video,
 				() => this.clock === clock && !!this.presenter?.canSampleVideo(video),
-				() => {
+				(count) => {
 					if (this.clock !== clock) return;
 
 					delete this.clock.timeMs;
-					this.draw(video.currentTime * 1000, video.playbackRate);
+					this.draw(video.currentTime * 1000, video.playbackRate, undefined, count);
 				},
+				() => this.presenter?.indexedFrameCount(video),
 			),
 		};
 
@@ -538,6 +539,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		mediaTimeMs: number,
 		rate: number,
 		display?: VideoFrameCallbackMetadata,
+		recoveredCount?: number,
 	): Promise<void> | undefined {
 		const engine = this.engine;
 		const { signal } = this.controller;
@@ -560,6 +562,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 				: undefined);
 		const time = {
 			display,
+			recoveredCount,
 			mediaTimeMs,
 			rate,
 			discontinuity: this.discontinuity,
