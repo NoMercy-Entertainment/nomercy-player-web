@@ -69,6 +69,9 @@ jobs:
           cache-dependency-path: nomercy-player-web/yarn.lock
 
       - uses: ./nomercy-player-web/.github/actions/prepare-libass
+        with:
+          # Every workspace needs the Yarn portal. Only video loads the worker.
+          build-worker: ${{ matrix.short == 'video' }}
 
       - name: Install dependencies
         run: yarn install --immutable
