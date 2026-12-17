@@ -201,6 +201,35 @@ describe('player bridge', () => {
 		expect(lastTime()).toBe(1000);
 	});
 
+	it('retires the protected overlay when the player accepts a seek before the native event', async () => {
+		const { video, state, lastTime, notify } = await pausedPlayer(true);
+
+		Object.defineProperty(video, 'mediaKeys', { value: {} });
+		cleared.mockClear();
+		await player.time(8);
+		expect(cleared).toHaveBeenCalledOnce();
+		expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(1);
+
+		// The native event can arrive after a new picture has been submitted.
+		state.seconds = 8;
+		video.dispatchEvent(new Event('seeking'));
+		notify(0, 1);
+		notify(1, 1);
+		video.dispatchEvent(new Event('seeked'));
+		await vi.waitFor(() => expect(lastTime()).toBe(8000));
+	});
+
+	it('preserves a readable pair and an unchanged protected position until native seeking', async () => {
+		const { video } = await pausedPlayer(true);
+
+		cleared.mockClear();
+		await player.time(8);
+		Object.defineProperty(video, 'mediaKeys', { value: {} });
+		await player.time(1);
+		expect(cleared).not.toHaveBeenCalled();
+		expect(video.cancelVideoFrameCallback).not.toHaveBeenCalled();
+	});
+
 	it('ignores callbacks from before and during a paused seek', async () => {
 		const { video, state, lastTime, callbacks, notify } = await pausedPlayer(true);
 

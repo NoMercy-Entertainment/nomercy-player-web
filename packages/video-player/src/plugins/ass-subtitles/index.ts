@@ -214,6 +214,17 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			void this.select(selected?.url).catch((error) => this.failure(error));
 		});
 
+		// Native seeking can arrive after the protected video plane has
+		// switched pictures. Retire the separate overlay before the backend
+		// sets currentTime. Keep the native listener for direct DOM seeks.
+		this.on('seek', ({ time }) => {
+			const video = this.clock?.video;
+
+			if (video?.mediaKeys && time !== video.currentTime) {
+				this.invalidateTime();
+			}
+		});
+
 		this.on('seeked', () => {
 			if (!this.clock) {
 				this.invalidateTime();
