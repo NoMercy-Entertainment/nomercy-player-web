@@ -1,3 +1,4 @@
+import { FramePresenter } from '@nomercy-entertainment/nomercy-libass';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
@@ -217,6 +218,21 @@ describe('player bridge', () => {
 		notify(1, 1);
 		video.dispatchEvent(new Event('seeked'));
 		await vi.waitFor(() => expect(lastTime()).toBe(8000));
+	});
+
+	it('only requests protected mask preparation once the native element has moved', async () => {
+		const { video, state } = await pausedPlayer(true);
+		const seek = vi.spyOn(FramePresenter.prototype, 'seek');
+
+		Object.defineProperty(video, 'mediaKeys', { value: {} });
+		await player.time(8);
+		expect(seek).toHaveBeenLastCalledWith(undefined);
+
+		state.seconds = 8;
+		state.seeking = true;
+		video.dispatchEvent(new Event('seeking'));
+		expect(seek).toHaveBeenLastCalledWith({ video, discontinuity: 2 });
+		expect(seek).toHaveBeenCalledTimes(2);
 	});
 
 	it('preserves a readable pair and an unchanged protected position until native seeking', async () => {

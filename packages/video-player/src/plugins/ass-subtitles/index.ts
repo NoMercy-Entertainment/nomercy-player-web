@@ -103,7 +103,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		timeMs?: number;
 	};
 
-	private invalidateTime = (): void => {
+	private invalidateTime = (native = false): void => {
 		this.discontinuity++;
 		delete this.paused;
 
@@ -113,7 +113,14 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			this.watchVideo(this.clock.video);
 		}
 
-		if (!this.presenter?.seek()) {
+		const video = native && this.opts?.engine?.synchronizedVideo !== false
+			? this.clock?.video
+			: undefined;
+		const target = video?.mediaKeys
+			? { video, discontinuity: this.discontinuity }
+			: undefined;
+
+		if (!this.presenter?.seek(target)) {
 			this.overlay?.clear();
 		}
 	};
@@ -188,7 +195,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		// the player transport. The media event does not bubble.
 		this.listen(this.player.container, 'seeking', (event) => {
 			if (event.target === (this.clock?.video ?? this.player.videoElement)) {
-				this.invalidateTime();
+				this.invalidateTime(true);
 			}
 		}, { capture: true });
 
