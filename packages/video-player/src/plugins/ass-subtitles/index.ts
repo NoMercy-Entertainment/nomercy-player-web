@@ -133,7 +133,11 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		delete this.clock;
 	}
 
+	private cancelInitial?: () => void;
+
 	private stopClock(): void {
+		this.cancelInitial?.();
+		delete this.cancelInitial;
 		this.stopLoop?.();
 		delete this.stopLoop;
 		this.detachVideo();
@@ -442,12 +446,32 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		if (!signal.aborted) {
 			this.loaded = url;
 			this.emit('renderer:ready', { url });
-			this.stopLoop = this.frame(this.tick);
-			this.tick();
+
+			this.stopLoop = this.frame(() => {
+				void this.tick();
+			});
+
+			// A caller can start protected playback as soon as subtitle()
+			// resolves. Starting mid-render invalidates the paused mask.
+			const initial = this.tick();
+
+			if (initial && !signal.aborted) {
+				const cancelled = new Promise<void>((resolve) => {
+					this.cancelInitial = resolve;
+				});
+
+				try {
+					await Promise.race([initial, cancelled]);
+				} finally {
+					if (!signal.aborted) {
+						delete this.cancelInitial;
+					}
+				}
+			}
 		}
 	}
 
-	private tick = (): void => {
+	private tick = (): Promise<void> | undefined => {
 		if (this.stopped || this.controller.signal.aborted) return;
 
 		const video = this.player.videoElement;
@@ -494,7 +518,11 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 				generation,
 			};
 
-			this.draw(current, 0);
+			const pending = this.draw(current, 0);
+
+			return video.mediaKeys
+				? pending
+				: undefined;
 		} else {
 			delete this.paused;
 
@@ -506,7 +534,11 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 	};
 
-	private draw(mediaTimeMs: number, rate: number, display?: VideoFrameCallbackMetadata): void {
+	private draw(
+		mediaTimeMs: number,
+		rate: number,
+		display?: VideoFrameCallbackMetadata,
+	): Promise<void> | undefined {
 		const engine = this.engine;
 		const { signal } = this.controller;
 
@@ -533,7 +565,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			discontinuity: this.discontinuity,
 		};
 
-		void this.presenter.present(time, source).then((frame) => {
+		return this.presenter.present(time, source).then((frame) => {
 			if (!signal.aborted && source && !source.paused && this.clock?.video === source) {
 				this.clock.monitor.start();
 			}

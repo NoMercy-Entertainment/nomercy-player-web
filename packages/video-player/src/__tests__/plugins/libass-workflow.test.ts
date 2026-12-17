@@ -139,7 +139,7 @@ describe('player bridge', () => {
 		expect(plugin.fonts()).toEqual([]);
 	});
 
-	async function pausedPlayer(hasCallback: boolean) {
+	async function pausedPlayer(hasCallback: boolean, protectedVideo = false) {
 		const video = document.createElement('video');
 		const callbacks: VideoFrameRequestCallback[] = [];
 		const request = (callback: VideoFrameRequestCallback) => callbacks.push(callback);
@@ -155,6 +155,9 @@ describe('player bridge', () => {
 			videoHeight: { value: 720 },
 			readyState: { value: 2 },
 			paused: { value: true },
+			...(protectedVideo
+				? { mediaKeys: { value: {} } }
+				: {}),
 			currentTime: { get: () => state.seconds },
 			seeking: { get: () => state.seeking },
 			requestVideoFrameCallback: { value: hasCallback
@@ -187,6 +190,41 @@ describe('player bridge', () => {
 			notify,
 		};
 	}
+
+	it.each(['paint', 'clear'])('waits for the initial paused protected mask until %s', async (action) => {
+		let release!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const original = FramePresenter.prototype.present;
+		const present = vi.spyOn(FramePresenter.prototype, 'present').mockImplementationOnce(async function (this: FramePresenter, ...args) {
+			const frame = await original.apply(this, args);
+
+			await gate;
+
+			return frame;
+		});
+
+		const settled = vi.fn();
+		const selection = pausedPlayer(true, true).then(settled);
+
+		try {
+			await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
+			expect(settled).not.toHaveBeenCalled();
+
+			if (action === 'clear') {
+				await plugin.subtitle(null);
+			} else {
+				release();
+			}
+
+			await selection;
+			expect(settled).toHaveBeenCalledOnce();
+		} finally {
+			release();
+			await selection;
+		}
+	});
 
 	it('refreshes the same paused position without a video frame callback', async () => {
 		const { video, lastTime } = await pausedPlayer(false);
