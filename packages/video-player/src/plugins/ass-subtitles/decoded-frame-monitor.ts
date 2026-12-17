@@ -83,7 +83,9 @@ export class DecodedFrameMonitor {
 		if (timestamp !== undefined) {
 			if (advanced) {
 				this.count = count;
-				this.retry = { timestamp, until: performance.now() + 32 };
+				// Two refresh intervals at 60 Hz can already exceed 32 ms.
+				// Stop on the first new packet or after three intervals.
+				this.retry = { timestamp, until: performance.now() + 50 };
 			}
 
 			if (this.retry?.timestamp === timestamp && count === this.count &&

@@ -81,20 +81,39 @@ describe('DecodedFrameMonitor', () => {
     monitor.detach();
   });
 
+  it('recovers a packet that becomes readable after two refresh intervals', () => {
+    let timestamp = 0;
+    const { monitor, sample, advance } = fixture(undefined, () => timestamp);
+
+    sample.mockImplementation(() => {
+      if (performance.now() >= 38) {
+        timestamp = 42;
+      }
+
+      monitor.start();
+    });
+
+    advance();
+    vi.advanceTimersByTime(45);
+    expect(timestamp).toBe(42);
+    expect(sample).toHaveBeenLastCalledWith(11);
+    monitor.detach();
+  });
+
   it('bounds retries when the counter leads a stalled timestamped picture', () => {
     const { monitor, advance, sample } = fixture(undefined, () => 40);
 
     sample.mockImplementation(() => monitor.start());
     advance();
     vi.advanceTimersByTime(150);
-    expect(sample).toHaveBeenCalledTimes(8);
+    expect(sample).toHaveBeenCalledTimes(13);
     advance();
     vi.advanceTimersByTime(4);
-    expect(sample).toHaveBeenCalledTimes(9);
+    expect(sample).toHaveBeenCalledTimes(14);
     monitor.observed();
     monitor.start();
     vi.advanceTimersByTime(40);
-    expect(sample).toHaveBeenCalledTimes(9);
+    expect(sample).toHaveBeenCalledTimes(14);
     monitor.detach();
     expect(vi.getTimerCount()).toBe(0);
   });
