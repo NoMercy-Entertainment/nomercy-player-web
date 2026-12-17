@@ -136,6 +136,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	private cancelInitial?: () => void;
 
 	private stopClock(): void {
+		this.player.container.removeAttribute('data-ass-active');
 		this.cancelInitial?.();
 		delete this.cancelInitial;
 		this.stopLoop?.();
@@ -447,6 +448,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 
 		if (!signal.aborted) {
 			this.loaded = url;
+			this.player.container.setAttribute('data-ass-active', '');
 			this.emit('renderer:ready', { url });
 
 			this.stopLoop = this.frame(() => {

@@ -337,6 +337,50 @@ async function checkTiming(page: import('@playwright/test').Page, missedCallback
   expect(errors).toEqual([]);
 }
 
+test('hides controls immediately during ASS playback and restores transitions on track removal', async ({ page }) => {
+  const errors = await setupLibass(page, true);
+  const bars = page.locator('#player .top-bar, #player .bottom-bar');
+  const durations = () => bars.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).transitionDuration));
+  const activity = (active: boolean) => page.evaluate((active) => {
+    const host = window as Window & { player: NMVideoPlayer };
+
+    host.player.emit('activity', { active });
+  }, active);
+
+  await activity(false);
+  await expect(page.locator('#player')).toHaveClass(/\binactive\b/u);
+  await expect(bars).toHaveCount(2);
+  const initial = await durations();
+
+  expect(initial.every((value) => value !== '0s')).toBe(true);
+
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
+
+    await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(new URL('/e2e/media/sample.ass', location.href).href);
+  });
+
+  await expect(page.locator('.nomercy-libass-box')).toBeVisible();
+  await activity(false);
+  await expect.poll(durations).toEqual(['0s', '0s']);
+  await expect(bars.first()).toHaveCSS('opacity', '0');
+  await expect(bars.last()).toHaveCSS('opacity', '0');
+  await activity(true);
+  await expect.poll(durations).toEqual(initial);
+  await expect(bars.last()).toHaveCSS('opacity', '1');
+
+  await page.evaluate(async () => {
+    const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
+
+    await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(null);
+  });
+
+  await activity(false);
+  await expect.poll(durations).toEqual(initial);
+  expect(errors).toEqual([]);
+  await page.evaluate(() => (Reflect.get(window, 'player') as NMVideoPlayer).dispose());
+});
+
 test('AssSubtitlesPlugin loads the packaged worker, renders ASS and clears on off', async ({ page }) => {
   const errors = await setupLibass(page, false);
   const loaded = await page.evaluate(async () => {

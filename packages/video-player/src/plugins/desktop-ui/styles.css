@@ -1450,6 +1450,12 @@
     pointer-events: none;
   }
 
+  /* Animating the bars out can stall video texture updates on Chrome.
+     Keep the reveal animation and the normal hide timer. */
+  &.inactive[data-ass-active] :is(.top-bar, .bottom-bar) {
+    transition: none;
+  }
+
   /* ── Button tooltips ──────────────────────────────────────────────── */
   .tooltip {
     position: absolute;
