@@ -46,23 +46,36 @@ test.describe('Player initialization', () => {
     expect(cls).toContain('nomercyplayer');
   });
 
-  // The player applies overflow/position/display via the 'nomercyplayer'
-  // CSS class, not as inline styles. Inline-style assertions would always
-  // be empty strings. The class-name test above is the correct contract.
-  test.skip('container has required inline styles', async ({ page }) => {
-    const styles = await page.evaluate(() => {
-      const el = document.getElementById('player')!;
+  test('desktop UI clips the video and subtitle layers to the player bounds', async ({ page }) => {
+    // The bare fixture has no desktop UI stylesheet. Exercise the real
+    // plugin so this catches missing CSS as well as an incorrect class.
+    await page.goto('/e2e/fixture-full.html');
+    await page.waitForFunction(() => Reflect.get(window, '__playerReady'));
 
-      return {
-        overflow: el.style.overflow,
-        position: el.style.position,
-        display: el.style.display,
-      };
+    await page.evaluate(async () => {
+      const player = Reflect.get(window, 'player');
+
+      player.setup({
+        muted: true,
+        playlist: [{
+          id: 'clip',
+          file: '/e2e/media/sample.mp4',
+        }],
+      });
+
+      await player.ready();
     });
 
-    expect(styles.overflow).toBe('hidden');
-    expect(styles.position).toBe('relative');
-    expect(styles.display).toBe('flex');
+    const container = page.locator('#player');
+
+    await expect(container).toHaveCSS('overflow', 'hidden');
+    await expect(container).toHaveCSS('position', 'relative');
+    await expect(container).toHaveCSS('display', 'block');
+    await expect(container.locator('video')).toBeVisible();
+    const bounds = await container.boundingBox();
+
+    await expect.poll(() => container.locator('video').boundingBox()).toEqual(bounds);
+    await expect.poll(() => container.locator('.subtitle-overlay').boundingBox()).toEqual(bounds);
   });
 
   test('element() returns the container', async ({ page }) => {

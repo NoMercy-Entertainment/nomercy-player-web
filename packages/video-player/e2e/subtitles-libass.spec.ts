@@ -231,7 +231,7 @@ test('pairs the playing frame and cue through pause, resume and a backwards seek
 });
 
 test('keeps painting timed cues when the decoder stops delivering callbacks', async ({ page, browserName }) => {
-  test.skip(browserName !== 'chromium', 'Needs precise VideoFrame timestamps');
+  test.skip(browserName === 'webkit', 'Untimed NV12 packets require a video callback');
 
   await page.addInitScript(() => {
     const nativeCallback = HTMLVideoElement.prototype.requestVideoFrameCallback;

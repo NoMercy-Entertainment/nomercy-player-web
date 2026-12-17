@@ -1,6 +1,6 @@
 // Chrome can suspend both animation and video callbacks while its decoder
 // keeps presenting. Give the callback one turn to arrive after a new count.
-// Only sample a readable video with reliable VideoFrame timestamps.
+// The presenter checks for a precise timestamp or a counted MP4 sample.
 export class DecodedFrameMonitor {
 	private timer: ReturnType<typeof setTimeout> | undefined;
 	private count = 0;
