@@ -284,6 +284,16 @@ describe('player bridge', () => {
 		expect(video.cancelVideoFrameCallback).not.toHaveBeenCalled();
 	});
 
+	it('passes the native seek position and discontinuity to the presenter for clear video', async () => {
+		const { video, state } = await pausedPlayer(true);
+		const seek = vi.spyOn(FramePresenter.prototype, 'seek');
+
+		state.seconds = 8;
+		state.seeking = true;
+		video.dispatchEvent(new Event('seeking'));
+		expect(seek).toHaveBeenCalledWith({ video, discontinuity: 1 });
+	});
+
 	it('ignores callbacks from before and during a paused seek', async () => {
 		const { video, state, lastTime, callbacks, notify } = await pausedPlayer(true);
 

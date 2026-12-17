@@ -116,7 +116,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		const video = native && this.opts?.engine?.synchronizedVideo !== false
 			? this.clock?.video
 			: undefined;
-		const target = video?.mediaKeys
+		const target = video
 			? { video, discontinuity: this.discontinuity }
 			: undefined;
 
