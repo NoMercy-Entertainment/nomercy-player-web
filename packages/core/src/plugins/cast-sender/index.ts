@@ -17,6 +17,7 @@ import type {
 import type { MediaSessionMetadata } from '../media-session';
 import { castReceiverAppId, ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
+import { joinPrefix } from '../../core/resolved-url';
 import { BrowserPolicyError } from '../../errors';
 import { MediaSessionPlugin } from '../media-session';
 
@@ -1127,7 +1128,7 @@ export class CastSenderPlugin<
     const base = this.player.baseUrl?.();
     const isAbsolute = /^[a-z][a-z\d+\-.]*:/iu.test(rawUrl);
     const url = base && !isAbsolute
-      ? base + rawUrl
+      ? joinPrefix(base, rawUrl)
       : rawUrl;
 
     return (await this.resolveUrl(url, 'cast')).href;

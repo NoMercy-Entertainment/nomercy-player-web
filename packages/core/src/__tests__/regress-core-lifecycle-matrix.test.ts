@@ -361,16 +361,17 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
 describe('FAIL: itemFailed when URL resolution throws', () => {
   interface Failure { item: { id: string }; error: unknown }
 
-  async function readyPlayer(): Promise<{ player: MockPlayer; failed: Failure[] }> {
+  async function readyPlayer(): Promise<{ player: MockPlayer; failed: Failure[]; backend: TestBackend }> {
     const player = makePlayer();
 
     await player.ready();
-    wire(player);
+    const backend = wire(player, { load: vi.fn(async () => {}) });
     const failed = eventsOf(player, 'itemFailed') as Failure[];
 
     return {
       player,
       failed,
+      backend,
     };
   }
 
@@ -512,6 +513,36 @@ describe('FAIL: itemFailed when URL resolution throws', () => {
     expect(failed).toHaveLength(1);
   });
 
+  it('FAIL-11 item(index) past the end of the queue fires no itemFailed, keeps the cursor and never loads another item', async () => {
+    const { player, failed, backend } = await readyPlayer();
+
+    player.queue([ITEM_A, ITEM_B]);
+    await player.load(ITEM_A);
+    (backend.load as ReturnType<typeof vi.fn>).mockClear();
+
+    player.item(99);
+    await tick(10);
+
+    expect(failed).toEqual([]);
+    // The out-of-range pick leaves the cursor where it was; item() then reloads that item.
+    expect((backend.load as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).not.toContain(ITEM_B.url);
+    expect((player.item() as { id: string } | undefined)?.id).toBe('item-a');
+  });
+
+  it('FAIL-12 next() at the end of the playlist loads nothing and fires no itemFailed', async () => {
+    const { player, failed, backend } = await readyPlayer();
+
+    player.queue([ITEM_A]);
+    await player.load(ITEM_A);
+    (backend.load as ReturnType<typeof vi.fn>).mockClear();
+
+    await player.next();
+    await tick(10);
+
+    expect(failed).toEqual([]);
+    expect(backend.load).not.toHaveBeenCalled();
+  });
+
   it('FAIL-10 a missing url fires itemFailed once (neighbor cell, same try path)', async () => {
     const { player, failed } = await readyPlayer();
 
@@ -639,6 +670,37 @@ describe('PAUSE: a refused play emits pause', () => {
     expect(player.playState()).toBe('paused');
   });
 
+  it('PAUSE-10 a refusal that arrives after a newer load started leaves that load\'s play state alone', async () => {
+    let refusePlay: (error: Error) => void = () => {};
+    let call = 0;
+    const player = makePlayer();
+
+    await player.ready();
+    wire(player, {
+      play: () => {
+        call += 1;
+
+        return call === 1
+          ? new Promise<void>((_resolve, reject) => { refusePlay = reject; })
+          : Promise.resolve();
+      },
+    });
+    player.queue([ITEM_A, ITEM_B]);
+    await player.load(ITEM_A);
+    const playing = player.play();
+
+    await tick();
+    await player.load(ITEM_B);
+    await player.play();
+    const log = record(player, ['pause', 'playPrevented']);
+
+    refusePlay(new Error('NotAllowedError'));
+    await expect(playing).rejects.toThrow('NotAllowedError');
+
+    expect(log.map((entry) => entry.split(':')[0])).toEqual(['playPrevented']);
+    expect(player.playState()).toBe('playing');
+  });
+
   it('PAUSE-9 a refusal, then a new play that is accepted, ends playing with one pause', async () => {
     let accept = false;
     const player = await readyPlayer(() => accept ? Promise.resolve() : Promise.reject(new Error('NotAllowedError')));
@@ -755,24 +817,49 @@ describe('CHAP: load() and a chapters file', () => {
     expect(player.phase()).toBe('ready');
   });
 
-  it('CHAP-4 a chapters file that answers in time gives the item its chapters', async () => {
+  it('CHAP-4 load() of a queued item whose chapters answer in time stores its chapters on the queue entry', async () => {
     stubAnsweringFetch(VTT);
-    const { player } = await readyPlayer();
+    const { player, backend } = await readyPlayer();
 
-    const resolved = await player.resolveItemTrackUrls(CHAPTER_ITEM as unknown as Record<string, unknown>);
+    player.queue([CHAPTER_ITEM]);
+    await player.load(CHAPTER_ITEM);
 
-    expect(resolved.chapters?.map((chapter) => chapter.title)).toEqual(['Intro', 'Main']);
+    const stored = player.queue().find((queued) => queued.id === 'item-a') as { chapters?: Array<{ title: string }> } | undefined;
+
+    expect(backend.load).toHaveBeenCalledOnce();
+    expect(stored?.chapters?.map((chapter) => chapter.title)).toEqual(['Intro', 'Main']);
   });
 
-  it('CHAP-5 an answer in time leaves no abort timer that later cancels anything', async () => {
+  it('CHAP-5 load() with an answer in time leaves no abort timer behind', async () => {
     vi.useFakeTimers();
     stubAnsweringFetch(VTT);
     const { player } = await readyPlayer();
-    const timersBefore = vi.getTimerCount();
 
-    await player.resolveItemTrackUrls(CHAPTER_ITEM as unknown as Record<string, unknown>);
+    player.queue([CHAPTER_ITEM]);
+    const timersBefore = vi.getTimerCount();
+    const loading = player.load(CHAPTER_ITEM);
+
+    await vi.advanceTimersByTimeAsync(0);
+    await loading;
 
     expect(vi.getTimerCount()).toBe(timersBefore);
+  });
+
+  it('CHAP-9 next() onto an item whose chapters answer gives that queue entry its chapters', async () => {
+    stubAnsweringFetch(VTT);
+    const { player } = await readyPlayer();
+    const second = {
+      ...ITEM_B,
+      tracks: [{ kind: 'chapters', file: 'https://cdn.example.com/b-chapters.vtt' }],
+    } as unknown as BasePlaylistItem;
+
+    player.queue([ITEM_A, second]);
+    await player.load(ITEM_A);
+    await player.next();
+
+    const stored = player.queue().find((queued) => queued.id === 'item-b') as { chapters?: Array<{ title: string }> } | undefined;
+
+    expect(stored?.chapters?.map((chapter) => chapter.title)).toEqual(['Intro', 'Main']);
   });
 
   it('CHAP-6 a chapters request that fails at once does not hold or fail load()', async () => {
@@ -989,10 +1076,8 @@ describe('APPLY: audioTrack event timing', () => {
     expect(order.filter((entry) => entry === 'audioTrack:1')).toHaveLength(1);
   });
 
-  // Known gap, found by this matrix: load() clears the pick but not a pending
-  // late-apply entry, so the old item's pick is announced on the new item.
-  // `it.fails` turns red the day load() settles that entry, so the pin is removed then.
-  it.fails('APPLY-10 a switch pending when the next item loads does not announce the old pick on the new item (KNOWN GAP)', async () => {
+  // Found by this matrix: load() cleared the pick but not the pending late-apply entry.
+  it('APPLY-10 a switch pending when the next item loads does not announce the old pick on the new item', async () => {
     const order: string[] = [];
     const player = await readyPlayer(true, order);
     const pending = player.audioTrack(1);
@@ -1080,10 +1165,8 @@ describe('SIDE: sidecar track urls and baseUrl', () => {
     ]);
   });
 
-  // Known gap, found by this matrix: resolveUrl glues a bare file onto a baseUrl
-  // without a slash (`Sintel.(2010)x.vtt`) where tracks add one. `it.fails` turns
-  // red the day resolveUrl joins a bare file with one slash, so the pin is removed then.
-  it.fails('SIDE-11b a bare relative file gives the same url as media (KNOWN GAP: resolveUrl glues it without a slash)', async () => {
+  // Found by this matrix: resolveUrl glued a bare file onto a baseUrl without a slash.
+  it('SIDE-11b a bare relative file gives the same url as media', async () => {
     const player = makePlayer();
 
     player.baseUrl(BASE);
@@ -1210,8 +1293,10 @@ describe('TAB: tab lock and play source', () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks');
   const plugins: TabLeaderPlugin[] = [];
 
-  /** Minimal Web Locks model: one holder, a FIFO queue, `steal` and `signal`. */
-  function stubLockManager(): void {
+  type LockRequest = (opts: { signal?: AbortSignal; steal?: boolean }, callback: (lock: unknown) => Promise<void>) => Promise<void>;
+
+  /** One named lock: one holder, a FIFO queue, `steal` and `signal`. */
+  function makeLock(): LockRequest {
     let holder: Holder | null = null;
     const queue: Array<() => void> = [];
 
@@ -1225,27 +1310,43 @@ describe('TAB: tab lock and play source', () => {
       }, reject);
     });
 
+    return (opts, callback) => {
+      if (opts.steal) {
+        (holder as Holder | null)?.reject(new DOMException('stolen', 'AbortError'));
+
+        return grant(callback);
+      }
+
+      if (!holder) return grant(callback);
+
+      return new Promise<void>((resolve, reject) => {
+        const start = (): void => void grant(callback).then(resolve, reject);
+
+        queue.push(start);
+        opts.signal?.addEventListener('abort', () => {
+          queue.splice(queue.indexOf(start), 1);
+          reject(new DOMException('aborted', 'AbortError'));
+        });
+      });
+    };
+  }
+
+  /** Minimal Web Locks model: an independent lock per key, as the real manager keeps. */
+  function stubLockManager(): void {
+    const locks = new Map<string, LockRequest>();
+
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
       get: () => ({
-        request: (_key: string, opts: { signal?: AbortSignal; steal?: boolean }, callback: (lock: unknown) => Promise<void>): Promise<void> => {
-          if (opts.steal) {
-            (holder as Holder | null)?.reject(new DOMException('stolen', 'AbortError'));
+        request: (key: string, opts: { signal?: AbortSignal; steal?: boolean }, callback: (lock: unknown) => Promise<void>): Promise<void> => {
+          let lock = locks.get(key);
 
-            return grant(callback);
+          if (!lock) {
+            lock = makeLock();
+            locks.set(key, lock);
           }
 
-          if (!holder) return grant(callback);
-
-          return new Promise<void>((resolve, reject) => {
-            const start = (): void => void grant(callback).then(resolve, reject);
-
-            queue.push(start);
-            opts.signal?.addEventListener('abort', () => {
-              queue.splice(queue.indexOf(start), 1);
-              reject(new DOMException('aborted', 'AbortError'));
-            });
-          });
+          return lock(opts, callback);
         },
       }),
     });
@@ -1486,7 +1587,7 @@ describe('TAB: tab lock and play source', () => {
     expect(video.pauses.map((data) => data?.source)).toEqual(['remote']);
   });
 
-  it('TAB-14 players of one tab with different scopes do not share the lock', async () => {
+  it('TAB-14 two scopes on the default lock key are two groups that contend for one lock: the second waits and pauses on a play', async () => {
     const music = await makeTab('music');
     const video = await makeTab('video');
 
@@ -1497,6 +1598,22 @@ describe('TAB: tab lock and play source', () => {
     expect(music.plugin.isLeader()).toBe(true);
     expect(video.plugin.isLeader()).toBe(false);
     expect(video.pauses).toHaveLength(1);
+    expect(music.pauses).toEqual([]);
+  });
+
+  it('TAB-14b two scopes with their own lock keys lead independently: a play in one pauses nothing', async () => {
+    const music = await makeTab('music', { getLockKey: () => 'lock-music' });
+    const video = await makeTab('video', { getLockKey: () => 'lock-video' });
+
+    await tick();
+    await video.player.play({ source: 'user' });
+    elementPlay(video);
+    await tick();
+
+    expect(music.plugin.isLeader()).toBe(true);
+    expect(video.plugin.isLeader()).toBe(true);
+    expect(video.pauses).toEqual([]);
+    expect(music.pauses).toEqual([]);
   });
 
   it('TAB-15 disposing one of two players keeps the tab\'s lock with the other', async () => {
@@ -1516,14 +1633,20 @@ describe('TAB: tab lock and play source', () => {
     const old = await makeTab('tab-a', { onLost: 'mute' });
     const taker = await makeTab('tab-b');
     const muted = vi.fn();
+    const takerMuted = vi.fn();
 
     (old.player as unknown as { mute: () => void }).mute = muted;
+    (taker.player as unknown as { mute: () => void }).mute = takerMuted;
 
     await tick();
+    expect(old.plugin.isLeader()).toBe(true);
     void taker.plugin.takeOver();
     await tick();
 
-    expect(muted).toHaveBeenCalled();
+    expect(old.plugin.isLeader()).toBe(false);
+    expect(taker.plugin.isLeader()).toBe(true);
+    expect(muted).toHaveBeenCalledTimes(1);
+    expect(takerMuted).not.toHaveBeenCalled();
     expect(old.pauses).toEqual([]);
   });
 });

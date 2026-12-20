@@ -257,6 +257,10 @@ export const loadingMethods = {
 
     // The new file plays its own default audio: a kept pick would make the
     // wanted language at the same index look applied when it is not.
+    // A pick still waiting for its report is dropped too: the report of the old
+    // file must not announce that pick on the new item.
+    this._pendingAudioApply?.settle(false);
+
     if (this._currentAudioTrackIdx !== null) {
       this._currentAudioTrackIdx = null;
       this._audioTrackState = AudioTrackState.DEFAULT;

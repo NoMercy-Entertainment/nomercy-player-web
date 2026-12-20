@@ -76,6 +76,13 @@ function fromManual(raw: string, transformed: string): ResolvedUrl {
   };
 }
 
+/** Joins a path prefix and a relative path, adding the slash when neither side has one. Not `new URL`: that drops the prefix's path segment. */
+export function joinPrefix(prefix: string, path: string): string {
+  return path.startsWith('/') || prefix.endsWith('/')
+    ? prefix + path
+    : `${prefix}/${path}`;
+}
+
 /**
  * Build a `ResolvedUrl` from a raw URL string and its (possibly transformed)
  * form, optionally resolved against a base.
