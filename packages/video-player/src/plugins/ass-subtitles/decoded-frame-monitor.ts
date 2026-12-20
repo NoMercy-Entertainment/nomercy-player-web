@@ -79,13 +79,15 @@ export class DecodedFrameMonitor {
 	}
 
 	private schedule(): void {
-		const delay = this.indexedCount?.() === undefined
-			? 10
-			: 5;
+		// Indexed RGB still requires two matching polls. Keep the same
+		// poll interval as timestamped packets so the confirmation costs
+		// at most one more timer tick after the first observation.
+		const indexed = this.indexedCount?.() !== undefined;
+		const delay = indexed || this.packetTime?.() !== undefined
+			? 4
+			: 10;
 
-		this.timer = setTimeout(this.check, this.packetTime?.() === undefined
-			? delay
-			: 4);
+		this.timer = setTimeout(this.check, delay);
 	}
 
 	private check = (): void => {

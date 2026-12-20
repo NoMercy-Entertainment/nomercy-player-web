@@ -199,6 +199,17 @@ describe('DecodedFrameMonitor', () => {
     monitor.detach();
   });
 
+  it('confirms an indexed picture on the second four-millisecond poll', () => {
+    const { monitor, sample, advance } = fixture(() => 10);
+
+    advance();
+    vi.advanceTimersByTime(7);
+    expect(sample).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(11);
+    monitor.detach();
+  });
+
   it('only recovers an indexed picture when the same new count survives both polls', () => {
     const { monitor, sample, advance } = fixture(() => 10);
 
