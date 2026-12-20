@@ -101,6 +101,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		frame: number;
 		monitor: DecodedFrameMonitor;
 		timeMs?: number;
+		silence?: { since: number; position: number };
 	};
 
 	private invalidateTime = (native = false): void => {
@@ -157,6 +158,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 
 			if (video.seeking) return;
 
+			delete this.clock.silence;
 			this.clock.timeMs = metadata.mediaTime * 1000;
 			this.clock.monitor.observed(this.clock.timeMs);
 
@@ -174,6 +176,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 				(count) => {
 					if (this.clock !== clock) return;
 
+					delete this.clock.silence;
 					delete this.clock.timeMs;
 					this.draw(video.currentTime * 1000, video.playbackRate, undefined, count);
 				},
@@ -183,6 +186,42 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		};
 
 		this.clock = clock;
+	}
+
+	// A decoder can expose the callback API but never call back after a seek
+	// or resume. Wait for both elapsed time and advancing media before using
+	// the element clock. A callback or a confirmed decoder sample takes over
+	// again immediately. A new seek gets its own subscription and grace period.
+	private needsClockFallback(video: HTMLVideoElement): boolean {
+		const clock = this.clock;
+
+		if (!clock)
+			return true;
+
+		const stopped = video.paused || video.seeking || video.error || video.playbackRate <= 0;
+
+		if (stopped || video.readyState < 2) {
+			delete clock.silence;
+
+			return false;
+		}
+
+		const now = performance.now();
+		const position = video.currentTime;
+
+		if (!clock.silence || position < clock.silence.position) {
+			clock.silence = { since: now, position };
+
+			return false;
+		}
+
+		if (now - clock.silence.since < 100 || position === clock.silence.position)
+			return false;
+
+		clock.silence.position = position;
+		delete clock.timeMs;
+
+		return true;
 	}
 
 	private presentationTime(video: HTMLVideoElement): number {
@@ -507,6 +546,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 
 		const time = this.presentationTime(video);
+		const fallback = this.needsClockFallback(video);
 
 		if (video.seeking) return;
 
@@ -530,10 +570,8 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		} else {
 			delete this.paused;
 
-			// A seek resets timeMs before the decoder supplies its first frame.
-			// Only the video callback can establish that frame's presentation time.
-			if (!this.clock) {
-				this.draw(time, video.playbackRate);
+			if (fallback) {
+				this.draw(video.currentTime * 1000, video.playbackRate);
 			}
 		}
 	};

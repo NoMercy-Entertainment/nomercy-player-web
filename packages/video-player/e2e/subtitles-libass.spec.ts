@@ -230,11 +230,20 @@ test('pairs the playing frame and cue through pause, resume and a backwards seek
   await checkTiming(page, false);
 });
 
-test('keeps painting timed cues when the decoder stops delivering callbacks', async ({ page, browserName }) => {
-  test.skip(browserName === 'webkit', 'Untimed NV12 packets require a video callback');
-
+test('keeps painting timed cues when the decoder stops delivering callbacks', async ({ page }) => {
   await page.addInitScript(() => {
     const nativeCallback = HTMLVideoElement.prototype.requestVideoFrameCallback;
+
+    // Advertise the API but deliver no frames on ports without a native callback.
+    // The test still reads the actual decoded picture and ASS pixels during playback.
+    if (typeof nativeCallback !== 'function') {
+      let handle = 0;
+
+      HTMLVideoElement.prototype.requestVideoFrameCallback = () => ++handle;
+      HTMLVideoElement.prototype.cancelVideoFrameCallback = () => {};
+
+      return;
+    }
 
     HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
       return nativeCallback.call(this, (now, metadata) => {

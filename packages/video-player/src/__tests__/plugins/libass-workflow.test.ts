@@ -148,13 +148,18 @@ describe('player bridge', () => {
 			callbacks[index]!(0, { mediaTime } as VideoFrameCallbackMetadata);
 		};
 
-		const state = { seeking: false, seconds: 1 };
+		const state = {
+			paused: true,
+			readyState: 2,
+			seeking: false,
+			seconds: 1,
+		};
 
 		Object.defineProperties(video, {
 			videoWidth: { value: 1280 },
 			videoHeight: { value: 720 },
-			readyState: { value: 2 },
-			paused: { value: true },
+			readyState: { get: () => state.readyState },
+			paused: { get: () => state.paused },
 			...(protectedVideo
 				? { mediaKeys: { value: {} } }
 				: {}),
@@ -292,6 +297,46 @@ describe('player bridge', () => {
 		state.seeking = true;
 		video.dispatchEvent(new Event('seeking'));
 		expect(seek).toHaveBeenCalledWith({ video, discontinuity: 1 });
+	});
+
+	it('recovers only advancing playback and yields to the next video callback', async () => {
+		const { state, notify } = await pausedPlayer(true);
+		// Track submissions, not the worker's speculative render of the next cue.
+		const present = vi.spyOn(FramePresenter.prototype, 'present');
+		const lastTime = () => present.mock.calls.at(-1)?.[0].mediaTimeMs;
+		const raf = () => new Promise<void>((resolve) => {
+			requestAnimationFrame(() => resolve());
+		});
+		const now = vi.spyOn(performance, 'now').mockReturnValue(2000);
+
+		state.paused = false;
+		await raf();
+		now.mockReturnValue(2200);
+		await raf();
+		expect(present).not.toHaveBeenCalled();
+
+		state.seconds = 1.25;
+		await vi.waitFor(() => expect(lastTime()).toBe(1250));
+
+		state.seconds = 1.45;
+		notify(0, 1.43);
+		await vi.waitFor(() => expect(lastTime()).toBe(1430));
+		state.seconds = 1.47;
+		await raf();
+		expect(lastTime()).toBe(1430);
+
+		state.readyState = 1;
+		state.seconds = 1.8;
+		now.mockReturnValue(2500);
+		await raf();
+		expect(lastTime()).toBe(1430);
+
+		state.readyState = 2;
+		state.seeking = true;
+		state.seconds = 9;
+		now.mockReturnValue(2800);
+		await raf();
+		expect(lastTime()).toBe(1430);
 	});
 
 	it('ignores callbacks from before and during a paused seek', async () => {
