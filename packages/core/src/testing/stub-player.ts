@@ -231,10 +231,11 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
         ? this._baseImageUrl
         : this._baseUrl;
 
-      if (prefixBase && !isAbsolute)
+      if (prefixBase && !isAbsolute) {
         return buildResolvedUrl(raw, isArtworkCategory
           ? prefixBase + raw
           : joinPrefix(prefixBase, raw));
+      }
 
       return buildResolvedUrl(raw, raw, this._baseUrl);
     };

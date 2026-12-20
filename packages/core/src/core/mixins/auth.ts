@@ -164,10 +164,11 @@ export const authMethods = {
         ? imageBase
         : base;
 
-      if (prefixBase && !isAbsolute)
+      if (prefixBase && !isAbsolute) {
         return buildResolvedUrl(rawUrl, isArtworkCategory
           ? prefixBase + transformed
           : joinPrefix(prefixBase, transformed));
+      }
 
       const result = buildResolvedUrl(rawUrl, transformed, base);
 

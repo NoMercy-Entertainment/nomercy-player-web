@@ -23,6 +23,7 @@
  *  TAB    a play never moves the tab lock wrongly               (2c872411, 6d52e89d, e4f6c2f4)
  */
 
+import type { TabLeaderOptions } from '../plugins/tab-leader';
 import type { BaseEventMap, BasePlaylistItem } from '../types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LifecycleRegistry } from '../adapters/lifecycle-registry/default';
@@ -31,7 +32,6 @@ import {
   playerCoreMethods,
 } from '../index';
 import { TabLeaderPlugin } from '../plugins/tab-leader';
-import type { TabLeaderOptions } from '../plugins/tab-leader';
 import { MockPlayerBase } from './helpers/mock-player-base';
 
 class MockPlayer extends MockPlayerBase {
@@ -361,7 +361,11 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
 describe('FAIL: itemFailed when URL resolution throws', () => {
   interface Failure { item: { id: string }; error: unknown }
 
-  async function readyPlayer(): Promise<{ player: MockPlayer; failed: Failure[]; backend: TestBackend }> {
+  async function readyPlayer(): Promise<{
+    player: MockPlayer;
+    failed: Failure[];
+    backend: TestBackend;
+  }> {
     const player = makePlayer();
 
     await player.ready();
@@ -471,6 +475,7 @@ describe('FAIL: itemFailed when URL resolution throws', () => {
     player.on('beforeLoad' as keyof BaseEventMap, ((event: { preventDefault: () => void }) => {
       event.preventDefault();
     }) as never);
+
     setResolveUrl(player, async () => { throw new Error('never reached'); });
 
     await player.load(ITEM_A);
@@ -498,7 +503,8 @@ describe('FAIL: itemFailed when URL resolution throws', () => {
     let broken = true;
 
     setResolveUrl(player, async (url: string) => {
-      if (broken) throw new Error('resolveUrl broke');
+      if (broken)
+        throw new Error('resolveUrl broke');
 
       return real(url);
     });
@@ -625,6 +631,7 @@ describe('PAUSE: a refused play emits pause', () => {
     player.on('beforePlay' as keyof BaseEventMap, ((event: { preventDefault: () => void }) => {
       event.preventDefault();
     }) as never);
+
     const log = record(player, ['play', 'pause', 'playPrevented']);
 
     await player.play();
@@ -676,6 +683,7 @@ describe('PAUSE: a refused play emits pause', () => {
     const player = makePlayer();
 
     await player.ready();
+
     wire(player, {
       play: () => {
         call += 1;
@@ -685,6 +693,7 @@ describe('PAUSE: a refused play emits pause', () => {
           : Promise.resolve();
       },
     });
+
     player.queue([ITEM_A, ITEM_B]);
     await player.load(ITEM_A);
     const playing = player.play();
@@ -703,7 +712,10 @@ describe('PAUSE: a refused play emits pause', () => {
 
   it('PAUSE-9 a refusal, then a new play that is accepted, ends playing with one pause', async () => {
     let accept = false;
-    const player = await readyPlayer(() => accept ? Promise.resolve() : Promise.reject(new Error('NotAllowedError')));
+    const player = await readyPlayer(() =>
+      accept
+        ? Promise.resolve()
+        : Promise.reject(new Error('NotAllowedError')));
     const log = record(player, ['play', 'pause']);
 
     await expect(player.play()).rejects.toThrow();
@@ -737,7 +749,8 @@ describe('CHAP: load() and a chapters file', () => {
         ? input.signal
         : undefined);
 
-      signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      signal?.addEventListener('abort', () =>
+        reject(new DOMException('aborted', 'AbortError')));
     }));
 
     vi.stubGlobal('fetch', stub);
@@ -931,11 +944,15 @@ describe('APPLY: audioTrack event timing', () => {
     const player = makePlayer();
 
     await player.ready();
+
     wire(player, {
       audioTracks: () => AUDIO_TRACKS,
       setAudioTrack: (idx: number): void => { order.push(`setAudioTrack:${idx}`); },
-      ...(flag ? { reportsAudioTrackApplied: true as const } : {}),
+      ...(flag
+        ? { reportsAudioTrackApplied: true as const }
+        : {}),
     });
+
     player.on('audioTrack' as keyof BaseEventMap, ((data: { id: number }) => {
       order.push(`audioTrack:${data.id}`);
     }) as never);
@@ -973,6 +990,7 @@ describe('APPLY: audioTrack event timing', () => {
     const player = makePlayer();
 
     await player.ready();
+
     wire(player, {
       audioTracks: () => AUDIO_TRACKS,
       reportsAudioTrackApplied: true,
@@ -981,6 +999,7 @@ describe('APPLY: audioTrack event timing', () => {
         applied(player, idx);
       },
     });
+
     player.on('audioTrack' as keyof BaseEventMap, ((data: { id: number }) => {
       order.push(`audioTrack:${data.id}`);
     }) as never);
@@ -1055,6 +1074,7 @@ describe('APPLY: audioTrack event timing', () => {
     player.on('beforeAudioTrack' as keyof BaseEventMap, ((event: { preventDefault: () => void }) => {
       event.preventDefault();
     }) as never);
+
     const prevented = eventsOf(player, 'audioTrackPrevented');
 
     await player.audioTrack(1);
@@ -1106,7 +1126,9 @@ describe('SIDE: sidecar track urls and baseUrl', () => {
   async function trackUrls(base: string | undefined, files: string[]): Promise<string[]> {
     const player = makePlayer();
 
-    if (base !== undefined) player.baseUrl(base);
+    if (base !== undefined) {
+      player.baseUrl(base);
+    }
 
     const result = await player.resolveItemTrackUrls({
       id: '1',
@@ -1217,6 +1239,7 @@ describe('SIDE: sidecar track urls and baseUrl', () => {
     const player = makePlayer();
 
     player.baseUrl(BASE);
+
     (player as unknown as { _authConfig: unknown })._authConfig = {
       transformUrl: async (url: string) => `${url}?sig=1`,
     };
@@ -1248,6 +1271,7 @@ describe('SIDE: sidecar track urls and baseUrl', () => {
     await player.ready();
     wire(player);
     player.baseUrl(BASE);
+
     player.queue([{
       ...ITEM_A,
       url: 'a.m3u8',
@@ -1256,7 +1280,10 @@ describe('SIDE: sidecar track urls and baseUrl', () => {
 
     await player.load(player.queue()[0]!);
 
-    const requested = fetchStub.mock.calls.map(([input]) => input instanceof Request ? input.url : String(input));
+    const requested = fetchStub.mock.calls.map(([input]) =>
+      input instanceof Request
+        ? input.url
+        : String(input));
 
     expect(requested).toContain(`${BASE}/chapters.vtt`);
   });
@@ -1317,12 +1344,14 @@ describe('TAB: tab lock and play source', () => {
         return grant(callback);
       }
 
-      if (!holder) return grant(callback);
+      if (!holder)
+        return grant(callback);
 
       return new Promise<void>((resolve, reject) => {
         const start = (): void => void grant(callback).then(resolve, reject);
 
         queue.push(start);
+
         opts.signal?.addEventListener('abort', () => {
           queue.splice(queue.indexOf(start), 1);
           reject(new DOMException('aborted', 'AbortError'));
@@ -1365,6 +1394,7 @@ describe('TAB: tab lock and play source', () => {
       scope,
       ...opts,
     }, new LifecycleRegistry());
+
     plugins.push(plugin);
     const pauses = eventsOf(player, 'pause') as Array<{ source?: string } | undefined>;
 

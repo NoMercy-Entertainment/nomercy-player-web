@@ -32,7 +32,11 @@ const TRACKS = [
 
 const wait = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-async function makePlayer(config: Record<string, unknown> = {}): Promise<{ player: NMVideoPlayer; backend: Html5VideoBackend; applied: number[] }> {
+async function makePlayer(config: Record<string, unknown> = {}): Promise<{
+  player: NMVideoPlayer;
+  backend: Html5VideoBackend;
+  applied: number[];
+}> {
   const backend = new Html5VideoBackend(document.createElement('div'));
   const player = new NMVideoPlayer('regress-audio-apply').setup({
     backendFactory: () => backend,
@@ -71,7 +75,9 @@ describe('VAPPLY: video-player audio switch is announced after the backend appli
     const { player, backend } = await makePlayer();
     const seen: Array<number | null> = [];
 
-    player.on('audioTrack', (data) => seen.push(data.id));
+    player.on('audioTrack', (data) =>
+      seen.push(data.id));
+
     const pending = player.audioTrack(1);
 
     await wait();
@@ -89,7 +95,9 @@ describe('VAPPLY: video-player audio switch is announced after the backend appli
     const { player, backend } = await makePlayer();
     const seen: Array<number | null> = [];
 
-    player.on('audioTrack', (data) => seen.push(data.id));
+    player.on('audioTrack', (data) =>
+      seen.push(data.id));
+
     const pending = player.audioTrack(1);
 
     await wait();
@@ -105,7 +113,9 @@ describe('VAPPLY: video-player audio switch is announced after the backend appli
     const { player, backend, applied } = await makePlayer({ defaultAudioLanguage: 'nl' });
     const seen: Array<number | null> = [];
 
-    player.on('audioTrack', (data) => seen.push(data.id));
+    player.on('audioTrack', (data) =>
+      seen.push(data.id));
+
     backend.emit('audioTracks', { tracks: TRACKS });
     await wait();
 
