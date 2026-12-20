@@ -157,8 +157,8 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 
 			if (video.seeking) return;
 
-			this.clock.monitor.observed();
 			this.clock.timeMs = metadata.mediaTime * 1000;
+			this.clock.monitor.observed(this.clock.timeMs);
 
 			if (!video.paused) {
 				this.draw(this.clock.timeMs, video.playbackRate, metadata);

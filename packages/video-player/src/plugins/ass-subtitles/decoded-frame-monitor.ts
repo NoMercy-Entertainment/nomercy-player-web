@@ -37,12 +37,37 @@ export class DecodedFrameMonitor {
 		this.candidate = undefined;
 	}
 
-	observed(): void {
+	observed(mediaTimeMs?: number): void {
+		const previous = this.count;
+		const retry = this.retry;
+
 		this.stop();
 
 		if (!this.video.getVideoPlaybackQuality || this.video.mediaKeys) return;
 
 		this.count = this.video.getVideoPlaybackQuality().totalVideoFrames;
+
+		if (mediaTimeMs === undefined || this.video.paused || this.video.seeking) return;
+
+		// Chrome can repeat the painted PTS while already counting the next
+		// picture. Keep that tick eligible until a different packet is painted.
+		const timestamp = this.packetTime?.();
+
+		if (timestamp === undefined || !Number.isFinite(mediaTimeMs)) return;
+
+		if (Math.abs(mediaTimeMs - timestamp) > 0.001) return;
+
+		if (this.count > previous) {
+			this.retryPacket(timestamp);
+		} else if (this.count === previous && retry?.timestamp === timestamp) {
+			this.retry = retry;
+		}
+	}
+
+	private retryPacket(timestamp: number): void {
+		// Two refresh intervals at 60 Hz can already exceed 32 ms.
+		// Stop on the first new packet or after three intervals.
+		this.retry = { timestamp, until: performance.now() + 50 };
 	}
 
 	start(): void {
@@ -83,9 +108,7 @@ export class DecodedFrameMonitor {
 		if (timestamp !== undefined) {
 			if (advanced) {
 				this.count = count;
-				// Two refresh intervals at 60 Hz can already exceed 32 ms.
-				// Stop on the first new packet or after three intervals.
-				this.retry = { timestamp, until: performance.now() + 50 };
+				this.retryPacket(timestamp);
 			}
 
 			if (this.retry?.timestamp === timestamp && count === this.count &&

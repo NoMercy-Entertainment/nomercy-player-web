@@ -81,6 +81,73 @@ describe('DecodedFrameMonitor', () => {
     monitor.detach();
   });
 
+  it('keeps polling when a callback repeats the painted PTS on a new decoder count', () => {
+    let timestamp = 44961.167;
+    const { monitor, sample, advance } = fixture(undefined, () => timestamp);
+
+    advance();
+    monitor.observed(44961.16700001);
+    monitor.start();
+    vi.advanceTimersByTime(4);
+    expect(sample).toHaveBeenCalledExactlyOnceWith(11);
+    timestamp = 45002.875;
+    monitor.start();
+    vi.advanceTimersByTime(60);
+    expect(sample).toHaveBeenCalledTimes(1);
+    monitor.detach();
+  });
+
+  it('does not renew the retry deadline when the same callback repeats', () => {
+    const { monitor, sample, advance } = fixture(undefined, () => 40);
+
+    advance();
+
+    for (let i = 0; i < 20; i++) {
+      monitor.observed(40);
+      monitor.start();
+      vi.advanceTimersByTime(4);
+    }
+
+    expect(sample).toHaveBeenCalledTimes(12);
+    monitor.detach();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  const stale = ['changed', 'new callback', 'reset', 'pause', 'ineligible'];
+
+  it.each(stale)('does not resample a stale timestamp after %s', (mode) => {
+    let timestamp: number | undefined = 40;
+    const { monitor, sample, advance, video } = fixture(undefined, () => timestamp);
+
+    advance();
+
+    if (mode === 'pause') {
+      Object.defineProperty(video, 'paused', { value: true });
+    }
+
+    if (mode === 'ineligible') {
+      timestamp = undefined;
+    }
+
+    monitor.observed(mode === 'new callback'
+      ? 80
+      : 40);
+
+    if (mode === 'reset') {
+      monitor.stop();
+    }
+
+    if (mode === 'changed') {
+      timestamp = 80;
+    }
+
+    Object.defineProperty(video, 'paused', { value: false });
+    monitor.start();
+    vi.advanceTimersByTime(60);
+    expect(sample).not.toHaveBeenCalled();
+    monitor.detach();
+  });
+
   it('recovers a packet that becomes readable after two refresh intervals', () => {
     let timestamp = 0;
     const { monitor, sample, advance } = fixture(undefined, () => timestamp);
