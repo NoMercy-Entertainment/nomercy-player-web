@@ -243,6 +243,7 @@ export const transportMethods = {
     }
 
     const priorPhase = this._phase;
+    const loadEpoch = this._loadEpoch;
 
     this._playState = PlayState.PLAYING;
 
@@ -257,6 +258,17 @@ export const transportMethods = {
     try {
       await this._resolveBackend()?.play?.();
     } catch (cause) {
+      // A load started since: this refusal belongs to the old file and must not
+      // pause or reset the state of the new one.
+      if (this._loadEpoch !== loadEpoch) {
+        this.emit('playPrevented', {
+          reason: 'backend-refused',
+          cause,
+        });
+
+        throw cause;
+      }
+
       // The optimistic state above assumed the backend would accept. When it
       // refuses — a browser declining autoplay without a gesture is the
       // common case — leaving `_playState` on PLAYING makes every UI that

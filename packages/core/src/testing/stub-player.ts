@@ -44,7 +44,7 @@ import { EventEmitter } from '../adapters/event-bus/default';
 import { browserPlatform } from '../adapters/platform/browser';
 import { isUnsafeTranslationKey } from '../adapters/translator/translator';
 import { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
-import { buildResolvedUrl } from '../core/resolved-url';
+import { buildResolvedUrl, joinPrefix } from '../core/resolved-url';
 import {
   AudioTrackState,
   BufferState,
@@ -231,8 +231,11 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
         ? this._baseImageUrl
         : this._baseUrl;
 
-      if (prefixBase && !isAbsolute)
-        return buildResolvedUrl(raw, prefixBase + raw);
+      if (prefixBase && !isAbsolute) {
+        return buildResolvedUrl(raw, isArtworkCategory
+          ? prefixBase + raw
+          : joinPrefix(prefixBase, raw));
+      }
 
       return buildResolvedUrl(raw, raw, this._baseUrl);
     };
