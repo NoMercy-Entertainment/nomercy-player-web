@@ -15,7 +15,7 @@ import type {
 } from '../../types';
 import type { Internals } from '../state';
 
-import { buildResolvedUrl } from '../resolved-url';
+import { buildResolvedUrl, joinPrefix } from '../resolved-url';
 import { authorizeMediaOrigin } from './media-origins';
 
 /**
@@ -165,7 +165,9 @@ export const authMethods = {
         : base;
 
       if (prefixBase && !isAbsolute)
-        return buildResolvedUrl(rawUrl, prefixBase + transformed);
+        return buildResolvedUrl(rawUrl, isArtworkCategory
+          ? prefixBase + transformed
+          : joinPrefix(prefixBase, transformed));
 
       const result = buildResolvedUrl(rawUrl, transformed, base);
 
