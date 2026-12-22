@@ -128,7 +128,7 @@ await player.subtitle(null);  // captions off
 ```
 
 Vite bundles the ASS worker, WebAssembly, data and fallback font automatically.
-For self-hosting, set the plugin's `workerUrl` to the renderer script and place its four companion files alongside it.
+For self-hosting, set the plugin's `workerUrl` to the renderer script and place its four companion files alongside it. The engine sets `v` to the package version on all five URLs and keeps the host’s other query parameters.
 
 The player parses the tracks and emits `subtitleCue` events. It paints nothing itself, so register a renderer. `SubtitleOverlayPlugin` draws WebVTT as DOM. `AssSubtitlesPlugin` renders ASS and SSA through libass, including embedded fonts. Register both if your library holds both formats. `cycleSubtitles()` steps through the tracks and back to off.
 
