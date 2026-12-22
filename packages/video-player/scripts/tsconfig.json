@@ -4,5 +4,5 @@
     "rootDir": "..",
     "noEmit": true
   },
-  "include": ["*.ts", "../src/**/*.d.ts"]
+  "include": ["*.ts", "../src/**/*.d.ts", "../e2e/ass-latency.spec.ts", "../e2e/ass-probe.ts"]
 }
