@@ -1,6 +1,7 @@
 import type { AssSubtitlesEvents, AssSubtitlesOptions } from '../../plugins/ass-subtitles';
 import { describe, expect, it } from 'vitest';
 import * as barrel from '../../plugins';
+import * as root from '../../index';
 import { AssSubtitlesPlugin, assSubtitlesPlugin } from '../../plugins/ass-subtitles';
 
 describe('ass-subtitles plugin names', () => {
@@ -26,8 +27,10 @@ describe('ass-subtitles plugin names', () => {
 		}
 	});
 
-	it('exports the plugin from the plugins barrel under both names', () => {
-		expect(barrel.AssSubtitlesPlugin).toBe(AssSubtitlesPlugin);
-		expect(barrel.assSubtitlesPlugin).toBe(AssSubtitlesPlugin);
+	it('keeps the optional renderer out of both general entry points', () => {
+		for (const entry of [root, barrel]) {
+			expect(entry).not.toHaveProperty('AssSubtitlesPlugin');
+			expect(entry).not.toHaveProperty('assSubtitlesPlugin');
+		}
 	});
 });

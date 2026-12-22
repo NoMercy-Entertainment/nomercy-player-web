@@ -105,3 +105,12 @@ jobs:
       - name: E2E tests
         if: matrix.e2e
         run: yarn workspace ${{ matrix.name }} run test:e2e
+
+      - name: Build and play video without the optional subtitle engine
+        if: matrix.short == 'video' && matrix.e2e
+        working-directory: nomercy-player-web/packages/video-player
+        run: |
+          mv ../../../nomercy-libass ../../../held-engine
+          trap 'mv ../../../held-engine ../../../nomercy-libass' EXIT
+          yarn build:standalone
+          node scripts/check-standalone.ts

@@ -36,3 +36,4 @@ scripts/screenshots/
 nm-probe*.mjs
 
 /*.tgz
+/packages/video-player/build/standalone/

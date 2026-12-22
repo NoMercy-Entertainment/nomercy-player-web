@@ -1,4 +1,3 @@
-import { FramePresenter } from '@nomercy-entertainment/nomercy-libass';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
@@ -18,6 +17,8 @@ const commands: {
 }[] = [];
 const terminated = vi.fn();
 const painted = vi.fn();
+const resized = vi.fn();
+const beforePaint = vi.fn(async () => {});
 const cleared = vi.fn();
 const scale = vi.fn();
 const network = vi.fn(async (path: string) => {
@@ -43,13 +44,22 @@ vi.mock('@nomercy-entertainment/nomercy-libass', async (importOriginal) => {
 		MaskCompositor: class {
 			clear = cleared;
 			paint = painted;
-			setSurface = vi.fn();
+			setSurface = resized;
 			dispose = vi.fn();
 		},
 		async createLibassEngine(options: Parameters<typeof api.createLibassEngine>[0]) {
 			const renderer = await api.createLibassEngine(options);
 
 			vi.spyOn(renderer, 'setFontScale').mockImplementation(scale);
+			const render = renderer.render.bind(renderer);
+
+			vi.spyOn(renderer, 'render').mockImplementation(async (...args) => {
+				const frame = await render(...args);
+
+				await beforePaint();
+
+				return frame;
+			});
 
 			return renderer;
 		},
@@ -145,7 +155,14 @@ describe('player bridge', () => {
 		const request = (callback: VideoFrameRequestCallback) => callbacks.push(callback);
 
 		const notify = (index: number, mediaTime: number) => {
-			callbacks[index]!(0, { mediaTime } as VideoFrameCallbackMetadata);
+			callbacks[index]?.(0, {
+				mediaTime,
+				expectedDisplayTime: 0,
+				presentationTime: 0,
+				presentedFrames: index + 1,
+				width: 1280,
+				height: 720,
+			});
 		};
 
 		const state = {
@@ -196,25 +213,57 @@ describe('player bridge', () => {
 		};
 	}
 
+	it('updates paused masks on videoRect without polling layout', async () => {
+		const { callbacks } = await pausedPlayer(true);
+		const reads = vi.mocked(player.videoRect).mock.calls.length;
+		const rect = {
+			x: 8,
+			y: 10,
+			width: 640,
+			height: 360,
+			scale: 0.5,
+		};
+
+		player.emit('videoRect', { rect });
+		expect(resized).toHaveBeenLastCalledWith(expect.objectContaining({ videoRect: rect }));
+		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		expect(player.videoRect).toHaveBeenCalledTimes(reads);
+		expect(callbacks).toHaveLength(1);
+	});
+
+	it('re-arms exactly one density listener and removes it when captions stop', async () => {
+		const first = new EventTarget();
+		const second = new EventTarget();
+		const queries = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
+
+		vi.stubGlobal('matchMedia', queries);
+		vi.stubGlobal('devicePixelRatio', 1);
+		await pausedPlayer(true);
+		expect(queries).toHaveBeenCalledWith('(resolution: 1dppx)');
+		vi.stubGlobal('devicePixelRatio', 2);
+		first.dispatchEvent(new Event('change'));
+		expect(resized).toHaveBeenLastCalledWith(expect.objectContaining({ density: 2 }));
+		expect(queries).toHaveBeenLastCalledWith('(resolution: 2dppx)');
+		first.dispatchEvent(new Event('change'));
+		expect(queries).toHaveBeenCalledTimes(2);
+		await plugin.subtitle(null);
+		second.dispatchEvent(new Event('change'));
+		expect(queries).toHaveBeenCalledTimes(2);
+	});
+
 	it.each(['paint', 'clear'])('waits for the initial paused protected mask until %s', async (action) => {
-		let release!: () => void;
+		let release = () => {};
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const original = FramePresenter.prototype.present;
-		const present = vi.spyOn(FramePresenter.prototype, 'present').mockImplementationOnce(async function (this: FramePresenter, ...args) {
-			const frame = await original.apply(this, args);
 
-			await gate;
-
-			return frame;
-		});
+		beforePaint.mockImplementationOnce(() => gate);
 
 		const settled = vi.fn();
 		const selection = pausedPlayer(true, true).then(settled);
 
 		try {
-			await vi.waitFor(() => expect(present).toHaveBeenCalledOnce());
+			await vi.waitFor(() => expect(beforePaint).toHaveBeenCalledOnce());
 			expect(settled).not.toHaveBeenCalled();
 
 			if (action === 'clear') {
@@ -258,85 +307,59 @@ describe('player bridge', () => {
 		state.seconds = 8;
 		video.dispatchEvent(new Event('seeking'));
 		notify(0, 1);
-		notify(1, 1);
 		video.dispatchEvent(new Event('seeked'));
 		await vi.waitFor(() => expect(lastTime()).toBe(8000));
 	});
 
-	it('only requests protected mask preparation once the native element has moved', async () => {
-		const { video, state } = await pausedPlayer(true);
-		const seek = vi.spyOn(FramePresenter.prototype, 'seek');
-
-		Object.defineProperty(video, 'mediaKeys', { value: {} });
-		await player.time(8);
-		expect(seek).toHaveBeenLastCalledWith(undefined);
-
-		state.seconds = 8;
-		state.seeking = true;
-		video.dispatchEvent(new Event('seeking'));
-		expect(seek).toHaveBeenLastCalledWith({ video, discontinuity: 2 });
-		expect(seek).toHaveBeenCalledTimes(2);
-	});
-
-	it('preserves a readable pair and an unchanged protected position until native seeking', async () => {
-		const { video } = await pausedPlayer(true);
-
-		cleared.mockClear();
-		await player.time(8);
-		Object.defineProperty(video, 'mediaKeys', { value: {} });
-		await player.time(1);
-		expect(cleared).not.toHaveBeenCalled();
-		expect(video.cancelVideoFrameCallback).not.toHaveBeenCalled();
-	});
-
-	it('passes the native seek position and discontinuity to the presenter for clear video', async () => {
-		const { video, state } = await pausedPlayer(true);
-		const seek = vi.spyOn(FramePresenter.prototype, 'seek');
-
-		state.seconds = 8;
-		state.seeking = true;
-		video.dispatchEvent(new Event('seeking'));
-		expect(seek).toHaveBeenCalledWith({ video, discontinuity: 1 });
-	});
-
-	it('recovers only advancing playback and yields to the next video callback', async () => {
-		const { state, notify } = await pausedPlayer(true);
-		// Track submissions, not the worker's speculative render of the next cue.
-		const present = vi.spyOn(FramePresenter.prototype, 'present');
-		const lastTime = () => present.mock.calls.at(-1)?.[0].mediaTimeMs;
-		const raf = () => new Promise<void>((resolve) => {
-			requestAnimationFrame(() => resolve());
-		});
-		const now = vi.spyOn(performance, 'now').mockReturnValue(2000);
+	it('uses the presented media time even when the element is ahead', async () => {
+		const { notify, state, lastTime } = await pausedPlayer(true);
 
 		state.paused = false;
-		await raf();
-		now.mockReturnValue(2200);
-		await raf();
-		expect(present).not.toHaveBeenCalled();
+		state.seconds = 5;
+		notify(0, 4.875);
+		await vi.waitFor(() => expect(lastTime()).toBe(4875));
+		expect(painted.mock.calls.at(-1)).toHaveLength(1);
+	});
 
-		state.seconds = 1.25;
-		await vi.waitFor(() => expect(lastTime()).toBe(1250));
+	it.each(['emptied', 'ended', 'loadstart', 'error'])(
+		'clears the subtitle and ignores previously queued callbacks on %s', async (event) => {
+			const { video, notify, lastTime } = await pausedPlayer(true);
 
-		state.seconds = 1.45;
-		notify(0, 1.43);
-		await vi.waitFor(() => expect(lastTime()).toBe(1430));
-		state.seconds = 1.47;
-		await raf();
-		expect(lastTime()).toBe(1430);
+			cleared.mockClear();
+			painted.mockClear();
+			video.dispatchEvent(new Event(event));
+			notify(0, 4);
+			await Promise.resolve();
+			expect(cleared).toHaveBeenCalledOnce();
+			expect(painted).not.toHaveBeenCalled();
+			expect(lastTime()).toBe(1000);
+		});
 
-		state.readyState = 1;
-		state.seconds = 1.8;
-		now.mockReturnValue(2500);
-		await raf();
-		expect(lastTime()).toBe(1430);
+	it('rejects a worker reply that crosses a stop', async () => {
+		const { notify } = await pausedPlayer(true);
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 
-		state.readyState = 2;
-		state.seeking = true;
-		state.seconds = 9;
-		now.mockReturnValue(2800);
-		await raf();
-		expect(lastTime()).toBe(1430);
+		beforePaint.mockImplementationOnce(() => gate);
+		painted.mockClear();
+		cleared.mockClear();
+		notify(0, 4);
+		await vi.waitFor(() => expect(beforePaint).toHaveBeenCalledTimes(2));
+		player.emit('stop');
+		release();
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+		expect(cleared).toHaveBeenCalledOnce();
+		expect(painted).not.toHaveBeenCalled();
+	});
+
+	it('renders currentTime on animation frames only without native callbacks', async () => {
+		const { state, lastTime } = await pausedPlayer(false);
+
+		state.paused = false;
+		state.seconds = 2.75;
+		await vi.waitFor(() => expect(lastTime()).toBe(2750));
 	});
 
 	it('ignores callbacks from before and during a paused seek', async () => {
@@ -354,15 +377,15 @@ describe('player bridge', () => {
 		notify(0, 1);
 
 		await vi.waitFor(() => expect(lastTime()).toBe(8000));
-		expect(callbacks).toHaveLength(3);
+		expect(callbacks).toHaveLength(2);
 		// The first post-seek callback can provide a more precise frame time.
-		notify(2, 7.98);
+		notify(1, 7.98);
 		await vi.waitFor(() => expect(lastTime()).toBe(7980));
 
 		state.seconds = 0.5;
 		video.dispatchEvent(new Event('seeking'));
 		video.dispatchEvent(new Event('seeked'));
-		notify(3, 7.98);
+		notify(2, 7.98);
 		await vi.waitFor(() => expect(lastTime()).toBe(500));
 	});
 

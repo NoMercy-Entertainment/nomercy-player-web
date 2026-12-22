@@ -127,10 +127,11 @@
   },
   "scripts": {
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && run -T tsc -p tsconfig.build.json && run -T tsc-alias -p tsconfig.build.json && node ../core/scripts/resolve-translation-globs.mjs && node ../core/scripts/copy-dist-assets.mjs && node ../core/scripts/inline-css-assets.mjs",
+    "build:standalone": "run -T tsc -p tsconfig.standalone.json && run -T tsc-alias -p tsconfig.standalone.json && node ../core/scripts/resolve-translation-globs.mjs build/standalone && node ../core/scripts/copy-dist-assets.mjs src build/standalone && node ../core/scripts/inline-css-assets.mjs build/standalone",
     "build:iife": "run -T vite build --config vite.iife.config.ts",
     "build:all": "yarn build && yarn build:iife",
     "dev": "run -T tsc -p tsconfig.build.json --watch",
-    "typecheck": "run -T tsc --noEmit",
+    "typecheck": "run -T tsc --noEmit && run -T tsc -p scripts",
     "test": "run -T vitest run",
     "test:watch": "run -T vitest",
     "test:ui": "run -T vitest --ui --watch",
@@ -141,11 +142,19 @@
     "postpack": "node ../../scripts/pack-files.mjs clean",
     "prepublishOnly": "yarn build:all"
   },
+  "peerDependencies": {
+    "@nomercy-entertainment/nomercy-libass": "0.17.5-3"
+  },
+  "peerDependenciesMeta": {
+    "@nomercy-entertainment/nomercy-libass": {
+      "optional": true
+    }
+  },
   "dependencies": {
-    "@nomercy-entertainment/nomercy-libass": "0.17.5-3",
     "@nomercy-entertainment/nomercy-player-core": "workspace:*"
   },
   "devDependencies": {
+    "@nomercy-entertainment/nomercy-libass": "0.17.5-3",
     "@nomercy-entertainment/test-support": "workspace:*",
     "hls.js": "^1.7.4"
   },

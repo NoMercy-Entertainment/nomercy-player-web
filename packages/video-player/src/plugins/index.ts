@@ -6,9 +6,6 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-export { assSubtitlesPlugin, AssSubtitlesPlugin } from './ass-subtitles';
-export type { AssSubtitlesEvents, AssSubtitlesOptions } from './ass-subtitles';
-
 // Video-specific plugins
 export { castSenderPlugin, CastSenderPlugin } from './cast-sender';
 export type { CastSenderEvents, CastSenderOptions } from './cast-sender';

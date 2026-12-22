@@ -45,6 +45,8 @@ const nomzbotFormat = Object.fromEntries(
 // The ASS subtitle plugin and its tests follow the NoMercy strict standard (tabs, width 4).
 // The rest of the repo stays on the antfu preset below until it migrates.
 const STRICT_FILES = [
+  'packages/video-player/src/media-frames.ts',
+  'packages/video-player/scripts/check-standalone.ts',
   'packages/video-player/src/plugins/ass-subtitles/**/*.ts',
   'packages/video-player/src/__tests__/plugins/ass-subtitles-names.test.ts',
   'packages/video-player/src/__tests__/plugins/libass-workflow.test.ts',

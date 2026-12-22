@@ -626,12 +626,17 @@ __metadata:
     "@nomercy-entertainment/nomercy-player-core": "workspace:*"
     "@nomercy-entertainment/test-support": "workspace:*"
     hls.js: "npm:^1.7.4"
+  peerDependencies:
+    "@nomercy-entertainment/nomercy-libass": 0.17.5-3
+  peerDependenciesMeta:
+    "@nomercy-entertainment/nomercy-libass":
+      optional: true
   languageName: unknown
   linkType: soft
 
-"@nomercy-entertainment/strict-typescript@npm:^0.2.0":
-  version: 0.2.0
-  resolution: "@nomercy-entertainment/strict-typescript@npm:0.2.0"
+"@nomercy-entertainment/strict-typescript@npm:0.2.1":
+  version: 0.2.1
+  resolution: "@nomercy-entertainment/strict-typescript@npm:0.2.1"
   dependencies:
     "@stylistic/eslint-plugin": "npm:5.10.0"
     "@typescript-eslint/utils": "npm:8.71.2"
@@ -667,7 +672,7 @@ __metadata:
       optional: true
   bin:
     strict-typescript: dist/bin.js
-  checksum: 10c0/1e5bc768552793e2ec25a8b02850416dfa6f58d2aa6eded5c417830c24b703aa3421948e7e9fbf121b8e670c7f7327eb49de5cdc9856454062b0d3d91a8e5c4b
+  checksum: 10c0/9d59c7df1b27fb859f514ea106310b7d1d9580af723ca345ca5f55dc388e1dad32026b5e43cf8bca14c7f4fa81fc5863366121d00077ce0db2289d809f2c9c28
   languageName: node
   linkType: hard
 
@@ -4077,7 +4082,7 @@ __metadata:
   dependencies:
     "@antfu/eslint-config": "npm:^10.0.0"
     "@nomercy-entertainment/eslint-plugin-player": "workspace:*"
-    "@nomercy-entertainment/strict-typescript": "npm:^0.2.0"
+    "@nomercy-entertainment/strict-typescript": "npm:0.2.1"
     "@playwright/test": "npm:^1.65.1"
     "@stylistic/eslint-plugin": "npm:^5.10.0"
     "@types/node": "npm:^26.6.11"
