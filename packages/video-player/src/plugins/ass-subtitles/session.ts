@@ -1,0 +1,171 @@
+import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { View } from './surface';
+import { RendererError } from '@nomercy-entertainment/nomercy-libass';
+import { SubtitleSurface } from './surface';
+import { trackInput } from './track';
+
+interface Hooks {
+	view(): View;
+	create(): Promise<TrackRenderer>;
+	resolve(url: string): Promise<string | undefined>;
+	files(): string[];
+	ready(url: string): void;
+	failure(error: Error): void;
+}
+
+export class SubtitleSession {
+	constructor(private readonly hooks: Hooks) {}
+
+	engine?: TrackRenderer;
+	loaded: string | null = null;
+	private epoch = 0;
+	private selection: { url: string; job: Promise<void> } | undefined;
+
+	surface?: SubtitleSurface;
+	private controller = new AbortController();
+	private removeError?: () => void;
+	private pending: Promise<TrackRenderer> | undefined;
+	private stopped = false;
+	private cancelInitial?: () => void;
+
+	get active(): string | null {
+		return this.selection?.url ?? this.loaded;
+	}
+
+	private stopClock(): void {
+		this.hooks.view().container.removeAttribute('data-ass-active');
+		this.cancelInitial?.();
+		delete this.cancelInitial;
+		this.surface?.dispose();
+		delete this.surface;
+	}
+
+	private async create(): Promise<TrackRenderer> {
+		const epoch = this.epoch;
+		const engine = await this.hooks.create();
+
+		if (this.stopped || epoch !== this.epoch) {
+			await engine.close();
+		} else {
+			this.engine = engine;
+
+			this.removeError = engine.on('error', (error) =>
+				this.hooks.failure(error));
+		}
+
+		return engine;
+	}
+
+	select(url = '', force = false): Promise<void> {
+		if (this.stopped)
+			return Promise.resolve();
+
+		if (!force && this.selection?.url === url)
+			return this.selection.job;
+
+		if (!force && this.loaded === url)
+			return Promise.resolve();
+
+		const job = this.load(url).finally(() => {
+			if (this.selection?.job === job) {
+				this.selection = undefined;
+			}
+		});
+
+		this.selection = {
+			url,
+			job,
+		};
+
+		return job;
+	}
+
+	private async load(url: string): Promise<void> {
+		this.loaded = null;
+		this.controller.abort();
+		this.controller = new AbortController();
+		const { signal } = this.controller;
+
+		this.stopClock();
+		await this.engine?.clearTrack();
+
+		if (!url || signal.aborted) return;
+
+		const resolved = await this.hooks.resolve(url);
+
+		if (signal.aborted || !['ass', 'ssa'].includes(resolved ?? '')) return;
+
+		const epoch = this.epoch;
+
+		this.pending ??= this.create().catch((error) => {
+			if (epoch === this.epoch) {
+				this.pending = undefined;
+			}
+
+			throw error;
+		});
+
+		const engine = await this.pending;
+
+		if (signal.aborted) return;
+
+		// ASS and SSA carry their own Fontsize and inline \fs overrides.
+		// A missing font changes the glyphs, never the scale of the script.
+		engine.setFontScale(1);
+
+		try {
+			await engine.loadTrack(trackInput(url, this.hooks.files()), signal);
+		} catch (error) {
+			if (!(error instanceof RendererError))
+				throw error;
+
+			return;
+		}
+
+		if (!signal.aborted) await this.start(engine, url, signal);
+	}
+
+	private async start(engine: TrackRenderer, url: string, signal: AbortSignal): Promise<void> {
+		this.surface = new SubtitleSurface(this.hooks.view(), engine, (error) => this.hooks.failure(error));
+		this.loaded = url;
+		this.hooks.view().container.setAttribute('data-ass-active', '');
+		this.hooks.ready(url);
+
+		if (signal.aborted) return;
+
+		// A protected stream may start as soon as the first paused mask is ready.
+		const initial = this.surface.update(this.hooks.view().videoRect());
+
+		if (!initial || signal.aborted) return;
+
+		const cancelled = new Promise<void>((resolve) => {
+			this.cancelInitial = resolve;
+		});
+
+		try {
+			await Promise.race([initial, cancelled]);
+		} finally {
+			if (!signal.aborted) delete this.cancelInitial;
+		}
+	}
+
+	reset(): void {
+		this.epoch++;
+		this.loaded = null;
+		this.selection = undefined;
+		this.pending = undefined;
+		this.controller.abort();
+		this.stopClock();
+		this.removeError?.();
+		delete this.removeError;
+		void this.engine?.close();
+		delete this.engine;
+	}
+
+	dispose(): void {
+		if (this.stopped) return;
+
+		this.stopped = true;
+		this.reset();
+	}
+}

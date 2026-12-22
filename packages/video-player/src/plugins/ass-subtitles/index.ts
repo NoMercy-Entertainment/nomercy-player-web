@@ -1,31 +1,20 @@
-import type { LibassEngineOptions, TrackInput, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
+import type { AssSubtitlesOptions } from './track';
 import {
 	createLibassEngine,
-	MaskCompositor,
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
-import { SubtitlePlayback } from './playback';
+import { SubtitleSession } from './session';
+import { fontFiles, rendererOptions } from './track';
+
+export type { AssSubtitlesOptions } from './track';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
 	'renderer:ready': { url: string };
-}
-
-export interface AssSubtitlesOptions {
-	engine?: LibassEngineOptions;
-	workerUrl?: string;
-	fonts?: string[];
-	fallbackFont?: string;
-	fontFetchConcurrency?: number;
-	/** Ignored. Only the Wasm worker is supported. */
-	legacyWorkerUrl?: string;
-	/** Ignored. The renderer parses the complete track. */
-	lazyFileLoading?: boolean;
-	/** Ignored. Use renderer().stats() instead. */
-	debug?: boolean;
 }
 
 export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
@@ -34,10 +23,15 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	static override readonly version = '0.17.5-3';
 	static override readonly description = 'ASS and SSA subtitle overlay';
 
-	private engine?: TrackRenderer;
-	private loaded: string | null = null;
-	private epoch = 0;
-	private selection: { url: string; job: Promise<void> } | undefined;
+	private stopped = false;
+	private readonly session = new SubtitleSession({
+		view: () => this.player,
+		create: () => this.create(),
+		resolve: async (url) => (await this.resolveUrl(url, 'subtitle')).ext ?? undefined,
+		files: () => this.files(),
+		ready: (url) => this.emit('renderer:ready', { url }),
+		failure: (error) => this.failure(error),
+	});
 
 	constructor(private readonly defaults: AssSubtitlesOptions = {}) { super(); }
 
@@ -56,13 +50,13 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	subtitle(url: string | null): Promise<void>;
 	subtitle(url?: string | null): string | null | Promise<void> {
 		return url === undefined
-			? this.loaded
-			: this.select(url ?? '');
+			? this.session.loaded
+			: this.session.select(url ?? '');
 	}
 
 	renderer(): TrackRenderer | null {
-		return this.loaded
-			? this.engine ?? null
+		return this.session.loaded
+			? this.session.engine ?? null
 			: null;
 	}
 
@@ -77,31 +71,11 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			fonts: [...urls],
 		};
 
-		const active = this.selection?.url ?? this.loaded;
+		const active = this.session.active;
 
 		return active
-			? this.select(active, true)
+			? this.session.select(active, true)
 			: Promise.resolve();
-	}
-
-	private overlay?: MaskCompositor;
-	private controller = new AbortController();
-	private removeError?: () => void;
-	private pending: Promise<TrackRenderer> | undefined;
-	private stopped = false;
-	private playback?: SubtitlePlayback;
-	private geometry = '';
-	private stopLoop?: () => void;
-	private cancelInitial?: () => void;
-
-	private stopClock(): void {
-		this.player.container.removeAttribute('data-ass-active');
-		this.cancelInitial?.();
-		delete this.cancelInitial;
-		this.stopLoop?.();
-		delete this.stopLoop;
-		this.playback?.dispose();
-		delete this.playback;
 	}
 
 	override use(): void {
@@ -113,12 +87,12 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			const current = this.player.item?.();
 
 			if (current !== scope) {
-				this.reset();
+				this.session.reset();
 				scope = current;
 			}
 
 			if (track === null) {
-				void this.select().catch((error) => this.failure(error));
+				void this.session.select().catch((error) => this.failure(error));
 
 				return;
 			}
@@ -128,19 +102,23 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 				? tracks[track]
 				: tracks.find((row) => row.id === track);
 
-			void this.select(selected?.url).catch((error) => this.failure(error));
+			void this.session.select(selected?.url).catch((error) => this.failure(error));
+		});
+
+		this.on('videoRect', ({ rect }) => {
+			void this.session.surface?.update(rect);
 		});
 
 		this.on('seek', () =>
-			this.playback?.reset());
+			this.session.surface?.reset());
 
 		this.on('stop', () =>
-			this.playback?.reset());
+			this.session.surface?.reset());
 
 		const initial = this.player.subtitle?.();
 
 		if (initial) {
-			void this.select(initial.track.url).catch((error) => this.failure(error));
+			void this.session.select(initial.track.url).catch((error) => this.failure(error));
 		}
 
 		this.lifecycle.addCleanup(() => this.dispose());
@@ -175,27 +153,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 	}
 
-	private async create(): Promise<TrackRenderer> {
-		const epoch = this.epoch;
-		const url = this.opts?.workerUrl;
-		const fallback = this.opts?.fallbackFont;
-		const parallel = this.opts?.fontFetchConcurrency;
-		const engine = await createLibassEngine({
-			...this.opts?.engine,
-			...(fallback
-				? { fallbackFonts: [{ url: fallback }] }
-				: {}),
-			...(parallel
-				? {
-						fontTiming: {
-							...this.opts?.engine?.fontTiming,
-							maxConcurrentDownloads: parallel,
-						},
-					}
-				: {}),
-			...(url
-				? { workerUrl: new URL(url, document.baseURI) }
-				: {}),
+	private create(): Promise<TrackRenderer> {
+		return createLibassEngine({
+			...rendererOptions(this.opts),
 			fetch: async (path, kind, signal) => {
 				const { href } = await this.resolveUrl(path, kind);
 				const read = async () => new Uint8Array(await this.fetch<ArrayBuffer>(href, {
@@ -213,220 +173,17 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 				}
 			},
 		});
-
-		if (this.stopped || epoch !== this.epoch) {
-			await engine.close();
-		} else {
-			this.engine = engine;
-
-			this.removeError = engine.on('error', (error) =>
-				this.failure(error));
-		}
-
-		return engine;
 	}
 
 	private files(): string[] {
-		const item = this.player.item?.();
-		const files = item?.fonts?.map((font) => font.file) ?? [];
-		const embedded = files.filter((file) => !/\.json(?:[?#]|$)/iu.test(file));
-
-		if (!embedded.length && item && 'tracks' in item && Array.isArray(item.tracks)) {
-			for (const track of item.tracks) {
-				if ('kind' in track && track.kind === 'fonts' &&
-					'file' in track && typeof track.file === 'string') {
-					files.push(track.file);
-				}
-			}
-		}
-
-		const unique = new Set(embedded.length
-			? embedded
-			: files);
-
-		for (const font of this.opts?.fonts ?? []) {
-			unique.add(font);
-		}
-
-		return [...unique];
-	}
-
-	private input(url: string) {
-		const files = this.files();
-		const manifest = (file: string) => /\.json(?:[?#]|$)/iu.test(file);
-		const manifestUrl = files.find(manifest);
-		const urls = files.filter((file) => !manifest(file));
-
-		return {
-			id: url,
-			source: {
-				kind: 'url',
-				url,
-			},
-			fonts: {
-				urls,
-				...(manifestUrl
-					? { manifestUrl }
-					: {}),
-			},
-		} as const satisfies TrackInput;
-	}
-
-	private select(url = '', force = false): Promise<void> {
-		if (this.stopped)
-			return Promise.resolve();
-
-		if (!force && this.selection?.url === url)
-			return this.selection.job;
-
-		if (!force && this.loaded === url)
-			return Promise.resolve();
-
-		const job = this.load(url).finally(() => {
-			if (this.selection?.job === job) {
-				this.selection = undefined;
-			}
-		});
-
-		this.selection = {
-			url,
-			job,
-		};
-
-		return job;
-	}
-
-	private async load(url: string): Promise<void> {
-		this.loaded = null;
-		this.controller.abort();
-		this.controller = new AbortController();
-		const { signal } = this.controller;
-
-		this.stopClock();
-		this.overlay?.clear();
-		await this.engine?.clearTrack();
-
-		if (!url || signal.aborted) return;
-
-		const resolved = await this.resolveUrl(url, 'subtitle');
-
-		if (signal.aborted || !['ass', 'ssa'].includes(resolved.ext ?? '')) return;
-
-		this.pending ??= this.create().catch((error) => {
-			if (!signal.aborted) {
-				this.pending = undefined;
-			}
-
-			throw error;
-		});
-
-		const engine = await this.pending;
-
-		if (signal.aborted) return;
-
-		this.overlay ??= new MaskCompositor(this.player.container);
-		// ASS and SSA carry their own Fontsize and inline \fs overrides.
-		// A missing font changes the glyphs, never the scale of the script.
-		engine.setFontScale(1);
-
-		try {
-			await engine.loadTrack(this.input(url), signal);
-		} catch (error) {
-			if (!(error instanceof RendererError))
-				throw error;
-
-			return;
-		}
-
-		if (!signal.aborted) {
-			this.playback = new SubtitlePlayback(engine, this.overlay, (error) =>
-				this.failure(error));
-
-			this.loaded = url;
-			this.player.container.setAttribute('data-ass-active', '');
-			this.emit('renderer:ready', { url });
-
-			this.stopLoop = this.frame(() => {
-				void this.tick();
-			});
-
-			// A caller can start protected playback as soon as subtitle()
-			// resolves. Starting mid-render invalidates the paused mask.
-			const initial = this.tick();
-
-			if (initial && !signal.aborted) {
-				const cancelled = new Promise<void>((resolve) => {
-					this.cancelInitial = resolve;
-				});
-
-				try {
-					await Promise.race([initial, cancelled]);
-				} finally {
-					if (!signal.aborted) {
-						delete this.cancelInitial;
-					}
-				}
-			}
-		}
-	}
-
-	private tick = (): Promise<void> | undefined => {
-		if (this.stopped || this.controller.signal.aborted) return;
-
-		const video = this.player.videoElement;
-		const rect = this.player.videoRect();
-		const engine = this.engine;
-
-		if (!video || !rect || !engine || !this.playback) return;
-
-		const density = window.devicePixelRatio;
-		const surface = {
-			videoRect: rect,
-			density,
-			screen: {
-				width: screen.width * density,
-				height: screen.height * density,
-			},
-			sourceVideo: {
-				width: video.videoWidth,
-				height: video.videoHeight,
-				pixelAspect: 1,
-			},
-		};
-		const geometry = JSON.stringify(surface);
-
-		const resized = geometry !== this.geometry;
-
-		if (resized) {
-			this.geometry = geometry;
-			engine.setSurface(surface);
-			this.overlay?.setSurface(surface);
-		}
-
-		return this.playback.watch(video, resized);
-	};
-
-	private reset(): void {
-		this.epoch++;
-		this.loaded = null;
-		this.selection = undefined;
-		this.pending = undefined;
-		this.geometry = '';
-		this.controller.abort();
-		this.stopClock();
-		this.removeError?.();
-		delete this.removeError;
-		void this.engine?.close();
-		delete this.engine;
-		this.overlay?.dispose();
-		delete this.overlay;
+		return fontFiles(this.player.item?.(), this.opts);
 	}
 
 	override dispose(): void {
 		if (this.stopped) return;
 
 		this.stopped = true;
-		this.reset();
+		this.session.dispose();
 	}
 }
 

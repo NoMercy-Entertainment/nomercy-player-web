@@ -25,11 +25,15 @@ export class SubtitlePlayback {
 
 	dispose(): void {
 		this.unsubscribe();
+		this.detach();
+	}
+
+	detach(): void {
 		this.frames?.dispose();
 		delete this.frames;
 	}
 
-	watch(video: HTMLVideoElement, resized: boolean): Promise<void> | undefined {
+	watch(video: HTMLVideoElement): Promise<void> | undefined {
 		if (video !== this.frames?.video) {
 			this.frames?.dispose();
 			this.frames = new MediaFrames(video, this.render, this.invalidate);
@@ -37,11 +41,9 @@ export class SubtitlePlayback {
 			return this.frames.start();
 		}
 
-		if (resized) {
-			this.force = true;
+		this.force = true;
 
-			return this.frames.refresh();
-		}
+		return this.frames.refresh();
 	}
 
 	private invalidate = (): void => {

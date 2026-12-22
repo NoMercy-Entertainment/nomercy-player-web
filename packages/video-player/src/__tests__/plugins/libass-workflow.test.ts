@@ -17,6 +17,7 @@ const commands: {
 }[] = [];
 const terminated = vi.fn();
 const painted = vi.fn();
+const resized = vi.fn();
 const beforePaint = vi.fn(async () => {});
 const cleared = vi.fn();
 const scale = vi.fn();
@@ -43,7 +44,7 @@ vi.mock('@nomercy-entertainment/nomercy-libass', async (importOriginal) => {
 		MaskCompositor: class {
 			clear = cleared;
 			paint = painted;
-			setSurface = vi.fn();
+			setSurface = resized;
 			dispose = vi.fn();
 		},
 		async createLibassEngine(options: Parameters<typeof api.createLibassEngine>[0]) {
@@ -211,6 +212,38 @@ describe('player bridge', () => {
 			notify,
 		};
 	}
+
+	it('updates paused masks on videoRect without polling layout', async () => {
+		const { callbacks } = await pausedPlayer(true);
+		const reads = vi.mocked(player.videoRect).mock.calls.length;
+		const rect = { x: 8, y: 10, width: 640, height: 360, scale: 0.5 };
+
+		player.emit('videoRect', { rect });
+		expect(resized).toHaveBeenLastCalledWith(expect.objectContaining({ videoRect: rect }));
+		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		expect(player.videoRect).toHaveBeenCalledTimes(reads);
+		expect(callbacks).toHaveLength(1);
+	});
+
+	it('re-arms exactly one density listener and removes it when captions stop', async () => {
+		const first = new EventTarget();
+		const second = new EventTarget();
+		const queries = vi.fn().mockReturnValueOnce(first).mockReturnValue(second);
+
+		vi.stubGlobal('matchMedia', queries);
+		vi.stubGlobal('devicePixelRatio', 1);
+		await pausedPlayer(true);
+		expect(queries).toHaveBeenCalledWith('(resolution: 1dppx)');
+		vi.stubGlobal('devicePixelRatio', 2);
+		first.dispatchEvent(new Event('change'));
+		expect(resized).toHaveBeenLastCalledWith(expect.objectContaining({ density: 2 }));
+		expect(queries).toHaveBeenLastCalledWith('(resolution: 2dppx)');
+		first.dispatchEvent(new Event('change'));
+		expect(queries).toHaveBeenCalledTimes(2);
+		await plugin.subtitle(null);
+		second.dispatchEvent(new Event('change'));
+		expect(queries).toHaveBeenCalledTimes(2);
+	});
 
 	it.each(['paint', 'clear'])('waits for the initial paused protected mask until %s', async (action) => {
 		let release = () => {};
