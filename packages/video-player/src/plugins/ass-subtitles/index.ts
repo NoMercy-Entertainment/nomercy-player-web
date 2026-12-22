@@ -1,6 +1,6 @@
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
-import type { VideoPlaylistItem } from '../../types';
+import type { VideoPlaylistItem, VideoRect } from '../../types';
 import type { AssSubtitlesOptions } from './track';
 import {
 	createLibassEngine,
@@ -105,9 +105,12 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			void this.session.select(selected?.url).catch((error) => this.failure(error));
 		});
 
-		this.on('videoRect', ({ rect }) => {
+		const resize = ({ rect }: { rect: VideoRect | null }) => {
 			void this.session.surface?.update(rect);
-		});
+		};
+
+		this.player.on('videoRect', resize);
+		this.lifecycle.addCleanup(() => this.player.off('videoRect', resize));
 
 		this.on('seek', () =>
 			this.session.surface?.reset());
