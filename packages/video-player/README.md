@@ -109,9 +109,7 @@ Import the plugin from its dedicated entry point.
 import { AssSubtitlesPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles';
 import { SubtitleOverlayPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins';
 
-player.addPlugin(SubtitleOverlayPlugin).addPlugin(AssSubtitlesPlugin, {
-  workerUrl: '/libass/renderer.js',
-});
+player.addPlugin(SubtitleOverlayPlugin).addPlugin(AssSubtitlesPlugin);
 
 player.queue([
   {
@@ -129,14 +127,12 @@ await player.subtitle(0);     // pick a track by its position in subtitles()
 await player.subtitle(null);  // captions off
 ```
 
-Copy the complete `dist/worker` directory from `@nomercy-entertainment/nomercy-libass` to the
-public `/libass/` path. Keep the JavaScript, Wasm, data file and fallback font together.
-The previous plugin name resolves to the same constructor for one minor release.
-Use the worker URL above when migrating a custom worker path.
+Vite bundles the ASS worker, WebAssembly, data and fallback font automatically.
+For self-hosting, set the plugin's `workerUrl` to the renderer script and place its four companion files alongside it.
 
 The player parses the tracks and emits `subtitleCue` events. It paints nothing itself, so register a renderer. `SubtitleOverlayPlugin` draws WebVTT as DOM. `AssSubtitlesPlugin` renders ASS and SSA through libass, including embedded fonts. Register both if your library holds both formats. `cycleSubtitles()` steps through the tracks and back to off.
 
-The player owns media timestamps, seeks and decoded packets. The plugin
+The browser decodes and displays video. The player supplies the media time and seek events. The plugin
 forwards track changes and rendering requests. The engine returns subtitle masks.
 Run `yarn build:standalone` in this workspace to compile the general entry
 points without the optional engine. CI also checks actual browser playback
