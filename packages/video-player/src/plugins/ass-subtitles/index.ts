@@ -1,6 +1,5 @@
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
-import type { VideoPlaylistItem, VideoRect } from '../../types';
 import type { AssSubtitlesOptions } from './track';
 import {
 	createLibassEngine,
@@ -17,8 +16,8 @@ export interface AssSubtitlesEvents {
 	'renderer:ready': { url: string };
 }
 
-export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
-	extends Plugin<NMVideoPlayer<T>, AssSubtitlesOptions, AssSubtitlesEvents> {
+export class AssSubtitlesPlugin
+	extends Plugin<NMVideoPlayer, AssSubtitlesOptions, AssSubtitlesEvents> {
 	static override readonly id = 'ass-subtitles';
 	static override readonly version = '0.17.5-3';
 	static override readonly description = 'ASS and SSA subtitle overlay';
@@ -36,9 +35,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	constructor(private readonly defaults: AssSubtitlesOptions = {}) { super(); }
 
 	override initialize(
-		player: NMVideoPlayer<T>,
+		player: NMVideoPlayer,
 		opts: AssSubtitlesOptions,
-		lifecycle: Parameters<Plugin<NMVideoPlayer<T>, AssSubtitlesOptions, AssSubtitlesEvents>['initialize']>[2],
+		lifecycle: Parameters<Plugin<NMVideoPlayer, AssSubtitlesOptions, AssSubtitlesEvents>['initialize']>[2],
 	): void {
 		super.initialize(player, {
 			...this.defaults,
@@ -105,12 +104,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			void this.session.select(selected?.url).catch((error) => this.failure(error));
 		});
 
-		const resize = ({ rect }: { rect: VideoRect | null }) => {
+		this.on('videoRect', ({ rect }) => {
 			void this.session.surface?.update(rect);
-		};
-
-		this.player.on('videoRect', resize);
-		this.lifecycle.addCleanup(() => this.player.off('videoRect', resize));
+		});
 
 		this.on('seek', () =>
 			this.session.surface?.reset());

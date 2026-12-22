@@ -15,7 +15,8 @@ export interface AssSubtitlesOptions {
 	debug?: boolean;
 }
 
-export function fontFiles(item: VideoPlaylistItem | null | undefined, options: AssSubtitlesOptions): string[] {
+export function fontFiles(item: VideoPlaylistItem | null | undefined,
+	options: AssSubtitlesOptions): string[] {
 	const files = item?.fonts?.map((font) => font.file) ?? [];
 	const embedded = files.filter((file) => !/\.json(?:[?#]|$)/iu.test(file));
 
@@ -39,7 +40,7 @@ export function fontFiles(item: VideoPlaylistItem | null | undefined, options: A
 	return [...unique];
 }
 
-export function trackInput(url: string, files: string[]): TrackInput {
+export function trackInput(url: string, files: string[]) {
 	const manifest = (file: string) => /\.json(?:[?#]|$)/iu.test(file);
 	const manifestUrl = files.find(manifest);
 	const urls = files.filter((file) => !manifest(file));
@@ -56,10 +57,10 @@ export function trackInput(url: string, files: string[]): TrackInput {
 				? { manifestUrl }
 				: {}),
 		},
-	};
+	} as const satisfies TrackInput;
 }
 
-export function rendererOptions(options: AssSubtitlesOptions): LibassEngineOptions {
+export function rendererOptions(options: AssSubtitlesOptions) {
 	const url = options?.workerUrl;
 	const fallback = options?.fallbackFont;
 	const parallel = options?.fontFetchConcurrency;
@@ -80,5 +81,5 @@ export function rendererOptions(options: AssSubtitlesOptions): LibassEngineOptio
 		...(url
 			? { workerUrl: new URL(url, document.baseURI) }
 			: {}),
-	};
+	} as const satisfies LibassEngineOptions;
 }

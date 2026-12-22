@@ -216,7 +216,13 @@ describe('player bridge', () => {
 	it('updates paused masks on videoRect without polling layout', async () => {
 		const { callbacks } = await pausedPlayer(true);
 		const reads = vi.mocked(player.videoRect).mock.calls.length;
-		const rect = { x: 8, y: 10, width: 640, height: 360, scale: 0.5 };
+		const rect = {
+			x: 8,
+			y: 10,
+			width: 640,
+			height: 360,
+			scale: 0.5,
+		};
 
 		player.emit('videoRect', { rect });
 		expect(resized).toHaveBeenLastCalledWith(expect.objectContaining({ videoRect: rect }));

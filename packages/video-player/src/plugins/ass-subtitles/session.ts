@@ -114,7 +114,9 @@ export class SubtitleSession {
 		engine.setFontScale(1);
 
 		try {
-			await engine.loadTrack(trackInput(url, this.hooks.files()), signal);
+			const input = trackInput(url, this.hooks.files());
+
+			await engine.loadTrack(input, signal);
 		} catch (error) {
 			if (!(error instanceof RendererError))
 				throw error;
@@ -122,11 +124,13 @@ export class SubtitleSession {
 			return;
 		}
 
-		if (!signal.aborted) await this.start(engine, url, signal);
+		if (!signal.aborted) {
+			await this.start(engine, url, signal);
+		}
 	}
 
 	private async start(engine: TrackRenderer, url: string, signal: AbortSignal): Promise<void> {
-		this.surface = new SubtitleSurface(this.hooks.view(), engine, (error) => this.hooks.failure(error));
+		this.surface = new SubtitleSurface(this.hooks.view(), engine, this.hooks.failure);
 		this.loaded = url;
 		this.hooks.view().container.setAttribute('data-ass-active', '');
 		this.hooks.ready(url);
@@ -145,7 +149,9 @@ export class SubtitleSession {
 		try {
 			await Promise.race([initial, cancelled]);
 		} finally {
-			if (!signal.aborted) delete this.cancelInitial;
+			if (!signal.aborted) {
+				delete this.cancelInitial;
+			}
 		}
 	}
 
