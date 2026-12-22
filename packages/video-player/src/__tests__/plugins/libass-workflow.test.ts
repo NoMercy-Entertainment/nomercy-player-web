@@ -1,4 +1,4 @@
-import { FramePresenter } from '@nomercy-entertainment/nomercy-libass';
+import { FramePresenter } from '../../frame-timing/presenter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';

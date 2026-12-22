@@ -25,7 +25,7 @@ import type {
   SubtitleCue,
   SubtitleCueChange,
 } from './IVideoBackend';
-import { FramePresenter } from '@nomercy-entertainment/nomercy-libass';
+import { mediaSourceClock } from '../../frame-timing/media-source';
 import {
   abrCeiling,
   appendAuthTokenParam,
@@ -539,11 +539,10 @@ export class Html5VideoBackend
   }
 
   private _wireVideoTimeline(Hls: HlsConstructor, instance: HlsInstance): void {
-    // Older engine builds and native playback have no segment observer.
-    if (!Hls.Events.BUFFER_APPENDING || typeof FramePresenter.mediaSource !== 'function') return;
+    if (!Hls.Events.BUFFER_APPENDING) return;
 
     const element = this.element;
-    let clock: ReturnType<typeof FramePresenter.mediaSource> | undefined;
+    let clock: ReturnType<typeof mediaSourceClock> | undefined;
 
     const reset = (): void => {
       clock?.dispose();
@@ -557,7 +556,7 @@ export class Html5VideoBackend
 
       // hls.js has already rebased the fMP4 video timestamps. Its offset
       // describes that transform, not another SourceBuffer.timestampOffset.
-      clock ??= FramePresenter.mediaSource(element);
+      clock ??= mediaSourceClock(element);
       clock.append(data.data);
     });
 

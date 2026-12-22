@@ -23,7 +23,7 @@
  * agent — do NOT add those here.
  */
 
-import { FramePresenter } from '@nomercy-entertainment/nomercy-libass';
+import * as timeline from '../frame-timing/media-source';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { HTTP_STATUS_RETRY_LIMIT, SOURCE_OUTAGE_BACKOFF_MS } from '../adapters/video-backend/source-outage';
@@ -2212,7 +2212,7 @@ describe('HLS level-switched handler', () => {
       remove: vi.fn(),
       dispose: vi.fn(),
     };
-    const observe = vi.spyOn(FramePresenter, 'mediaSource').mockReturnValue(clock);
+    const observe = vi.spyOn(timeline, 'mediaSourceClock').mockReturnValue(clock);
 
     try {
       const load = backend.load('https://example.invalid/test.m3u8');

@@ -98,10 +98,16 @@ player.addPlugin(KeyHandlerPlugin).addPlugin(TouchZonesPlugin);
 ```
 
 `addPlugin` returns the player, so calls chain. Each plugin also has its own subpath import, such as `@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles`.
+
 ### Subtitles
 
+Video playback and the HTML5 backend work without the ASS engine. Install
+`@nomercy-entertainment/nomercy-libass@0.17.5-3` only when using ASS or SSA.
+Import the plugin from its dedicated entry point.
+
 ```ts
-import { AssSubtitlesPlugin, SubtitleOverlayPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins';
+import { AssSubtitlesPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles';
+import { SubtitleOverlayPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins';
 
 player.addPlugin(SubtitleOverlayPlugin).addPlugin(AssSubtitlesPlugin, {
   workerUrl: '/libass/renderer.js',
@@ -130,13 +136,19 @@ Use the worker URL above when migrating a custom worker path.
 
 The player parses the tracks and emits `subtitleCue` events. It paints nothing itself, so register a renderer. `SubtitleOverlayPlugin` draws WebVTT as DOM. `AssSubtitlesPlugin` renders ASS and SSA through libass, including embedded fonts. Register both if your library holds both formats. `cycleSubtitles()` steps through the tracks and back to off.
 
+The player owns media timestamps, seeks and decoded packets. The plugin
+forwards track changes and rendering requests. The engine returns subtitle masks.
+Run `yarn build:standalone` in this workspace to compile the general entry
+points without the optional engine. CI also checks actual browser playback
+with the engine removed from module resolution.
+
 ### The built-in UI
 
 `DesktopUiPlugin` is a top bar, a center play button, a scrubber with sprite previews, seven menu panes and an auto-hide cycle. It calls the same public methods your own code can call, and you restyle it with plain CSS. Pass `DesktopUiOptions` as the second argument of `addPlugin` to configure it.
 
 ## Built-in plugins
 
-21 plugin classes are exported from `@nomercy-entertainment/nomercy-video-player/plugins`. 11 are written in this package. 10 are re-exported from `nomercy-player-core`.
+The optional ASS plugin has its own entry point. 20 plugin classes are exported from `@nomercy-entertainment/nomercy-video-player/plugins`. 10 are written in this package. 10 are re-exported from `nomercy-player-core`.
 
 | Plugin | What it does |
 | --- | --- |

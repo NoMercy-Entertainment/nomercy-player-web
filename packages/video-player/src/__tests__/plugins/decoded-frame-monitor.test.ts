@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DecodedFrameMonitor } from '../../plugins/ass-subtitles/decoded-frame-monitor';
+import { DecodedFrameMonitor } from '../../frame-timing/decoded-frame-monitor';
 
 function fixture(indexedCount?: () => number | undefined, timestamp?: () => number | undefined) {
   vi.useFakeTimers();

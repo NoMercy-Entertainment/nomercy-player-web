@@ -1,14 +1,13 @@
-import type { LibassEngineOptions, TrackInput, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { LibassEngineOptions, RenderedFrame, TrackInput, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import {
 	createLibassEngine,
-	FramePresenter,
 	MaskCompositor,
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
-import { DecodedFrameMonitor } from './decoded-frame-monitor';
+import { OverlayPlayback, type PlaybackOptions } from '../../frame-timing/overlay-playback';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
@@ -16,7 +15,7 @@ export interface AssSubtitlesEvents {
 }
 
 export interface AssSubtitlesOptions {
-	engine?: LibassEngineOptions;
+	engine?: LibassEngineOptions & PlaybackOptions;
 	workerUrl?: string;
 	fonts?: string[];
 	fallbackFont?: string;
@@ -90,50 +89,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	private removeError?: () => void;
 	private pending: Promise<TrackRenderer> | undefined;
 	private stopped = false;
-	private presenter?: FramePresenter;
-	private inFlight = 0;
-	private discontinuity = 0;
-	private paused?: { time: number; generation: number };
+	private playback?: OverlayPlayback<RenderedFrame>;
 	private geometry = '';
 	private stopLoop?: () => void;
-	private clock?: {
-		video: HTMLVideoElement;
-		frame: number;
-		monitor: DecodedFrameMonitor;
-		timeMs?: number;
-		silence?: { since: number; position: number };
-	};
-
-	private invalidateTime = (native = false): void => {
-		this.discontinuity++;
-		delete this.paused;
-
-		if (this.clock) {
-			// A callback queued before the seek can arrive even after seeked.
-			// Subscribe again immediately so the first new picture is observed.
-			this.watchVideo(this.clock.video);
-		}
-
-		const video = native && this.opts?.engine?.synchronizedVideo !== false
-			? this.clock?.video
-			: undefined;
-		const target = video
-			? { video, discontinuity: this.discontinuity }
-			: undefined;
-
-		if (!this.presenter?.seek(target)) {
-			this.overlay?.clear();
-		}
-	};
-
-	private detachVideo(): void {
-		if (!this.clock) return;
-
-		this.clock.monitor.detach();
-		this.clock.video.cancelVideoFrameCallback(this.clock.frame);
-		delete this.clock;
-	}
-
 	private cancelInitial?: () => void;
 
 	private stopClock(): void {
@@ -142,94 +100,8 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		delete this.cancelInitial;
 		this.stopLoop?.();
 		delete this.stopLoop;
-		this.detachVideo();
-		delete this.paused;
-		this.presenter?.reset();
-		delete this.presenter;
-	}
-
-	private watchVideo(video: HTMLVideoElement): void {
-		this.detachVideo();
-
-		const present: VideoFrameRequestCallback = (_now, metadata) => {
-			if (this.clock !== clock) return;
-
-			this.clock.frame = video.requestVideoFrameCallback(present);
-
-			if (video.seeking) return;
-
-			delete this.clock.silence;
-			this.clock.timeMs = metadata.mediaTime * 1000;
-			this.clock.monitor.observed(this.clock.timeMs);
-
-			if (!video.paused) {
-				this.draw(this.clock.timeMs, video.playbackRate, metadata);
-			}
-		};
-
-		const clock: NonNullable<typeof this.clock> = {
-			video,
-			frame: video.requestVideoFrameCallback(present),
-			monitor: new DecodedFrameMonitor(
-				video,
-				() => this.clock === clock && !!this.presenter?.canSampleVideo(video),
-				(count) => {
-					if (this.clock !== clock) return;
-
-					delete this.clock.silence;
-					delete this.clock.timeMs;
-					this.draw(video.currentTime * 1000, video.playbackRate, undefined, count);
-				},
-				() => this.presenter?.indexedFrameCount(video),
-				() => this.presenter?.packetTimeMs?.(video),
-			),
-		};
-
-		this.clock = clock;
-	}
-
-	// A decoder can expose the callback API but never call back after a seek
-	// or resume. Wait for both elapsed time and advancing media before using
-	// the element clock. A callback or a confirmed decoder sample takes over
-	// again immediately. A new seek gets its own subscription and grace period.
-	private needsClockFallback(video: HTMLVideoElement): boolean {
-		const clock = this.clock;
-
-		if (!clock)
-			return true;
-
-		const stopped = video.paused || video.seeking || video.error || video.playbackRate <= 0;
-
-		if (stopped || video.readyState < 2) {
-			delete clock.silence;
-
-			return false;
-		}
-
-		const now = performance.now();
-		const position = video.currentTime;
-
-		if (!clock.silence || position < clock.silence.position) {
-			clock.silence = { since: now, position };
-
-			return false;
-		}
-
-		if (now - clock.silence.since < 100 || position === clock.silence.position)
-			return false;
-
-		clock.silence.position = position;
-		delete clock.timeMs;
-
-		return true;
-	}
-
-	private presentationTime(video: HTMLVideoElement): number {
-		if (typeof video.requestVideoFrameCallback === 'function' && this.clock?.video !== video) {
-			this.watchVideo(video);
-		}
-
-		return this.clock?.timeMs ?? video.currentTime * 1000;
+		this.playback?.dispose();
+		delete this.playback;
 	}
 
 	override use(): void {
@@ -240,9 +112,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		// Capture native seeks, including currentTime assignments that bypass
 		// the player transport. The media event does not bubble.
 		this.listen(this.player.container, 'seeking', (event) => {
-			if (event.target === (this.clock?.video ?? this.player.videoElement)) {
-				this.invalidateTime(true);
-			}
+			this.playback?.seeking(event.target, this.player.videoElement);
 		}, { capture: true });
 
 		this.on('subtitle', ({ track }) => {
@@ -270,19 +140,8 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		// Native seeking can arrive after the protected video plane has
 		// switched pictures. Retire the separate overlay before the backend
 		// sets currentTime. Keep the native listener for direct DOM seeks.
-		this.on('seek', ({ time }) => {
-			const video = this.clock?.video;
-
-			if (video?.mediaKeys && time !== video.currentTime) {
-				this.invalidateTime();
-			}
-		});
-
-		this.on('seeked', () => {
-			if (!this.clock) {
-				this.invalidateTime();
-			}
-		});
+		this.on('seek', ({ time }) => this.playback?.seek(time));
+		this.on('seeked', () => this.playback?.seeked());
 
 		const initial = this.player.subtitle?.();
 
@@ -486,6 +345,11 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 
 		if (!signal.aborted) {
+			this.playback = new OverlayPlayback(engine, {
+				paint: (frame, layer) => this.overlay?.paint(frame, layer),
+				clear: () => this.overlay?.clear(),
+				failure: error => this.failure(error),
+			}, signal, this.opts?.engine);
 			this.loaded = url;
 			this.player.container.setAttribute('data-ass-active', '');
 			this.emit('renderer:ready', { url });
@@ -521,7 +385,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		const rect = this.player.videoRect();
 		const engine = this.engine;
 
-		if (!video || !rect || !engine || this.inFlight) return;
+		if (!video || !rect || !engine || !this.playback || this.playback.busy) return;
 
 		const density = window.devicePixelRatio;
 		const surface = {
@@ -545,86 +409,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			this.overlay?.setSurface(surface);
 		}
 
-		const time = this.presentationTime(video);
-		const fallback = this.needsClockFallback(video);
-
-		if (video.seeking) return;
-
-		if (video.paused) {
-			// At pause the element clock may still be behind the last displayed frame.
-			const current = time;
-			const { generation } = engine.stats();
-
-			if (this.paused?.time === current && this.paused.generation === generation) return;
-
-			this.paused = {
-				time: current,
-				generation,
-			};
-
-			const pending = this.draw(current, 0);
-
-			return video.mediaKeys
-				? pending
-				: undefined;
-		} else {
-			delete this.paused;
-
-			if (fallback) {
-				this.draw(video.currentTime * 1000, video.playbackRate);
-			}
-		}
-	};
-
-	private draw(
-		mediaTimeMs: number,
-		rate: number,
-		display?: VideoFrameCallbackMetadata,
-		recoveredCount?: number,
-	): Promise<void> | undefined {
-		const engine = this.engine;
-		const { signal } = this.controller;
-
-		if (!engine || signal.aborted) return;
-
-		this.presenter ??= new FramePresenter(engine, (frame, packet) => {
-			if (!signal.aborted) {
-				this.overlay?.paint(frame, packet);
-			}
-		}, this.clock
-			? this.opts?.engine?.presentationLeadFrames
-			: 0);
-
-		this.inFlight++;
-		const source = this.opts?.engine?.synchronizedVideo === false
-			? undefined
-			: this.clock?.video ?? (rate === 0 && typeof VideoFrame === 'undefined'
-				? this.player.videoElement
-				: undefined);
-		const time = {
-			display,
-			recoveredCount,
-			mediaTimeMs,
-			rate,
-			discontinuity: this.discontinuity,
-		};
-
-		return this.presenter.present(time, source).then((frame) => {
-			if (!signal.aborted && source && !source.paused && this.clock?.video === source) {
-				this.clock.monitor.start();
-			}
-
-			if (!signal.aborted && frame.kind === 'held') {
-				delete this.paused;
-			}
-		})
-			.catch((error) => {
-				if (!signal.aborted) {
-					delete this.paused;
-					this.failure(error);
-				}
-			})
-			.finally(() => { this.inFlight--; });
+		return this.playback.tick(video);
 	};
 
 	private reset(): void {

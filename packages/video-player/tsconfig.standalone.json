@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.build.json",
+  "include": ["src/index.ts", "src/plugins/index.ts", "src/**/*.d.ts", "src/**/i18n/**/*.ts"],
+  "compilerOptions": {
+    "outDir": "build/standalone"
+  }
+}
