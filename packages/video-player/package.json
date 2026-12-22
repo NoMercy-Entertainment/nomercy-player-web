@@ -131,7 +131,7 @@
     "build:iife": "run -T vite build --config vite.iife.config.ts",
     "build:all": "yarn build && yarn build:iife",
     "dev": "run -T tsc -p tsconfig.build.json --watch",
-    "typecheck": "run -T tsc --noEmit",
+    "typecheck": "run -T tsc --noEmit && run -T tsc -p scripts",
     "test": "run -T vitest run",
     "test:watch": "run -T vitest",
     "test:ui": "run -T vitest --ui --watch",

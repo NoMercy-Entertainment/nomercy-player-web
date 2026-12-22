@@ -25,7 +25,6 @@ import type {
   SubtitleCue,
   SubtitleCueChange,
 } from './IVideoBackend';
-import { mediaSourceClock } from '../../frame-timing/media-source';
 import {
   abrCeiling,
   appendAuthTokenParam,
@@ -93,8 +92,7 @@ interface HlsConstructor {
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor };
   Events: Record<
-    'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDING' |
-    'BUFFER_FLUSHED' | 'DESTROYING' | 'BUFFER_APPENDED' |
+    'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
     'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
     string
   >;
@@ -538,42 +536,6 @@ export class Html5VideoBackend
     });
   }
 
-  private _wireVideoTimeline(Hls: HlsConstructor, instance: HlsInstance): void {
-    if (!Hls.Events.BUFFER_APPENDING) return;
-
-    const element = this.element;
-    let clock: ReturnType<typeof mediaSourceClock> | undefined;
-
-    const reset = (): void => {
-      clock?.dispose();
-      clock = undefined;
-    };
-
-    instance.on(Hls.Events.BUFFER_APPENDING, (_event, data) => {
-      if (instance !== this.hls || this.element !== element) return;
-
-      if (data?.type !== 'video' && data?.type !== 'audiovideo') return;
-
-      // hls.js has already rebased the fMP4 video timestamps. Its offset
-      // describes that transform, not another SourceBuffer.timestampOffset.
-      clock ??= mediaSourceClock(element);
-      clock.append(data.data);
-    });
-
-    instance.on(Hls.Events.BUFFER_FLUSHED, (_event, data) => {
-      if (data?.type === 'video' || data?.type === 'audiovideo') {
-        clock?.remove(data.start, data.end);
-      }
-    });
-
-    element.addEventListener('emptied', reset);
-
-    instance.on(Hls.Events.DESTROYING, () => {
-      element.removeEventListener('emptied', reset);
-      reset();
-    });
-  }
-
   /** Listen to the hls.js events that feed the backend's own events. Runs for the playing instance, never the standby. */
   private _wireHls(Hls: HlsConstructor, hlsInstance: HlsInstance, warmedLevelUrl: string | undefined): void {
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
@@ -588,8 +550,6 @@ export class Html5VideoBackend
         hlsInstance.startLevel = warmedLevel;
       }
     });
-
-    this._wireVideoTimeline(Hls, hlsInstance);
 
     // hls.js fills its audio list after the manifest parse, then fires this.
     hlsInstance.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {

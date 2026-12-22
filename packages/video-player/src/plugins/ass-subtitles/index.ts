@@ -1,4 +1,4 @@
-import type { LibassEngineOptions, RenderedFrame, TrackInput, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { LibassEngineOptions, TrackInput, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import {
@@ -7,7 +7,7 @@ import {
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
-import { OverlayPlayback, type PlaybackOptions } from '../../frame-timing/overlay-playback';
+import { SubtitlePlayback } from './playback';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
@@ -15,7 +15,7 @@ export interface AssSubtitlesEvents {
 }
 
 export interface AssSubtitlesOptions {
-	engine?: LibassEngineOptions & PlaybackOptions;
+	engine?: LibassEngineOptions;
 	workerUrl?: string;
 	fonts?: string[];
 	fallbackFont?: string;
@@ -89,7 +89,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 	private removeError?: () => void;
 	private pending: Promise<TrackRenderer> | undefined;
 	private stopped = false;
-	private playback?: OverlayPlayback<RenderedFrame>;
+	private playback?: SubtitlePlayback;
 	private geometry = '';
 	private stopLoop?: () => void;
 	private cancelInitial?: () => void;
@@ -108,12 +108,6 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		// Core reports the active index even when an item carries the same
 		// selection. Different items can reuse a URL with different fonts.
 		let scope = this.player.item?.();
-
-		// Capture native seeks, including currentTime assignments that bypass
-		// the player transport. The media event does not bubble.
-		this.listen(this.player.container, 'seeking', (event) => {
-			this.playback?.seeking(event.target, this.player.videoElement);
-		}, { capture: true });
 
 		this.on('subtitle', ({ track }) => {
 			const current = this.player.item?.();
@@ -137,11 +131,11 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 			void this.select(selected?.url).catch((error) => this.failure(error));
 		});
 
-		// Native seeking can arrive after the protected video plane has
-		// switched pictures. Retire the separate overlay before the backend
-		// sets currentTime. Keep the native listener for direct DOM seeks.
-		this.on('seek', ({ time }) => this.playback?.seek(time));
-		this.on('seeked', () => this.playback?.seeked());
+		this.on('seek', () =>
+			this.playback?.reset());
+
+		this.on('stop', () =>
+			this.playback?.reset());
 
 		const initial = this.player.subtitle?.();
 
@@ -345,11 +339,9 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		}
 
 		if (!signal.aborted) {
-			this.playback = new OverlayPlayback(engine, {
-				paint: (frame, layer) => this.overlay?.paint(frame, layer),
-				clear: () => this.overlay?.clear(),
-				failure: error => this.failure(error),
-			}, signal, this.opts?.engine);
+			this.playback = new SubtitlePlayback(engine, this.overlay, (error) =>
+				this.failure(error));
+
 			this.loaded = url;
 			this.player.container.setAttribute('data-ass-active', '');
 			this.emit('renderer:ready', { url });
@@ -385,7 +377,7 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		const rect = this.player.videoRect();
 		const engine = this.engine;
 
-		if (!video || !rect || !engine || !this.playback || this.playback.busy) return;
+		if (!video || !rect || !engine || !this.playback) return;
 
 		const density = window.devicePixelRatio;
 		const surface = {
@@ -403,13 +395,15 @@ export class AssSubtitlesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
 		};
 		const geometry = JSON.stringify(surface);
 
-		if (geometry !== this.geometry) {
+		const resized = geometry !== this.geometry;
+
+		if (resized) {
 			this.geometry = geometry;
 			engine.setSurface(surface);
 			this.overlay?.setSurface(surface);
 		}
 
-		return this.playback.tick(video);
+		return this.playback.watch(video, resized);
 	};
 
 	private reset(): void {

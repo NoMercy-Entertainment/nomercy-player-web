@@ -191,7 +191,7 @@ async function serveWorker(page: import('@playwright/test').Page) {
   });
 }
 
-async function setupLibass(page: import('@playwright/test').Page, synchronizedVideo: boolean) {
+async function setupLibass(page: import('@playwright/test').Page) {
   await serveWorker(page);
   const errors: string[] = [];
 
@@ -201,12 +201,11 @@ async function setupLibass(page: import('@playwright/test').Page, synchronizedVi
   await page.goto('/e2e/fixture-full.html');
   await page.waitForFunction(() => Reflect.get(window, '__playerReady'));
 
-  await page.evaluate(async (sync) => {
+  await page.evaluate(async () => {
     const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
 
     host.player.addPlugin(host.AssSubtitlesPlugin, {
       workerUrl: '/libass-worker/renderer.js',
-      engine: { synchronizedVideo: sync },
     });
 
     host.player.setup({
@@ -219,48 +218,15 @@ async function setupLibass(page: import('@playwright/test').Page, synchronizedVi
     });
 
     await host.player.ready();
-  }, synchronizedVideo);
+  });
 
   await page.waitForFunction(() => (document.querySelector('video')?.readyState ?? 0) >= 2);
 
   return errors;
 }
 
-test('pairs the playing frame and cue through pause, resume and a backwards seek', async ({ page }) => {
-  await checkTiming(page, false);
-});
-
-test('keeps painting timed cues when the decoder stops delivering callbacks', async ({ page }) => {
-  await page.addInitScript(() => {
-    const nativeCallback = HTMLVideoElement.prototype.requestVideoFrameCallback;
-
-    // Advertise the API but deliver no frames on ports without a native callback.
-    // The test still reads the actual decoded picture and ASS pixels during playback.
-    if (typeof nativeCallback !== 'function') {
-      let handle = 0;
-
-      HTMLVideoElement.prototype.requestVideoFrameCallback = () => ++handle;
-      HTMLVideoElement.prototype.cancelVideoFrameCallback = () => {};
-
-      return;
-    }
-
-    HTMLVideoElement.prototype.requestVideoFrameCallback = function (callback) {
-      return nativeCallback.call(this, (now, metadata) => {
-        if (this.paused) {
-          callback(now, metadata);
-        } else {
-          this.requestVideoFrameCallback(callback);
-        }
-      });
-    };
-  });
-
-  await checkTiming(page, true);
-});
-
-async function checkTiming(page: import('@playwright/test').Page, missedCallbacks: boolean) {
-  const errors = await setupLibass(page, true);
+test('keeps the mask aligned through pause, resume and a backwards seek', async ({ page }) => {
+  const errors = await setupLibass(page);
   // A red then green box in the centre of the video test pattern.
   const text = [
     '[Script Info]',
@@ -288,14 +254,8 @@ async function checkTiming(page: import('@playwright/test').Page, missedCallback
     await host.player.getPlugin(host.AssSubtitlesPlugin)!.subtitle(new URL('/timing.ass', location.href).href);
   });
 
-  // Without VideoFrame the native video supplies the picture underneath
-  // the transparent ASS overlay. Sample that picture and the cue together.
-  const nativeVideo = await page.evaluate(() => typeof VideoFrame === 'undefined');
-  const visible = nativeVideo
-    ? 'video, .nomercy-libass-box'
-    : '.nomercy-libass-box';
-
-  await page.addStyleTag({ content: `body * { visibility: hidden !important } ${visible} { visibility: visible !important }` });
+  // The browser composites the video and the transparent subtitle surface.
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important } video, .nomercy-libass-box { visibility: visible !important }' });
   const canvas = page.locator('.nomercy-libass-box');
 
   const pixels = async () => {
@@ -327,16 +287,12 @@ async function checkTiming(page: import('@playwright/test').Page, missedCallback
   await page.evaluate(() => document.querySelector('video')!.play());
   await page.waitForFunction(() => document.querySelector('video')!.currentTime > 1.8);
 
-  if (missedCallbacks) {
-    // A redraw after pause would hide a stalled presentation clock.
-    await expect.poll(pixels, { timeout: 1000 }).toEqual([[1, 0, 1], [0, 1, 0]]);
-  }
+  await expect.poll(pixels, { timeout: 1000 }).toEqual([[1, 0, 1], [0, 1, 0]]);
 
   await page.evaluate(() => document.querySelector('video')!.pause());
   await expect.poll(pixels).toEqual([[1, 0, 1], [0, 1, 0]]);
-  // At 15 fps the picture at 1.500 s started at 1.467 s. The green
-  // cue must first be visible on the following picture at 1.533 s.
-  await page.evaluate(() => { document.querySelector('video')!.currentTime = 1.5; });
+  // Seek to each side of the cue boundary, including the paused case.
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 1.46; });
   await expect.poll(pixels).toEqual(first);
   await page.evaluate(() => { document.querySelector('video')!.currentTime = 1.54; });
   await expect.poll(pixels).toEqual([[1, 0, 1], [0, 1, 0]]);
@@ -344,10 +300,10 @@ async function checkTiming(page: import('@playwright/test').Page, missedCallback
   await expect.poll(pixels).toEqual(first);
   await page.evaluate(() => (Reflect.get(window, 'player') as NMVideoPlayer).dispose());
   expect(errors).toEqual([]);
-}
+});
 
 test('hides controls immediately during ASS playback and restores transitions on track removal', async ({ page }) => {
-  const errors = await setupLibass(page, true);
+  const errors = await setupLibass(page);
   const bars = page.locator('#player .top-bar, #player .bottom-bar');
   const durations = () => bars.evaluateAll((nodes) => nodes.map((node) => getComputedStyle(node).transitionDuration));
   const activity = (active: boolean) => page.evaluate((active) => {
@@ -391,7 +347,7 @@ test('hides controls immediately during ASS playback and restores transitions on
 });
 
 test('AssSubtitlesPlugin loads the packaged worker, renders ASS and clears on off', async ({ page }) => {
-  const errors = await setupLibass(page, false);
+  const errors = await setupLibass(page);
   const loaded = await page.evaluate(async () => {
     const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
     const plugin = host.player.getPlugin(host.AssSubtitlesPlugin)!;
@@ -529,7 +485,7 @@ test('uses the media clock without frame callbacks after pause and backwards see
     Object.defineProperty(HTMLVideoElement.prototype, 'requestVideoFrameCallback', { value: undefined });
   });
 
-  const errors = await setupLibass(page, true);
+  const errors = await setupLibass(page);
 
   await page.evaluate(async () => {
     const host = window as Window & { player: NMVideoPlayer; AssSubtitlesPlugin: typeof AssSubtitlesPlugin };
