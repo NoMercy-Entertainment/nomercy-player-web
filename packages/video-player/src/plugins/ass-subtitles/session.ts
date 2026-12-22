@@ -1,6 +1,6 @@
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { View } from './surface';
-import { RendererError } from '@nomercy-entertainment/nomercy-libass';
+import { MaskCompositor, RendererError } from '@nomercy-entertainment/nomercy-libass';
 import { SubtitleSurface } from './surface';
 import { trackInput } from './track';
 
@@ -22,6 +22,7 @@ export class SubtitleSession {
 	private selection: { url: string; job: Promise<void> } | undefined;
 
 	surface?: SubtitleSurface;
+	private overlay?: MaskCompositor;
 	private controller = new AbortController();
 	private removeError?: () => void;
 	private pending: Promise<TrackRenderer> | undefined;
@@ -87,6 +88,7 @@ export class SubtitleSession {
 		const { signal } = this.controller;
 
 		this.stopClock();
+		this.overlay?.clear();
 		await this.engine?.clearTrack();
 
 		if (!url || signal.aborted) return;
@@ -111,6 +113,7 @@ export class SubtitleSession {
 
 		// ASS and SSA carry their own Fontsize and inline \fs overrides.
 		// A missing font changes the glyphs, never the scale of the script.
+		this.overlay ??= new MaskCompositor(this.hooks.view().container);
 		engine.setFontScale(1);
 
 		try {
@@ -130,7 +133,11 @@ export class SubtitleSession {
 	}
 
 	private async start(engine: TrackRenderer, url: string, signal: AbortSignal): Promise<void> {
-		this.surface = new SubtitleSurface(this.hooks.view(), engine, this.hooks.failure);
+		if (!this.overlay) return;
+
+		const view = this.hooks.view();
+
+		this.surface = new SubtitleSurface(view, engine, this.overlay, this.hooks.failure);
 		this.loaded = url;
 		this.hooks.view().container.setAttribute('data-ass-active', '');
 		this.hooks.ready(url);
@@ -166,6 +173,8 @@ export class SubtitleSession {
 		delete this.removeError;
 		void this.engine?.close();
 		delete this.engine;
+		this.overlay?.dispose();
+		delete this.overlay;
 	}
 
 	dispose(): void {

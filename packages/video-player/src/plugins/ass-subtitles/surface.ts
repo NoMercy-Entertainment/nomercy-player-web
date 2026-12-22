@@ -1,6 +1,5 @@
-import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { MaskCompositor, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { VideoRect } from '../../types';
-import { MaskCompositor } from '@nomercy-entertainment/nomercy-libass';
 import { SubtitlePlayback } from './playback';
 
 export interface View {
@@ -11,15 +10,14 @@ export interface View {
 
 export class SubtitleSurface {
 	private query?: MediaQueryList;
-	private readonly overlay: MaskCompositor;
 	private readonly playback: SubtitlePlayback;
 
 	constructor(
 		private readonly player: View,
 		private readonly engine: TrackRenderer,
+		private readonly overlay: MaskCompositor,
 		failure: (error: Error) => void,
 	) {
-		this.overlay = new MaskCompositor(player.container);
 		this.playback = new SubtitlePlayback(engine, this.overlay, failure);
 		this.observeDensity();
 	}
@@ -76,6 +74,5 @@ export class SubtitleSurface {
 	dispose(): void {
 		this.query?.removeEventListener('change', this.densityChanged);
 		this.playback.dispose();
-		this.overlay.dispose();
 	}
 }
