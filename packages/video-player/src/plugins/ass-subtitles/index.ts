@@ -48,14 +48,17 @@ export class AssSubtitlesPlugin
 	subtitle(): string | null;
 	subtitle(url: string | null): Promise<void>;
 	subtitle(url?: string | null): string | null | Promise<void> {
-		return url === undefined
-			? this.session.loaded
-			: this.session.select(url ?? '');
+		if (url === undefined)
+			return this.session.loaded;
+
+		return url === null
+			? this.session.select()
+			: this.session.select(url);
 	}
 
 	renderer(): TrackRenderer | null {
-		return this.session.loaded
-			? this.session.engine ?? null
+		return this.session.loaded && this.session.engine
+			? this.session.engine
 			: null;
 	}
 

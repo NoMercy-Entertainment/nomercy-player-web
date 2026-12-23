@@ -17,7 +17,9 @@ export interface AssSubtitlesOptions {
 
 export function fontFiles(item: VideoPlaylistItem | null | undefined,
 	options: AssSubtitlesOptions): string[] {
-	const files = item?.fonts?.map((font) => font.file) ?? [];
+	const files: string[] = [];
+
+	item?.fonts?.forEach((font) => files.push(font.file));
 	const embedded = files.filter((file) => !/\.json(?:[?#]|$)/iu.test(file));
 
 	if (!embedded.length && item && 'tracks' in item && Array.isArray(item.tracks)) {
@@ -33,9 +35,7 @@ export function fontFiles(item: VideoPlaylistItem | null | undefined,
 		? embedded
 		: files);
 
-	for (const font of options?.fonts ?? []) {
-		unique.add(font);
-	}
+	options?.fonts?.forEach((font) => unique.add(font));
 
 	return [...unique];
 }

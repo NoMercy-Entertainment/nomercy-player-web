@@ -95,7 +95,7 @@ export class SubtitleSession {
 
 		const resolved = await this.hooks.resolve(url);
 
-		if (signal.aborted || !['ass', 'ssa'].includes(resolved ?? '')) return;
+		if (signal.aborted || !resolved || !['ass', 'ssa'].includes(resolved)) return;
 
 		const epoch = this.epoch;
 

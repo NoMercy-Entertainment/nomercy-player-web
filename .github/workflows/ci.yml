@@ -90,6 +90,15 @@ jobs:
           DIR: packages/${{ matrix.dir }}
         run: yarn lint "$DIR"
 
+      - name: Check ASS plugin defaults
+        if: matrix.short == 'video'
+        run: |
+          status=0
+          git grep -nP '\?\?\s*(?:["\x27\x60\[{]|-?[0-9]|\b(?:true|false|null)\b)' \
+            -- 'packages/video-player/src/plugins/ass-subtitles/*.ts' || status=$?
+          test "$status" -eq 1
+          echo 'ASS plugin inline defaults: 0'
+
       - name: Unit tests
         if: matrix.test
         run: yarn workspace ${{ matrix.name }} run test
