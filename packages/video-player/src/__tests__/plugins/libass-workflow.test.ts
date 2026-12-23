@@ -7,6 +7,25 @@ const url = `${base}sub.ass`;
 const script = '[V4+ Styles]\nStyle: Default,Display,22\n[Events]\nDialogue: 0,0:00:00.00,0:00:02.00,Default,{\\fnSign\\fs48}hello';
 const face = Uint8Array.from(atob('dHRjZgABAAAAAAACAAAAFAAAAEgAAQAAAAEAAAAAAABuYW1lAAAAAAAAADAAAAAYAAAAAQASAAMAAQQJAAEABgAAAE8AbgBlAAEAAAABAAAAAAAAbmFtZQAAAAAAAABkAAAAGAAAAAEAEgABAAAAAAABAAYAAABUAHcAbw=='), (char) =>
 	char.charCodeAt(0));
+
+// Different font files must have distinct bytes. Keep the TTC layout and
+// replace the second face's three UTF-16BE family characters ("Two").
+function fontResponse(path: string) {
+	const bytes = face.slice();
+	const family = path.slice(path.lastIndexOf('/') + 1).split('.')[0]?.padEnd(3, '_');
+
+	if (!family)
+		throw new Error('Missing fixture name');
+
+	const names = new DataView(bytes.buffer, bytes.length - 6);
+
+	for (let index = 0; index < 3; index++) {
+		names.setUint16(index * 2, family.charCodeAt(index));
+	}
+
+	return new Response(bytes);
+}
+
 const receipts: unknown[] = [];
 const commands: {
 	kind: string;
@@ -31,7 +50,7 @@ const network = vi.fn(async (path: string) => {
 	}
 
 	if (path.endsWith('.ttf'))
-		return new Response(new Uint8Array(face));
+		return fontResponse(path);
 
 	return new Response(script);
 });
@@ -623,9 +642,7 @@ describe('font request policy', () => {
 		expect(plugin.renderer()?.state()).toBe('ready');
 		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['2.ttf', '3.ttf']));
 		expect(requested()).toEqual([url, ...urls]);
-		const body = new Uint8Array(face);
-
-		finish(new Response(body));
+		finish(fontResponse('1.ttf'));
 		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['1.ttf', '2.ttf', '3.ttf']));
 	});
 
