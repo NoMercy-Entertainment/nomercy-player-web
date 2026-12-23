@@ -59,16 +59,15 @@ async function observe(url: string) {
     if (!captions)
       throw new Error('Missing ASS plugin');
 
-    await captions.subtitle(new URL('/timing.ass', location.href).href);
-    const renderer = captions.renderer();
-
-    if (!renderer)
-      throw new Error('Missing ASS renderer');
-
     if (typeof video.requestVideoFrameCallback !== 'function')
       throw new TypeError('Frame timing unavailable in this browser');
 
-    return await probe.measure(video, renderer);
+    return await probe.measure(video, async (watch) => {
+      player.once(plugin, 'renderer:ready', () =>
+        watch(captions.renderer()));
+
+      await captions.subtitle(new URL('/timing.ass', location.href).href);
+    });
   } finally {
     await player.dispose();
   }
@@ -80,7 +79,7 @@ if (process.env['ASS_TIMING']) {
       throw new Error('Expected h264, hevc or av1');
 
     for (const file of ['sample.mp4', 'stream.m3u8']) {
-      test(`cross-origin ASS ${codec} ${file}`, async ({ page, browserName }, info) => {
+      test(`cross-origin ASS ${codec} ${file}`, async ({ page, browserName, browser }, info) => {
         test.setTimeout(50000);
         const server = await preview({
           configFile: false,
@@ -122,6 +121,7 @@ if (process.env['ASS_TIMING']) {
 
           process.stdout.write(`${JSON.stringify({
             browserName,
+            version: browser.version(),
             codec,
             file,
             ...measurement.result,
@@ -131,6 +131,7 @@ if (process.env['ASS_TIMING']) {
 
           await writeFile(report, JSON.stringify({
             browserName,
+            version: browser.version(),
             codec,
             file,
             ...measurement,

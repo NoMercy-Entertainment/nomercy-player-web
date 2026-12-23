@@ -38,6 +38,17 @@ Each completed case writes `timing.json` in its Playwright output directory.
 Keep the files before running another suite. The probe records browser frame
 callbacks, gaps in presentedFrames, the media time, expected display time
 and the end of the matching mask draw. The ASS cue moves for six seconds.
+
+Observation starts before selecting the track. A callback can refer to a
+mask already painted while paused. The probe records `reused` with its original
+draw time only if a nonempty mask for that exact media time is still present.
+Clearing or resizing the surface invalidates it. Reused callbacks count toward
+coverage. Only new draws count toward `changed` and the delay statistics.
+
+For each callback, compare `callbackMs` (browser timestamp) with `expectedMs`.
+The interval from `renderStartMs` to `paintedMs` includes the renderer call
+and mask draw. A reused mask can predate the callback.
+
 The delay in milliseconds is paintedMs minus expectedMs. Positive values
 count toward late, and values greater than the median animation frame interval
 count toward beyondRefresh. Both the p95 and maximum are signed delays.
