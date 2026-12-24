@@ -622,12 +622,12 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/nomercy-video-player@workspace:packages/video-player"
   dependencies:
-    "@nomercy-entertainment/nomercy-libass": "npm:0.17.5-3"
+    "@nomercy-entertainment/nomercy-libass": "npm:0.18.0"
     "@nomercy-entertainment/nomercy-player-core": "workspace:*"
     "@nomercy-entertainment/test-support": "workspace:*"
     hls.js: "npm:^1.7.4"
   peerDependencies:
-    "@nomercy-entertainment/nomercy-libass": 0.17.5-3
+    "@nomercy-entertainment/nomercy-libass": 0.18.0
   peerDependenciesMeta:
     "@nomercy-entertainment/nomercy-libass":
       optional: true

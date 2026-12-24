@@ -102,7 +102,7 @@ player.addPlugin(KeyHandlerPlugin).addPlugin(TouchZonesPlugin);
 ### Subtitles
 
 Video playback and the HTML5 backend work without the ASS engine. Install
-`@nomercy-entertainment/nomercy-libass@0.17.5-3` only when using ASS or SSA.
+`@nomercy-entertainment/nomercy-libass@0.18.0` only when using ASS or SSA.
 Import the plugin from its dedicated entry point.
 
 ```ts

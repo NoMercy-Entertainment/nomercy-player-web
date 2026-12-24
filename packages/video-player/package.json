@@ -143,7 +143,7 @@
     "prepublishOnly": "yarn build:all"
   },
   "peerDependencies": {
-    "@nomercy-entertainment/nomercy-libass": "0.17.5-3"
+    "@nomercy-entertainment/nomercy-libass": "0.18.0"
   },
   "peerDependenciesMeta": {
     "@nomercy-entertainment/nomercy-libass": {
@@ -154,7 +154,7 @@
     "@nomercy-entertainment/nomercy-player-core": "workspace:*"
   },
   "devDependencies": {
-    "@nomercy-entertainment/nomercy-libass": "0.17.5-3",
+    "@nomercy-entertainment/nomercy-libass": "0.18.0",
     "@nomercy-entertainment/test-support": "workspace:*",
     "hls.js": "^1.7.4"
   },
