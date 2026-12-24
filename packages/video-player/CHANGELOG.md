@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [2.15.0] — 2026-12-24
+
+### Breaking
+
+- `AssSubtitlesPlugin` replaces `OctopusPlugin`, and `AssSubtitlesOptions` replaces `OctopusOptions`. The plugin id is `ass-subtitles`, so its events start with `plugin:ass-subtitles:`. There are no aliases. See [MIGRATION.md](MIGRATION.md#octopusplugin--asssubtitlesplugin).
+- The renderer is `@nomercy-entertainment/nomercy-libass`, an optional peer. Install it only for ASS or SSA subtitles. `nomercy-subtitle-octopus` is no longer used.
+
+### Added
+
+- `videoRect()` has `picture` when the player crops the video: the full size of the picture around the visible part. Subtitles and signs follow it.
+
+### Changed
+
+- ASS and SSA keep the text size of the script. The viewer's caption size now applies to plain captions only. Use `renderer()?.setFontScale(1.5)` to change it yourself.
+- A selected track shows at once in a fallback font and switches to its own fonts when they arrive.
+- `lazyFileLoading`, `legacyWorkerUrl` and `debug` are accepted and ignored.
+- Built on core 2.16.0.
+
+### Fixed
+
+- The `fullscreen` and `pip` events follow the browser. Leaving fullscreen with Escape now updates the player and its buttons.
+
 ## [2.14.0] — 2026-12-13
 
 ### Added

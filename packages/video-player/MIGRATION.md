@@ -1,5 +1,41 @@
 # Migration
 
+## OctopusPlugin → AssSubtitlesPlugin
+
+From 2.14.0 to 2.15.0. The ASS and SSA renderer is a new package, and the plugin has
+a new name. The old names are gone, so the compiler points at every line to change.
+To wait with this, pin the video player to `2.14.0`.
+
+1. Replace `@nomercy-entertainment/nomercy-subtitle-octopus` with
+   `@nomercy-entertainment/nomercy-libass@0.18.0`.
+2. Import the plugin from its own entry point:
+
+```ts
+// Before
+import { OctopusPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins/octopus';
+
+player.addPlugin(OctopusPlugin, { fonts: ['/fonts/extra.ttf'] });
+```
+
+```ts
+// After
+import { AssSubtitlesPlugin } from '@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles';
+
+player.addPlugin(AssSubtitlesPlugin, { fonts: ['/fonts/extra.ttf'] });
+```
+
+3. Rename event listeners from `plugin:octopus:` to `plugin:ass-subtitles:`.
+4. Remove your copy of the old worker files. Vite bundles the new ones. If you host
+   them yourself, `workerUrl` must point at the new renderer script.
+
+The options keep their names. `lazyFileLoading`, `legacyWorkerUrl` and `debug` do nothing now.
+
+**Text size:** the viewer's caption size no longer changes ASS and SSA subtitles. They
+show at the size their author chose. To change it, call `renderer()?.setFontScale(1.5)`
+on `renderer:ready`.
+
+---
+
 ## beta.0 → beta.1 breaking change
 
 The selection getters started returning selection objects instead of bare indexes

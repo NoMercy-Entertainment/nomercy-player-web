@@ -45,7 +45,6 @@
     "minimatch": "^11.0.1",
     "picomatch": ">=2.3.2",
     "tar": "^8.0.2",
-    "tinypool@2.1.0": "2.1.2",
-    "@nomercy-entertainment/nomercy-libass": "portal:../nomercy-libass/engine-web"
+    "tinypool@2.1.0": "2.1.2"
   }
 }

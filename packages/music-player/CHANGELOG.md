@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.7] — 2026-12-24
+
+### Changed
+
+- Built on core 2.16.0: a path-only `baseUrl` joins with one slash, and a `play()` refused for the old item no longer pauses the new one.
+
 ## [2.12.6] — 2026-12-13
 
 ### Changed

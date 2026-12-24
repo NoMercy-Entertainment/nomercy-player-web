@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [2.16.0] — 2026-12-24
+
+### Added
+
+- `joinPrefix(prefix, path)`: joins a base path and a relative path with one slash and keeps the path of the base.
+- A plugin's `fetch` accepts `signal`, so a caller can stop one request.
+
+### Changed
+
+- The `subtitle` event also fires when the item changes, after the new item's tracks are known. `track` is `null` when nothing is selected.
+- A selected ASS or SSA track is no longer downloaded by the plain-text cue reader. The subtitle renderer loads it.
+
+### Fixed
+
+- A `baseUrl` that is only a path, such as `/media`, joins with one slash for media, sidecar files and cast.
+- An audio choice that was still pending on the old item is dropped on `load()`, so it is not announced on the new item.
+- A `play()` refused for the old item no longer pauses the new one.
+
 ## [2.15.1] — 2026-12-13
 
 ### Fixed

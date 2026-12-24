@@ -594,11 +594,12 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@nomercy-entertainment/nomercy-libass@portal:../nomercy-libass/engine-web::locator=nomercy-player-web%40workspace%3A.":
-  version: 0.0.0-use.local
-  resolution: "@nomercy-entertainment/nomercy-libass@portal:../nomercy-libass/engine-web::locator=nomercy-player-web%40workspace%3A."
+"@nomercy-entertainment/nomercy-libass@npm:0.18.0":
+  version: 0.18.0
+  resolution: "@nomercy-entertainment/nomercy-libass@npm:0.18.0"
+  checksum: 10c0/5a2e4c0ae5927fb9b56cea5bdf7755eede41c7f52bd53cfd0e154afdce89fee76deea841acb1c854dbde58be38109d7d9568695cb76b2dd33bd3ca58b057d8aa
   languageName: node
-  linkType: soft
+  linkType: hard
 
 "@nomercy-entertainment/nomercy-music-player@workspace:packages/music-player":
   version: 0.0.0-use.local
