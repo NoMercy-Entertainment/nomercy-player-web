@@ -408,6 +408,37 @@ describe('player bridge', () => {
 		await vi.waitFor(() => expect(lastTime()).toBe(500));
 	});
 
+	it('stops asking for video frames when captions turn off', async () => {
+		const { video, callbacks, notify } = await pausedPlayer(true);
+		const renders = () => commands.filter((command) => command.kind === 'render').length;
+		const drawn = renders();
+
+		await plugin.subtitle(null);
+		expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(callbacks.length);
+		notify(callbacks.length - 1, 2);
+		await Promise.resolve();
+		expect(callbacks).toHaveLength(1);
+		expect(renders()).toBe(drawn);
+	});
+
+	it('redraws a paused picture when a late font arrives', async () => {
+		let finish: (value: Response) => void = () => {};
+
+		await plugin.fonts([`${base}late.ttf`]);
+
+		network.mockResolvedValueOnce(new Response(script))
+			.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+
+		const { lastTime } = await pausedPlayer(true);
+		const renders = () => commands.filter((command) => command.kind === 'render').length;
+		const drawn = renders();
+
+		finish(fontResponse('late.ttf'));
+		await vi.waitFor(() => expect(receivedFonts()).toEqual(['late.ttf']));
+		await vi.waitFor(() => expect(renders()).toBeGreaterThan(drawn));
+		expect(lastTime()).toBe(1000);
+	});
+
 	it('plugin/second-item-draws through the core selection event alone', async () => {
 		const next = `${base}episode2.ass`;
 		const items = [url, next].map((path, i) => ({
@@ -426,6 +457,7 @@ describe('player bridge', () => {
 		player.item(0);
 		await player.subtitle(0);
 		await vi.waitFor(() => expect(plugin.subtitle()).toBe(url));
+		expect(player.subtitleState()).toBe('on');
 		player.item(1);
 		expect(plugin.renderer()).toBeNull();
 		await vi.waitFor(() => expect(plugin.subtitle()).toBe(next));
@@ -534,20 +566,30 @@ describe('player bridge', () => {
 });
 
 describe('fonts and item boundaries', () => {
-	it('uses embedded font files without requesting the redundant manifest', async () => {
-		const manifest = `${base}fonts.json`;
+	it.each(['track', 'list'])('skips unused direct fonts with the manifest in a %s', async (place) => {
+		const manifest = { file: `${base}fonts.json`, kind: 'fonts' };
+		const direct = ['a', 'b', 'c', 'extra'].map((name) => ({ file: `${base}${name}.ttf` }));
 
-		const fonts = [
-			{ file: manifest },
-			{ file: `${base}c.ttf` },
-			{ file: `${base}extra.ttf` },
-		];
+		const item = place === 'track'
+			? {
+					file: url,
+					fonts: direct,
+					tracks: [manifest],
+				}
+			: { file: url, fonts: [manifest, ...direct] };
 
-		Object.assign(player, { item: () => ({ file: url, fonts }) });
+		Object.assign(player, { item: () => item });
 
 		await plugin.subtitle(url);
-		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
-		expect(requested().sort()).toEqual([url, `${base}c.ttf`, `${base}extra.ttf`].sort());
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(3));
+
+		expect(requested().sort()).toEqual([
+			url,
+			manifest.file,
+			`${base}a.ttf`,
+			`${base}b.ttf`,
+			`${base}extra.ttf`,
+		].sort());
 	});
 
 	it('keeps all direct fonts when the server omits families', async () => {
@@ -644,6 +686,46 @@ describe('font request policy', () => {
 		expect(requested()).toEqual([url, ...urls]);
 		finish(fontResponse('1.ttf'));
 		await vi.waitFor(() => expect(receivedFonts().sort()).toEqual(['1.ttf', '2.ttf', '3.ttf']));
+	});
+
+	it('fetches the script, manifest and fonts from the base URL with the sign-in', async () => {
+		const seen = new Map<string, string | null>();
+
+		vi.stubGlobal('fetch', (request: Request) => {
+			seen.set(request.url, request.headers.get('Authorization'));
+
+			return network(request.url);
+		});
+
+		player.baseUrl(base.slice(0, -1));
+		player.auth({ bearerToken: 'fixture' });
+		await plugin.fonts(['/fonts.json']);
+		await plugin.subtitle('/sub.ass');
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
+
+		expect(Object.fromEntries(seen)).toEqual({
+			[url]: 'Bearer fixture',
+			[manifest]: 'Bearer fixture',
+			[`${base}a.ttf`]: 'Bearer fixture',
+			[`${base}b.ttf`]: 'Bearer fixture',
+		});
+	});
+
+	it('warns once for a font the server does not have', async () => {
+		const warnings: string[] = [];
+
+		player.on('warning', ({ error }) => {
+			warnings.push(error.code);
+		});
+
+		await plugin.fonts([`${base}gone.ttf`, `${base}ok.ttf`]);
+
+		network.mockResolvedValueOnce(new Response(script))
+			.mockResolvedValueOnce(new Response(null, { status: 404 }));
+
+		await plugin.subtitle(url);
+		await vi.waitFor(() => expect(receivedFonts()).toEqual(['ok.ttf']));
+		expect(warnings).toEqual(['libass:font/missing']);
 	});
 
 	it('keeps URL credentials out of worker requests', async () => {

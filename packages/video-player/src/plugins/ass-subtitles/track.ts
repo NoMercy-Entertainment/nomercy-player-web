@@ -3,27 +3,20 @@ import type { VideoPlaylistItem } from '../../types';
 
 export function fontFiles(item: VideoPlaylistItem | null | undefined,
 	extra: readonly string[] = []): string[] {
-	const files: string[] = [];
+	const files = new Set(item?.fonts?.map((font) => font.file));
 
-	item?.fonts?.forEach((font) => files.push(font.file));
-	const embedded = files.filter((file) => !/\.json(?:[?#]|$)/iu.test(file));
-
-	if (!embedded.length && item && 'tracks' in item && Array.isArray(item.tracks)) {
+	if (item && 'tracks' in item && Array.isArray(item.tracks)) {
 		for (const track of item.tracks) {
 			if ('kind' in track && track.kind === 'fonts' &&
 				'file' in track && typeof track.file === 'string') {
-				files.push(track.file);
+				files.add(track.file);
 			}
 		}
 	}
 
-	const unique = new Set(embedded.length
-		? embedded
-		: files);
+	extra.forEach((font) => files.add(font));
 
-	extra.forEach((font) => unique.add(font));
-
-	return [...unique];
+	return [...files];
 }
 
 export function trackInput(url: string, files: string[]) {
