@@ -227,12 +227,9 @@
     opacity: 1;
   }
 
-  /* A notice sits under the title, at the title's edge. */
+  /* A notice keeps clear of the title: the same line, just below it. */
   .player-message.notice {
     top: 80px;
-    right: 16px;
-    left: auto;
-    transform: none;
   }
 
   /* ── Bottom bar (v1: bottom-bar > bottom-bar-shadow + top-row + bottom-row) ── */

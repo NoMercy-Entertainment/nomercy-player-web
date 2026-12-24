@@ -8,7 +8,7 @@
 
 ### Changed
 
-- Notices in the desktop UI (volume, mute, audio language and `display-message`) sit under the title. Loading, buffering and errors stay at the top center.
+- Notices in the desktop UI (volume, mute, audio language and `display-message`) sit lower, so they no longer share a line with the title. They stay centered. Loading, buffering and errors keep their place.
 
 ### Fixed
 
