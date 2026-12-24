@@ -136,10 +136,7 @@ export class SubtitleSession {
 
 	private async install(engine: TrackRenderer, url: string,
 		signal: AbortSignal): Promise<boolean> {
-		// ASS and SSA carry their own Fontsize and inline \fs overrides.
-		// A missing font changes the glyphs, never the scale of the script.
 		this.overlay ??= new MaskCompositor(this.hooks.view().container);
-		engine.setFontScale(1);
 
 		try {
 			const input = trackInput(url, this.hooks.files(), this.hooks.baseUrl());

@@ -1,27 +1,17 @@
-import type { LibassEngineOptions, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
+import type { AssSubtitlesOptions } from './options';
 import {
 	createLibassEngine,
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
+import { engineOptions } from './options';
+import { rendererFetch } from './rendererFetch';
 import { SubtitleSession } from './session';
 import { fontFiles } from './track';
 
-/** Options for the {@link AssSubtitlesPlugin}. */
-export interface AssSubtitlesOptions {
-	engine?: LibassEngineOptions;
-	workerUrl?: string;
-	fonts?: string[];
-	fallbackFont?: string;
-	fontFetchConcurrency?: number;
-	/** Ignored. Only the Wasm worker is supported. */
-	legacyWorkerUrl?: string;
-	/** Ignored. The renderer parses the complete track. */
-	lazyFileLoading?: boolean;
-	/** Ignored. Use renderer().stats() instead. */
-	debug?: boolean;
-}
+export type { AssSubtitlesOptions } from './options';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
@@ -179,52 +169,16 @@ export class AssSubtitlesPlugin
 		}
 	}
 
-	private engineOptions() {
-		const {
-			engine,
-			workerUrl,
-			fallbackFont,
-			fontFetchConcurrency,
-		} = this.opts;
-
-		return {
-			...engine,
-			...(fallbackFont
-				? { fallbackFonts: [{ url: fallbackFont }] }
-				: {}),
-			...(fontFetchConcurrency
-				? {
-						fontTiming: {
-							...engine?.fontTiming,
-							maxConcurrentDownloads: fontFetchConcurrency,
-						},
-					}
-				: {}),
-			...(workerUrl
-				? { workerUrl: new URL(workerUrl, document.baseURI) }
-				: {}),
-		} as const satisfies LibassEngineOptions;
-	}
-
 	private create(): Promise<TrackRenderer> {
 		return createLibassEngine({
-			...this.engineOptions(),
-			fetch: async (path, kind, signal) => {
-				const { href } = await this.resolveUrl(path, kind);
-				const read = async () => new Uint8Array(await this.fetch<ArrayBuffer>(href, {
+			...engineOptions(this.opts),
+			fetch: rendererFetch({
+				resolve: async (path, kind) => (await this.resolveUrl(path, kind)).href,
+				read: (href, signal) => this.fetch<ArrayBuffer>(href, {
 					responseType: 'arrayBuffer',
 					signal,
-				}));
-
-				try {
-					return await read();
-				} catch (error) {
-					if (kind !== 'subtitle' || signal.aborted)
-						throw error;
-
-					return read();
-				}
-			},
+				}),
+			}),
 		});
 	}
 

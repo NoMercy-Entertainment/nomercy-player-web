@@ -130,6 +130,19 @@ await player.subtitle(null);  // captions off
 Vite bundles the ASS worker, WebAssembly, data and fallback font automatically.
 For self-hosting, set the plugin's `workerUrl` to the renderer script and place its four companion files alongside it. Serve them from the same origin as the page, because browsers refuse a worker script from another origin. The engine sets `v` to the package version on all five URLs and keeps the host’s other query parameters.
 
+Every option of `AssSubtitlesPlugin` is optional.
+
+| Option | What it does |
+| --- | --- |
+| `fonts` | Font files for every item, next to the fonts the item lists. |
+| `workerUrl` | The renderer script, when you host it yourself. |
+| `fallbackFont` | One fallback font URL. |
+| `fontFetchConcurrency` | How many fonts download at once. |
+| `engine` | Renderer options: `storage`, `targetFps`, `governor`, `fallbackFonts`, `fontTiming` and `workerUrl`. The three short names above win over their `engine` form. |
+| `legacyWorkerUrl`, `lazyFileLoading`, `debug` | Ignored. They keep older setups compiling. |
+
+`renderer()?.setFontScale(1.5)` changes the text size. It holds across track switches within an item. A new item starts a new renderer, so set it again on `renderer:ready`.
+
 The player parses the tracks and emits `subtitleCue` events. It paints nothing itself, so register a renderer. `SubtitleOverlayPlugin` draws WebVTT as DOM. `AssSubtitlesPlugin` renders ASS and SSA through libass, including embedded fonts. Register both if your library holds both formats. `cycleSubtitles()` steps through the tracks and back to off.
 
 The browser decodes and displays video. The player supplies the media time and seek events. The plugin

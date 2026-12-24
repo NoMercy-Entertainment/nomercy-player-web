@@ -548,12 +548,19 @@ describe('player bridge', () => {
 	it.each(['ass', 'ssa'])('keeps %s script sizes independent of VTT settings', async (ext) => {
 		player.subtitleStyle({ fontSize: 150 });
 		await plugin.subtitle(`${base}sub.${ext}`);
-		expect(scale).toHaveBeenCalledWith(1);
-
 		player.subtitleStyle({ fontSize: 75 });
-		expect(scale).toHaveBeenCalledTimes(1);
+
+		expect(scale).not.toHaveBeenCalled();
 		expect(loads()).toHaveLength(1);
 		expect(loads()[0]?.text).toBe(script);
+	});
+
+	it('keeps the font scale set on the renderer for the next track', async () => {
+		await plugin.subtitle(url);
+		plugin.renderer()?.setFontScale(1.5);
+		await plugin.subtitle(`${base}next.ass`);
+
+		expect(scale.mock.calls).toEqual([[1.5]]);
 	});
 
 	it('closes the native worker once on repeated disposal', async () => {
