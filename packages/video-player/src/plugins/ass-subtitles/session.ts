@@ -83,21 +83,44 @@ export class SubtitleSession {
 	}
 
 	private async load(url: string): Promise<void> {
-		this.loaded = null;
-		this.controller.abort();
-		this.controller = new AbortController();
-		const { signal } = this.controller;
+		const signal = this.restart();
 
-		this.stopClock();
-		this.overlay?.clear();
 		await this.engine?.clearTrack();
 
 		if (!url || signal.aborted) return;
 
-		const resolved = await this.hooks.resolve(url);
+		const styled = await this.isStyled(url);
 
-		if (signal.aborted || !resolved || !['ass', 'ssa'].includes(resolved)) return;
+		if (signal.aborted || !styled) return;
 
+		const engine = await this.acquire();
+
+		if (signal.aborted) return;
+
+		const installed = await this.install(engine, url, signal);
+
+		if (installed && !signal.aborted) {
+			await this.start(engine, url, signal);
+		}
+	}
+
+	private restart(): AbortSignal {
+		this.loaded = null;
+		this.controller.abort();
+		this.controller = new AbortController();
+		this.stopClock();
+		this.overlay?.clear();
+
+		return this.controller.signal;
+	}
+
+	private async isStyled(url: string): Promise<boolean> {
+		const format = await this.hooks.resolve(url);
+
+		return format === 'ass' || format === 'ssa';
+	}
+
+	private acquire(): Promise<TrackRenderer> {
 		const epoch = this.epoch;
 
 		this.pending ??= this.create().catch((error) => {
@@ -108,10 +131,11 @@ export class SubtitleSession {
 			throw error;
 		});
 
-		const engine = await this.pending;
+		return this.pending;
+	}
 
-		if (signal.aborted) return;
-
+	private async install(engine: TrackRenderer, url: string,
+		signal: AbortSignal): Promise<boolean> {
 		// ASS and SSA carry their own Fontsize and inline \fs overrides.
 		// A missing font changes the glyphs, never the scale of the script.
 		this.overlay ??= new MaskCompositor(this.hooks.view().container);
@@ -125,12 +149,10 @@ export class SubtitleSession {
 			if (!(error instanceof RendererError))
 				throw error;
 
-			return;
+			return false;
 		}
 
-		if (!signal.aborted) {
-			await this.start(engine, url, signal);
-		}
+		return true;
 	}
 
 	private async start(engine: TrackRenderer, url: string, signal: AbortSignal): Promise<void> {

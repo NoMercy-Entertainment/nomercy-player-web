@@ -94,6 +94,19 @@ export class AssSubtitlesPlugin
 	}
 
 	override use(): void {
+		this.followSelection();
+		this.followSurface();
+
+		const initial = this.player.subtitle?.();
+
+		if (initial) {
+			this.follow(initial.track.url);
+		}
+
+		this.lifecycle.addCleanup(() => this.dispose());
+	}
+
+	private followSelection(): void {
 		// Core reports the active index even when an item carries the same
 		// selection. Different items can reuse a URL with different fonts.
 		let scope = this.player.item?.();
@@ -107,7 +120,7 @@ export class AssSubtitlesPlugin
 			}
 
 			if (track === null) {
-				void this.session.select().catch((error) => this.failure(error));
+				this.follow();
 
 				return;
 			}
@@ -117,9 +130,11 @@ export class AssSubtitlesPlugin
 				? tracks[track]
 				: tracks.find((row) => row.id === track);
 
-			void this.session.select(selected?.url).catch((error) => this.failure(error));
+			this.follow(selected?.url);
 		});
+	}
 
+	private followSurface(): void {
 		this.on('videoRect', ({ rect }) => {
 			void this.session.surface?.update(rect);
 		});
@@ -129,14 +144,10 @@ export class AssSubtitlesPlugin
 
 		this.on('stop', () =>
 			this.session.surface?.reset());
+	}
 
-		const initial = this.player.subtitle?.();
-
-		if (initial) {
-			void this.session.select(initial.track.url).catch((error) => this.failure(error));
-		}
-
-		this.lifecycle.addCleanup(() => this.dispose());
+	private follow(url?: string): void {
+		void this.session.select(url).catch((error) => this.failure(error));
 	}
 
 	private failure(error: Error): void {
