@@ -40,7 +40,7 @@ import { authFetch } from '../auth-fetch';
 import { fillChapterGaps } from '../chapters/fill-gaps';
 
 import { CueTracker } from '../cues/tracker';
-import { buildResolvedUrl } from '../resolved-url';
+import { buildResolvedUrl, joinPrefix } from '../resolved-url';
 
 import { hasSubtitlesField, hasTracksField, normalizeLanguage } from './sidecar-util';
 
@@ -837,7 +837,7 @@ export const mediaTracksMethods = {
         // baseUrl is a path prefix, as in resolveUrl: new URL(path, base) would drop its path segment.
         const isAbsolute = /^[a-z][a-z\d+\-.]*:/iu.test(transformed);
         const file = base && !isAbsolute
-          ? buildResolvedUrl(sidecarTrack.file, `${base.replace(/\/+$/u, '')}/${transformed.replace(/^\/+/u, '')}`).href
+          ? buildResolvedUrl(sidecarTrack.file, joinPrefix(base, transformed)).href
           : buildResolvedUrl(sidecarTrack.file, transformed, base).href;
 
         return {

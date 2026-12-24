@@ -283,7 +283,7 @@ export type {
   ThrowPayload,
 } from './core/plugin';
 
-export { buildResolvedUrl } from './core/resolved-url';
+export { buildResolvedUrl, joinPrefix } from './core/resolved-url';
 // Title-token interpolation engine (generic %<LETTER><digits> → t() resolver)
 export { interpolateTitleTokens } from './core/title-tokens';
 

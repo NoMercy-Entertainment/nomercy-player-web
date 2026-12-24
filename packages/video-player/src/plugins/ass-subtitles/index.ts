@@ -40,6 +40,7 @@ export class AssSubtitlesPlugin
 		create: () => this.create(),
 		resolve: async (url) => (await this.resolveUrl(url, 'subtitle')).ext ?? undefined,
 		files: () => this.files(),
+		baseUrl: () => this.player.baseUrl(),
 		ready: (url) => this.emit('renderer:ready', { url }),
 		failure: (error) => this.failure(error),
 	});

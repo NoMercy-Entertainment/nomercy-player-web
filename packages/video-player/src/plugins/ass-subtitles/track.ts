@@ -1,5 +1,6 @@
 import type { TrackInput } from '@nomercy-entertainment/nomercy-libass';
 import type { VideoPlaylistItem } from '../../types';
+import { buildResolvedUrl, joinPrefix } from '@nomercy-entertainment/nomercy-player-core';
 
 export function fontFiles(item: VideoPlaylistItem | null | undefined,
 	extra: readonly string[] = []): string[] {
@@ -19,10 +20,18 @@ export function fontFiles(item: VideoPlaylistItem | null | undefined,
 	return [...files];
 }
 
-export function trackInput(url: string, files: string[]) {
+// The player adds the base URL to an item's tracks, not to its fonts. The engine compares the two.
+function withBase(file: string, baseUrl?: string) {
+	return baseUrl && buildResolvedUrl(file, file).relative
+		? joinPrefix(baseUrl, file)
+		: file;
+}
+
+export function trackInput(url: string, files: string[], baseUrl?: string) {
 	const manifest = (file: string) => /\.json(?:[?#]|$)/iu.test(file);
-	const manifestUrl = files.find(manifest);
-	const urls = files.filter((file) => !manifest(file));
+	const addresses = files.map((file) => withBase(file, baseUrl));
+	const manifestUrl = addresses.find(manifest);
+	const urls = addresses.filter((file) => !manifest(file));
 
 	return {
 		id: url,

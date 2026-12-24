@@ -9,6 +9,7 @@ interface Hooks {
 	create(): Promise<TrackRenderer>;
 	resolve(url: string): Promise<string | undefined>;
 	files(): string[];
+	baseUrl(): string | undefined;
 	ready(url: string): void;
 	failure(error: Error): void;
 }
@@ -117,7 +118,7 @@ export class SubtitleSession {
 		engine.setFontScale(1);
 
 		try {
-			const input = trackInput(url, this.hooks.files());
+			const input = trackInput(url, this.hooks.files(), this.hooks.baseUrl());
 
 			await engine.loadTrack(input, signal);
 		} catch (error) {

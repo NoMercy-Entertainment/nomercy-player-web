@@ -592,6 +592,36 @@ describe('fonts and item boundaries', () => {
 		].sort());
 	});
 
+	it.each(['', '/'])('skips unused direct fonts given as server paths, base ending "%s"', async (end) => {
+		const server = 'https://example.test/share';
+
+		player.baseUrl(server + end);
+
+		const item = {
+			id: 'server-paths',
+			url: '/video.mp4',
+			fonts: ['a', 'b', 'c'].map((name) => ({ file: `/${name}.ttf` })),
+			tracks: [{ kind: 'fonts', file: '/fonts.json' }],
+		};
+
+		// The test DOM never plays the video, so the load itself stays pending.
+		player.queue([item]);
+		void player.item(item);
+
+		await vi.waitFor(() =>
+			expect(player.item()).toHaveProperty('tracks.0.file', `${server}/fonts.json`));
+
+		await plugin.subtitle(url);
+		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));
+
+		expect(requested().sort()).toEqual([
+			url,
+			`${server}/a.ttf`,
+			`${server}/b.ttf`,
+			`${server}/fonts.json`,
+		].sort());
+	});
+
 	it('keeps all direct fonts when the server omits families', async () => {
 		await plugin.fonts([`${base}one.ttf`, `${base}two.ttf`]);
 		await plugin.subtitle(url);
