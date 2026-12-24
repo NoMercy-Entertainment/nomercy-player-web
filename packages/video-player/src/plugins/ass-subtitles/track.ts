@@ -20,8 +20,8 @@ export function fontFiles(item: VideoPlaylistItem | null | undefined,
 	return [...files];
 }
 
-// The player adds the base URL to an item's tracks, not to its fonts. The engine compares the two.
-function withBase(file: string, baseUrl?: string) {
+// The player adds the base URL to an item's tracks on load, and never to its fonts.
+export function withBase(file: string, baseUrl?: string) {
 	return baseUrl && buildResolvedUrl(file, file).relative
 		? joinPrefix(baseUrl, file)
 		: file;

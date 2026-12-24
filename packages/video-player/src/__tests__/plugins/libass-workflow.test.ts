@@ -648,11 +648,40 @@ describe('fonts and item boundaries', () => {
 		expect(loads()).toHaveLength(2);
 	});
 
+	it('loads once when the player fills in the addresses of the same item', async () => {
+		player.baseUrl('https://example.test');
+
+		const item = {
+			id: 'filled-in',
+			url: '/video.mp4',
+			tracks: [{
+				kind: 'subtitles',
+				file: '/sub.ass',
+				language: 'eng',
+			}],
+		};
+
+		player.queue([item]);
+		await player.subtitle(0);
+		await vi.waitFor(() => expect(plugin.subtitle()).toBe(url));
+
+		// The test DOM never plays the video, so the load itself stays pending.
+		void player.item(item);
+
+		await vi.waitFor(() =>
+			expect(player.item()).toHaveProperty('tracks.0.file', url));
+
+		await player.subtitle(0);
+		await vi.waitFor(() => expect(plugin.subtitle()).toBe(url));
+
+		expect(requested().filter((path) => path === url)).toHaveLength(1);
+	});
+
 	it('releases the cache when leaving an item', async () => {
 		await plugin.fonts([`${base}one.ttf`]);
 		await plugin.subtitle(url);
 		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(1));
-		Object.assign(player, { item: () => ({ file: `${base}other.mp4` }) });
+		Object.assign(player, { item: () => ({ id: 'other', file: `${base}other.mp4` }) });
 		player.emit('subtitle', { track: null });
 		await plugin.subtitle(url);
 		await vi.waitFor(() => expect(receivedFonts()).toHaveLength(2));

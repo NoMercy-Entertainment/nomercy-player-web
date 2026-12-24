@@ -9,7 +9,7 @@ import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
 import { engineOptions } from './options';
 import { rendererFetch } from './rendererFetch';
 import { SubtitleSession } from './session';
-import { fontFiles } from './track';
+import { fontFiles, withBase } from './track';
 
 export type { AssSubtitlesOptions } from './options';
 
@@ -99,10 +99,11 @@ export class AssSubtitlesPlugin
 	private followSelection(): void {
 		// Core reports the active index even when an item carries the same
 		// selection. Different items can reuse a URL with different fonts.
-		let scope = this.player.item?.();
+		// A load replaces the item with a filled-in copy, so its id is compared.
+		let scope = this.player.item?.()?.id;
 
 		this.on('subtitle', ({ track }) => {
-			const current = this.player.item?.();
+			const current = this.player.item?.()?.id;
 
 			if (current !== scope) {
 				this.session.reset();
@@ -137,7 +138,9 @@ export class AssSubtitlesPlugin
 	}
 
 	private follow(url?: string): void {
-		void this.session.select(url).catch((error) => this.failure(error));
+		const address = url && withBase(url, this.player.baseUrl());
+
+		void this.session.select(address).catch((error) => this.failure(error));
 	}
 
 	private failure(error: Error): void {
