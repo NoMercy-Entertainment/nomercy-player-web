@@ -68,7 +68,8 @@ export interface DesktopUiInternals {
   centerBtn: HTMLButtonElement;
   messageEl: HTMLDivElement | null;
   messageTimer: ReturnType<typeof setTimeout> | null;
-  messageIsFeedback: boolean;
+  noticeText: string | null;
+  feedbackText: string | null;
 
   // ── Bottom bar ───────────────────────────────────────────────────────────────
   bottomBar: HTMLDivElement;
@@ -171,11 +172,17 @@ export interface DesktopUiInternals {
 
   // ── Methods declared on the class that mixins call cross-concern ──────────────
 
-  /** Show a toast/feedback message on the player overlay. */
-  showMessage(text: string, ms?: number, isFeedback?: boolean): void;
+  /** Show a notice on the player overlay, over the player's own report. */
+  showMessage(text: string, ms?: number): void;
 
-  /** Hide the current toast/feedback message. */
+  /** Set the player's own report (loading, buffering, error); null clears it. */
+  showFeedback(text: string | null): void;
+
+  /** End the current notice. */
   hideMessage(): void;
+
+  /** Draw the notice, or the player's own report when there is none. */
+  renderMessage(): void;
 
   /** Apply icon + aria state for all icon-state methods. */
   applyMutedIcon(): void;

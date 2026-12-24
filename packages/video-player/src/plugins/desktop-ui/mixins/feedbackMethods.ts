@@ -9,7 +9,7 @@
 /**
  * Feedback mixin — loading/buffering spinner, toast messages, error lines.
  *
- * Owns: wireFeedback, showMessage, hideMessage.
+ * Owns: wireFeedback, showFeedback, showMessage, hideMessage, renderMessage.
  *
  * The `messageEl` and `messageTimer` fields live on the plugin class
  * (DesktopUiPlugin). This mixin reads and writes them via DesktopUiInternals.
@@ -25,15 +25,12 @@ export const feedbackMethods = {
     // the group. styles.css shows the spinner for either.
     const showBuffer = (textKey: string): void => {
       this.centerWrap.classList.add('busy');
-      this.showMessage(this.t(textKey), undefined, true);
+      this.showFeedback(this.t(textKey));
     };
 
     const clearFeedback = (): void => {
       this.centerWrap.classList.remove('busy');
-
-      if (this.messageIsFeedback) {
-        this.hideMessage();
-      }
+      this.showFeedback(null);
     };
 
     // Initial load — only true if the player actually has something queued.
@@ -69,7 +66,8 @@ export const feedbackMethods = {
       // offline), and the generic line would replace that message.
       if (error.context?.['announced'] === true) return;
 
-      this.showMessage(this.t('message.error'), undefined, true);
+      this.hideMessage();
+      this.showFeedback(this.t('message.error'));
     });
 
     this.on('display-message', (data) => {
@@ -84,18 +82,14 @@ export const feedbackMethods = {
       this.hideMessage());
   },
 
-  showMessage(this: DesktopUiInternals, text: string, ms?: number, isFeedback = false): void {
-    if (!this.messageEl) {
-      const el = document.createElement('div');
+  showFeedback(this: DesktopUiInternals, text: string | null): void {
+    this.feedbackText = text;
+    this.renderMessage();
+  },
 
-      el.className = 'player-message';
-      this.player.container.appendChild(el);
-      this.messageEl = el;
-    }
-
-    this.messageEl.textContent = text;
-    this.messageEl.classList.add('visible');
-    this.messageIsFeedback = isFeedback;
+  showMessage(this: DesktopUiInternals, text: string, ms?: number): void {
+    this.noticeText = text;
+    this.renderMessage();
 
     if (this.messageTimer !== null) {
       clearTimeout(this.messageTimer);
@@ -112,7 +106,29 @@ export const feedbackMethods = {
   },
 
   hideMessage(this: DesktopUiInternals): void {
-    this.messageIsFeedback = false;
-    this.messageEl?.classList.remove('visible');
+    this.noticeText = null;
+    this.renderMessage();
+  },
+
+  /** A notice stays on top of the player's own report, which shows again when the notice ends. */
+  renderMessage(this: DesktopUiInternals): void {
+    const text = this.noticeText ?? this.feedbackText;
+
+    if (text === null) {
+      this.messageEl?.classList.remove('visible');
+
+      return;
+    }
+
+    if (!this.messageEl) {
+      const el = document.createElement('div');
+
+      el.className = 'player-message';
+      this.player.container.appendChild(el);
+      this.messageEl = el;
+    }
+
+    this.messageEl.textContent = text;
+    this.messageEl.classList.add('visible');
   },
 } as const;

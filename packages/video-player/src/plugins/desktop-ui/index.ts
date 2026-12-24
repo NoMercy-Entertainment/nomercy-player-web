@@ -361,8 +361,10 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   /** Center toast / status line — `display-message` renderer + loading/buffering/error feedback. Lives on the container so it survives overlay auto-hide. */
   private declare messageEl: HTMLDivElement | null;
   private declare messageTimer: ReturnType<typeof setTimeout> | null;
-  /** `true` while the current message is playback feedback (loading/buffering/error) rather than a consumer toast — feedback clears automatically when playback recovers. */
-  private declare messageIsFeedback: boolean;
+  /** A notice somebody asked for. It covers {@link feedbackText} until it ends. */
+  private declare noticeText: string | null;
+  /** The player's own report (loading, buffering, error). It clears when playback recovers. */
+  private declare feedbackText: string | null;
 
   // ── bottom bar ──────────────────────────────────────────────────
   private declare bottomBar: HTMLDivElement;
@@ -434,7 +436,8 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   private initState(): void {
     this.messageEl = null;
     this.messageTimer = null;
-    this.messageIsFeedback = false;
+    this.noticeText = null;
+    this.feedbackText = null;
     this.chapterRefs = [];
     this.spriteSet = null;
     this.spriteLoadId = 0;
@@ -613,8 +616,10 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   // ── Declare signatures for mixin methods — bodies live in the mixin objects ──
 
   declare wireFeedback: () => void;
-  declare showMessage: (text: string, ms?: number, isFeedback?: boolean) => void;
+  declare showMessage: (text: string, ms?: number) => void;
+  declare showFeedback: (text: string | null) => void;
   declare hideMessage: () => void;
+  declare renderMessage: () => void;
 
   declare toggleShortcuts: () => void;
   declare showShortcuts: () => void;

@@ -150,6 +150,39 @@ describe('DesktopUiPlugin — playback feedback', () => {
     expect(msgEl.classList.contains('visible')).toBe(false);
   });
 
+  it('buffering does not replace a message somebody asked for', async () => {
+    const player = await makePlayer();
+
+    player.emit('display-message', { text: 'Language: Japanese', ms: 1200 });
+    player.emit('waiting', {});
+
+    expect(player.container.querySelector('.player-message')?.textContent).toBe('Language: Japanese');
+  });
+
+  it('a wait that outlasts the message is shown after it', async () => {
+    vi.useFakeTimers();
+    const player = await makePlayer();
+
+    player.emit('waiting', {});
+    const buffering = player.container.querySelector('.player-message')?.textContent;
+
+    player.emit('display-message', { text: 'Language: Japanese', ms: 1200 });
+    vi.advanceTimersByTime(1300);
+    vi.useRealTimers();
+
+    expect(player.container.querySelector('.player-message.visible')?.textContent).toBe(buffering);
+  });
+
+  it('playback going on leaves the message up for its own time', async () => {
+    const player = await makePlayer();
+
+    player.emit('display-message', { text: 'Language: Japanese', ms: 1200 });
+    player.emit('waiting', {});
+    player.emit('playing', {});
+
+    expect(player.container.querySelector('.player-message.visible')?.textContent).toBe('Language: Japanese');
+  });
+
   it('play event adds .dismissed to centerWrap', async () => {
     const player = await makePlayer();
     const container = player.container;
