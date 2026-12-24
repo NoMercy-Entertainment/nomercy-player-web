@@ -1,15 +1,27 @@
-import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { LibassEngineOptions, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
-import type { AssSubtitlesOptions } from './track';
 import {
 	createLibassEngine,
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
 import { SubtitleSession } from './session';
-import { fontFiles, rendererOptions } from './track';
+import { fontFiles } from './track';
 
-export type { AssSubtitlesOptions } from './track';
+/** Options for the {@link AssSubtitlesPlugin}. */
+export interface AssSubtitlesOptions {
+	engine?: LibassEngineOptions;
+	workerUrl?: string;
+	fonts?: string[];
+	fallbackFont?: string;
+	fontFetchConcurrency?: number;
+	/** Ignored. Only the Wasm worker is supported. */
+	legacyWorkerUrl?: string;
+	/** Ignored. The renderer parses the complete track. */
+	lazyFileLoading?: boolean;
+	/** Ignored. Use renderer().stats() instead. */
+	debug?: boolean;
+}
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
@@ -155,9 +167,36 @@ export class AssSubtitlesPlugin
 		}
 	}
 
+	private engineOptions() {
+		const {
+			engine,
+			workerUrl,
+			fallbackFont,
+			fontFetchConcurrency,
+		} = this.opts;
+
+		return {
+			...engine,
+			...(fallbackFont
+				? { fallbackFonts: [{ url: fallbackFont }] }
+				: {}),
+			...(fontFetchConcurrency
+				? {
+						fontTiming: {
+							...engine?.fontTiming,
+							maxConcurrentDownloads: fontFetchConcurrency,
+						},
+					}
+				: {}),
+			...(workerUrl
+				? { workerUrl: new URL(workerUrl, document.baseURI) }
+				: {}),
+		} as const satisfies LibassEngineOptions;
+	}
+
 	private create(): Promise<TrackRenderer> {
 		return createLibassEngine({
-			...rendererOptions(this.opts),
+			...this.engineOptions(),
 			fetch: async (path, kind, signal) => {
 				const { href } = await this.resolveUrl(path, kind);
 				const read = async () => new Uint8Array(await this.fetch<ArrayBuffer>(href, {
@@ -178,7 +217,7 @@ export class AssSubtitlesPlugin
 	}
 
 	private files(): string[] {
-		return fontFiles(this.player.item?.(), this.opts);
+		return fontFiles(this.player.item?.(), this.opts.fonts);
 	}
 
 	override dispose(): void {

@@ -1,22 +1,8 @@
-import type { LibassEngineOptions, TrackInput } from '@nomercy-entertainment/nomercy-libass';
+import type { TrackInput } from '@nomercy-entertainment/nomercy-libass';
 import type { VideoPlaylistItem } from '../../types';
 
-export interface AssSubtitlesOptions {
-	engine?: LibassEngineOptions;
-	workerUrl?: string;
-	fonts?: string[];
-	fallbackFont?: string;
-	fontFetchConcurrency?: number;
-	/** Ignored. Only the Wasm worker is supported. */
-	legacyWorkerUrl?: string;
-	/** Ignored. The renderer parses the complete track. */
-	lazyFileLoading?: boolean;
-	/** Ignored. Use renderer().stats() instead. */
-	debug?: boolean;
-}
-
 export function fontFiles(item: VideoPlaylistItem | null | undefined,
-	options: AssSubtitlesOptions): string[] {
+	extra: readonly string[] = []): string[] {
 	const files: string[] = [];
 
 	item?.fonts?.forEach((font) => files.push(font.file));
@@ -35,7 +21,7 @@ export function fontFiles(item: VideoPlaylistItem | null | undefined,
 		? embedded
 		: files);
 
-	options?.fonts?.forEach((font) => unique.add(font));
+	extra.forEach((font) => unique.add(font));
 
 	return [...unique];
 }
@@ -58,28 +44,4 @@ export function trackInput(url: string, files: string[]) {
 				: {}),
 		},
 	} as const satisfies TrackInput;
-}
-
-export function rendererOptions(options: AssSubtitlesOptions) {
-	const url = options?.workerUrl;
-	const fallback = options?.fallbackFont;
-	const parallel = options?.fontFetchConcurrency;
-
-	return {
-		...options?.engine,
-		...(fallback
-			? { fallbackFonts: [{ url: fallback }] }
-			: {}),
-		...(parallel
-			? {
-					fontTiming: {
-						...options?.engine?.fontTiming,
-						maxConcurrentDownloads: parallel,
-					},
-				}
-			: {}),
-		...(url
-			? { workerUrl: new URL(url, document.baseURI) }
-			: {}),
-	} as const satisfies LibassEngineOptions;
 }
