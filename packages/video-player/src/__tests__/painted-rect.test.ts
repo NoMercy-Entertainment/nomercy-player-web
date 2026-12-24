@@ -74,6 +74,20 @@ describe('paintedRect()', () => {
     });
   });
 
+  it('reports the full size of a picture that is cut off', () => {
+    expect(paintedRect('exactfit', 1920, 1080, CW, CH)?.picture).toEqual({ width: CW, height: 1440 });
+    expect(paintedRect('none', 3840, 2160, CW, CH)?.picture).toEqual({ width: 3840, height: 2160 });
+  });
+
+  it.each([
+    ['uniform', CW, CH],
+    ['fill', CW, CH],
+    ['none', CW, 1200],
+    ['exactfit', 1280, 720],
+  ] as const)('%s: reports no cut-off picture when all of it is visible', (fit, width, height) => {
+    expect(paintedRect(fit, 1920, 1080, width, height)?.picture).toBeUndefined();
+  });
+
   it('is null before metadata or without a box', () => {
     expect(paintedRect('fill', 0, 0, CW, CH)).toBeNull();
     expect(paintedRect('none', 1920, 1080, 0, 0)).toBeNull();

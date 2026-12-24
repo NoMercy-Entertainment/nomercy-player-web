@@ -250,6 +250,24 @@ describe('player bridge', () => {
 		expect(callbacks).toHaveLength(1);
 	});
 
+	it('draws a cropped picture at its full size, and the visible part after it', async () => {
+		await pausedPlayer(true);
+		const rect = {
+			x: 0,
+			y: 0,
+			width: 1600,
+			height: 720,
+			scale: 1.25,
+		};
+		const lastRender = () => commands.filter((command) => command.kind === 'render').at(-1);
+
+		player.emit('videoRect', { rect: { ...rect, picture: { width: 1600, height: 900 } } });
+		await vi.waitFor(() => expect(lastRender()).toMatchObject({ zoomX: 1, zoomY: 1.25 }));
+
+		player.emit('videoRect', { rect });
+		await vi.waitFor(() => expect(lastRender()).toMatchObject({ zoomX: 1, zoomY: 1 }));
+	});
+
 	it('re-arms exactly one density listener and removes it when captions stop', async () => {
 		const first = new EventTarget();
 		const second = new EventTarget();

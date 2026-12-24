@@ -183,6 +183,8 @@ export interface VideoRect {
   height: number;
   /** Ratio of displayed width to native video width. */
   scale: number;
+  /** Full size of the picture in CSS pixels, set only when the player box cuts it off around this rect. */
+  picture?: { width: number; height: number };
 }
 
 /**
@@ -248,12 +250,10 @@ export function paintedRect(
     return containedRect(videoW, videoH, containerW, containerH);
   }
 
-  const width = fit === 'none'
-    ? Math.min(videoW, containerW)
-    : containerW;
-  const height = fit === 'none'
-    ? Math.min(videoH, containerH)
-    : containerH;
+  const picture = pictureSize(fit, videoW, videoH, containerW, containerH);
+  const width = Math.min(picture.width, containerW);
+  const height = Math.min(picture.height, containerH);
+  const cutOff = picture.width > width || picture.height > height;
 
   return {
     x: Math.round((containerW - width) / 2),
@@ -261,6 +261,31 @@ export function paintedRect(
     width,
     height,
     scale: width / videoW,
+    ...(cutOff && { picture }),
+  };
+}
+
+function pictureSize(
+  fit: 'fill' | 'exactfit' | 'none',
+  videoW: number,
+  videoH: number,
+  containerW: number,
+  containerH: number,
+): { width: number; height: number } {
+  if (fit === 'fill') {
+    return {
+      width: containerW,
+      height: containerH,
+    };
+  }
+
+  const zoom = fit === 'exactfit'
+    ? Math.max(containerW / videoW, containerH / videoH)
+    : 1;
+
+  return {
+    width: Math.round(videoW * zoom),
+    height: Math.round(videoH * zoom),
   };
 }
 

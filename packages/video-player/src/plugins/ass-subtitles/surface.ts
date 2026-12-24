@@ -49,6 +49,7 @@ export class SubtitleSurface {
 		const density = window.devicePixelRatio;
 		const surface = {
 			videoRect: rect,
+			...(rect.picture && { picture: rect.picture }),
 			density,
 			screen: {
 				width: screen.width * density,
