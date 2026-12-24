@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Added
+
+- The desktop UI names the audio language when the viewer switches it. It stays silent when the player restores a saved language for a new item.
+
+### Changed
+
+- Notices in the desktop UI (volume, mute, audio language and `display-message`) sit under the title. Loading, buffering and errors stay at the top center.
+
+### Fixed
+
+- Buffering no longer replaces a notice that is still on screen.
+
 ## [2.15.0] — 2026-12-24
 
 ### Breaking

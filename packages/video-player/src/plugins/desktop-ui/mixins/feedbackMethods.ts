@@ -9,13 +9,21 @@
 /**
  * Feedback mixin — loading/buffering spinner, toast messages, error lines.
  *
- * Owns: wireFeedback, showFeedback, showMessage, hideMessage, renderMessage.
+ * Owns: wireFeedback, wireAudioNotice, showFeedback, showMessage, hideMessage, renderMessage.
  *
  * The `messageEl` and `messageTimer` fields live on the plugin class
  * (DesktopUiPlugin). This mixin reads and writes them via DesktopUiInternals.
  */
 
 import type { DesktopUiInternals } from '../internals';
+
+import { audioTrackLabel } from '../data/language-names';
+import { resolveUiLanguage } from '../helpers/menus';
+
+const NOTICE_MS = 1200;
+
+/** The player restores the viewer's saved language just after an item starts. */
+const TRACK_SETTLE_MS = 3000;
 
 export const feedbackMethods = {
   wireFeedback(this: DesktopUiInternals): void {
@@ -82,6 +90,32 @@ export const feedbackMethods = {
       this.hideMessage());
   },
 
+  /** Names the audio language on a viewer's switch, not on the player's own pick for a new item. */
+  wireAudioNotice(this: DesktopUiInternals): void {
+    const state = this.player.playState();
+    let settledAt = state === 'playing' || state === 'paused'
+      ? 0
+      : Number.POSITIVE_INFINITY;
+
+    this.on('item', () => {
+      settledAt = Number.POSITIVE_INFINITY;
+    });
+
+    this.on('playing', () => {
+      settledAt = Math.min(settledAt, Date.now() + TRACK_SETTLE_MS);
+    });
+
+    this.on('audioTrack', ({ id }: { id: number }) => {
+      const track = this.player.audioTracks()[id];
+
+      if (!track || Date.now() < settledAt) return;
+
+      const label = audioTrackLabel(track, id, resolveUiLanguage(this.player));
+
+      this.showMessage(`${this.t('menu.audio')}: ${label}`, NOTICE_MS);
+    });
+  },
+
   showFeedback(this: DesktopUiInternals, text: string | null): void {
     this.feedbackText = text;
     this.renderMessage();
@@ -129,6 +163,7 @@ export const feedbackMethods = {
     }
 
     this.messageEl.textContent = text;
+    this.messageEl.classList.toggle('notice', this.noticeText !== null);
     this.messageEl.classList.add('visible');
   },
 } as const;

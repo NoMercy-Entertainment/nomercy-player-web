@@ -14,7 +14,7 @@
  * so this is composed at render time, never stored on the track.
  */
 
-import type { SubtitleTrackRef } from '../../../types';
+import type { AudioTrackRef, SubtitleTrackRef } from '../../../types';
 
 /**
  * Non-standard codes seen in media containers that `Intl.DisplayNames`
@@ -50,6 +50,14 @@ export function languageDisplayName(code: string | undefined, locale: string): s
   } catch {
     return null;
   }
+}
+
+/** An audio track's own label, else its language, else its place in the list. */
+export function audioTrackLabel(track: AudioTrackRef, index: number, locale: string): string {
+  return track.label ??
+    languageDisplayName(track.language, locale) ??
+    track.language ??
+    `Track ${index + 1}`;
 }
 
 /** Variants with a translation key in the plugin bundles. Anything else renders raw. */

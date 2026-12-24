@@ -40,7 +40,7 @@ import {
 
 } from '../data/buttons';
 import { fluentIcons, svgFromIcon } from '../data/icons';
-import { languageDisplayName, subtitleTrackLabel } from '../data/language-names';
+import { audioTrackLabel, subtitleTrackLabel } from '../data/language-names';
 import { escapeHtml, formatDuration } from '../data/utils';
 
 export type MenuListen = (target: EventTarget, event: string, fn: (event: Event) => void) => void;
@@ -615,7 +615,7 @@ export function renderQualityPane(
   });
 }
 
-function resolveUiLanguage(player: IVideoPlayer): string {
+export function resolveUiLanguage(player: IVideoPlayer): string {
   /* language() overload returns `string | undefined`; typeof guard narrows at runtime but TS sees the union — double-cast collapses it */
   return typeof player.language?.() === 'string'
     ? player.language() as unknown as string // overload union collapse
@@ -1224,7 +1224,7 @@ export function renderAudioPane(
     appendChoice(
       scroll,
       `audio-button-${langSlug}-${i}`,
-      audioTrack.label ?? languageDisplayName(audioTrack.language, uiLanguage) ?? audioTrack.language ?? `Track ${i + 1}`,
+      audioTrackLabel(audioTrack, i, uiLanguage),
       state.audioIdx === i,
       () => { player.audioTrack?.(i); onPick(); },
       listen,

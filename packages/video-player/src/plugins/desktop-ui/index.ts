@@ -485,6 +485,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
     this.wireTooltips();
     this.wireEvents();
     this.wireFeedback();
+    this.wireAudioNotice();
     this.wireMenuKeyboardNav();
 
     wireOrientation(
@@ -616,6 +617,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   // ── Declare signatures for mixin methods — bodies live in the mixin objects ──
 
   declare wireFeedback: () => void;
+  declare wireAudioNotice: () => void;
   declare showMessage: (text: string, ms?: number) => void;
   declare showFeedback: (text: string | null) => void;
   declare hideMessage: () => void;

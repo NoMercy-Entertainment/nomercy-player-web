@@ -183,6 +183,76 @@ describe('DesktopUiPlugin — playback feedback', () => {
     expect(player.container.querySelector('.player-message.visible')?.textContent).toBe('Language: Japanese');
   });
 
+  it('a message somebody asked for is a notice, the player\'s own report is not', async () => {
+    const player = await makePlayer();
+
+    player.emit('waiting', {});
+    const reportIsNotice = player.container.querySelector('.player-message')?.classList.contains('notice');
+
+    player.emit('display-message', { text: 'Saved to watchlist' });
+
+    expect(reportIsNotice).toBe(false);
+    expect(player.container.querySelector('.player-message')?.classList.contains('notice')).toBe(true);
+  });
+
+  describe('the audio language', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function makeStartedPlayer(): Promise<NMVideoPlayer> {
+      const player = await makePlayer();
+
+      Object.assign(player, { audioTracks: () => [{ id: 'a', language: 'eng' }, { id: 'b', language: 'jpn' }] });
+      player.emit('playing', {});
+
+      return player;
+    }
+
+    function visibleMessage(player: NMVideoPlayer): string | null | undefined {
+      return player.container.querySelector('.player-message.visible')?.textContent;
+    }
+
+    it('is named when the viewer switches', async () => {
+      const player = await makeStartedPlayer();
+
+      vi.advanceTimersByTime(3000);
+      player.emit('audioTrack', { id: 1 });
+
+      expect(visibleMessage(player)).toBe('Audio: Japanese');
+    });
+
+    it('stays silent when the player picks it for a new item', async () => {
+      const player = await makeStartedPlayer();
+
+      vi.advanceTimersByTime(3000);
+      player.emit('item', { item: { id: 'ep2' }, index: 1 } as never);
+      player.emit('audioTrack', { id: 1 });
+      const whileLoading = visibleMessage(player);
+
+      player.emit('playing', {});
+      player.emit('audioTrack', { id: 1 });
+
+      expect(whileLoading).toBe('Loading…');
+      expect(visibleMessage(player)).toBeUndefined();
+    });
+
+    it('is named after playback resumes from a wait', async () => {
+      const player = await makeStartedPlayer();
+
+      vi.advanceTimersByTime(3000);
+      player.emit('waiting', {});
+      player.emit('playing', {});
+      player.emit('audioTrack', { id: 0 });
+
+      expect(visibleMessage(player)).toBe('Audio: English');
+    });
+  });
+
   it('play event adds .dismissed to centerWrap', async () => {
     const player = await makePlayer();
     const container = player.container;
