@@ -1,5 +1,11 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [2.16.2] — 2026-12-25
+
+### Fixed
+
+- `preferHlsJs` also works on an iPhone with iOS 17.1 or newer, so its quality and audio lists fill. The player looked for `MediaSource` only, and an iPhone has `ManagedMediaSource`.
+
 ## [2.16.1] — 2026-12-25
 
 ### Fixed
