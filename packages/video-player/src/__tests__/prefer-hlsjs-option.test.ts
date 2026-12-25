@@ -106,6 +106,16 @@ describe('preferHlsJs option', () => {
     expect(hlsState.constructed).toBe(1);
   });
 
+  it('uses hls.js on an iPhone, which has ManagedMediaSource only', async () => {
+    vi.stubGlobal('MediaSource', undefined);
+    vi.stubGlobal('ManagedMediaSource', class {});
+    backend.setPreferHlsJs(true);
+    void backend.load('https://example.invalid/test.m3u8').catch(() => undefined);
+    await flush();
+
+    expect(hlsState.constructed).toBe(1);
+  });
+
   it('keeps native HLS when the option is set but MediaSource is missing', async () => {
     vi.stubGlobal('MediaSource', undefined);
     backend.setPreferHlsJs(true);

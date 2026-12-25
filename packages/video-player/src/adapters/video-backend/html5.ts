@@ -623,7 +623,10 @@ export class Html5VideoBackend
       return false;
     }
 
-    return !(this._preferHlsJs && typeof MediaSource !== 'undefined');
+    // An iPhone has ManagedMediaSource only, and hls.js runs on that too.
+    const hasMediaSource = typeof MediaSource !== 'undefined' || 'ManagedMediaSource' in globalThis;
+
+    return !(this._preferHlsJs && hasMediaSource);
   }
 
   private _maxCatchUpRate(): number {
