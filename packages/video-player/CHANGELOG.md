@@ -1,5 +1,11 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [2.16.1] — 2026-12-25
+
+### Fixed
+
+- Choosing another quality no longer stops the video to load. The picture changes at the next fragment, and what is already loaded up to there keeps playing.
+
 ## [2.16.0] — 2026-12-25
 
 ### Added

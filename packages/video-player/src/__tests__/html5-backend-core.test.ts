@@ -1645,7 +1645,7 @@ describe('qualityLevels()', () => {
 });
 
 describe('setQuality()', () => {
-  it('sets hls.currentLevel when HLS active', async () => {
+  it('switches at the next fragment, so the buffer that plays now stays', async () => {
     const loadPromise = backend.load('https://example.invalid/test.m3u8');
 
     await flushMicrotasks();
@@ -1654,12 +1654,23 @@ describe('setQuality()', () => {
     Object.defineProperty(videoEl, 'readyState', { value: 1, configurable: true });
     videoEl.dispatchEvent(new Event('loadedmetadata'));
     await loadPromise;
+
+    // Writing currentLevel makes hls.js flush the whole buffer.
+    const instance = _hlsRegistry.lastInstance!;
+    const flush = vi.fn();
+
+    Object.defineProperty(instance, 'currentLevel', {
+      get: () => 0,
+      set: flush,
+      configurable: true,
+    });
 
     backend.setQuality(2);
-    expect(_hlsRegistry.lastInstance!.currentLevel).toBe(2);
+    expect(instance.nextLevel).toBe(2);
+    expect(flush).not.toHaveBeenCalled();
   });
 
-  it('sets hls.currentLevel to -1 for "auto"', async () => {
+  it('hands the choice back to ABR for "auto"', async () => {
     const loadPromise = backend.load('https://example.invalid/test.m3u8');
 
     await flushMicrotasks();
@@ -1669,9 +1680,9 @@ describe('setQuality()', () => {
     videoEl.dispatchEvent(new Event('loadedmetadata'));
     await loadPromise;
 
-    _hlsRegistry.lastInstance!.currentLevel = 3;
+    _hlsRegistry.lastInstance!.nextLevel = 3;
     backend.setQuality('auto');
-    expect(_hlsRegistry.lastInstance!.currentLevel).toBe(-1);
+    expect(_hlsRegistry.lastInstance!.nextLevel).toBe(-1);
   });
 
   it('no-ops when HLS is not active', () => {

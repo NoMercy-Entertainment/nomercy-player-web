@@ -1356,7 +1356,8 @@ export class Html5VideoBackend
   setQuality(idx: number | 'auto'): void {
     if (!this.hls) return;
 
-    this.hls.currentLevel = idx === 'auto'
+    // currentLevel would flush the whole buffer and stall; nextLevel switches at the next fragment.
+    this.hls.nextLevel = idx === 'auto'
       ? -1
       : idx;
   }
