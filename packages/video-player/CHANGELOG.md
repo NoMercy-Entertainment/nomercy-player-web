@@ -1,6 +1,6 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
-## [Unreleased]
+## [2.16.0] — 2026-12-25
 
 ### Added
 
