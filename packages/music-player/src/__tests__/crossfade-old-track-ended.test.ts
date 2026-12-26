@@ -170,6 +170,45 @@ describe('the outgoing track ending during a crossfade', () => {
     expect(items).toEqual(['b']);
   });
 
+  it('says where the incoming track is when it announces the end of the fade', async () => {
+    const player = makePlayer('cf-position');
+
+    player.setup({ playlist: [TRACK_A, TRACK_B] });
+    await player.ready();
+    (player as unknown as { _mountedItemId?: string })._mountedItemId = 'a';
+
+    const backend = player.backend() as unknown as {
+      supportsCrossfade: () => boolean;
+      loadSecondary: (url: string) => Promise<void>;
+      primeSecondary: () => Promise<void>;
+      crossfade: (ms: number) => Promise<void>;
+      currentTime: () => number;
+      duration: () => number;
+      emit: (event: string, payload: unknown) => void;
+    };
+    const position = vi.spyOn(backend, 'currentTime').mockReturnValue(66.7);
+    const duration = vi.spyOn(backend, 'duration').mockReturnValue(66.7);
+
+    vi.spyOn(backend, 'supportsCrossfade').mockReturnValue(true);
+    vi.spyOn(backend, 'loadSecondary').mockResolvedValue(undefined);
+    vi.spyOn(backend, 'primeSecondary').mockResolvedValue(undefined);
+
+    vi.spyOn(backend, 'crossfade').mockImplementation(async () => {
+      backend.emit('timeupdate', new Event('timeupdate'));
+      position.mockReturnValue(3.1);
+      duration.mockReturnValue(180);
+    });
+
+    const announced: number[][] = [];
+
+    player.on('crossfadeComplete', () =>
+      announced.push([player.time(), player.duration()]));
+
+    await player.crossfadeTo(TRACK_B as never);
+
+    expect(announced).toEqual([[3.1, 180]]);
+  });
+
   it('keeps publishing time after the swap, so the position reaches its listeners', async () => {
     const player = makePlayer('cf-ended-3');
 

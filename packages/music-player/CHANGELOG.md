@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.9] — 2026-12-26
+
+### Fixed
+
+- `time()` and `duration()` belong to the incoming track when `crossfadeComplete` fires. They still held the last values of the outgoing track until the next `time` event.
+
 ## [2.12.8] — 2026-12-26
 
 ### Fixed

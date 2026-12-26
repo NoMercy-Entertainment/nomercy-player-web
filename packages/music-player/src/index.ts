@@ -546,6 +546,9 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     state._mountedItemId = targetItem.id;
     state._queueList.setCurrent(targetItem.id ?? targetItem);
 
+    // Until the next tick `time()` still holds the outgoing track's position.
+    this._makeTimeupdateHandler(backend)();
+
     this._isTransitioning = false;
     this.emit('crossfadeComplete', { item: targetItem });
   }
