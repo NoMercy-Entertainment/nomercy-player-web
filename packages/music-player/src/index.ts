@@ -13,6 +13,7 @@ import type {
   ComposedPlayerMethods,
   IPlayer,
   TimeState as KitTimeState,
+  LoadOptions,
   PlayerPhase,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { BackendEventPayload, IAudioBackend } from './adapters/audio-backend/IAudioBackend';
@@ -525,10 +526,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // secondary element resolves a relative path against the page origin
       // instead of `baseUrl` and 404s — and every consumer keeps item URLs
       // relative, because that is how the media server sends them.
-      const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
-
-      await backend.loadSecondary(resolvedUrl);
-      await backend.primeSecondary(opts?.startAt);
+      await this._fillSecondary(url, opts?.startAt);
 
       await this._backendCrossfade(targetDurationMs, curve, opts?.at);
     } catch (err) {
@@ -557,10 +555,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   async crossfadeToSource(url: string, opts: CrossfadeOptions): Promise<void> {
     const backend = this.backend();
     const generation = ++this._crossfadeGeneration;
-    const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
 
-    await backend.loadSecondary(resolvedUrl);
-    await backend.primeSecondary(opts.startAt);
+    await this._fillSecondary(url, opts.startAt);
 
     if (generation !== this._crossfadeGeneration) return;
 
@@ -594,6 +590,21 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     this.backend().disposeSecondary();
   }
 
+  private async _fillSecondary(url: string, startAt?: number): Promise<void> {
+    const backend = this.backend();
+    const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
+
+    await backend.loadSecondary(resolvedUrl);
+    await backend.primeSecondary(startAt);
+  }
+
+  /** `load(item, { slot: 'next' })`: the item waits, silent and paused, until a normal load names it. */
+  async _loadNextSlot(item: T): Promise<void> {
+    if (!item.url || this._isTransitioning || !this.backend().supportsCrossfade()) return;
+
+    await this._fillSecondary(item.url);
+  }
+
   /** The clock `CrossfadeOptions.at` is read on, in seconds. */
   audioClock(): number {
     return this.backend().audioContext?.()?.currentTime ?? performance.now() / 1000;
@@ -622,6 +633,20 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 // Compose every shared player method onto the prototype. The kit's logic
 // gets wired into the class here — no inheritance, no per-library duplication.
 composeMixins(NMMusicPlayer.prototype, ...playerCoreMethods);
+
+{
+  const composedLoad = NMMusicPlayer.prototype.load;
+
+  NMMusicPlayer.prototype.load = function (
+    this: NMMusicPlayer<MusicPlaylistItem>,
+    item: MusicPlaylistItem,
+    opts?: LoadOptions,
+  ): Promise<void> {
+    return opts?.slot === 'next'
+      ? this._loadNextSlot(item)
+      : composedLoad.call(this, item, opts);
+  };
+}
 
 {
   const composedDispose: () => Promise<void> = NMMusicPlayer.prototype.dispose;

@@ -27,6 +27,7 @@ import {
   primeSecondaryElement,
   supportsNativeHls,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { announceAdoptedLoad } from './adoptedLoad';
 
 /**
  * HTML5 audio backend (fallback). Uses an HTMLAudioElement for transport.
@@ -56,6 +57,9 @@ export class AudioElementBackend
   private _secondary?: HTMLAudioElement | undefined;
   private _secondaryHls?: HlsHandle | undefined;
   private _secondaryVol: number = 0;
+  private _secondaryUrl?: string | undefined;
+  /** The file that waits in the slot, ready to play; undefined while it loads or fades. */
+  private _primedUrl?: string | undefined;
   private _abortFade?: (() => void) | undefined;
 
   constructor(container?: HTMLElement, opts?: { element?: HTMLAudioElement }) {
@@ -118,6 +122,8 @@ export class AudioElementBackend
     url: string,
     opts?: { preload: 'auto' | 'metadata' | 'none' },
   ): Promise<void> {
+    if (this.adoptPrimed(url)) return;
+
     this.element.preload = opts?.preload ?? 'auto';
     this.currentState = 'loading';
 
@@ -422,6 +428,7 @@ export class AudioElementBackend
 
     el.volume = 0;
     this._secondary = el;
+    this._secondaryUrl = url;
     this._secondaryVol = 0;
     const useHlsJs = isHls(url) && !supportsNativeHls(el);
     const headerValue = this._authHeaderProvider?.(url);
@@ -465,6 +472,8 @@ export class AudioElementBackend
 
   /** Pause + remove the secondary element and clear the reference. Idempotent. */
   disposeSecondary(): void {
+    this._primedUrl = undefined;
+
     if (this._secondaryHls) {
       destroyHlsInstance(this._secondaryHls);
       this._secondaryHls = undefined;
@@ -498,6 +507,32 @@ export class AudioElementBackend
     if (!el) return;
 
     await primeSecondaryElement(el, seekMs);
+
+    if (this._secondary === el) {
+      this._primedUrl = this._secondaryUrl;
+    }
+  }
+
+  /** `load(url)` of the file that waits in the slot swaps it in, paused; any other file releases the slot. */
+  private adoptPrimed(url: string): boolean {
+    if (this._primedUrl === undefined)
+      return false;
+
+    const secondary = this._secondary;
+
+    if (!secondary || this._primedUrl !== url || secondary.error) {
+      this.disposeSecondary();
+
+      return false;
+    }
+
+    this._primedUrl = undefined;
+    secondary.volume = this.element.volume;
+    this.promoteSecondary(secondary);
+    this.currentState = 'ready';
+    announceAdoptedLoad(this, url);
+
+    return true;
   }
 
   /**
@@ -515,6 +550,8 @@ export class AudioElementBackend
 
     if (!secondary)
       throw new Error('crossfade() called without a loaded secondary');
+
+    this._primedUrl = undefined;
 
     // No audio clock here: `at` is read on performance.now() seconds, best effort.
     const waitMs = at === undefined
@@ -579,7 +616,11 @@ export class AudioElementBackend
       requestAnimationFrame(tick);
     });
 
-    // Swap: old primary is silenced; secondary takes the primary slot.
+    this.promoteSecondary(secondary);
+  }
+
+  /** Swap: the old primary is silenced and released; the secondary takes the primary slot. */
+  private promoteSecondary(secondary: HTMLAudioElement): void {
     const old = this.element;
 
     // A fresh secondary element defaults muted=false — carry the flag across.

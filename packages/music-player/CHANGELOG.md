@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.10] — 2026-12-26
+
+### Fixed
+
+- `load(item, { slot: 'next' })` keeps the item ready beside the playing track, silent and paused, until a normal load names it. The option was ignored, and the item replaced the playing track.
+
 ## [2.12.9] — 2026-12-26
 
 ### Fixed

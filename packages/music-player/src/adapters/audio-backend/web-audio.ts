@@ -27,6 +27,7 @@ import {
   primeSecondaryElement,
   supportsNativeHls,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { announceAdoptedLoad } from './adoptedLoad';
 
 /** Safari ships the Web Audio API under the vendor-prefixed name. */
 interface WebkitAudioContextGlobal {
@@ -107,6 +108,9 @@ export class WebAudioBackend
   // pair because createMediaElementSource() permanently binds an element to a
   // context — the same element cannot be reattached to a different source node.
   private _secondaryEl?: HTMLAudioElement | undefined;
+  private _secondaryUrl?: string | undefined;
+  /** The file that waits in the slot, ready to play; undefined while it loads or fades. */
+  private _primedUrl?: string | undefined;
   private _abortFade?: (() => void) | undefined;
   private _secondarySource?: MediaElementAudioSourceNode | undefined;
   private _secondaryGain?: GainNode | undefined;
@@ -199,6 +203,8 @@ export class WebAudioBackend
     url: string,
     opts?: { preload: 'auto' | 'metadata' | 'none' },
   ): Promise<void> {
+    if (this.adoptPrimed(url)) return;
+
     this.element.preload = opts?.preload ?? 'auto';
     this.currentState = 'loading';
 
@@ -537,6 +543,7 @@ export class WebAudioBackend
     analyserNode.connect(this.ctx.destination);
 
     this._secondaryEl = el;
+    this._secondaryUrl = url;
     this._secondarySource = sourceNode;
     this._secondaryGain = gainNode;
     this._secondaryAnalyser = analyserNode;
@@ -596,6 +603,8 @@ export class WebAudioBackend
    * disconnect and release all secondary resources. Idempotent.
    */
   disposeSecondary(): void {
+    this._primedUrl = undefined;
+
     if (this._secondaryHls) {
       destroyHlsInstance(this._secondaryHls);
       this._secondaryHls = undefined;
@@ -668,6 +677,33 @@ export class WebAudioBackend
     if (!el) return;
 
     await primeSecondaryElement(el, seekMs);
+
+    if (this._secondaryEl === el) {
+      this._primedUrl = this._secondaryUrl;
+    }
+  }
+
+  /** `load(url)` of the file that waits in the slot swaps it in, paused; any other file releases the slot. */
+  private adoptPrimed(url: string): boolean {
+    if (this._primedUrl === undefined)
+      return false;
+
+    const secondary = this._secondaryEl;
+    const gain = this._secondaryGain;
+
+    if (!secondary || !gain || this._primedUrl !== url || secondary.error) {
+      this.disposeSecondary();
+
+      return false;
+    }
+
+    this._primedUrl = undefined;
+    gain.gain.value = this.volume();
+    this.promoteSecondary(secondary);
+    this.currentState = 'ready';
+    announceAdoptedLoad(this, url);
+
+    return true;
   }
 
   /**
@@ -686,6 +722,8 @@ export class WebAudioBackend
     if (!secondaryEl || !secondaryGain) {
       throw new Error('crossfade() called without a loaded secondary');
     }
+
+    this._primedUrl = undefined;
 
     // Resume suspended context (autoplay policy).
     if (this.ctx.state === 'suspended') {
@@ -775,8 +813,11 @@ export class WebAudioBackend
       return;
     }
 
-    // ── Promote secondary → primary ────────────────────────────────────────
+    this.promoteSecondary(secondaryEl);
+  }
 
+  /** The secondary takes the primary slot; the old primary and its graph are released. */
+  private promoteSecondary(secondaryEl: HTMLAudioElement): void {
     // 1. Disconnect and clear the old primary's Web Audio graph.
     const oldSource = this.sourceNode;
     const oldGain = this.gainNode;
