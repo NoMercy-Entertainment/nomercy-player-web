@@ -297,6 +297,13 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     };
   }
 
+  private _outgoingTrackIsOver(): boolean {
+    const backend = this.backend();
+    const duration = backend.duration();
+
+    return duration > 0 && backend.currentTime() >= duration;
+  }
+
   private _makePlayStateHandlers(instance: Pick<IAudioBackend, 'on'>): void {
     const internals = this as unknown as WireInternals; // accesses private phase fields not on the public type
 
@@ -324,6 +331,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
           ? PlayState.PLAYING
           : PlayState.PAUSED;
       },
+      // A browser pauses an element right before it ends; the incoming track of the fade plays on.
+      pauseGuard: () => !(this._isTransitioning && this._outgoingTrackIsOver()),
       onPlay: () => { this.emit('play', undefined); },
       onPlayEvent: () => {
         if (internals._phase === 'starting') {

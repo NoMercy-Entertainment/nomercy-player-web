@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.8] — 2026-12-26
+
+### Fixed
+
+- The player stays on `playing` when the outgoing track of a crossfade reaches its own end before the fade is over. It said `paused` for the whole next track.
+
 ## [2.12.7] — 2026-12-24
 
 ### Changed

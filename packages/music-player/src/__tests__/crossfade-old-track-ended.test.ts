@@ -83,6 +83,62 @@ describe('the outgoing track ending during a crossfade', () => {
     expect(ended, 'the replaced track ending is not the player ending').not.toHaveBeenCalled();
   });
 
+  it.each([
+    {
+      name: 'keeps playing when the outgoing track pauses at its own end',
+      position: 200,
+      state: 'playing',
+      pauses: 0,
+    },
+    {
+      name: 'still pauses when the sound is stopped before that end',
+      position: 198,
+      state: 'paused',
+      pauses: 1,
+    },
+  ])('$name', async ({ position, state, pauses }) => {
+    const player = makePlayer(`cf-pause-${pauses}`);
+
+    player.setup({ playlist: [TRACK_A, TRACK_B] });
+    await player.ready();
+
+    const backend = player.backend() as unknown as {
+      supportsCrossfade: () => boolean;
+      loadSecondary: (url: string) => Promise<void>;
+      primeSecondary: () => Promise<void>;
+      crossfade: (ms: number) => Promise<void>;
+      currentTime: () => number;
+      duration: () => number;
+      emit: (event: string, payload: unknown) => void;
+    };
+    let finishFade!: () => void;
+
+    vi.spyOn(backend, 'supportsCrossfade').mockReturnValue(true);
+    vi.spyOn(backend, 'loadSecondary').mockResolvedValue(undefined);
+    vi.spyOn(backend, 'primeSecondary').mockResolvedValue(undefined);
+    vi.spyOn(backend, 'currentTime').mockReturnValue(position);
+    vi.spyOn(backend, 'duration').mockReturnValue(200);
+
+    vi.spyOn(backend, 'crossfade').mockImplementation(() => new Promise<void>((resolve) => {
+      finishFade = resolve;
+    }));
+
+    const paused = vi.fn();
+
+    const fade = player.crossfadeTo(TRACK_B as never);
+
+    await vi.waitFor(() => expect(finishFade).toBeTypeOf('function'));
+    backend.emit('play', new Event('play'));
+    player.on('pause', paused);
+
+    backend.emit('pause', new Event('pause'));
+    finishFade();
+    await fade;
+
+    expect(player.playState()).toBe(state);
+    expect(paused).toHaveBeenCalledTimes(pauses);
+  });
+
   it('moves the cursor to the incoming track without loading it again', async () => {
     const player = makePlayer('cf-ended-2');
 
