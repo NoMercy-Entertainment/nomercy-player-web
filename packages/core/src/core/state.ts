@@ -499,6 +499,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
     ttff: 0,
     rebufferRatio: 0,
     avgBitrate: null,
+    presentedFrames: null,
     droppedFrames: null,
     decoderStalls: null,
     joinTime: 0,

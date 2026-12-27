@@ -19,6 +19,7 @@
  * | ttff           | number (firstFrame event)| number            |
  * | rebufferRatio  | number (backend:waiting) | number            |
  * | avgBitrate     | null (not wired)         | null              |
+ * | presentedFrames | number (getVideoPlaybackQuality) | null     |
  * | droppedFrames  | number (getVideoPlaybackQuality) | null      |
  * | decoderStalls  | null (not wired)         | null              |
  * | joinTime       | number (firstFrame event)| number            |
@@ -48,9 +49,11 @@ export interface PlaybackMetrics {
    * tracking in a future instrumentation pass.
    */
   avgBitrate: number | null;
+  /** Video frames of this item that were shown. `null` where nothing counts frames. */
+  presentedFrames: number | null;
   /**
-   * Cumulative dropped video frames reported by `HTMLVideoElement.getVideoPlaybackQuality()`.
-   * `null` on audio-only backends where no video element exists.
+   * Video frames of this item that were dropped, zero again for a new item. `null` on
+   * audio-only backends and in a browser without `getVideoPlaybackQuality()`.
    */
   droppedFrames: number | null;
   /**

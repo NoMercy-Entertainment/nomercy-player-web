@@ -27,6 +27,7 @@ import type {
   IVideoBackend,
   VideoBackendKind,
 } from './adapters/video-backend/IVideoBackend';
+import type { FrameCount } from './player/frameCounter';
 import type { SubtitleChoice } from './player/track-language-memory';
 import type {
   IVideoPlayer,
@@ -50,6 +51,7 @@ import {
   playerCoreMethods,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { Html5VideoBackend } from './adapters/video-backend/html5';
+import { FrameCounter } from './player/frameCounter';
 import { readItemImage } from './player/itemImage';
 import { NextItemWarmup } from './player/next-item-warmup';
 import { normalizeVideoPlaylistItem } from './player/normalize-item';
@@ -250,6 +252,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
       this._applyPosterForRaw(readItemImage(item));
       this._nextItemWarmup.onItemChange(item?.id);
+
+      if (this._backend) {
+        this._recordFrames(this._frameCounter.restart(this._backend.mediaElement()));
+      }
     });
 
     this.on('time', ({ time, duration }) => {
@@ -662,6 +668,14 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** Undo calls for the listeners `_wireBackend` put on the active backend. */
   private _backendUnwire: Array<() => void> = [];
   private _firstFrameEmitted = false;
+  private readonly _frameCounter = new FrameCounter();
+
+  private _recordFrames(count: FrameCount | null): void {
+    if (!count) return;
+
+    this.recordMetric('presentedFrames', count.presented);
+    this.recordMetric('droppedFrames', count.dropped);
+  }
 
   /** Put a backend in front of the active one (cast routing); the returned call puts it back. */
   /** @internal */
@@ -795,17 +809,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       // idempotent per item — it latches internally and resets on each load.
       this._checkItemEndingSoon(currentTime, duration);
 
-      // Poll dropped-frame counter from the media element on every timeupdate.
-      // `getVideoPlaybackQuality()` is only available on HTMLVideoElement and
-      // only when the element has an active source — guard defensively.
-      const videoEl = instance.mediaElement();
-      const quality = typeof videoEl.getVideoPlaybackQuality === 'function'
-        ? videoEl.getVideoPlaybackQuality()
-        : undefined;
-
-      if (quality !== undefined) {
-        this.recordMetric('droppedFrames', quality.droppedVideoFrames);
-      }
+      this._recordFrames(this._frameCounter.read(instance.mediaElement()));
     });
 
     on('loadedmetadata', (data?: { duration: number }) => {

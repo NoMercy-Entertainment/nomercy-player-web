@@ -581,6 +581,7 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
       ttff: 0,
       rebufferRatio: 0,
       avgBitrate: null,
+      presentedFrames: null,
       droppedFrames: null,
       decoderStalls: null,
       joinTime: 0,
