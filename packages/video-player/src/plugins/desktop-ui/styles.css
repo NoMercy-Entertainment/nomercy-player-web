@@ -1173,62 +1173,45 @@
     flex: 1;
   }
 
-  /* ── Portrait playlist: full-viewport overlay ──────────────────────
-     * In portrait the menu-frame expands to fill the available viewport
-     * (inset 0 with bottom clearance for the control bar). The playlist
-     * menu fills that frame vertically. Seasons and episodes stack into a
-     * single scroll column. Touch targets on each card stay ≥ 44px. */
+  /* ── Portrait playlist: a card above the button bar ────────────────
+     * Seasons and episodes stack, and each list scrolls by itself. */
   &[data-orientation='portrait'] {
-    /* Portrait full-viewport ONLY applies when the PLAYLIST sub-menu is
-         * the active one (.is-open). Subtitle / audio / quality / speed / aspect
-         * sub-menus keep their default popover sizing — they were fine.
-         * Menu overlays the bottom bar too (no 56px reserve) for full real estate. */
     .menu-frame:has(.playlist-menu.is-open) {
-      top: 0;
-      right: 0;
-      left: 0;
-      bottom: 0;
-      max-width: 100%;
-      width: 100%;
-      max-height: 100%;
-      height: 100%;
-      border-radius: 0;
+      top: auto;
+      left: 16px;
+      width: auto;
+      max-width: none;
+      max-height: 60%;
     }
 
-    .playlist-menu.is-open {
-      width: 100%;
-      max-height: 100%;
-      border-radius: 0;
-    }
-
-    #playlist-menu.playlist-menu {
-      max-height: 100%;
-      height: 100%;
+    /* The card is as tall as its lists, so nothing inside may ask for all of it. */
+    .menu-frame:has(.playlist-menu.is-open) .menu-content,
+    .menu-frame:has(.playlist-menu.is-open) .sub-menu,
+    .menu-frame:has(.playlist-menu.is-open) #playlist-menu.playlist-menu {
+      flex: 0 1 auto;
+      height: auto;
+      max-height: none;
+      min-height: 0;
+      margin-top: 0;
     }
 
     .playlist-cols {
+      flex: 0 1 auto;
       flex-direction: column;
-      overflow-y: auto;
-      flex: 1;
       min-height: 0;
     }
 
-    .seasons-pane {
-      min-width: 0;
-      flex-basis: auto;
+    .menu-frame:has(.playlist-menu.is-open) .playlist-cols > .seasons-pane {
+      flex: 0 0 auto;
+      max-height: 40%;
       border-right: none;
       border-bottom: 2px solid rgba(107, 114, 128, 0.2);
-      min-height: 0;
-      height: auto;
-      overflow: visible;
-      width: 100%;
     }
 
     .episode-menu {
       min-width: 0;
       min-height: 0;
-      flex: 1;
-      overflow-y: auto;
+      flex: 0 1 auto;
       width: 100%;
     }
 

@@ -204,7 +204,23 @@ export function openSubMenu(
 
   try { menus.frameDialog.show?.(); } catch { /* not supported */ }
 
+  // On opening only, so a repaint leaves the viewer's scrolling alone. After show(),
+  // which moves focus and can scroll the list back.
+  if (id === 'playlist') {
+    showPlayingSeason(menus.panes.playlist);
+  }
+
   bumpActivity();
+}
+
+function showPlayingSeason(pane: HTMLDivElement): void {
+  const list = pane.querySelector<HTMLDivElement>('.playlist-seasons-scroll-container');
+  const row = list?.querySelector<HTMLButtonElement>('.is-active');
+
+  if (!list || !row) return;
+
+  // Not scrollIntoView: that also scrolls the page the player sits in.
+  list.scrollTop += row.getBoundingClientRect().top - list.getBoundingClientRect().top;
 }
 
 /** Close all menus and restart the inactivity timer. */
