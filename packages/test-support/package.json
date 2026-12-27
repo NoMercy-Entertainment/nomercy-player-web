@@ -7,6 +7,7 @@
   "license": "Apache-2.0",
   "exports": {
     "./hls.js": "./src/hls.js.ts",
+    "./variant-ranking.json": "./src/variant-ranking.json",
     "./web-audio": "./src/web-audio.ts",
     "./web-audio-recording": "./src/web-audio-recording.ts"
   }

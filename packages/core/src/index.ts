@@ -136,6 +136,25 @@ export type { DisplayRangeProbe } from './adapters/quality/display-range';
 export { hdrAbrCeiling, hdrDecision, isHdrUnplayable } from './adapters/quality/hdr-policy';
 export type { HdrDecision, HdrOnSdrFallback } from './adapters/quality/hdr-policy';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
+export { browserMediaSupportProbe, VariantCapabilities } from './adapters/quality/variant-capabilities';
+
+export type {
+  MediaSupportProbe,
+  PlaybackAnswer,
+  VariantAnswer,
+  VariantCapabilitiesOptions,
+  VideoVariant,
+} from './adapters/quality/variant-capabilities';
+
+export {
+  adaptationVariants,
+  isSameFamily,
+  playsAsWellAs,
+  rankVariants,
+  startingVariants,
+} from './adapters/quality/variant-ranking';
+
+export type { AnsweredVariant, VariantPane } from './adapters/quality/variant-ranking';
 
 export type {
   IRealtimeChannel,

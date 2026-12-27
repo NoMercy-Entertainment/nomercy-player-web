@@ -615,6 +615,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/nomercy-player-core@workspace:packages/core"
   dependencies:
+    "@nomercy-entertainment/test-support": "workspace:*"
     hls.js: "npm:^1.7.4"
   languageName: unknown
   linkType: soft
