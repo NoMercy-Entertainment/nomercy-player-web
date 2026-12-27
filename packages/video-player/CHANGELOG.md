@@ -1,5 +1,11 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [2.16.4] — 2026-12-28
+
+### Fixed
+
+- In portrait the episode menu of the desktop UI no longer covers the whole player. It is a card above the button bar, the season list and the episodes scroll apart, and the season list opens at the playing season.
+
 ## [2.16.3] — 2026-12-27
 
 ### Fixed
