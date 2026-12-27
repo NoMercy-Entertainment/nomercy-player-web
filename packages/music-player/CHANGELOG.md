@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.11] — 2026-12-28
+
+### Fixed
+
+- The music player uses the same core version as the video player again, 2.16.1. An app with both players installed two cores, and its plugin types no longer matched.
+
 ## [2.12.10] — 2026-12-26
 
 ### Fixed
