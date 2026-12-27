@@ -229,12 +229,12 @@ describe('styled subtitle handoff', () => {
 
     player.on('subtitle', seen);
     player.item(1);
-    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: 0 });
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: 0, itemChange: true });
     expect(player.subtitle()).toMatchObject({ track: { url: '/two.ass' } });
     await player.subtitle(null);
     seen.mockClear();
     player.item(2);
-    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: null });
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: null, itemChange: true });
   });
 });
 

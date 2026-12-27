@@ -153,6 +153,50 @@ describe('nMVideoPlayer subtitle memory', () => {
     expect(storage.dump().get(KEY)).toBeUndefined();
   });
 
+  describe('when the next item starts', () => {
+    async function onSecondItem(pick: number | null, next: SubtitleTrack[]): Promise<void> {
+      const player = new NMVideoPlayer('test').setup({
+        storage,
+        autoPlay: false,
+        playlist: [
+          {
+            id: 'one',
+            url: '/one.mp4',
+            subtitles: [track('a', 'eng', 'full'), track('b', 'eng', 'sdh')],
+          },
+          {
+            id: 'two',
+            url: '/two.mp4',
+            subtitles: next,
+          },
+        ],
+      } as never);
+
+      await player.ready();
+      await player.subtitle(pick);
+      void Promise.resolve(player.item('two')).catch(() => {});
+      await Promise.resolve();
+    }
+
+    it('keeps the pick when the tracks are in another order', async () => {
+      await onSecondItem(1, [track('c', 'eng', 'sdh'), track('d', 'dut', 'full')]);
+
+      expect(JSON.parse(storage.dump().get(KEY) as string)).toMatchObject({ language: 'eng', type: 'sdh' });
+    });
+
+    it('keeps the pick when the item has no subtitles', async () => {
+      await onSecondItem(1, []);
+
+      expect(storage.dump().get(KEY)).not.toBe('off');
+    });
+
+    it('keeps subtitles off', async () => {
+      await onSecondItem(null, [track('c', 'eng', 'full')]);
+
+      expect(storage.dump().get(KEY)).toBe('off');
+    });
+  });
+
   it('saves the pick the viewer makes', async () => {
     const player = await probe();
 

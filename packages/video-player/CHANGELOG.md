@@ -1,5 +1,11 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [2.16.3] — 2026-12-27
+
+### Fixed
+
+- The subtitle track the viewer picked stays the choice when the next item starts. Since 2.15.0 the player could save another track, another language or "off" in its place.
+
 ## [2.16.2] — 2026-12-25
 
 ### Fixed

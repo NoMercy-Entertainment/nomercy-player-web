@@ -403,7 +403,8 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   // to re-fetch via the getter.
 
   subtitleStyle: SubtitleStyle;
-  subtitle: { track: number | null };
+  /** `itemChange` is set when a new item started, so nobody picked this track. */
+  subtitle: { track: number | null; itemChange?: true };
 
   /**
    * Fires before `subtitle(idx)` changes the active subtitle track.

@@ -298,9 +298,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this.languageMemory.rememberAudio(this.audioTracks()[id]?.language);
     });
 
-    this.on('subtitle', ({ track }) => {
-      // A pick _applyDefaultTracks makes is the player's, not the viewer's.
-      if (this._selectingDefaults) return;
+    this.on('subtitle', ({ track, itemChange }) => {
+      // Neither a default nor the old index on a new item is the viewer's pick.
+      if (this._selectingDefaults || itemChange) return;
 
       this.languageMemory.rememberSubtitle(
         track === null

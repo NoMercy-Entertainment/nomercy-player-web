@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.16.1] — 2026-12-27
+
+### Added
+
+- The `subtitle` event has `itemChange: true` when it fires because a new item started. Use it to tell that apart from a track somebody picked.
+
 ## [2.16.0] — 2026-12-24
 
 ### Added

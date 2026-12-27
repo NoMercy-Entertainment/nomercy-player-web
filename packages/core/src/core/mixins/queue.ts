@@ -131,6 +131,7 @@ function _wireQueue(self: Internals): void {
         track: data.item
           ? self.subtitle()?.index ?? null
           : null,
+        itemChange: true,
       });
     }
 
