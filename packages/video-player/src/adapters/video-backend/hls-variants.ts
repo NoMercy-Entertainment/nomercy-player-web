@@ -1,0 +1,298 @@
+// -----------------------------------------------------------------------------
+//  Copyright (c) NoMercy Entertainment
+//
+//  Licensed under the Apache License, Version 2.0. See LICENSE for details.
+//
+//  SPDX-License-Identifier: Apache-2.0
+// -----------------------------------------------------------------------------
+
+import type {
+  AnsweredVariant,
+  QualityLevel,
+  VariantAnswer,
+  VariantPane,
+  VideoVariant,
+} from '@nomercy-entertainment/nomercy-player-core';
+import type { AbrController } from 'hls.js';
+import type { PrefetchFragment } from './hls-seek-prefetch';
+import {
+  adaptationVariants,
+  isSameFamily,
+  rankVariants,
+  startingVariants,
+  VariantCapabilities,
+} from '@nomercy-entertainment/nomercy-player-core';
+
+const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
+const SOUND_CODEC = /^(?:mp4a|ac-[34]|ec-3|opus|flac|dts)/i;
+
+const NO_ANSWER = {
+  picture: 'unknown',
+  sound: 'unknown',
+} as const satisfies VariantAnswer;
+
+interface HlsLevelHealth {
+  loadError?: number;
+  fragmentError?: number;
+}
+
+export interface HlsLevel extends HlsLevelHealth {
+  /** Absolute URL of the level's playlist. */
+  uri?: string;
+  attrs?: { CODECS?: string; 'VIDEO-RANGE'?: string };
+  bitrate?: number;
+  height?: number;
+  width?: number;
+  frameRate?: number;
+  name?: string;
+  /** Parsed playlist; present once hls.js has loaded this level. */
+  details?: { fragments?: PrefetchFragment[] };
+  /** hls.js skips a level with `smooth: false`, and asks the browser itself without this. */
+  supportedResult?: {
+    supported: boolean;
+    configurations: readonly MediaDecodingConfiguration[];
+    decodingInfoResults: readonly MediaCapabilitiesInfo[];
+  };
+}
+
+/** The part of hls.js that chooses levels. */
+export interface HlsLevelChoice {
+  levels: HlsLevel[];
+  /**
+   * Level being loaded right now, known earlier than `currentLevel`. Setting it to -1
+   * gives the choice back to hls.js and leaves the buffer alone.
+   */
+  loadLevel: number;
+  /** Switches at the next fragment and holds that level; -1 gives the choice back. */
+  nextLevel: number;
+  /** Level hls.js takes for the next fragment by itself; a set value holds for one. */
+  nextAutoLevel?: number;
+  /** Highest level hls.js may choose by itself; -1 is uncapped. */
+  autoLevelCapping: number;
+  /** `false` while a level picked by hand is held. */
+  autoLevelEnabled?: boolean;
+  /** Bits per second: measured, or `abrEwmaDefaultEstimate` until then. */
+  bandwidthEstimate?: number;
+  abrEwmaDefaultEstimate?: number;
+}
+
+/** What hls.js measured on this connection; `undefined` while it only has its default. */
+export function measuredBandwidth(hls: HlsLevelChoice): number | undefined {
+  const { bandwidthEstimate, abrEwmaDefaultEstimate } = hls;
+
+  return bandwidthEstimate && bandwidthEstimate !== abrEwmaDefaultEstimate
+    ? bandwidthEstimate
+    : undefined;
+}
+
+function transferFunctionOf(level: HlsLevel): TransferFunction {
+  switch (level.attrs?.['VIDEO-RANGE']?.toUpperCase()) {
+    case 'PQ':
+      return 'pq';
+    case 'HLG':
+      return 'hlg';
+    default:
+      return 'srgb';
+  }
+}
+
+export function toQualityLevel(level: HlsLevel, index: number): QualityLevel {
+  return {
+    bitrate: level.bitrate ?? 0,
+    ...(typeof level.height === 'number'
+      ? { height: level.height }
+      : {}),
+    ...(typeof level.width === 'number'
+      ? { width: level.width }
+      : {}),
+    label: level.name ?? `${level.height ?? '?'}p`,
+    index,
+    dynamicRange: transferFunctionOf(level) === 'srgb'
+      ? 'sdr'
+      : 'hdr',
+  };
+}
+
+function toVideoVariant(level: HlsLevel, index: number): VideoVariant {
+  const codecs = (level.attrs?.CODECS ?? '').split(',').map((codec) => codec.trim());
+  const videoCodec = codecs.find((codec) => VIDEO_CODEC.test(codec));
+
+  return {
+    ...toQualityLevel(level, index),
+    ...(videoCodec
+      ? { videoCodec }
+      : {}),
+    ...(level.frameRate
+      ? { frameRate: level.frameRate }
+      : {}),
+    soundCodecs: codecs.filter((codec) => SOUND_CODEC.test(codec)),
+    transferFunction: transferFunctionOf(level),
+  };
+}
+
+function isUnanswered(variant: AnsweredVariant): boolean {
+  return variant.answer.picture === 'unknown' && variant.answer.sound === 'unknown';
+}
+
+/** The best variant that fits `bandwidth`, or the smallest when none does. */
+function fittingVariant(
+  variants: ReadonlyArray<AnsweredVariant>,
+  bandwidth: number,
+): AnsweredVariant | undefined {
+  const [smallest] = [...variants].sort((first, second) => first.bitrate - second.bitrate);
+
+  return variants.find((variant) => variant.bitrate <= bandwidth) ?? smallest;
+}
+
+/** The last index at the best height, so no codec or frame rate at that height is cut off. */
+function cappingFor(levels: ReadonlyArray<HlsLevel>, best: AnsweredVariant): number {
+  const bestHeight = best.height ?? Infinity;
+  const fits = levels.map((level) => (level.height ?? 0) <= bestHeight);
+  const highest = fits.lastIndexOf(true);
+
+  return highest === levels.length - 1
+    ? -1
+    : highest;
+}
+
+/** Knows what this device answers per hls.js level, and keeps hls.js inside the best family. */
+export class HlsVariants {
+  private readonly _capabilities = new VariantCapabilities();
+  private readonly _answers = new WeakMap<HlsLevel, VariantAnswer>();
+  private _chosen: AnsweredVariant[] = [];
+  private _isChosenForHdr = false;
+
+  /** A new source chooses its family again. */
+  reset(): void {
+    this._chosen = [];
+  }
+
+  async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {
+    await Promise.all(levels.map(async (level, index) => {
+      const answer = await this._capabilities.ask(toVideoVariant(level, index));
+
+      this._answers.set(level, answer);
+    }));
+  }
+
+  isRefused(level: HlsLevel): boolean {
+    return this._answers.get(level)?.picture === 'no';
+  }
+
+  /**
+   * Points hls.js at the variants it may switch between. Codec and range stay the same
+   * until the screen changes. `false` when the browser could answer nothing.
+   */
+  steer(hls: HlsLevelChoice, pane: VariantPane, bandwidth: number | undefined): boolean {
+    const answered = hls.levels.map((level, index) => ({
+      ...toVideoVariant(level, index),
+      answer: this._answers.get(level) ?? NO_ANSWER,
+    }));
+
+    if (answered.every(isUnanswered))
+      return false;
+
+    this._chosen = this._choose(answered, pane, bandwidth);
+    this._isChosenForHdr = pane.hdr;
+    const [best] = this._chosen;
+
+    if (!best)
+      return false;
+
+    this._markLevels(hls.levels);
+    hls.autoLevelCapping = cappingFor(hls.levels, best);
+    this._leaveOtherFamily(hls, answered[hls.loadLevel], best);
+
+    return true;
+  }
+
+  /** The level to start on; `undefined` leaves it to hls.js. */
+  startLevel(warmedLevel: number, bandwidth: number): number | undefined {
+    return this._isChosen(warmedLevel)
+      ? warmedLevel
+      : fittingVariant(this._chosen, bandwidth)?.index;
+  }
+
+  /** `level` when hls.js may take it by itself, else the best level that fits. */
+  allowedLevel(level: number, levels: ReadonlyArray<HlsLevelHealth>, bandwidth: number): number {
+    if (level < 0 || this._isChosen(level))
+      return level;
+
+    // hls.js also leaves the family when its levels fail to load, and then it is right.
+    const working = this._chosen.filter(({ index }) =>
+      !levels[index]?.loadError && !levels[index]?.fragmentError);
+
+    return fittingVariant(working, bandwidth)?.index ?? level;
+  }
+
+  private _isChosen(index: number): boolean {
+    return this._chosen.some((variant) => variant.index === index);
+  }
+
+  private _choose(
+    answered: ReadonlyArray<AnsweredVariant>,
+    pane: VariantPane,
+    bandwidth: number | undefined,
+  ): AnsweredVariant[] {
+    const ranked = rankVariants(answered, pane);
+    const [current] = this._chosen;
+    const kept = current && this._isChosenForHdr === pane.hdr
+      ? ranked.filter((variant) => isSameFamily(variant, current))
+      : [];
+
+    return kept.length > 0
+      ? adaptationVariants(kept)
+      : startingVariants(ranked, bandwidth);
+  }
+
+  private _markLevels(levels: ReadonlyArray<HlsLevel>): void {
+    levels.forEach((level, index) => {
+      level.supportedResult = {
+        supported: true,
+        configurations: [],
+        decodingInfoResults: [{
+          supported: true,
+          powerEfficient: true,
+          smooth: this._isChosen(index),
+        }],
+      };
+    });
+  }
+
+  private _leaveOtherFamily(
+    hls: HlsLevelChoice,
+    loading: AnsweredVariant | undefined,
+    best: AnsweredVariant,
+  ): void {
+    const isPickedByViewer = hls.autoLevelEnabled === false;
+
+    if (!loading || isPickedByViewer || isSameFamily(loading, best)) return;
+
+    const next = fittingVariant(this._chosen, hls.bandwidthEstimate ?? 0) ?? best;
+
+    // Setting nextLevel holds that level like a pick; loadLevel gives the choice back.
+    hls.nextLevel = next.index;
+    hls.nextAutoLevel = next.index;
+    hls.loadLevel = -1;
+  }
+}
+
+/** Wraps the level choice of hls.js, which falls back to index 0 even when that is refused. */
+export function createFamilyAbrController(
+  Base: typeof AbrController,
+  variants: HlsVariants,
+): typeof AbrController {
+  return class FamilyAbrController extends Base {
+    override get nextAutoLevel(): number {
+      const level = super.nextAutoLevel;
+
+      return level < 0
+        ? level
+        : variants.allowedLevel(level, this.hls.levels, this.hls.bandwidthEstimate);
+    }
+
+    override set nextAutoLevel(level: number) {
+      super.nextAutoLevel = level;
+    }
+  };
+}

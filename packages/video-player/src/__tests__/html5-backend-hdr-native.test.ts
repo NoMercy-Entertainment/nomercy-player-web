@@ -89,7 +89,10 @@ vi.mock('hls.js', () => {
       MEDIA_ERROR: 'mediaError',
     };
 
-    constructor(config?: Record<string, unknown>) {
+    config: Record<string, unknown>;
+
+    constructor(config: Record<string, unknown> = {}) {
+      this.config = { ...config };
       _hlsRegistry.lastConfig = config;
       _hlsRegistry.lastInstance = this as unknown as FakeHlsInstance;
     }

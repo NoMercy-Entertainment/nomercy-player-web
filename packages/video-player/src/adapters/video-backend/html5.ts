@@ -13,8 +13,10 @@ import type {
   QualityLevel,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
+import type { AbrController } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { PrefetchFragment } from './hls-seek-prefetch';
+import type { HlsLevelChoice } from './hls-variants';
 import type { HlsLoaderConstructor } from './hls-warm-cache';
 import type {
   BackendEventPayload,
@@ -44,6 +46,12 @@ import {
 } from '@nomercy-entertainment/nomercy-player-core';
 import { drainCaptionCache } from './hls-caption-drain';
 import { SeekPrefetch } from './hls-seek-prefetch';
+import {
+  createFamilyAbrController,
+  HlsVariants,
+  measuredBandwidth,
+  toQualityLevel,
+} from './hls-variants';
 import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
 import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
@@ -57,20 +65,6 @@ const DEFAULT_LIVE_FORWARD_BUFFER = 12;
 const STANDBY_BUFFER_SECONDS = 12;
 /** A standby this close to the seek target already shows it. */
 const STANDBY_LANDED_SECONDS = 0.1;
-const VIDEO_CODEC_RE = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
-
-interface HlsLevel {
-  /** Absolute URL of the level's playlist. */
-  uri?: string;
-  attrs?: { CODECS?: string; 'VIDEO-RANGE'?: string };
-  bitrate?: number;
-  height?: number;
-  width?: number;
-  frameRate?: number;
-  name?: string;
-  /** Parsed playlist; present once hls.js has loaded this level. */
-  details?: { fragments?: PrefetchFragment[] };
-}
 
 interface HlsAudioTrack {
   lang?: string;
@@ -90,7 +84,7 @@ interface HlsSubtitleTrack {
 interface HlsConstructor {
   new(config?: Record<string, unknown>): HlsInstance;
   isSupported?(): boolean;
-  DefaultConfig?: { loader?: HlsLoaderConstructor };
+  DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: Record<
     'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
     'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
@@ -99,60 +93,28 @@ interface HlsConstructor {
   ErrorTypes: Record<string, string>;
 }
 
-interface HlsInstance {
-  /** The live config; hls.js reads these two on every use, so a change takes effect at once. */
-  config: { maxBufferLength?: number; maxLiveSyncPlaybackRate?: number };
-  levels: HlsLevel[];
+interface HlsInstance extends HlsLevelChoice {
+  /** The live config; hls.js reads these on every use, so a change takes effect at once. */
+  config: {
+    maxBufferLength?: number;
+    maxLiveSyncPlaybackRate?: number;
+    autoStartLoad?: boolean;
+    startPosition?: number;
+  };
   audioTracks: HlsAudioTrack[];
   subtitleTracks: HlsSubtitleTrack[];
   audioTrack: number;
   subtitleTrack: number;
   currentLevel: number;
-  /** Level the first fragment is fetched from; write it from `MANIFEST_PARSED`. */
+  /** Level the first fragment is fetched from; write it before `startLoad`. */
   startLevel: number;
-  /**
-   * Level being loaded right now. Populated earlier than `currentLevel`
-   *  (set when ABR picks; `currentLevel` only updates after the fragment
-   *  finishes loading). Used as a fallback for `currentLevel === -1`.
-   */
-  loadLevel: number;
-  /**
-   * Forces the next segment fetch to the given level index regardless of
-   * what ABR would have chosen. Setting to `-1` returns to ABR control.
-   * Used for HDR → SDR emergency switching when the display changes.
-   */
-  nextLevel: number;
-  /**
-   * Caps the maximum level ABR is allowed to auto-select. `-1` means
-   * uncapped (all levels eligible). Used to restrict ABR to SDR-only
-   * levels when the active display cannot render HDR.
-   *
-   * Note: when HDR and SDR levels are interleaved by index (e.g. Cosmos
-   * Laundromat: 0=SDR-2M, 1=HDR-2M, 2=SDR-4M, …), capping by max index
-   * alone is insufficient. `_applyAbrConstraints` supplements this with a
-   * `nextLevel` force-switch when the current level is an HDR variant.
-   *
-   * Written from exactly one place, `_applyAbrConstraints`, which merges the
-   * dynamic-range ceiling and the pane-size ceiling before it assigns. Two
-   * writers would race on the first resize.
-   */
-  autoLevelCapping: number;
-
-  /**
-   * hls.js's own EWMA throughput estimate, in bits per second. Recomputed
-   * on every fragment load (`abr-controller`'s fast/slow EWMA blend).
-   * Populated from `abrEwmaDefaultEstimate` before the first fragment
-   * lands, so it is always a number once the instance exists — never
-   * `undefined` mid-stream.
-   */
-  bandwidthEstimate?: number;
 
   on(event: string, fn: (event: string, data: any) => void): void;
   attachMedia(el: HTMLVideoElement): void;
   loadSource(url: string): void;
   detachMedia(): void;
   destroy(): void;
-  startLoad(): void;
+  startLoad(startPosition?: number): void;
   stopLoad(): void;
   recoverMediaError(): void;
 }
@@ -212,11 +174,9 @@ export class Html5VideoBackend
    */
   private cueChangeHandler: (() => void) | null = null;
 
-  /**
-   * Codec → supported flag. Populated asynchronously after MANIFEST_PARSED.
-   *  Keys are CODECS attribute strings from HLS level attributes.
-   */
-  private _capabilityCache = new Map<string, boolean>();
+  private readonly _variants = new HlsVariants();
+  /** Bits per second the last hls.js instance measured; a new one starts without. */
+  private _lastBandwidth: number | undefined;
 
   // ── HLS error-recovery state ──
   /**
@@ -381,11 +341,8 @@ export class Html5VideoBackend
     // Without this, every load() leaks an Hls that keeps polling segment 0
     // against the same media element — symptom: thousands of identical
     // fragment requests after a single playlist switch.
-    if (this.hls) {
-      destroyHlsInstance(this.hls);
-      this.hls = undefined;
-      this.hlsInstance = undefined;
-    }
+    this._destroyHls();
+    this._variants.reset();
 
     // Clear cues from every existing TextTrack on the element. The
     // HTML5 textTracks list survives `src` changes — HLS.js / native
@@ -476,15 +433,10 @@ export class Html5VideoBackend
         });
       }
 
-      const BaseLoader = Hls.DefaultConfig?.loader;
-      const warmLoader = BaseLoader
-        ? createWarmLoader(BaseLoader, this._seekPrefetch.entries)
-        : undefined;
       const hlsInstance: HlsInstance = new Hls({
-        ...(warmLoader
-          ? { loader: warmLoader }
-          : {}),
-        autoStartLoad: true,
+        ...this._hlsControllers(Hls),
+        // Loading starts in _startOnBestVariant, once the device answered for each variant.
+        autoStartLoad: false,
         enableWorker: true,
         lowLatencyMode: this._maxCatchUpRate() > 1,
         liveSyncDuration: this._liveSync.targetLatency ?? DEFAULT_LIVE_TARGET_LATENCY,
@@ -536,19 +488,64 @@ export class Html5VideoBackend
     });
   }
 
+  /** The loader and level choice every hls.js instance of this backend runs with. */
+  private _hlsControllers(Hls: HlsConstructor): Record<string, unknown> {
+    const { loader, abrController } = Hls.DefaultConfig ?? {};
+
+    return {
+      ...(loader
+        ? { loader: createWarmLoader(loader, this._seekPrefetch.entries) }
+        : {}),
+      ...(abrController
+        ? { abrController: createFamilyAbrController(abrController, this._variants) }
+        : {}),
+    };
+  }
+
+  private _destroyHls(): void {
+    if (!this.hls) return;
+
+    this._lastBandwidth = this._bandwidth();
+    destroyHlsInstance(this.hls);
+    this.hls = undefined;
+    this.hlsInstance = undefined;
+  }
+
+  /** Measured on this connection, by this hls.js instance or the one before it. */
+  private _bandwidth(): number | undefined {
+    return (this.hls && measuredBandwidth(this.hls)) ?? this._lastBandwidth;
+  }
+
+  private async _startOnBestVariant(
+    hls: HlsInstance,
+    warmedLevelUrl: string | undefined,
+  ): Promise<void> {
+    await this._prepareLevels(hls);
+
+    if (this.hls !== hls) return;
+
+    // The warmed level has its playlist and segments in memory.
+    const warmedLevel = warmedLevelUrl
+      ? hls.levels.findIndex((level) => level.uri === warmedLevelUrl)
+      : -1;
+    const bandwidth = this._bandwidth() ?? hls.bandwidthEstimate ?? 0;
+    const startLevel = this._variants.startLevel(warmedLevel, bandwidth) ?? warmedLevel;
+
+    if (startLevel >= 0 && hls.autoLevelEnabled !== false) {
+      hls.startLevel = startLevel;
+    }
+
+    // hls.js reads this again when the media element is attached anew.
+    hls.config.autoStartLoad = true;
+    hls.startLoad(hls.config.startPosition);
+  }
+
   /** Listen to the hls.js events that feed the backend's own events. Runs for the playing instance, never the standby. */
   private _wireHls(Hls: HlsConstructor, hlsInstance: HlsInstance, warmedLevelUrl: string | undefined): void {
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
       performance.mark('nm:backend:manifest-parsed');
-      this._emitHlsTrackLists();
-      // Start on the level that was warmed so its playlist and segments are the ones served from memory.
-      const warmedLevel = warmedLevelUrl
-        ? hlsInstance.levels.findIndex((level) => level.uri === warmedLevelUrl)
-        : -1;
-
-      if (warmedLevel >= 0) {
-        hlsInstance.startLevel = warmedLevel;
-      }
+      this._emitAudioTracks();
+      void this._startOnBestVariant(hlsInstance, warmedLevelUrl);
     });
 
     // hls.js fills its audio list after the manifest parse, then fires this.
@@ -767,14 +764,12 @@ export class Html5VideoBackend
   }
 
   private _createStandbyHls(Hls: HlsConstructor, startPosition: number): HlsInstance {
-    const BaseLoader = Hls.DefaultConfig?.loader;
-    const warmLoader = BaseLoader
-      ? createWarmLoader(BaseLoader, this._seekPrefetch.entries)
-      : undefined;
+    const playingLevel = this.currentLevel();
 
     return new Hls({
-      ...(warmLoader
-        ? { loader: warmLoader }
+      ...this._hlsControllers(Hls),
+      ...(playingLevel >= 0
+        ? { startLevel: playingLevel }
         : {}),
       autoStartLoad: true,
       enableWorker: true,
@@ -804,7 +799,6 @@ export class Html5VideoBackend
       return false;
 
     const old = this.element;
-    const oldHls = this.hls;
     const wasPlaying = !old.paused && !old.ended;
     const next = handOver.element;
 
@@ -825,9 +819,7 @@ export class Html5VideoBackend
     old.pause();
     old.before(next);
 
-    if (oldHls) {
-      destroyHlsInstance(oldHls);
-    }
+    this._destroyHls();
 
     resetMediaElement(old);
     old.remove();
@@ -840,7 +832,7 @@ export class Html5VideoBackend
     this._wireHls(Hls, handOver.hls, undefined);
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
     this._attachHlsLevelSwitchedHandler(Hls);
-    this._emitHlsTrackLists();
+    void this._prepareLevels(handOver.hls);
     this._emitAudioTracks();
     this.emit('elementswap', { element: next });
 
@@ -867,12 +859,7 @@ export class Html5VideoBackend
     // again via `setSubtitleTrack`.
     this.detachActiveTextTrack();
 
-    if (this.hls) {
-      destroyHlsInstance(this.hls);
-      this.hls = undefined;
-      this.hlsInstance = undefined;
-    }
-
+    this._destroyHls();
     this._destroyCustomSource();
     resetMediaElement(this.element);
     this.currentUrl = undefined;
@@ -1280,28 +1267,10 @@ export class Html5VideoBackend
 
     type QL = QualityLevel & { supported: boolean };
 
-    const all: QL[] = this.hls.levels.map((level, index) => {
-      const codec: string = level.attrs?.CODECS ?? '';
-      const cached = this._capabilityCache.get(codec);
-      const videoRange: string = (level.attrs?.['VIDEO-RANGE'] ?? '').toUpperCase();
-      const dynamicRange: 'sdr' | 'hdr' = (videoRange === 'PQ' || videoRange === 'HLG')
-        ? 'hdr'
-        : 'sdr';
-
-      return {
-        bitrate: level.bitrate ?? 0,
-        ...(typeof level.height === 'number'
-          ? { height: level.height }
-          : {}),
-        ...(typeof level.width === 'number'
-          ? { width: level.width }
-          : {}),
-        label: level.name ?? `${level.height ?? '?'}p`,
-        index,
-        supported: cached ?? true,
-        dynamicRange,
-      };
-    });
+    const all: QL[] = this.hls.levels.map((level, index) => ({
+      ...toQualityLevel(level, index),
+      supported: !this._variants.isRefused(level),
+    }));
 
     if (opts?.includeUnsupported)
       return all;
@@ -1310,50 +1279,7 @@ export class Html5VideoBackend
   }
 
   private async _probeCodecCapabilities(): Promise<void> {
-    if (!this.hls?.levels?.length) return;
-
-    if (typeof navigator?.mediaCapabilities?.decodingInfo !== 'function') return;
-
-    const seen = new Set<string>();
-
-    for (const level of this.hls.levels) {
-      const codec: string = level.attrs?.CODECS ?? '';
-
-      if (!codec || seen.has(codec) || this._capabilityCache.has(codec)) continue;
-
-      seen.add(codec);
-
-      // A video contentType may not list the audio codec of a muxed CODECS value, or decodingInfo reports it unsupported.
-      const videoCodec = codec.split(',').map((part) => part.trim())
-        .find((part) => VIDEO_CODEC_RE.test(part));
-
-      if (!videoCodec) {
-        this._capabilityCache.set(codec, true);
-        continue;
-      }
-
-      const height: number = level.height ?? 1080;
-      const width: number = level.width ?? 1920;
-      const bitrate: number = level.bitrate ?? 4_000_000;
-      const framerate: number = level.frameRate ?? 30;
-
-      try {
-        const result = await navigator.mediaCapabilities.decodingInfo({
-          type: 'media-source',
-          video: {
-            contentType: `video/mp4; codecs="${videoCodec}"`,
-            width,
-            height,
-            bitrate,
-            framerate,
-          },
-        });
-
-        this._capabilityCache.set(codec, result.supported);
-      } catch {
-        this._capabilityCache.set(codec, true);
-      }
-    }
+    await this._variants.ask(this.hls?.levels ?? []);
   }
 
   setQuality(idx: number | 'auto'): void {
@@ -1859,12 +1785,7 @@ export class Html5VideoBackend
         // the reload resumes where the error hit, not at 0.
         const resumeAt = this.element.currentTime;
 
-        if (this.hls) {
-          destroyHlsInstance(this.hls);
-        }
-
-        this.hls = undefined;
-        this.hlsInstance = undefined;
+        this._destroyHls();
 
         // Re-attach via the existing load path. If load() throws, escalate.
         this.load(url, resumeAt > 0
@@ -1891,26 +1812,20 @@ export class Html5VideoBackend
   }
 
   /**
-   * Emit `levels` and `audioTracks` backend events from the current HLS
-   * instance's live lists. Called after every `MANIFEST_PARSED` event so
-   * overlay plugins can update button visibility without polling.
-   *
-   * Also builds the per-level HDR classification table and immediately
-   * applies the ABR constraints for the current display and pane size.
+   * Ask the device about every level of `hls`, then point its automatic choice at
+   * the best ones and emit `levels`. Runs once per hls.js instance.
    */
-  private _emitHlsTrackLists(): void {
-    if (!this.hls) return;
-
+  private async _prepareLevels(hls: HlsInstance): Promise<void> {
     this._classifyHdrLevels();
-    this._applyAbrConstraints(this._displayHdr);
+    await this._probeCodecCapabilities();
 
-    void this._probeCodecCapabilities().then(() => {
-      const levels = this.qualityLevels();
+    if (this.hls === hls) {
+      this._applyAbrConstraints(this._displayHdr);
+    }
+  }
 
-      this.emit('levels', { levels });
-    });
-
-    this._emitAudioTracks();
+  private _emitLevels(): void {
+    this.emit('levels', { levels: this.qualityLevels() });
   }
 
   private _emitAudioTracks(): void {
@@ -2021,9 +1936,8 @@ export class Html5VideoBackend
   }
 
   /**
-   * Constrain HLS.js ABR to what this display and this pane can actually show,
-   * per `hdrDecision` and `sizeAbrCeiling` — the oracles both native ports
-   * mirror. The only writer of `autoLevelCapping`.
+   * Constrain HLS.js ABR to what this display and this pane can show. `HlsVariants`
+   * does it when the browser answers; the rest here is for one that cannot.
    *
    * The pane ceiling applies on every branch, including the ones with no
    * dynamic-range cap to make: an SDR item in a 740px player is the ordinary
@@ -2072,6 +1986,17 @@ export class Html5VideoBackend
     // HDR→SDR tone-map during decode — a platform fact, not unfinished work.
     const backendCanToneMap = false;
     const decision = hdrDecision(levels, displayHdr, backendCanToneMap, this._hdrOnSdrFallback ?? 'play');
+    const screen = {
+      ...pane,
+      hdr: displayHdr,
+    };
+
+    if (decision.kind !== 'refuse' &&
+      this._variants.steer(this.hls, screen, this._bandwidth())) {
+      this._emitLevels();
+
+      return;
+    }
 
     switch (decision.kind) {
       case 'as-is': {
@@ -2139,11 +2064,7 @@ export class Html5VideoBackend
 
     // Re-emit the level list so overlay plugins can update their menus
     // to show or hide HDR variants without waiting for the next user action.
-    void this._probeCodecCapabilities().then(() => {
-      const levels = this.qualityLevels();
-
-      this.emit('levels', { levels });
-    });
+    this._emitLevels();
   }
 
   /** Called by the matchMedia listener when the display's HDR capability changes. */
