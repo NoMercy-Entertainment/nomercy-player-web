@@ -63,6 +63,9 @@ export function switchReason(from: AnsweredVariant, to: AnsweredVariant): Verdic
   if (oldPicture && isLoadReason(oldPicture.reason))
     return oldPicture;
 
+  if (oldPicture?.reason === 'measured_dropped_frames' && to.bitrate < from.bitrate)
+    return oldPicture;
+
   if (oldLine?.answer === 'no' && to.bitrate < from.bitrate)
     return oldLine;
 

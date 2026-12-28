@@ -428,6 +428,27 @@ export function measuredVerdict(measured: MeasuredResult, video: VideoFacts): Ve
   }
 }
 
+export function soundlessVerdict(sound: SoundFacts | undefined, atSeconds: number): Verdict {
+  return {
+    answer: 'no',
+    scope: 'combination',
+    reason: 'measured_no_sound',
+    values: {
+      codec: sound?.codec ?? null,
+      ...(sound?.version
+        ? { version: sound.version }
+        : {}),
+      ...(sound?.channels
+        ? { channels: sound.channels }
+        : {}),
+    },
+    proof: {
+      kind: 'measured',
+      atSeconds,
+    },
+  };
+}
+
 /** Gives one verdict per part of a source, from what the host answers and playback showed. */
 export class SourceJudge {
   private readonly _questions: HostQuestions;
@@ -542,24 +563,7 @@ export class SourceJudge {
   ): Verdict {
     const sound = tracks.find(({ language }) => language === soundLanguage) ?? tracks[0];
 
-    return {
-      answer: 'no',
-      scope: 'combination',
-      reason: 'measured_no_sound',
-      values: {
-        codec: sound?.codec ?? null,
-        ...(sound?.version
-          ? { version: sound.version }
-          : {}),
-        ...(sound?.channels
-          ? { channels: sound.channels }
-          : {}),
-      },
-      proof: {
-        kind: 'measured',
-        atSeconds,
-      },
-    };
+    return soundlessVerdict(sound, atSeconds);
   }
 
   private async _hears(

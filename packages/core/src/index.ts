@@ -141,9 +141,13 @@ export type { MeasuredMemoryOptions } from './adapters/quality/measured-memory';
 export type { NamedVerdicts, PlaybackCapabilities } from './adapters/quality/playback-capabilities';
 export { browserMediaSupportProbe, browserPlaybackHost } from './adapters/quality/playback-host';
 export type { MediaSupportProbe, PlaybackHost } from './adapters/quality/playback-host';
+export { PlaybackWatch } from './adapters/quality/playback-watch';
+export type { PlaybackSample } from './adapters/quality/playback-watch';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
 export { refusalOf, switchReason } from './adapters/quality/source-events';
 export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
+export { explanationOf, failureRefusal } from './adapters/quality/source-failure';
+export type { SourceFailure } from './adapters/quality/source-failure';
 export { DEFAULT_LOAD_SIZE_LIMIT, measuredVerdict, SourceJudge } from './adapters/quality/source-judge';
 export type { JudgedVerdicts, MeasuredResult } from './adapters/quality/source-judge';
 
@@ -157,6 +161,7 @@ export type {
 } from './adapters/quality/source-offer';
 
 export { isUnplayable } from './adapters/quality/source-ranking';
+
 export { VariantCapabilities, variantSource } from './adapters/quality/variant-capabilities';
 
 export type {
@@ -231,6 +236,7 @@ export type {
 export { StreamRegistry } from './adapters/stream/registry';
 
 export { buildSubtitleFragment } from './adapters/subtitle-renderer/dom';
+
 export { createNetworkTranslationLoader } from './adapters/translator/loaders/translation-loader';
 
 export type {
@@ -241,6 +247,7 @@ export type {
 export { translationsFromGlob } from './adapters/translator/loaders/translations-glob';
 
 export type { GlobModule } from './adapters/translator/loaders/translations-glob';
+
 // Translator (i18n engine — swap for i18next / FormatJS / custom)
 export { DefaultTranslator } from './adapters/translator/translator';
 
@@ -279,29 +286,29 @@ export {
 } from './base-player';
 
 export { claimPlayerInstance } from './base-player';
+
 export type { PlayerCtorResolution, PlayerMountTarget } from './base-player';
 export { preloadStrategyMethods } from './base-player';
-
 // URL-param auth helper for non-HLS / native-HLS-fallback element.src paths
 export { appendAuthTokenParam } from './core/append-auth-token-param';
+
 // Auth-aware fetch (shared between Plugin.fetch and the player core's setup-time loads)
 export { authFetch, isAuthError, isNetworkError } from './core/auth-fetch';
-
 export type { AuthFetchOptions } from './core/auth-fetch';
+
 // Malformed-chapter safety net — gap-fills a Chapter[] against a known duration
 export { CHAPTER_GAP_EPSILON_SECONDS, fillChapterGaps } from './core/chapters/fill-gaps';
-
 export type { ChapterGapFillResult } from './core/chapters/fill-gaps';
+
 // Mixin + factory
 export { composeMixins } from './core/compose';
 export { mergeConfig } from './core/config-merge';
 // Cues
 export { createCueList, createMutableCueList } from './core/cues/cue';
 export type { Cue, CueList, MutableCueList } from './core/cues/cue';
-
 export { CueTracker } from './core/cues/tracker';
-export type { CueTrackerOptions } from './core/cues/tracker';
 
+export type { CueTrackerOptions } from './core/cues/tracker';
 // Shared cancellable-event dispatcher (used by both kit transport mixins and Plugin.dispatchBefore)
 export { runDispatchBefore } from './core/dispatch';
 
@@ -324,6 +331,7 @@ export { normalizeLanguage } from './core/mixins/sidecar-util';
 
 // Plugin runtime
 export type { ComposedPlayerMethods } from './core/player-surface';
+
 export { Plugin, PluginThrow } from './core/plugin';
 
 export type {
@@ -336,14 +344,15 @@ export type {
 } from './core/plugin';
 
 export { buildResolvedUrl, joinPrefix } from './core/resolved-url';
+
 // Title-token interpolation engine (generic %<LETTER><digits> → t() resolver)
 export { interpolateTitleTokens } from './core/title-tokens';
-
 export type { TokenRegistry } from './core/title-tokens';
+
 // Shared pieces of the v1 compatibility plugins
 export { installV1TranslationShims, isV1TranslationEntryList, v1DeprecationMessage } from './core/v1-compat';
-
 export type { V1TranslationEntry, V1TranslationShimTarget } from './core/v1-compat';
+
 // Perceptual volume curve — maps linear 0..1 slider position to gain amplitude
 export { perceptualGain } from './core/volume-curve';
 
