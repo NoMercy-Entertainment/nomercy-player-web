@@ -113,6 +113,8 @@ export class OfferSession {
   /** Why the first source that was refused or failed did not play. */
   firstReason: ReasonCode | undefined;
 
+  /** The server's "no" to the last target, until a target plays. */
+  private _serverReason: ReasonCode | undefined;
   private _offer: SourceOffer;
   private _judged: ReadonlyArray<JudgedSource> = [];
   private readonly _requests: TargetRequests;
@@ -125,6 +127,11 @@ export class OfferSession {
   constructor(private readonly _options: OfferSessionOptions) {
     this._offer = _options.offer;
     this._requests = new TargetRequests(_options.requester, _options.released);
+  }
+
+  /** Why nothing plays: while the server can make another version, its "no" is what stops the viewer. */
+  get because(): ReasonCode | undefined {
+    return this._serverReason ?? this.firstReason;
   }
 
   /** Settles when the app ended the last target that was released. */
@@ -447,10 +454,12 @@ export class OfferSession {
     });
 
     if (!answer || 'refused' in answer) {
-      this._onRequestRefused(target.id, answer?.offer);
+      this._onRequestRefused(target.id, answer);
 
       return undefined;
     }
+
+    this._serverReason = undefined;
 
     if (this.wantedSeconds !== startSeconds) {
       // A target that cannot jump still plays; the player seeks in it.
@@ -460,7 +469,17 @@ export class OfferSession {
     return answer;
   }
 
-  private _onRequestRefused(id: string, offer: SourceOffer | undefined): void {
+  private _onRequestRefused(
+    id: string,
+    refusal: { refused: ReasonCode; offer?: SourceOffer } | undefined,
+  ): void {
+    // A stale offer is asked for again, so it is no "no".
+    if (refusal && refusal.refused !== 'offer_stale') {
+      this._serverReason = refusal.refused;
+    }
+
+    const offer = refusal?.offer;
+
     if (!offer) {
       this._failed.add(id);
 

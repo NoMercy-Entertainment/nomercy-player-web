@@ -8,6 +8,7 @@
 
 import type {
   PlayerError,
+  ReasonCode,
   RequestableSource,
   SourceOffer,
   SourceRequest,
@@ -74,6 +75,8 @@ let requests: SourceRequest[];
 let calls: string[];
 /** The app hands over a target when this settles. */
 let making: Promise<void>;
+/** The app answers a target with this "no". */
+let refused: ReasonCode | undefined;
 let backend: Html5VideoBackend;
 
 const requester: SourceRequester = async (request) => {
@@ -82,6 +85,9 @@ const requester: SourceRequester = async (request) => {
   requests.push(request);
   calls.push(`request ${id}`);
   await making;
+
+  if (refused)
+    return { refused };
 
   return {
     url: `https://media.example.com/${id}.mp4`,
@@ -156,6 +162,7 @@ beforeEach(async () => {
   plays = 0;
   told = [];
   failures = [];
+  refused = undefined;
   requests = [];
   calls = [];
   making = Promise.resolve();
@@ -317,6 +324,12 @@ describe('an item with an offer', () => {
     ]);
 
     expect(failures[0]?.context?.['because']).toBe('measured_decode_error');
+  });
+
+  it('tells that the server is busy when it refuses the only target', async () => {
+    refused = 'server_busy';
+
+    await expect(open([], [TARGET])).rejects.toMatchObject({ context: { because: 'server_busy' } });
   });
 
   it('asks for a target when nothing else plays, and moves it before the element', async () => {

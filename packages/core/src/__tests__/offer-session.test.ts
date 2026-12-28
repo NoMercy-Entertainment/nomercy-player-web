@@ -180,6 +180,65 @@ describe('the walk through an offer', () => {
     expect([next?.id, refusals, walk.firstReason]).toEqual(['v:h264', [], 'source_corrupt']);
   });
 
+  const busy: SourceRequester = async () => ({ refused: 'server_busy' });
+
+  it('names a busy server when only a target could play', async () => {
+    const walk = session(offerOf([], [FIRST]), busy);
+
+    await walk.next();
+
+    expect(walk.because).toBe('server_busy');
+  });
+
+  it('names a busy server over the original that the device refuses', async () => {
+    const walk = session(offerOf([HEVC], [FIRST]), busy);
+
+    await walk.next();
+    walk.fail(HEVC.id, 'measured_decode_error', 5);
+    await walk.next();
+
+    expect(walk.because).toBe('server_busy');
+  });
+
+  it('keeps the reason of the device when a stale offer is followed by an empty one', async () => {
+    const walk = session(offerOf([HEVC], [FIRST]), async () => ({ refused: 'offer_stale', offer: offerOf([]) }));
+
+    await walk.next();
+    walk.fail(HEVC.id, 'measured_decode_error', 5);
+    await walk.next();
+
+    expect(walk.because).toBe('measured_decode_error');
+  });
+
+  it('forgets the refusal of the server when the next target plays', async () => {
+    let asked = 0;
+
+    const walk = session(offerOf([], [FIRST, SECOND]), async (request, signal) => {
+      asked += 1;
+
+      return asked === 1
+        ? busy(request, signal)
+        : made(request.target.id);
+    });
+
+    const playing = await walk.next();
+
+    walk.fail(playing?.id ?? '', 'measured_decode_error', 9);
+    await walk.next();
+
+    expect([playing?.id, walk.because]).toEqual([SECOND.id, 'measured_decode_error']);
+  });
+
+  it('names the first failure when the offer has no target', async () => {
+    const walk = session(offerOf([HEVC]));
+
+    await walk.next();
+    walk.fail(HEVC.id, 'measured_decode_error', 5);
+    await walk.next();
+
+    expect(walk.because).toBe('measured_decode_error');
+  });
+
   it('names the screen for a protected picture, and tries it again next time', async () => {
     const walk = session(offerOf([HEVC, H264]));
 

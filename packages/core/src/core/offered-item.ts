@@ -511,7 +511,7 @@ function nothingLeftError({ id }: BasePlaylistItem, session: OfferSession): Medi
     reason: 'nothing_left',
     context: {
       id,
-      because: session.firstReason,
+      because: session.because,
       verdicts: session.verdicts(),
     },
   });
