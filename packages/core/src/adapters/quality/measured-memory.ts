@@ -110,8 +110,10 @@ export class MeasuredMemory {
     if (isRequestable(source))
       return undefined;
 
-    return this._results.get(pictureKey(source) ?? '') ??
-      this._results.get(soundKey(source) ?? '');
+    return [pictureKey(source), soundKey(source)]
+      .filter((key) => key !== undefined)
+      .map((key) => this._results.get(key))
+      .find((result) => result !== undefined);
   }
 
   async add(source: SourceVersion, result: MeasuredResult): Promise<void> {

@@ -47,6 +47,12 @@ export interface PlaybackSample {
   soundBytes?: number;
 }
 
+/** Sound that was muted, or frames that were not counted, start to count from now. */
+function isCountedLike(sample: PlaybackSample, before: PlaybackSample): boolean {
+  return (sample.frames === undefined) === (before.frames === undefined) &&
+    (sample.soundBytes === undefined) === (before.soundBytes === undefined);
+}
+
 /** Sees from samples of the player when a source does not come out as it should. */
 export class PlaybackWatch {
   private readonly _limits: PlaybackWatchLimits;
@@ -77,10 +83,16 @@ export class PlaybackWatch {
       return undefined;
     }
 
+    if (this._moved && !isCountedLike(sample, this._moved)) {
+      this.restart();
+    }
+
     this._first ??= sample;
     this._window ??= sample;
 
-    if (!this._moved || sample.seconds !== this._moved.seconds) {
+    const isWaitingForData = sample.bufferedAheadSeconds < DATA_AHEAD_SECONDS;
+
+    if (isWaitingForData || sample.seconds !== this._moved?.seconds) {
       this._moved = sample;
     }
 
@@ -98,9 +110,8 @@ export class PlaybackWatch {
     moved: PlaybackSample,
   ): MeasuredResult['reason'] | undefined {
     const { emptySeconds, frozenSeconds } = this._limits;
-    const hasData = sample.bufferedAheadSeconds >= DATA_AHEAD_SECONDS;
 
-    if (hasData && sample.nowMs - moved.nowMs >= frozenSeconds * 1000)
+    if (sample.nowMs - moved.nowMs >= frozenSeconds * 1000)
       return 'measured_decode_error';
 
     if (sample.seconds - first.seconds >= emptySeconds) {

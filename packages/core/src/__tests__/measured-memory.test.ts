@@ -72,15 +72,14 @@ describe('MeasuredMemory', () => {
 
   it('says nothing about a source that is encoded on request', async () => {
     const memory = new MeasuredMemory();
-    const { url, ...facts } = FILM;
 
     await memory.add(FILM, STOPPED);
 
-    expect([url, memory.find({
-      ...facts,
+    expect(memory.find({
+      ...FILM,
       videoAction: 'encode',
       soundAction: 'copy',
-    })]).toEqual([FILM.url, undefined]);
+    })).toBeUndefined();
   });
 
   it('keeps silence with the sound, so another sound track is still tried', async () => {
@@ -135,22 +134,20 @@ describe('MeasuredMemory', () => {
     expect(after.find(FILM)).toEqual(expected);
   });
 
-  it('starts empty when the storage holds something else', async () => {
+  it('starts empty when the storage holds a reason that is never remembered', async () => {
     const storage = new MemoryStorageBackend();
+    const before = new MeasuredMemory({ storage });
 
-    storage.setJSON('nm-measured-sources', {
-      measuredOn: '["2.0.0","Browser/143"]',
-      results: { key: { reason: 'line_too_slow' } },
-    });
+    await before.add(FILM, STOPPED);
 
-    const memory = new MeasuredMemory({
-      storage,
-      device: 'Browser/143',
-      playerVersion: '2.0.0',
-    });
+    const stored = storage.get('nm-measured-sources') ?? '';
 
-    await memory.ready();
+    storage.set('nm-measured-sources', stored.replace('measured_decode_error', 'line_too_slow'));
 
-    expect(memory.find(FILM)).toBeUndefined();
+    const after = new MeasuredMemory({ storage });
+
+    await after.ready();
+
+    expect([stored.includes(STOPPED.reason), after.find(FILM)]).toEqual([true, undefined]);
   });
 });

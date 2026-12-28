@@ -14,26 +14,38 @@ type SampleAt = (second: number) => Partial<PlaybackSample>;
 
 const FRAMES_PER_SECOND = 24;
 
-/** The reasons a watch gives when it looks one time per second. */
-function reasonsDuring(seconds: number, sampleAt: SampleAt): string[] {
-  const watch = new PlaybackWatch();
+/** A second of playback in a browser that counts neither frames nor sound. */
+function uncounted(second: number): PlaybackSample {
+  return {
+    seconds: second,
+    nowMs: second * 1000,
+    isWatchable: true,
+    bufferedAheadSeconds: 20,
+  };
+}
 
-  return Array.from({ length: seconds + 1 }, (_sample, second) =>
-    watch.take({
-      seconds: second,
-      nowMs: second * 1000,
-      isWatchable: true,
-      bufferedAheadSeconds: 20,
-      frames: {
-        presented: second * FRAMES_PER_SECOND,
-        dropped: 0,
-      },
-      soundBytes: second * 1000,
-      ...sampleAt(second),
-    })).flatMap((result) =>
+/** The reasons a watch gives when it looks one time per second. */
+function reasonsOf(seconds: number, sampleAt: (second: number) => PlaybackSample): string[] {
+  const watch = new PlaybackWatch();
+  const results = Array.from({ length: seconds + 1 }, (_sample, second) =>
+    watch.take(sampleAt(second)));
+
+  return results.flatMap((result) =>
     result
       ? [`${result.reason} at ${result.atSeconds}`]
       : []);
+}
+
+function reasonsDuring(seconds: number, sampleAt: SampleAt): string[] {
+  return reasonsOf(seconds, (second) => ({
+    ...uncounted(second),
+    frames: {
+      presented: second * FRAMES_PER_SECOND,
+      dropped: 0,
+    },
+    soundBytes: second * 1000,
+    ...sampleAt(second),
+  }));
 }
 
 function dropping(share: number, fromSecond = 0, toSecond = Infinity): SampleAt {
@@ -83,6 +95,37 @@ describe('PlaybackWatch', () => {
     }))).toEqual([]);
   });
 
+  it('gives the player time to go on when the network comes back', () => {
+    expect(reasonsDuring(40, (second) => ({
+      seconds: second < 32
+        ? Math.min(second, 3)
+        : second - 29,
+      bufferedAheadSeconds: second > 3 && second < 30
+        ? 0
+        : 20,
+    }))).toEqual([]);
+  });
+
+  it('gives sound that was muted the same time to start as any other', () => {
+    expect(reasonsOf(33, (second) =>
+      second < 30
+        ? uncounted(second)
+        : {
+            ...uncounted(second),
+            soundBytes: 0,
+          })).toEqual([]);
+  });
+
+  it('counts dropped frames from the moment the browser counts them', () => {
+    expect(reasonsOf(20, (second) =>
+      second < 10
+        ? uncounted(second)
+        : {
+            ...uncounted(second),
+            ...dropping(0.2)(second),
+          })).toEqual(['measured_dropped_frames at 20']);
+  });
+
   it('sees one in five frames dropped for ten seconds', () => {
     expect(reasonsDuring(10, dropping(0.2))).toEqual(['measured_dropped_frames at 10']);
   });
@@ -99,14 +142,6 @@ describe('PlaybackWatch', () => {
   });
 
   it('gives no verdict on what the browser does not count', () => {
-    const watch = new PlaybackWatch();
-    const results = [0, 30].map((second) => watch.take({
-      seconds: second,
-      nowMs: second * 1000,
-      isWatchable: true,
-      bufferedAheadSeconds: 20,
-    }));
-
-    expect(results).toEqual([undefined, undefined]);
+    expect(reasonsOf(30, uncounted)).toEqual([]);
   });
 });
