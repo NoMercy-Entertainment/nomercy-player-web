@@ -9,7 +9,12 @@
 import type { SourceRefused } from './source-events';
 import type { MeasuredResult } from './source-judge';
 import type { SourceVersion } from './source-offer';
-import type { Part, Verdict, Verdicts } from './verdicts';
+import type {
+  Part,
+  ReasonCode,
+  Verdict,
+  Verdicts,
+} from './verdicts';
 import { measuredVerdict, soundlessVerdict } from './source-judge';
 import { isLoadReason } from './verdicts';
 
@@ -46,7 +51,15 @@ const PARTS_BEHIND = {
   },
 } as const satisfies Record<SourceFailure['reason'], FailureParts>;
 
-function verdictOf(failure: SourceFailure, { container, video, sound }: SourceVersion): Verdict {
+/** What a verdict about a failure names; a target has it too. */
+type SourceFacts = Pick<SourceVersion, 'container' | 'video' | 'sound'>;
+
+/** Whether `reason` is a failure of the source itself, and no fault of the line or the file. */
+export function isFailureReason(reason: ReasonCode): reason is SourceFailure['reason'] {
+  return Object.hasOwn(PARTS_BEHIND, reason);
+}
+
+function verdictOf(failure: SourceFailure, { container, video, sound }: SourceFacts): Verdict {
   if (failure.reason === 'measured_no_sound')
     return soundlessVerdict(sound[0], failure.atSeconds);
 
@@ -90,7 +103,7 @@ export function explanationOf(
 /** Looks at the verdicts first; only without a "no" there, the failure itself is the reason. */
 export function failureRefusal(
   failure: SourceFailure,
-  source: SourceVersion,
+  source: SourceFacts,
   verdicts: Verdicts,
 ): Pick<SourceRefused, 'part' | 'verdict'> {
   const { suspects, usual } = PARTS_BEHIND[failure.reason];

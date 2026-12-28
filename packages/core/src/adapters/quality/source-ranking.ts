@@ -215,20 +215,29 @@ function hasPlainSibling(source: SourceVersion | RequestableSource, offer: Sourc
     url === source.url && (video?.range === 'sdr' || video?.range === 'hlg'));
 }
 
-/** The answer of this device to an offer. */
+/** The answer of this device to an offer; what playback showed (`known`, per id) goes over it. */
 export async function answerOffer(
   judge: SourceJudge,
   offer: SourceOffer,
   box: PictureBox,
   context: JudgeContext = {},
+  known: ReadonlyMap<string, Verdicts> = new Map(),
 ): Promise<OfferAnswer> {
-  const judged = await Promise.all([...offer.versions, ...offer.targets].map(async (source) => ({
-    source,
-    ...await judge.judge(source, {
+  const judged = await Promise.all([...offer.versions, ...offer.targets].map(async (source) => {
+    const { verdicts, ...details } = await judge.judge(source, {
       ...context,
       hasPlainSibling: hasPlainSibling(source, offer),
-    }),
-  })));
+    });
+
+    return {
+      source,
+      ...details,
+      verdicts: {
+        ...verdicts,
+        ...known.get(source.id),
+      },
+    };
+  }));
   const versions = judged.filter(({ source }) => !isRequestable(source));
   const heights = heightsByFit(versions.map(heightOf), box);
   const [best] = versions

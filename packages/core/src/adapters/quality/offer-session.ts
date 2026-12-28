@@ -1,0 +1,343 @@
+// -----------------------------------------------------------------------------
+//  Copyright (c) NoMercy Entertainment
+//
+//  Licensed under the Apache License, Version 2.0. See LICENSE for details.
+//
+//  SPDX-License-Identifier: Apache-2.0
+// -----------------------------------------------------------------------------
+
+import type { MeasuredMemory } from './measured-memory';
+import type { SourceChosen, SourceRefused } from './source-events';
+import type { MeasuredResult } from './source-judge';
+import type {
+  RequestableSource,
+  RequestedSource,
+  SourceOffer,
+  SourceRequester,
+  SourceRequestReason,
+  SourceVersion,
+} from './source-offer';
+import type { JudgedSource, OfferAnswer } from './source-ranking';
+import type { ReasonCode, Verdict, Verdicts } from './verdicts';
+import { refusalOf } from './source-events';
+import { explanationOf, failureRefusal, isFailureReason } from './source-failure';
+import { measuredVerdict } from './source-judge';
+import { isRequestable } from './source-offer';
+import { groupOf } from './source-ranking';
+import { TargetRequests } from './target-requests';
+
+/** A source of the offer that can be played now. */
+export interface OpenSource {
+  id: string;
+  kind: SourceChosen['kind'];
+  url: string;
+  /** Every version of `url` that may play, best first; empty for a target. */
+  versions: ReadonlyArray<SourceVersion>;
+  verdicts: Verdicts;
+  /** Only for a target: the calls of the app that made it. */
+  requested?: RequestedSource;
+}
+
+export interface OfferSessionOptions {
+  offer: SourceOffer;
+  requester?: SourceRequester;
+  memory: MeasuredMemory;
+  /** The answer of this device now; `known` goes over what the device says. */
+  answer: (offer: SourceOffer, known: ReadonlyMap<string, Verdicts>) => Promise<OfferAnswer>;
+  onRefused: (refusal: SourceRefused) => void;
+}
+
+type SourceFilter = (judged: JudgedSource, all: ReadonlyArray<JudgedSource>) => boolean;
+
+function orderOf(judged: JudgedSource | undefined): number {
+  return (judged && groupOf(judged)) ?? Infinity;
+}
+
+/** Walks through the offer of one item: the best source, and the next one after a failure. */
+export class OfferSession {
+  /** Where the next source starts. A seek during a request moves it. */
+  wantedSeconds = 0;
+  /** Why the first source that was refused or failed did not play. */
+  firstReason: ReasonCode | undefined;
+
+  private _offer: SourceOffer;
+  private _judged: ReadonlyArray<JudgedSource> = [];
+  private readonly _requests: TargetRequests;
+  private readonly _failed = new Set<string>();
+  private readonly _stuttered = new Set<string>();
+  private readonly _told = new Set<string>();
+  /** What playback showed per id. It goes over the answer of the device. */
+  private readonly _known = new Map<string, Verdicts>();
+
+  constructor(private readonly _options: OfferSessionOptions) {
+    this._offer = _options.offer;
+    this._requests = new TargetRequests(_options.requester);
+  }
+
+  /** The last answer for every version and target. */
+  verdicts(): Record<string, Verdicts> {
+    return Object.fromEntries(this._judged.map(({ source, verdicts }) => [source.id, {
+      ...verdicts,
+      ...this._known.get(source.id),
+    }]));
+  }
+
+  /** The best source that did not fail; `undefined` when none is left, or after `leave`. */
+  next(): Promise<OpenSource | undefined> {
+    return this._next(() => true);
+  }
+
+  /** A source that plays better than `id` does, and that did not stutter before. */
+  better(id: string): Promise<OpenSource | undefined> {
+    return this._next((judged, all) => {
+      const current = all.find(({ source }) => source.id === id);
+
+      return judged.source.id !== id &&
+        !this._stuttered.has(judged.source.id) &&
+        orderOf(judged) < orderOf(current);
+    });
+  }
+
+  /** `id` does not play here. Gives the verdict, unless the reason is a fault of the file. */
+  fail(id: string, reason: ReasonCode, atSeconds: number): Verdict | undefined {
+    const source = this._sourceOf(id);
+
+    this._failed.add(id);
+    this.firstReason ??= reason;
+
+    const refusal = source && this._refusalOf(source, reason, atSeconds);
+
+    if (!refusal)
+      return undefined;
+
+    const { part, verdict } = refusal;
+
+    this._learn(id, {
+      [part]: verdict,
+      // The order looks at the output, whichever part of the sound was in doubt.
+      ...(reason === 'measured_no_sound'
+        ? { sound_output: verdict }
+        : {}),
+    });
+
+    this._tell({
+      id,
+      part,
+      verdict,
+      atSeconds,
+    });
+
+    return verdict;
+  }
+
+  /** `id` stays open: a source that stutters is better than none. */
+  stutter(id: string, result: MeasuredResult): Verdict | undefined {
+    const source = this._sourceOf(id);
+
+    if (!source?.video)
+      return undefined;
+
+    const verdict = measuredVerdict(result, source.video);
+
+    this._stuttered.add(id);
+    this._learn(id, { video_decoder: verdict });
+    this._remember(source, result);
+
+    return verdict;
+  }
+
+  /** `id` plays on after all, because nothing better was left. */
+  keep(id: string): void {
+    this._failed.delete(id);
+  }
+
+  /** Takes every version of `url` away, for a player that cannot be kept from one of them. */
+  close(url: string): void {
+    this._offer.versions
+      .filter((version) => version.url === url)
+      .forEach(({ id }) => this._failed.add(id));
+  }
+
+  /** Ends what the app made for `source`; the next request waits for it. */
+  release({ requested }: OpenSource): void {
+    if (requested) {
+      this._requests.release(requested);
+    }
+  }
+
+  /** The item is over, so an open request is stopped. */
+  leave(): void {
+    this._requests.leave();
+  }
+
+  private async _next(filter: SourceFilter): Promise<OpenSource | undefined> {
+    const { ranked, judged, because } = await this._options.answer(this._offer, this._known);
+
+    if (this._requests.isLeft)
+      return undefined;
+
+    this._judged = judged;
+    this._tellRefused();
+
+    const open = ranked.filter(({ source }) => this._isOpen(source));
+    const best = open.find((entry) => filter(entry, judged));
+
+    if (!best)
+      return undefined;
+
+    if (!isRequestable(best.source))
+      return this._version(best, best.source, open);
+
+    const requested = await this._request(best.source, because);
+
+    if (this._requests.isLeft)
+      return undefined;
+
+    return requested
+      ? {
+          id: best.source.id,
+          kind: 'target',
+          url: requested.url,
+          versions: [],
+          verdicts: best.verdicts,
+          requested,
+        }
+      : this._next(filter);
+  }
+
+  private _version(
+    { verdicts }: JudgedSource,
+    { id, url }: SourceVersion,
+    open: ReadonlyArray<JudgedSource>,
+  ): OpenSource {
+    return {
+      id,
+      kind: 'version',
+      url,
+      versions: open.flatMap(({ source }) =>
+        !isRequestable(source) && source.url === url
+          ? [source]
+          : []),
+      verdicts,
+    };
+  }
+
+  private _isOpen(source: SourceVersion | RequestableSource): boolean {
+    return !this._failed.has(source.id) && (!isRequestable(source) || this._requests.canAsk);
+  }
+
+  private _refusalOf(
+    source: SourceVersion | RequestableSource,
+    reason: ReasonCode,
+    atSeconds: number,
+  ): Pick<SourceRefused, 'part' | 'verdict'> | undefined {
+    const verdicts = this.verdicts()[source.id] ?? {};
+
+    if (!isFailureReason(reason))
+      return explanationOf(verdicts);
+
+    const refusal = failureRefusal({
+      reason,
+      atSeconds,
+    }, source, verdicts);
+
+    // A verdict that was there already is asked again next time, so it is not remembered.
+    if (reason !== 'container_codec_pair_unsupported' && refusal.verdict.reason === reason) {
+      this._remember(source, {
+        reason,
+        atSeconds,
+      });
+    }
+
+    return refusal;
+  }
+
+  private _sourceOf(id: string): SourceVersion | RequestableSource | undefined {
+    return this._judged.find(({ source }) => source.id === id)?.source;
+  }
+
+  private _learn(id: string, verdicts: Verdicts): void {
+    this._known.set(id, {
+      ...this._known.get(id),
+      ...verdicts,
+    });
+  }
+
+  /** A target is another encode, so what it showed says nothing about a version. */
+  private _remember(source: SourceVersion | RequestableSource, result: MeasuredResult): void {
+    if (!isRequestable(source)) {
+      void this._options.memory.add(source, result);
+    }
+  }
+
+  private _tellRefused(): void {
+    this._judged.forEach(({ source, verdicts }) => {
+      const refusal = refusalOf(verdicts);
+
+      if (refusal && !this._told.has(source.id)) {
+        this._tell({
+          id: source.id,
+          ...refusal,
+        });
+      }
+    });
+  }
+
+  private _tell(refusal: SourceRefused): void {
+    this._told.add(refusal.id);
+    this.firstReason ??= refusal.verdict.reason;
+    this._options.onRefused(refusal);
+  }
+
+  private async _request(
+    target: RequestableSource,
+    because: SourceRequestReason | undefined,
+  ): Promise<RequestedSource | undefined> {
+    let startSeconds = this.wantedSeconds;
+
+    const answer = await this._requests.ask(() => {
+      startSeconds = this.wantedSeconds;
+
+      return {
+        offerId: this._offer.id,
+        target,
+        startSeconds,
+        ...(because
+          ? { because }
+          : {}),
+      };
+    });
+
+    if (!answer || 'refused' in answer) {
+      this._onRequestRefused(target.id, answer?.offer);
+
+      return undefined;
+    }
+
+    if (this.wantedSeconds !== startSeconds) {
+      // A target that cannot jump still plays; the player seeks in it.
+      await answer.seek(this.wantedSeconds).catch(() => undefined);
+    }
+
+    if (this._requests.isLeft) {
+      this._requests.release(answer);
+    }
+
+    return answer;
+  }
+
+  private _onRequestRefused(id: string, offer: SourceOffer | undefined): void {
+    if (!offer) {
+      this._failed.add(id);
+
+      return;
+    }
+
+    // An id only has a meaning inside its own offer.
+    if (offer.id !== this._offer.id) {
+      [this._failed, this._stuttered, this._told, this._known].forEach((ids) => ids.clear());
+    }
+
+    this._offer = offer;
+  }
+}
