@@ -11,8 +11,9 @@ import type {
   JudgedVerdicts,
   MeasuredResult,
   QualityLevel,
+  SourceFailure,
+  SourceRefused,
   VariantPane,
-  Verdict,
   VideoVariant,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AbrController } from 'hls.js';
@@ -21,12 +22,12 @@ import {
   adaptationVariants,
   BANDWIDTH_SHARE_TO_MOVE_UP,
   betterVariants,
+  failureRefusal,
   HostState,
   isSameCodec,
   isSameFamily,
   isUnplayable,
   judgedNow,
-  measuredVerdict,
   playsAsWellAs,
   rankVariants,
   startingVariants,
@@ -65,6 +66,10 @@ export interface HlsLevel extends HlsLevelHealth {
     configurations: readonly MediaDecodingConfiguration[];
     decodingInfoResults: readonly MediaCapabilitiesInfo[];
   };
+}
+
+export interface LevelFailure extends Pick<SourceRefused, 'part' | 'verdict'> {
+  hasNext: boolean;
 }
 
 /** The part of hls.js that chooses levels. */
@@ -139,6 +144,14 @@ function toVideoVariant(level: HlsLevel, index: number): VideoVariant {
       : {}),
     soundCodecs: codecs.filter((codec) => SOUND_CODEC.test(codec)),
     transferFunction: transferFunctionOf(level),
+  };
+}
+
+/** A file without a playlist, as the only variant: nobody told its codec. */
+export function unansweredVariant(size: Pick<HlsLevel, 'width' | 'height'>): AnsweredVariant {
+  return {
+    ...toVideoVariant(size, 0),
+    answer: NO_ANSWER,
   };
 }
 
@@ -236,28 +249,45 @@ export class HlsVariants {
     this._failed.clear();
   }
 
-  /** Level `index` stopped here. Gives its verdict; `undefined` when no other level is left. */
+  /** `playing` stopped here: the part that is the reason, and whether another level is left. */
   fail(
+    playing: AnsweredVariant,
     levels: ReadonlyArray<HlsLevel>,
-    index: number,
-    result: MeasuredResult,
-  ): Verdict | undefined {
-    const level = levels[index];
-    const source = level && variantSource(toVideoVariant(level, index));
+    failure: SourceFailure,
+  ): LevelFailure {
+    const { index, answer } = playing;
+    const source = variantSource(playing);
+    const refusal = failureRefusal(failure, source, answer.verdicts);
+    const isSilent = failure.reason === 'measured_no_sound';
+    const sound = playing.soundCodecs.join();
 
-    if (!source?.video || this._failed.has(index))
-      return undefined;
+    const hasNext = !this._failed.has(index) && levels.some((other, position) => {
+      const isOpen = position !== index && !this._failed.has(position) && !this.isRefused(other);
 
-    this._failed.add(index);
-    this._chosen = [];
-    void this._host.memory.add(source, result);
+      return isOpen && !(isSilent && toVideoVariant(other, position).soundCodecs.join() === sound);
+    });
 
-    const hasNext = levels.some((other, position) =>
-      !this._failed.has(position) && !this.isRefused(other));
+    // A verdict that was there already is asked again next time, so it is not remembered.
+    if (failure.reason !== 'container_codec_pair_unsupported' &&
+      refusal.verdict.reason === failure.reason) {
+      void this._host.memory.add(source, failure);
+    }
 
-    return hasNext
-      ? measuredVerdict(result, source.video)
-      : undefined;
+    // Without other sound the silent picture plays on, so its level stays open.
+    if (hasNext || !isSilent) {
+      this._failed.add(index);
+      this._chosen = [];
+    }
+
+    return {
+      ...refusal,
+      hasNext,
+    };
+  }
+
+  /** `playing` does not play as it should; the next `ask` hears about it. */
+  remember(playing: AnsweredVariant, result: MeasuredResult): void {
+    void this._host.memory.add(variantSource(playing), result);
   }
 
   async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {
@@ -278,7 +308,7 @@ export class HlsVariants {
   judged(hls: HlsLevelChoice, isHdr: boolean, bandwidth: number | undefined): AnsweredVariant[] {
     const usable = bandwidth && bandwidth * BANDWIDTH_SHARE_TO_STAY;
 
-    return this._answered(hls.levels).map((variant) => judgedNow(variant, isHdr, usable));
+    return this.answered(hls.levels).map((variant) => judgedNow(variant, isHdr, usable));
   }
 
   /**
@@ -286,7 +316,7 @@ export class HlsVariants {
    * until the screen changes. `false` when the browser could answer nothing.
    */
   steer(hls: HlsLevelChoice, pane: VariantPane, bandwidth: number | undefined): boolean {
-    const answered = this._answered(hls.levels);
+    const answered = this.answered(hls.levels);
 
     if (answered.every(isUnanswered))
       return false;
@@ -312,7 +342,7 @@ export class HlsVariants {
 
     if (!isOpen || !current || !bandwidth) return;
 
-    const ranked = this._ranked(this._answered(hls.levels), pane);
+    const ranked = this._ranked(this.answered(hls.levels), pane);
     const better = betterVariants(ranked, current, bandwidth);
     const [best] = better;
     const next = fittingVariant(better, bandwidth * BANDWIDTH_SHARE_TO_MOVE_UP);
@@ -344,7 +374,8 @@ export class HlsVariants {
     return fittingVariant(working, bandwidth)?.index ?? level;
   }
 
-  private _answered(levels: ReadonlyArray<HlsLevel>): AnsweredVariant[] {
+  /** Every level with the verdicts from the last time the device was asked. */
+  answered(levels: ReadonlyArray<HlsLevel>): AnsweredVariant[] {
     return levels.map((level, index) => ({
       ...toVideoVariant(level, index),
       answer: this._answers.get(level) ?? NO_ANSWER,

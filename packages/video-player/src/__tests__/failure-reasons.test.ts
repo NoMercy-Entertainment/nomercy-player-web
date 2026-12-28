@@ -1,0 +1,637 @@
+// -----------------------------------------------------------------------------
+//  Copyright (c) NoMercy Entertainment
+//
+//  Licensed under the Apache License, Version 2.0. See LICENSE for details.
+//
+//  SPDX-License-Identifier: Apache-2.0
+// -----------------------------------------------------------------------------
+
+import type { ReasonCode, SourceRefused } from '@nomercy-entertainment/nomercy-player-core';
+import type { Mock } from 'vitest';
+import type { VideoPlayerConfig } from '../types';
+import { mediaFormatError } from '@nomercy-entertainment/nomercy-player-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Html5VideoBackend } from '../adapters/video-backend/html5';
+import { NMVideoPlayer } from '../index';
+
+interface FakeLevel {
+  uri: string;
+  bitrate: number;
+  width: number;
+  height: number;
+  frameRate: number;
+  attrs: { CODECS: string };
+}
+
+interface HlsFailure {
+  fatal: boolean;
+  type: string;
+  details: string;
+  response?: { code: number };
+}
+
+type HlsPayload = HlsFailure | { levels: FakeLevel[] } | { level: number };
+type HlsListener = (event: string, data?: HlsPayload) => void;
+
+interface FakeHls {
+  levels: FakeLevel[];
+  currentLevel: number;
+  startLevel: number;
+  autoLevelEnabled: boolean;
+  autoLevelCapping: number;
+  audioTrack: number;
+  config: { startPosition?: number };
+  loads: number;
+  fire: (event: string, data?: HlsPayload) => void;
+}
+
+const created = vi.hoisted((): FakeHls[] => []);
+
+vi.mock('hls.js', () => {
+  class Hls implements FakeHls {
+    static isSupported = (): boolean => true;
+    static ErrorTypes = {
+      NETWORK_ERROR: 'networkError',
+      MEDIA_ERROR: 'mediaError',
+      KEY_SYSTEM_ERROR: 'keySystemError',
+    };
+
+    static Events = {
+      ERROR: 'error',
+      MANIFEST_LOADED: 'manifestLoaded',
+      MANIFEST_PARSED: 'manifestParsed',
+      FRAG_LOADED: 'fragLoaded',
+      LEVEL_SWITCHED: 'levelSwitched',
+    };
+
+    levels: FakeLevel[] = [];
+    audioTracks = [{ name: 'English' }, { name: 'Commentary' }];
+    audioTrack = 0;
+    subtitleTracks = [];
+    currentLevel = -1;
+    startLevel = -1;
+    loadLevel = -1;
+    nextLevel = -1;
+    autoLevelCapping = -1;
+    autoLevelEnabled = true;
+    bandwidthEstimate = 40_000_000;
+    loads = 0;
+    private readonly _listeners: Array<[string, HlsListener]> = [];
+
+    constructor(readonly config: { startPosition?: number }) {
+      created.push(this);
+    }
+
+    on(event: string, listener: HlsListener): void {
+      this._listeners.push([event, listener]);
+    }
+
+    fire(event: string, data?: HlsPayload): void {
+      this._listeners
+        .filter(([name]) => name === event)
+        .forEach(([, listener]) => listener(event, data));
+    }
+
+    startLoad(): void {
+      this.loads += 1;
+    }
+
+    loadSource(): void {}
+    attachMedia(): void {}
+    detachMedia(): void {}
+    stopLoad(): void {}
+    destroy(): void {}
+    recoverMediaError(): void {}
+  }
+
+  return { default: Hls };
+});
+
+const PLAYER_ID = 'failure-reasons';
+const FILE = 'https://media.example.com/film.mp4';
+const PLAYLIST = 'https://media.example.com/film.m3u8';
+
+const SOUND = 'mp4a.40.2';
+const OTHER_SOUND = 'ec-3';
+const HEVC = 'hvc1.1.6.L120.90';
+const H264 = 'avc1.640028';
+
+function level(video: string, sound = SOUND, height = 1080): FakeLevel {
+  return {
+    uri: `https://media.example.com/${video}-${sound}-${height}.m3u8`,
+    bitrate: height * 4_000,
+    width: height * 16 / 9,
+    height,
+    frameRate: 24,
+    attrs: { CODECS: `${video},${sound}` },
+  };
+}
+
+/** What a browser would report about the element while it plays. */
+interface Playing {
+  seconds: number;
+  bufferedTo: number;
+  shown: number;
+  dropped: number;
+  soundBytes: number;
+}
+
+let player: NMVideoPlayer;
+let backend: Html5VideoBackend;
+let element: HTMLVideoElement;
+let playing: Playing;
+let mediaError: { code: number; message: string } | null;
+let refusedCodecs: string[];
+let refusals: SourceRefused[];
+let failures: Array<ReasonCode | undefined>;
+let ask: Mock<typeof fetch>;
+
+function describeElement(): void {
+  Object.defineProperties(element, {
+    paused: { configurable: true, get: () => false },
+    // Under hls.js the element is empty until the newest instance loads a level.
+    readyState: {
+      configurable: true,
+      get: () =>
+        created.at(-1)?.loads === 0
+          ? 0
+          : 4,
+    },
+    videoWidth: { configurable: true, get: () => 1920 },
+    videoHeight: { configurable: true, get: () => 1080 },
+    error: { configurable: true, get: () => mediaError },
+    webkitAudioDecodedByteCount: { configurable: true, get: () => playing.soundBytes },
+    currentTime: {
+      configurable: true,
+      get: () => playing.seconds,
+      set: (seconds: number) => {
+        playing.seconds = seconds;
+      },
+    },
+    buffered: {
+      configurable: true,
+      get: () => ({
+        length: 1,
+        start: () => 0,
+        end: () => playing.bufferedTo,
+      }),
+    },
+  });
+
+  Object.assign(element, {
+    requestVideoFrameCallback: () => 1,
+    getVideoPlaybackQuality: () => ({
+      totalVideoFrames: playing.shown + playing.dropped,
+      droppedVideoFrames: playing.dropped,
+    }),
+  });
+
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 3840, 2160));
+}
+
+/** Plays on: every second adds `change` to what the browser reports. */
+async function watch(seconds: number, change: Partial<Playing> = {}): Promise<void> {
+  const step = {
+    seconds: 1,
+    bufferedTo: 1,
+    shown: 24,
+    dropped: 0,
+    soundBytes: 4_000,
+    ...change,
+  };
+
+  for (let i = 0; i < seconds; i++) {
+    playing.seconds += step.seconds;
+    playing.bufferedTo += step.bufferedTo;
+    playing.shown += step.shown;
+    playing.dropped += step.dropped;
+    playing.soundBytes += step.soundBytes;
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+}
+
+async function open(url: string): Promise<void> {
+  player.queue([{
+    id: 'film',
+    title: 'Film',
+    url,
+  }]);
+
+  await player.load(player.queue()[0]!);
+  element.dispatchEvent(new Event('playing'));
+}
+
+async function parse(hls: FakeHls, levels: FakeLevel[], current = 0): Promise<void> {
+  hls.levels = levels;
+  hls.currentLevel = current;
+  hls.fire('manifestParsed');
+  await vi.waitUntil(() => hls.loads > 0);
+  element.dispatchEvent(new Event('loadedmetadata'));
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+async function openPlaylist(levels: FakeLevel[], current = 0): Promise<FakeHls> {
+  const opened = open(PLAYLIST);
+  const hls = await vi.waitUntil(() => created[0]);
+
+  await parse(hls, levels, current);
+  await opened;
+
+  return hls;
+}
+
+function fail(hls: FakeHls, type: string, details: string, status?: number): void {
+  hls.fire('error', {
+    fatal: true,
+    type,
+    details,
+    ...(status === undefined
+      ? {}
+      : { response: { code: status } }),
+  });
+}
+
+async function failElement(code: number): Promise<void> {
+  mediaError = {
+    code,
+    message: 'the browser says so',
+  };
+
+  element.dispatchEvent(new Event('error'));
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+async function setUp(options: Pick<VideoPlayerConfig, 'hdrOnSdr'> = {}): Promise<void> {
+  document.body.innerHTML = `<div id="${PLAYER_ID}"></div>`;
+  backend = new Html5VideoBackend(document.body.appendChild(document.createElement('div')));
+  element = backend.mediaElement();
+  describeElement();
+
+  player = new NMVideoPlayer(PLAYER_ID).setup({
+    backendFactory: () => backend,
+    fetch: ask,
+    startBitrateLimit: 100_000_000,
+    ...options,
+  });
+
+  await player.ready();
+
+  player.on('source:refused', (refusal) =>
+    refusals.push(refusal));
+
+  player.on('itemFailed', ({ error }) =>
+    failures.push(error.reason));
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  created.length = 0;
+  refusals = [];
+  failures = [];
+  refusedCodecs = [];
+  mediaError = null;
+
+  playing = {
+    seconds: 0,
+    bufferedTo: 30,
+    shown: 0,
+    dropped: 0,
+    soundBytes: 0,
+  };
+
+  Object.defineProperty(navigator, 'mediaCapabilities', {
+    configurable: true,
+    value: {
+      decodingInfo: async ({ video, audio }: MediaDecodingConfiguration) => {
+        const type = `${video?.contentType ?? ''} ${audio?.contentType ?? ''}`;
+
+        return {
+          supported: !refusedCodecs.some((codec) => type.includes(codec)),
+          smooth: true,
+          powerEfficient: true,
+        };
+      },
+    },
+  });
+
+  ask = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
+  await setUp();
+});
+
+afterEach(async () => {
+  await player.dispose();
+  Reflect.deleteProperty(navigator, 'mediaCapabilities');
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('a source that does not come out as it should', () => {
+  it('goes on in another level when a playlist shows no picture', async () => {
+    await openPlaylist([level(HEVC), level(H264)]);
+    await watch(7, { shown: 0 });
+    await parse(await vi.waitUntil(() => created[1]), [level(HEVC), level(H264)]);
+
+    expect([refusals, created[1]?.startLevel, failures]).toMatchObject([
+      [{
+        id: '0',
+        part: 'video_decoder',
+        verdict: { reason: 'measured_black_picture' },
+      }],
+      1,
+      [],
+    ]);
+  });
+
+  it('remembers it, so the same values are refused before the next start', async () => {
+    await openPlaylist([level(HEVC), level(H264)]);
+    await watch(7, { shown: 0 });
+
+    const verdicts = await player.judge({
+      id: 'again',
+      url: '',
+      container: 'hls_fmp4',
+      bitrate: 4_320_000,
+      video: {
+        codec: 'H265',
+        codecTag: HEVC,
+        bitDepth: 8,
+        range: 'sdr',
+        width: 1920,
+        height: 1080,
+        frameRate: 24,
+        bitrate: 4_320_000,
+      },
+      sound: [],
+    });
+
+    expect(verdicts.video_decoder?.reason).toBe('measured_black_picture');
+  });
+
+  it('names the verdict that already said no, and not what was measured', async () => {
+    refusedCodecs = ['hvc1', 'hev1'];
+    await openPlaylist([level(HEVC), level(H264)]);
+    refusals = [];
+    await watch(7, { shown: 0 });
+
+    expect(refusals.map(({ verdict }) => verdict.reason)).toEqual(['video_codec_missing']);
+  });
+
+  it('goes on in a level with other sound when nothing is heard', async () => {
+    await openPlaylist([level(H264, OTHER_SOUND), level(H264)]);
+    await watch(7, { soundBytes: 0 });
+    await vi.waitUntil(() => created[1]);
+
+    expect(refusals).toMatchObject([
+      { part: 'sound_output', verdict: { reason: 'measured_no_sound' } },
+    ]);
+  });
+
+  it('keeps a silent picture when every level has the same sound', async () => {
+    await openPlaylist([level(HEVC), level(H264)]);
+    await watch(20, { soundBytes: 0 });
+
+    expect([refusals.length, created.length, failures]).toEqual([1, 1, []]);
+  });
+
+  it('goes to a smaller level when frames are dropped, without a new start', async () => {
+    const hls = await openPlaylist([level(H264, SOUND, 720), level(H264)], 1);
+
+    await watch(14, { shown: 12, dropped: 12 });
+
+    expect([hls.autoLevelCapping, created.length, refusals]).toEqual([0, 1, []]);
+  });
+
+  it('keeps a level the viewer picked when frames are dropped', async () => {
+    const hls = await openPlaylist([level(H264, SOUND, 720), level(H264)], 1);
+
+    hls.autoLevelEnabled = false;
+    await watch(14, { shown: 12, dropped: 12 });
+
+    expect(hls.autoLevelCapping).toBe(-1);
+  });
+
+  it.each([
+    ['a plain file', FILE],
+    ['the player of Safari', PLAYLIST],
+  ])('tells the app when %s stands still with data in the buffer', async (_name, url) => {
+    vi.spyOn(element, 'canPlayType').mockReturnValue('maybe');
+    await open(url);
+    await watch(3);
+    await watch(12, { seconds: 0, shown: 0 });
+
+    expect([refusals, failures, created.length]).toMatchObject([
+      [{
+        id: '0',
+        part: 'video_decoder',
+        verdict: { reason: 'measured_decode_error' },
+      }],
+      ['measured_decode_error'],
+      0,
+    ]);
+  });
+
+  it('blames no source when the network brings no data', async () => {
+    await open(FILE);
+    playing.bufferedTo = 0;
+
+    await watch(20, {
+      seconds: 0,
+      bufferedTo: 0,
+      shown: 0,
+    });
+
+    expect([refusals, failures]).toEqual([[], []]);
+  });
+
+  it('blames no source for the time the machine slept', async () => {
+    await open(FILE);
+    await watch(3);
+    const awake = performance.now();
+
+    vi.spyOn(performance, 'now').mockReturnValue(awake + 60_000);
+    await watch(1, { seconds: 0, shown: 0 });
+
+    expect(refusals).toEqual([]);
+  });
+
+  it('believes no count of zero from a browser that did show a frame', async () => {
+    Object.assign(element, {
+      requestVideoFrameCallback: (shown: () => void) => {
+        shown();
+
+        return 1;
+      },
+    });
+
+    await open(FILE);
+    element.dispatchEvent(new Event('seeking'));
+    await watch(8, { shown: 0 });
+
+    expect(refusals).toEqual([]);
+  });
+});
+
+describe('a failure after the first load reaches the app one time, with its reason', () => {
+  it.each([
+    [1, 'stopped_by_user', 0],
+    [2, 'network_unreachable', 0],
+    [3, 'measured_decode_error', 1],
+  ] as const)('MediaError %i is %s', async (code, reason, refused) => {
+    await open(FILE);
+    await failElement(code);
+
+    expect([failures, refusals.length]).toEqual([[reason], refused]);
+  });
+
+  it.each([
+    [200, 'video/x-unknown', 'container_unsupported'],
+    [200, 'text/html', 'unexplained_error'],
+    [404, '', 'source_missing'],
+    [403, '', 'access_denied'],
+    [405, '', 'unexplained_error'],
+  ] as const)('MediaError 4 with answer %i %s is %s', async (status, contentType, reason) => {
+    ask.mockResolvedValue(new Response(null, {
+      status,
+      headers: { 'content-type': contentType },
+    }));
+
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('');
+    await open(FILE);
+    await failElement(4);
+
+    expect([failures, refusals]).toEqual([[reason], []]);
+  });
+
+  it.each([
+    [404, 'source_missing'],
+    [410, 'source_missing'],
+    [500, 'server_error'],
+    [401, 'access_denied'],
+    [403, 'access_denied'],
+    [undefined, 'network_unreachable'],
+  ] as const)('an hls.js network error with status %s is %s', async (status, reason) => {
+    const hls = await openPlaylist([level(H264)]);
+
+    for (let i = 0; i < 12; i++) {
+      fail(hls, 'networkError', 'fragLoadError', status);
+    }
+
+    expect([failures, refusals]).toEqual([[reason], []]);
+  });
+
+  it('a second hls.js media error is measured_decode_error', async () => {
+    const hls = await openPlaylist([level(H264)]);
+
+    fail(hls, 'mediaError', 'bufferAppendError');
+    fail(hls, 'mediaError', 'bufferAppendError');
+
+    expect(failures).toEqual(['measured_decode_error']);
+  });
+
+  it('a buffer that takes no codec is container_codec_pair_unsupported', async () => {
+    const hls = await openPlaylist([level(H264)]);
+
+    fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+
+    expect([failures, refusals]).toMatchObject([
+      ['container_codec_pair_unsupported'],
+      [{ part: 'container' }],
+    ]);
+  });
+
+  it('a mux error that comes back is source_corrupt', async () => {
+    fail(await openPlaylist([level(H264)]), 'muxError', 'fragParsingError');
+    const again = await vi.waitUntil(() => created[1]);
+
+    await parse(again, [level(H264)]);
+    fail(again, 'muxError', 'fragParsingError');
+
+    expect([failures, created.length]).toEqual([['source_corrupt'], 2]);
+  });
+
+  it('goes on after a mux error as the same source, and refuses no level twice', async () => {
+    refusedCodecs = ['hvc1', 'hev1'];
+    const play = vi.spyOn(element, 'play').mockResolvedValue();
+    const levels = [level(HEVC), level(H264)];
+    const hls = await openPlaylist(levels, 1);
+
+    await watch(3);
+    fail(hls, 'muxError', 'fragParsingError');
+    const during = backend.currentTime();
+
+    await parse(await vi.waitUntil(() => created[1]), levels, 1);
+
+    expect([refusals.map(({ id }) => id), during, play.mock.calls.length]).toEqual([['0'], 3, 1]);
+  });
+
+  it('counts on again when the network comes back after it failed twice', async () => {
+    fail(await openPlaylist([level(H264)]), 'muxError', 'fragParsingError');
+    const again = await vi.waitUntil(() => created[1]);
+
+    for (let i = 0; i < 12; i++) {
+      fail(again, 'networkError', 'fragLoadError');
+    }
+
+    again.fire('fragLoaded');
+    playing.seconds = 5;
+
+    expect(backend.currentTime()).toBe(5);
+  });
+
+  it('goes on with the sound track that plays, and not with the one of an old recovery', async () => {
+    const levels = [level(HEVC), level(H264)];
+    const hls = await openPlaylist(levels);
+
+    fail(hls, 'mediaError', 'bufferAppendError');
+    hls.audioTrack = 1;
+    await watch(7, { shown: 0 });
+    const next = await vi.waitUntil(() => created[1]);
+
+    await parse(next, levels, 1);
+
+    expect(next.audioTrack).toBe(1);
+  });
+
+  it('a playlist with only codecs that this browser misses is video_codec_missing', async () => {
+    refusedCodecs = ['hvc1', 'hev1'];
+    const opened = open(PLAYLIST).catch((error: unknown) => error);
+    const hls = await vi.waitUntil(() => created[0]);
+
+    hls?.fire('manifestLoaded', { levels: [level(HEVC)] });
+    fail(hls!, 'mediaError', 'manifestIncompatibleCodecsError');
+
+    expect(await opened).toMatchObject({
+      code: 'core:media/codec-unsupported',
+      reason: 'video_codec_missing',
+    });
+  });
+
+  it('only HDR on a screen without it, when the app refuses that, is screen_no_hdr', async () => {
+    const hdr = {
+      ...level(HEVC),
+      attrs: {
+        CODECS: `${HEVC},${SOUND}`,
+        'VIDEO-RANGE': 'PQ',
+      },
+    };
+
+    await player.dispose();
+    await setUp({ hdrOnSdr: 'refuse' });
+    const opened = open(PLAYLIST).catch((error: unknown) => error);
+
+    await parse(await vi.waitUntil(() => created[0]), [hdr]);
+    await opened;
+
+    expect(failures).toEqual(['screen_no_hdr']);
+  });
+
+  it.each([
+    ['core:media/missing-url', 'source_missing'],
+    ['core:stream/media-absent', 'source_missing'],
+    ['core:auth/unauthenticated', 'access_denied'],
+    ['core:auth/forbidden', 'access_denied'],
+  ] as const)('%s is %s', (code, reason) => {
+    expect(mediaFormatError(code, 'It failed.').reason).toBe(reason);
+  });
+});

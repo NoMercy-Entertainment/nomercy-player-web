@@ -238,6 +238,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** @internal */
   declare private _mediaIsStale: (() => boolean) | undefined;
   /** @internal */
+  declare private _itemStopped: ((cause: unknown) => void) | undefined;
+  /** @internal */
   declare private _audioTrackApplied: ((index: number) => void) | undefined;
 
   constructor(id?: string | number) {
@@ -882,6 +884,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       if (!data) return;
 
       this.emit('source:refused', data);
+    });
+
+    on('source:stopped', (data) => {
+      this._itemStopped?.(data?.cause);
     });
 
     on('source:switched', (data) => {

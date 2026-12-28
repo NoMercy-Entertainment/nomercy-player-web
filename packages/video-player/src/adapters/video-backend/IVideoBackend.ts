@@ -16,6 +16,7 @@ import type {
   IStreamSource,
   MinimalBackendEventPayload,
   QualityLevel,
+  ReasonCode,
   SourceChosen,
   SourceRefused,
   SourceSwitched,
@@ -97,6 +98,7 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
     message?: string;
     rawCodec?: string;
     status?: number;
+    reason?: ReasonCode;
   };
   /**
    * The backend is about to retry after a fatal HLS error. Consumers can
@@ -127,6 +129,8 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   'source:refused': SourceRefused;
   /** Automatic quality took another level, with the reason. */
   'source:switched': SourceSwitched;
+  /** The backend cannot go on, one time per source. Before the first load ends, `load()` rejects. */
+  'source:stopped': { cause: unknown; atSeconds: number };
   /** A seek swapped in the standby decoder: this is the media element now. */
   elementswap: { element: HTMLVideoElement };
   /**

@@ -12,14 +12,18 @@ import type {
   HdrOnSdrFallback,
   HostState,
   IStreamSource,
+  MeasuredResult,
   QualityLevel,
+  ReasonCode,
+  SourceFailure,
   SubtitleTrack,
   VariantPane,
+  Verdict,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AbrController } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { PrefetchFragment } from './hls-seek-prefetch';
-import type { HlsLevelChoice } from './hls-variants';
+import type { HlsLevel, HlsLevelChoice } from './hls-variants';
 import type { HlsLoaderConstructor } from './hls-warm-cache';
 import type {
   BackendEventPayload,
@@ -30,12 +34,14 @@ import type {
   SubtitleCue,
   SubtitleCueChange,
 } from './IVideoBackend';
+import type { WatchedSource } from './playback-sampler';
 import {
   abrCeiling,
   appendAuthTokenParam,
   createAuthorizationXhrSetup,
   destroyHlsInstance,
   detectDisplayHdr,
+  explanationOf,
   hdrDecision,
   isHls,
   MediaElementBackend,
@@ -43,6 +49,7 @@ import {
   mediaFormatError,
   panePixels,
   playsNativeHls,
+  reasonOfStatus,
   resetMediaElement,
   sizeAbrCeiling,
   StreamError,
@@ -58,8 +65,10 @@ import {
   moveToLevel,
   otherRangePeer,
   toQualityLevel,
+  unansweredVariant,
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
+import { PlaybackSampler } from './playback-sampler';
 import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
 
@@ -72,6 +81,8 @@ const DEFAULT_LIVE_FORWARD_BUFFER = 12;
 const STANDBY_BUFFER_SECONDS = 12;
 /** A standby this close to the seek target already shows it. */
 const STANDBY_LANDED_SECONDS = 0.1;
+/** A second failure within this time, or this near, means that the recovery did not help. */
+const REPEATED_ERROR_MS = 5_000;
 
 interface HlsAudioTrack {
   lang?: string;
@@ -107,7 +118,7 @@ interface HlsConstructor {
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: Record<
     'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
-    'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
+    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
     string
   >;
   ErrorTypes: Record<string, string>;
@@ -165,6 +176,26 @@ function humanCodec(raw: string): string {
   const unique = Array.from(new Set(labels));
 
   return unique.join(' + ');
+}
+
+function hlsFatalError(failure: BackendEventPayload['stream:error']): StreamError {
+  const { details, status, reason } = failure;
+
+  return new StreamError({
+    code: details,
+    severity: 'error',
+    scope: {
+      kind: 'stream',
+      id: 'hls',
+    },
+    message: `HLS fatal: ${details}`,
+    ...(status === undefined
+      ? {}
+      : { context: { httpStatus: status } }),
+    ...(reason === undefined
+      ? {}
+      : { reason }),
+  });
 }
 
 /**
@@ -334,6 +365,10 @@ export class Html5VideoBackend
 
   load(url: string, opts?: BackendLoadOptions): Promise<void> {
     this._switch = undefined;
+    this._isOpen = false;
+    this._isStopped = false;
+    this._reopenedAt = undefined;
+    this._sampler.forget();
 
     return this._open(url, opts);
   }
@@ -431,6 +466,7 @@ export class Html5VideoBackend
       this._customSource = customSource;
       await customSource.attach(this.element);
       this._state = 'ready';
+      this._isOpen = true;
       performance.mark('nm:backend:load:end');
       // index.ts sets the player duration only from this event, so a custom source must emit it too.
       const reportMetadata = (): void => this.emit('loadedmetadata', {
@@ -514,6 +550,7 @@ export class Html5VideoBackend
     }
 
     this._state = 'ready';
+    this._isOpen = true;
 
     this.emit('loadedmetadata', {
       url,
@@ -918,6 +955,8 @@ export class Html5VideoBackend
     this._seekPrefetch.clear();
     this._state = 'idle';
     this._ended = false;
+    this._isOpen = false;
+    this._sampler.stop();
     this._resetRecoveryState();
     // Drop any active subtitle textTrack listener — the new source
     // will repopulate `textTracks` and consumers will pick a track
@@ -1567,13 +1606,42 @@ export class Html5VideoBackend
       this.emit('ended', event);
     });
 
+    track('playing', () =>
+      this._sampler.start());
+
+    track('pause', () =>
+      this._sampler.stop());
+
+    track('seeking', () =>
+      this._sampler.restart());
+
+    track('emptied', () =>
+      this._sampler.restart());
+
     track('error', (event) => {
+      const mediaErr = this.element.error;
+      const isLoading = this._state === 'loading';
+
+      // hls.js hears of a broken decoder only when it appends again, which may be never.
+      if (this.hls && !isLoading && mediaErr && mediaErr.code >= 3) {
+        this._onMediaError('mediaElementError');
+
+        return;
+      }
+
+      if (!this.hls && mediaErr?.code === 3) {
+        this._failSource({
+          reason: 'measured_decode_error',
+          atSeconds: this.element.currentTime,
+        });
+      }
+
+      if (!this.hls && mediaErr && !isLoading) {
+        this._stop(mediaErr);
+      }
+
       this._hadError = true;
       this._state = 'error';
-      // Attach MediaError metadata to the event object so upstream
-      // consumers receive the browser's error code without a second
-      // element read.
-      const mediaErr = this.element.error;
 
       if (mediaErr !== null) {
         const code = mediaErr.code;
@@ -1667,7 +1735,11 @@ export class Html5VideoBackend
 
     if (definiteCode) {
       this._recoveringFromOutage = false;
-      this._escalateHlsError(definiteCode, `HTTP ${httpStatus}: ${data.details}`, httpStatus);
+
+      this._escalateHlsError(definiteCode, `HTTP ${httpStatus}: ${data.details}`, {
+        status: httpStatus,
+        reason: reasonOfStatus(httpStatus),
+      });
 
       return;
     }
@@ -1678,7 +1750,10 @@ export class Html5VideoBackend
       this._watchForConnectivityReturn();
       this._recoveringFromOutage = false;
       this._networkErrorEscalated = true;
-      this._escalateHlsError(data.details, `HLS network error after ${limit} retries: ${data.details}`);
+
+      this._escalateHlsError(data.details, `HLS network error after ${limit} retries: ${data.details}`, {
+        reason: reasonOfStatus(httpStatus),
+      });
 
       return;
     }
@@ -1709,7 +1784,7 @@ export class Html5VideoBackend
 
       if (!this.hls) return;
 
-      try { this.hls.startLoad(); } catch { this._escalateHlsError(data.details, `HLS startLoad failed: ${data.details}`); }
+      try { this.hls.startLoad(); } catch { this._escalateHlsError(data.details, `HLS startLoad failed: ${data.details}`, { reason: 'engine_failed' }); }
     }, SOURCE_OUTAGE_BACKOFF_MS[attempt]);
   }
 
@@ -1745,20 +1820,21 @@ export class Html5VideoBackend
    * @param details - `HlsErrorData.details` string from hls.js
    * @param message - Human-readable summary for the error payload
    */
-  private _escalateHlsError(details: string, message: string, status?: number): void {
+  private _escalateHlsError(
+    details: string,
+    message: string,
+    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason'>,
+  ): void {
+    const failure = {
+      details,
+      fatal: true,
+      ...why,
+    };
+
     this._hadError = true;
     this._state = 'error';
-
-    this.emit('stream:error', status === undefined
-      ? {
-          details,
-          fatal: true,
-        }
-      : {
-          details,
-          fatal: true,
-          status,
-        });
+    this.emit('stream:error', failure);
+    this._stop(hlsFatalError(failure));
 
     // Construct a synthetic error event so the `error` channel stays
     // typed as `Event` (BackendEventPayload contract). Consumers that
@@ -1780,7 +1856,7 @@ export class Html5VideoBackend
    *   for as many rungs as the failure earns. If exhausted, escalate.
    * - Fatal MEDIA → call `hls.recoverMediaError()`. If a second media
    *   error fires within 5 s, escalate.
-   * - Fatal MUX / other → destroy + reload via `load()`. If that fails, escalate.
+   * - Fatal MUX / other → open again, one time per place. If that fails, escalate.
    *
    * @param Hls   - The hls.js constructor (carries static `Events` + `ErrorTypes`)
    * @param url   - The manifest URL, needed for MUX destroy-reload.
@@ -1825,48 +1901,16 @@ export class Html5VideoBackend
       if (data.type === Hls.ErrorTypes['NETWORK_ERROR']) {
         this._rideOutNetworkError(data);
       } else if (data.type === Hls.ErrorTypes['MEDIA_ERROR']) {
-        const now = Date.now();
-
-        if (this._mediaRecoveryStartMs > 0 && (now - this._mediaRecoveryStartMs) < 5_000) {
-          // Second media error within 5 s: recovery didn't take.
-          if (this._playNextLevel()) return;
-
-          this._escalateHlsError(data.details, `HLS media error unrecoverable: ${data.details}`);
-
-          return;
-        }
-
-        this._mediaRecoveryStartMs = now;
-        this._beforeRecovery = this._viewerState();
-
-        this.emit('stream:recovering', {
-          details: data.details,
-          attempt: 1,
-          maxAttempts: 1,
-        });
-
-        try { this.hls?.recoverMediaError?.(); } catch { this._escalateHlsError(data.details, `HLS recoverMediaError threw: ${data.details}`); }
+        this._onMediaError(data.details);
       } else {
-        // MUX_ERROR or unknown fatal — destroy + reload.
-        this.emit('stream:recovering', {
-          details: data.details,
-          attempt: 1,
-          maxAttempts: 1,
-        });
-
-        // Capture the playback position BEFORE the teardown wipes it so
-        // the reload resumes where the error hit, not at 0.
-        const resumeAt = this.element.currentTime;
-
-        this._destroyHls();
-
-        // Re-attach via the existing load path. If load() throws, escalate.
-        this.load(url, resumeAt > 0
-          ? { startTime: resumeAt }
-          : undefined).catch(() => {
-          this._escalateHlsError(data.details, `HLS fatal after destroy-reload: ${data.details}`);
-        });
+        this._reopen(url, data.details, data.type === Hls.ErrorTypes['KEY_SYSTEM_ERROR']
+          ? 'source_protected'
+          : 'source_corrupt');
       }
+    });
+
+    this.hls.on(Hls.Events.MANIFEST_LOADED, (_event, data: { levels?: HlsLevel[] }) => {
+      this._parsedLevels = data?.levels ?? [];
     });
 
     // Reset net-retry counter on any successful fragment load — the stream
@@ -1878,8 +1922,14 @@ export class Html5VideoBackend
 
       if (this._networkErrorEscalated) {
         this._networkErrorEscalated = false;
+        this._isStopped = false;
         this._hadError = false;
         this._state = 'ready';
+
+        // The switch that was open gave up with the network, and nothing else ends it.
+        if (this._switch) {
+          this._finishSwitch(this._switch);
+        }
       }
     });
   }
@@ -1897,44 +1947,218 @@ export class Html5VideoBackend
     };
   }
 
-  /** Goes on in another level at the same second. `false` when this one was the last. */
-  private _playNextLevel(): boolean {
-    const url = this.currentUrl;
-    const level = this.currentLevel();
-    const state = this._beforeRecovery ?? this._viewerState();
-    const atSeconds = this.element.currentTime || state.seconds;
-    const verdict = this._variants.fail(this.hls?.levels ?? [], level, {
-      reason: 'measured_decode_error',
-      atSeconds,
-    });
+  /** The first load ended, so a failure from here on reaches nobody through `load()`. */
+  private _isOpen = false;
+  private _isStopped = false;
+  /** Where the source was opened again after broken data; the same place twice is the source. */
+  private _reopenedAt: number | undefined;
+  private _parsedLevels: HlsLevel[] = [];
 
-    if (!url || !verdict)
-      return false;
+  private readonly _sampler = new PlaybackSampler({
+    element: () => this.element,
+    source: () => this._watchedSource(),
+    onResult: (result) => this._onMeasured(result),
+  });
+
+  private _watchedSource(): WatchedSource | undefined {
+    if (!this._isOpen || this._isStopped || this._switch)
+      return undefined;
+
+    const { index, videoCodec, soundCodecs } = this._playingVariant();
+
+    return {
+      id: String(index),
+      namesPicture: videoCodec !== undefined,
+      namesSound: soundCodecs.length > 0,
+    };
+  }
+
+  /** The level that plays. A plain file, or Safari's own player, is a playlist of one. */
+  private _playingVariant(): AnsweredVariant {
+    const level = this._judgedLevels()[this.currentLevel()];
+    const { videoWidth: width, videoHeight: height } = this.element;
+
+    return level ?? unansweredVariant({
+      width,
+      height,
+    });
+  }
+
+  private _onMeasured(result: MeasuredResult): void {
+    switch (result.reason) {
+      case 'measured_smooth':
+        return;
+      case 'measured_dropped_frames':
+        this._playLighter(result);
+
+        return;
+      default:
+        this._onFailedSource(result);
+    }
+  }
+
+  private _onFailedSource(failure: SourceFailure): void {
+    const verdict = this._failSource(failure);
+
+    // A silent picture is better than an error.
+    if (!verdict || failure.reason === 'measured_no_sound') return;
+
+    this._stop(new MediaFormatError({
+      code: 'core:media/decode-fatal-all',
+      scope: {
+        kind: 'backend',
+        id: 'html5',
+      },
+      message: 'No version of this source plays here.',
+      reason: verdict.reason,
+    }));
+  }
+
+  /** Lets automatic quality choose again. A level the viewer picked stays. */
+  private _playLighter(result: MeasuredResult): void {
+    if (!this.hls || this.hls.autoLevelEnabled === false) return;
+
+    this._variants.remember(this._playingVariant(), result);
+    void this._prepareLevels(this.hls);
+  }
+
+  /** Refuses the source that plays and goes on in the next. Gives the verdict when none is left. */
+  private _failSource(
+    failure: SourceFailure,
+    state = this._viewerState(),
+  ): Verdict | undefined {
+    const url = this.currentUrl;
+    const playing = this._playingVariant();
+    const { part, verdict, hasNext } =
+      this._variants.fail(playing, this.hls?.levels ?? [], failure);
 
     this.emit('source:refused', {
-      id: String(level),
-      part: 'video_decoder',
+      id: String(playing.index),
+      part,
       verdict,
-      atSeconds,
+      atSeconds: failure.atSeconds,
     });
 
-    this._sourceEvents.failed(level, verdict);
+    if (!url || !hasNext)
+      return verdict;
+
+    this._sourceEvents.failed(playing.index, verdict);
     this._mediaRecoveryStartMs = 0;
 
-    const next = {
+    this._openAgain(url, {
       ...state,
-      seconds: atSeconds,
-    };
+      seconds: failure.atSeconds,
+    }).catch((cause: unknown) => this._stop(cause));
 
+    return undefined;
+  }
+
+  /** Opens the same source at the same second, with the tracks and the play state it had. */
+  private async _openAgain(url: string, next: LevelSwitch): Promise<void> {
     this._switch = next;
+    await this._open(url, { startTime: next.seconds });
+    this._finishSwitch(next);
+  }
 
-    this._open(url, { startTime: atSeconds })
-      .then(() => this._finishSwitch(next))
-      .catch(() => {
-        this._escalateHlsError('bufferAppendError', 'The next version did not open.');
-      });
+  /** The source ends here: the player hears it once, whatever fails after it. */
+  private _stop(cause: unknown): void {
+    if (!this._isOpen || this._isStopped) return;
 
-    return true;
+    this._isStopped = true;
+
+    this.emit('source:stopped', {
+      cause,
+      atSeconds: this.currentTime(),
+    });
+  }
+
+  private _onMediaError(details: string): void {
+    const isSecond = this._mediaRecoveryStartMs > 0 &&
+      Date.now() - this._mediaRecoveryStartMs < REPEATED_ERROR_MS;
+    const isPairRefused = details === 'bufferIncompatibleCodecsError';
+
+    if (details === 'manifestIncompatibleCodecsError' && this.hls) {
+      void this._refusePlaylist(this.hls);
+
+      return;
+    }
+
+    if (isPairRefused || isSecond) {
+      const state = (isSecond && this._beforeRecovery) || this._viewerState();
+      const verdict = this._failSource({
+        reason: isPairRefused
+          ? 'container_codec_pair_unsupported'
+          : 'measured_decode_error',
+        atSeconds: this.element.currentTime || state.seconds,
+      }, state);
+
+      if (verdict) {
+        this._escalateHlsError(details, `HLS media error unrecoverable: ${details}`, {
+          reason: verdict.reason,
+        });
+      }
+
+      return;
+    }
+
+    this._mediaRecoveryStartMs = Date.now();
+    this._beforeRecovery = this._viewerState();
+
+    this.emit('stream:recovering', {
+      details,
+      attempt: 1,
+      maxAttempts: 1,
+    });
+
+    try { this.hls?.recoverMediaError?.(); } catch { this._escalateHlsError(details, `HLS recoverMediaError threw: ${details}`, { reason: 'measured_decode_error' }); }
+  }
+
+  /** hls.js drops every level it has no decoder for, so the levels it read are asked about. */
+  private async _refusePlaylist(hls: HlsInstance): Promise<void> {
+    await this._variants.ask(this._parsedLevels);
+
+    if (this.hls !== hls) return;
+
+    const levels = this._variants.answered(this._parsedLevels);
+
+    refusedLevels(levels).forEach((refused) => {
+      this.emit('source:refused', refused);
+    });
+
+    const missing = levels.some(({ videoCodec }) => videoCodec)
+      ? 'video_codec_missing'
+      : 'sound_codec_missing';
+
+    this._escalateHlsError('core:media/codec-unsupported', 'No level has a codec that plays here.', {
+      reason: explanationOf(levels[0]?.answer.verdicts ?? {})?.verdict.reason ?? missing,
+    });
+  }
+
+  /** Opens the source again where broken data stopped it, one time per place. */
+  private _reopen(url: string, details: string, usual: ReasonCode): void {
+    const reason = explanationOf(this._playingVariant().answer.verdicts)?.verdict.reason ?? usual;
+    const next = { ...(this._switch ?? this._viewerState()) };
+    const isSamePlace = this._reopenedAt !== undefined &&
+      Math.abs(next.seconds - this._reopenedAt) < REPEATED_ERROR_MS / 1000;
+
+    if (isSamePlace) {
+      this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
+
+      return;
+    }
+
+    this.emit('stream:recovering', {
+      details,
+      attempt: 1,
+      maxAttempts: 1,
+    });
+
+    this._destroyHls();
+    this._reopenedAt = next.seconds;
+
+    this._openAgain(url, next).catch(() => {
+      this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
+    });
   }
 
   private _finishSwitch(next: LevelSwitch): void {
@@ -2204,7 +2428,7 @@ export class Html5VideoBackend
           'Every rendition in this manifest is HDR and the active display cannot render HDR.',
         );
 
-        this._escalateHlsError(err.code, err.message);
+        this._escalateHlsError(err.code, err.message, { reason: 'screen_no_hdr' });
         break;
       }
     }
@@ -2325,18 +2549,7 @@ export class Html5VideoBackend
         if (data?.fatal) {
           cleanup();
 
-          reject(new StreamError({
-            code: data.details,
-            severity: 'error',
-            scope: {
-              kind: 'stream',
-              id: 'hls',
-            },
-            message: `HLS fatal: ${data.details}`,
-            ...(data.status === undefined
-              ? {}
-              : { context: { httpStatus: data.status } }),
-          }));
+          reject(hlsFatalError(data));
         }
       };
 
