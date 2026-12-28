@@ -46,6 +46,9 @@ export interface OutputAnswer {
   bitPerfectRates?: ReadonlyArray<number>;
   /** The rate in Hz the system mixes at. */
   mixRate?: number;
+  /** The channels the sound is mixed to now; the output may be able to take more. */
+  mixChannels?: number;
+  /** The channels the output can take. */
   maxChannels?: number;
 }
 
@@ -135,11 +138,29 @@ function opensInBrowser(
   return element.canPlayType(FILE_TYPES.get(container) ?? '') !== '';
 }
 
+/** The part of an `AudioContext` that tells where its sound goes. */
+export interface SoundGraph extends Pick<AudioContext, 'sampleRate'> {
+  destination: Pick<AudioDestinationNode, 'channelCount' | 'maxChannelCount'>;
+}
+
+/** No browser tells about passthrough: what MediaSource refuses has no other way out. */
+function graphOutput({ destination, sampleRate }: SoundGraph): OutputAnswer {
+  return {
+    mixRate: sampleRate,
+    mixChannels: destination.channelCount,
+    maxChannels: destination.maxChannelCount,
+  };
+}
+
 /**
  * The browser as a host. `usesNativeHls` is for the element's own HLS, which refuses HDR10
  * on a screen without HDR; with hls.js the browser turns it into SDR, on a phone too.
+ * Only the `audioContext` of a player tells about the output; making one here would open it.
  */
-export function browserPlaybackHost(usesNativeHls = false): PlaybackHost {
+export function browserPlaybackHost(
+  usesNativeHls = false,
+  audioContext?: SoundGraph,
+): PlaybackHost {
   return {
     ...browserMediaSupportProbe(),
     opens: (container, codec) => opensInBrowser(container, codec, usesNativeHls),
@@ -153,8 +174,10 @@ export function browserPlaybackHost(usesNativeHls = false): PlaybackHost {
         ? ['hdr10']
         : [],
     }),
-    // No browser tells about passthrough: what MediaSource refuses has no other way out.
-    output: () => ({}),
+    output: () =>
+      audioContext
+        ? graphOutput(audioContext)
+        : {},
   };
 }
 

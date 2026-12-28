@@ -6,6 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { SoundGraph } from '../adapters/quality/playback-host';
 import type { MeasuredResult } from '../adapters/quality/source-judge';
 import type { SoundFacts, SourceVersion, VideoFacts } from '../adapters/quality/source-offer';
 import type { Part, ReasonCode } from '../adapters/quality/verdicts';
@@ -17,6 +18,7 @@ import { resultsFor } from './measured-results';
 
 /** One source in one browser, and what is known about it. */
 interface Try {
+  output?: SoundGraph;
   picture?: Partial<VideoFacts>;
   sound?: SoundFacts;
   container?: SourceVersion['container'];
@@ -54,6 +56,19 @@ const FULL_HD = {
 } as const satisfies Partial<VideoFacts>;
 
 const MEGABIT = 1_000_000;
+
+const SURROUND = {
+  codec: 'Aac',
+  channels: 6,
+} as const satisfies SoundFacts;
+
+const STEREO_OUTPUT = {
+  sampleRate: 48_000,
+  destination: {
+    channelCount: 2,
+    maxChannelCount: 2,
+  },
+} as const satisfies SoundGraph;
 
 /** A decoder that takes Full HD at 30 frames per second, and less data at that size. */
 function takesPicture({ contentType, width, framerate, bitrate }: VideoConfiguration): boolean {
@@ -112,11 +127,12 @@ async function reasonFor(part: Part, attempt: Try): Promise<ReasonCode | undefin
     bandwidth,
     measured,
     usesNativeHls,
+    output,
   } = attempt;
 
   openBrowser(attempt);
   const { verdicts } = await new SourceJudge({
-    host: () => browserPlaybackHost(usesNativeHls),
+    host: () => browserPlaybackHost(usesNativeHls, output),
     needsChip: true,
     measured: () => measured && resultsFor(measured, 312),
   }).judge({
@@ -325,6 +341,42 @@ const GIVEN = {
     {},
     'output_plays',
   ],
+  output_downmixed: [
+    'sound_output',
+    {
+      sound: SURROUND,
+      output: STEREO_OUTPUT,
+    },
+    {
+      sound: SURROUND,
+      output: {
+        ...STEREO_OUTPUT,
+        destination: {
+          channelCount: 6,
+          maxChannelCount: 6,
+        },
+      },
+    },
+    'output_plays',
+  ],
+  output_resampled: [
+    'sound_output',
+    {
+      sound: {
+        codec: 'Aac',
+        sampleRate: 44_100,
+      },
+      output: STEREO_OUTPUT,
+    },
+    {
+      sound: {
+        codec: 'Aac',
+        sampleRate: 48_000,
+      },
+      output: STEREO_OUTPUT,
+    },
+    'output_plays',
+  ],
   output_plays: ['sound_output', {}, { measured: 'measured_no_sound' }, 'measured_no_sound'],
   measured_no_sound: ['sound_output', { measured: 'measured_no_sound' }, {}, 'output_plays'],
   measured_decode_error: [
@@ -400,14 +452,14 @@ const GIVEN = {
 
 /** A browser has the question; this engine does not ask it yet. */
 const NOT_ASKED_YET = [
-  'screen_hdcp_missing',
   'sound_sample_rate_unsupported',
-  'output_downmixed',
-  'output_resampled',
 ] as const satisfies ReasonCode[];
 
-/** Told while playing and not by a question: processor-load.test.ts. */
-const TOLD_WHILE_PLAYING = ['device_busy'] as const satisfies ReasonCode[];
+/** Told while playing and not by a question: processor-load.test.ts, offer-session.test.ts. */
+const TOLD_WHILE_PLAYING = [
+  'device_busy',
+  'screen_hdcp_missing',
+] as const satisfies ReasonCode[];
 
 /** No browser tells this, or only a newer contract sends it. */
 const NEVER_IN_A_BROWSER = [
@@ -440,6 +492,27 @@ describe('a browser gives each reason only to the source it is true for', () => 
   it.each(Object.entries(GIVEN))('%s', async (reason, [part, given, near, nearReason]) => {
     expect([await reasonFor(part, given), await reasonFor(part, near)])
       .toEqual([reason, nearReason]);
+  });
+
+  it('and tells surround in a stereo mix from an output that takes no surround', async () => {
+    const attempt = {
+      sound: SURROUND,
+      output: {
+        ...STEREO_OUTPUT,
+        destination: {
+          channelCount: 2,
+          maxChannelCount: 6,
+        },
+      },
+    } as const satisfies Try;
+
+    const { output } = browserPlaybackHost(false, attempt.output);
+
+    expect([await reasonFor('sound_output', attempt), output()]).toEqual(['output_downmixed', {
+      mixRate: 48_000,
+      mixChannels: 2,
+      maxChannels: 6,
+    }]);
   });
 
   it('and every reason of a verdict is tried here or named as not given', () => {

@@ -267,7 +267,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       host: () => browserPlaybackHost(playsNativeHls(
         document.createElement('video'),
         this.options?.preferHlsJs ?? false,
-      )),
+      ), this.audioContext()),
       measured: (source, track) => this._hostState?.memory.find(source, track),
       restrictions: () => this._hostState?.judgeOptions().restrictions() ?? [],
     });

@@ -369,9 +369,11 @@ function outputVerdict(
     passthrough = [],
     bitPerfectRates = [],
     mixRate,
+    mixChannels,
     maxChannels,
   } = host.output();
   const { codec, channels = 0, sampleRate } = sound;
+  const heardChannels = Math.min(mixChannels || Infinity, maxChannels || Infinity);
   const proof = {
     kind: 'asked',
     question: 'sound output',
@@ -410,7 +412,7 @@ function outputVerdict(
   if (isBitPerfect && sampleRate && bitPerfectRates.includes(sampleRate))
     return playsWell('output_bit_perfect');
 
-  if (maxChannels && channels > maxChannels)
+  if (channels > heardChannels)
     return plays('output_downmixed');
 
   return mixRate && sampleRate && sampleRate !== mixRate

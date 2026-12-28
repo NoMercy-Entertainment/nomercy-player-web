@@ -57,6 +57,7 @@ import type { TokenRegistry } from './title-tokens';
 import { CueParserRegistry } from '../adapters/cue-parser/registry';
 import { MediaList } from '../adapters/media-list/default';
 import { DefaultPreloadStrategy } from '../adapters/preload/default';
+import { browserPlaybackHost } from '../adapters/quality/playback-host';
 import { SourceJudge } from '../adapters/quality/source-judge';
 import {
   AudioTrackState,
@@ -513,6 +514,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._bandwidthEstimator = undefined;
 
   target._sourceJudge = new SourceJudge({
+    host: () => browserPlaybackHost(false, target._audioContext),
     measured: (source, track) => target._hostState?.memory.find(source, track),
     restrictions: () => target._hostState?.judgeOptions().restrictions() ?? [],
   });

@@ -29,6 +29,7 @@ import { CONTAINERS } from '../adapters/quality/source-offer';
 import {
   composeMixins,
   playerCoreMethods,
+  setPlayerAudioContext,
 } from '../index';
 import { MockPlayerBase } from './helpers/mock-player-base';
 
@@ -176,6 +177,31 @@ describe('abrMethods (slice 03)', () => {
     const { line } = await player.judge(FILM);
 
     expect(line?.reason).toBe(reason);
+  });
+
+  it('judge() hears about the output from the audio context of the player', async () => {
+    const player = makePlayer('abr-12');
+    const film = {
+      ...FILM,
+      sound: [{
+        codec: 'Aac',
+        channels: 6,
+      }],
+    };
+    const stereo: AudioContext = Object.assign(Object.create(null), {
+      sampleRate: 48_000,
+      destination: {
+        channelCount: 2,
+        maxChannelCount: 2,
+      },
+    });
+    const before = await player.judge(film);
+
+    setPlayerAudioContext(player, stereo);
+    const after = await player.judge(film);
+
+    expect([before.sound_output?.reason, after.sound_output?.reason])
+      .toEqual(['output_plays', 'output_downmixed']);
   });
 
   it('judge() believes the estimator of the app before the backend', async () => {
