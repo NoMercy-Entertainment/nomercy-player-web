@@ -205,8 +205,13 @@ export class OfferSession {
 
     const requested = await this._request(best.source, because);
 
-    if (this._requests.isLeft)
+    if (this._requests.isLeft) {
+      if (requested) {
+        this._requests.release(requested);
+      }
+
       return undefined;
+    }
 
     return requested
       ? {
@@ -356,10 +361,6 @@ export class OfferSession {
     if (this.wantedSeconds !== startSeconds) {
       // A target that cannot jump still plays; the player seeks in it.
       await answer.seek(this.wantedSeconds).catch(() => undefined);
-    }
-
-    if (this._requests.isLeft) {
-      this._requests.release(answer);
     }
 
     return answer;

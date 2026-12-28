@@ -260,6 +260,29 @@ describe('the walk through an offer', () => {
     expect([await next, released]).toEqual([undefined, ['t:720']]);
   });
 
+  it('ends a target when the item is over while it moves to the last seek', async () => {
+    let arrive: () => void = () => undefined;
+    const walk = session(offerOf([], [FIRST]), async () => {
+      walk.wantedSeconds = 90;
+
+      return {
+        ...made('t:720'),
+        seek: (seconds) =>
+          new Promise((resolve) => {
+            seeks.push(seconds);
+            arrive = resolve;
+          }),
+      };
+    });
+    const next = walk.next();
+
+    await vi.waitUntil(() => seeks.length > 0);
+    walk.leave();
+    arrive();
+
+    expect([await next, released]).toEqual([undefined, ['t:720']]);
+  });
+
   it('goes on when the app does not answer in time', async () => {
     vi.useFakeTimers();
     const signals: AbortSignal[] = [];
@@ -292,6 +315,21 @@ describe('the walk through an offer', () => {
     const back = await walk.next();
 
     expect([lighter?.id, back?.id]).toEqual(['t:720', 'v:hevc']);
+  });
+
+  it('leaves a target that stutters for another target', async () => {
+    const walk = session(offerOf([], [FIRST, SECOND]), async ({ target: { id } }) =>
+      made(id));
+    const first = await walk.next();
+
+    walk.stutter(first?.id ?? '', {
+      reason: 'measured_dropped_frames',
+      atSeconds: 8,
+    });
+
+    const lighter = await walk.better(first?.id ?? '');
+
+    expect([first?.id, lighter?.id].sort()).toEqual(['t:480', 't:720']);
   });
 
   it('keeps a stuttering source when nothing plays better', async () => {
