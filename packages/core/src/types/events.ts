@@ -6,6 +6,11 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type {
+  SourceChosen,
+  SourceRefused,
+  SourceSwitched,
+} from '../adapters/quality/source-events';
 import type { PlayerErrorEvent } from '../errors';
 
 import type { Chapter } from './chapter';
@@ -472,6 +477,13 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   // look up the metadata for that index.
 
   'level-switched': { level: number };
+
+  /** This source plays now; without an offer it is a level of the playlist, by its index. */
+  'source:chosen': SourceChosen;
+  /** This source gives no picture on this device. */
+  'source:refused': SourceRefused;
+  /** The player went to another source by itself. A level the viewer picked is not in here. */
+  'source:switched': SourceSwitched;
 
   // ── Plugin lifecycle channel ──────────────────────────────────────────────
 

@@ -8,6 +8,9 @@
 
 import type { ICueParser } from '../adapters/cue-parser/ICueParser';
 import type { IPlatform } from '../adapters/platform/browser';
+import type { PlaybackCapabilities } from '../adapters/quality/playback-capabilities';
+import type { RequestableSource, SourceVersion } from '../adapters/quality/source-offer';
+import type { Verdicts } from '../adapters/quality/verdicts';
 import type { IStreamFactory, IStreamSource } from '../adapters/stream/IStreamSource';
 import type { DispatchTarget } from '../core/dispatch';
 import type { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
@@ -940,6 +943,12 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
     bitrate?: number;
     framerate?: number;
   }): Promise<CanPlayResult>;
+
+  /** What this device plays: a verdict per container, codec, range, sound and output. */
+  capabilities(): Promise<PlaybackCapabilities>;
+
+  /** One verdict with its reason per part of `source`, for this device and connection. */
+  judge(source: SourceVersion | RequestableSource): Promise<Verdicts>;
 
   // ── Accessibility ──
 

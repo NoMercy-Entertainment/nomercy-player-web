@@ -8,6 +8,9 @@
 
 import type { ICueParser } from '../adapters/cue-parser/ICueParser';
 import type { IPlatform } from '../adapters/platform/browser';
+import type { PlaybackCapabilities } from '../adapters/quality/playback-capabilities';
+import type { RequestableSource, SourceVersion } from '../adapters/quality/source-offer';
+import type { Verdicts } from '../adapters/quality/verdicts';
 import type { IStreamFactory } from '../adapters/stream/IStreamSource';
 import type { Plugin } from '../core/plugin';
 import type {
@@ -904,6 +907,20 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
       smooth: true,
       powerEfficient: true,
     });
+  }
+
+  capabilities(): Promise<PlaybackCapabilities> {
+    return Promise.resolve({
+      containers: {},
+      video: {},
+      ranges: {},
+      sound: {},
+      output: {},
+    });
+  }
+
+  judge(_source: SourceVersion | RequestableSource): Promise<Verdicts> {
+    return Promise.resolve({});
   }
 
   // ── Accessibility ──

@@ -46,6 +46,14 @@ export function supportsNativeHls(el: HTMLMediaElement): boolean {
   );
 }
 
+/** Whether HLS goes to the element itself: not when hls.js is preferred and can run here. */
+export function playsNativeHls(element: HTMLMediaElement, preferHlsJs: boolean): boolean {
+  // An iPhone has ManagedMediaSource only, and hls.js runs on that too.
+  const hasMediaSource = typeof MediaSource !== 'undefined' || 'ManagedMediaSource' in globalThis;
+
+  return supportsNativeHls(element) && !(preferHlsJs && hasMediaSource);
+}
+
 // ─── HLS handle / config types ───────────────────────────────────────────────
 
 /** Minimal handle shape returned by `attachHlsOrFallback`. */

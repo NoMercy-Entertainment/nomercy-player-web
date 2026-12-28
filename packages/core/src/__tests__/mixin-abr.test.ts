@@ -23,7 +23,9 @@
  *     `bandwidthEstimate` capability.
  */
 
+import type { PlaybackCapabilities, SourceVersion, Verdicts } from '../index';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CONTAINERS } from '../adapters/quality/source-offer';
 import {
   composeMixins,
   playerCoreMethods,
@@ -47,6 +49,9 @@ class MockPlayer extends MockPlayerBase {
     smooth: boolean;
     powerEfficient: boolean;
   }>;
+
+  declare capabilities: () => Promise<PlaybackCapabilities>;
+  declare judge: (source: SourceVersion) => Promise<Verdicts>;
 }
 
 composeMixins(MockPlayer.prototype, ...playerCoreMethods);
@@ -60,7 +65,20 @@ function makePlayer(divId: string): MockPlayer {
   return new MockPlayer(divId);
 }
 
-function wireBackend(player: MockPlayer, backend: { bandwidthEstimate?: () => number }): void {
+const FILM = {
+  id: 'film',
+  url: 'https://example.com/film.mp4',
+  container: 'mp4',
+  bitrate: 8_000_000,
+  sound: [],
+} as const satisfies SourceVersion;
+
+interface BandwidthBackend {
+  bandwidthEstimate?: () => number;
+  measuredBandwidth?: () => number | undefined;
+}
+
+function wireBackend(player: MockPlayer, backend: BandwidthBackend): void {
   (player as unknown as { backend: () => unknown }).backend = (): unknown => backend;
 }
 
@@ -133,5 +151,46 @@ describe('abrMethods (slice 03)', () => {
     wireBackend(player, {});
 
     expect(player.bandwidth()).toBe(0);
+  });
+
+  it('judge() says that nobody measured the connection while hls.js only has its default', async () => {
+    const player = makePlayer('abr-8');
+
+    wireBackend(player, {
+      bandwidthEstimate: () => 500_000,
+      measuredBandwidth: () => undefined,
+    });
+
+    const { line } = await player.judge(FILM);
+
+    expect(line?.reason).toBe('line_not_measured');
+  });
+
+  it.each([
+    [3_000_000, 'line_too_slow'],
+    [8_000_000, 'line_fits'],
+  ] as const)('judge() compares the film with a measured connection of %d', async (measured, reason) => {
+    const player = makePlayer('abr-9');
+
+    wireBackend(player, { measuredBandwidth: () => measured });
+    const { line } = await player.judge(FILM);
+
+    expect(line?.reason).toBe(reason);
+  });
+
+  it('judge() believes the estimator of the app before the backend', async () => {
+    const player = makePlayer('abr-10');
+
+    wireBackend(player, { measuredBandwidth: () => 3_000_000 });
+    player.bandwidthEstimator(() => 9_000_000);
+    const { line } = await player.judge(FILM);
+
+    expect(line?.reason).toBe('line_fits');
+  });
+
+  it('capabilities() names every container with a verdict', async () => {
+    const { containers } = await makePlayer('abr-11').capabilities();
+
+    expect(Object.keys(containers)).toEqual(CONTAINERS.filter((name) => name !== 'other'));
   });
 });

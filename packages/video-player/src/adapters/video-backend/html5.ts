@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type {
+  AnsweredVariant,
   AudioTrack,
   HdrOnSdrFallback,
   IStreamSource,
@@ -40,6 +41,7 @@ import {
   MediaFormatError,
   mediaFormatError,
   panePixels,
+  playsNativeHls,
   resetMediaElement,
   sizeAbrCeiling,
   StreamError,
@@ -47,6 +49,7 @@ import {
 } from '@nomercy-entertainment/nomercy-player-core';
 import { drainCaptionCache } from './hls-caption-drain';
 import { SeekPrefetch } from './hls-seek-prefetch';
+import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
   createFamilyAbrController,
   HlsVariants,
@@ -89,7 +92,7 @@ interface HlsConstructor {
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: Record<
-    'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
+    'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
     'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
     string
   >;
@@ -178,6 +181,7 @@ export class Html5VideoBackend
   private cueChangeHandler: (() => void) | null = null;
 
   private readonly _variants = new HlsVariants();
+  private readonly _sourceEvents = new HlsSourceEvents();
   /** Bits per second the last hls.js instance measured; a new one starts without. */
   private _lastBandwidth: number | undefined;
 
@@ -346,6 +350,7 @@ export class Html5VideoBackend
     // fragment requests after a single playlist switch.
     this._destroyHls();
     this._variants.reset();
+    this._sourceEvents.reset();
 
     // Clear cues from every existing TextTrack on the element. The
     // HTML5 textTracks list survives `src` changes — HLS.js / native
@@ -527,6 +532,10 @@ export class Html5VideoBackend
 
     if (this.hls !== hls) return;
 
+    refusedLevels(this._judgedLevels()).forEach((refused) => {
+      this.emit('source:refused', refused);
+    });
+
     // The warmed level has its playlist and segments in memory.
     const warmedLevel = warmedLevelUrl
       ? hls.levels.findIndex((level) => level.uri === warmedLevelUrl)
@@ -628,14 +637,7 @@ export class Html5VideoBackend
 
   /** The element's own HLS, unless hls.js is preferred and MediaSource lets it run. */
   private _useNativeHls(): boolean {
-    if (!supportsNativeHls(this.element)) {
-      return false;
-    }
-
-    // An iPhone has ManagedMediaSource only, and hls.js runs on that too.
-    const hasMediaSource = typeof MediaSource !== 'undefined' || 'ManagedMediaSource' in globalThis;
-
-    return !(this._preferHlsJs && hasMediaSource);
+    return playsNativeHls(this.element, this._preferHlsJs);
   }
 
   private _maxCatchUpRate(): number {
@@ -1332,6 +1334,10 @@ export class Html5VideoBackend
    */
   bandwidthEstimate(): number {
     return this.hls?.bandwidthEstimate ?? 0;
+  }
+
+  measuredBandwidth(): number | undefined {
+    return this._bandwidth();
   }
 
   // ── State ──
@@ -2113,7 +2119,12 @@ export class Html5VideoBackend
 
       lastLevel = level;
       this.emit('level-switched', { level });
+      this._emitPlayingSource(level);
     };
+
+    this.hls.on(Hls.Events.LEVEL_SWITCHING, (_e: unknown, data: { level: number }) => {
+      this._sourceEvents.loading(this._judgedLevels(), this.hls?.levels ?? [], data.level);
+    });
 
     this.hls.on(Hls.Events.LEVEL_SWITCHED, (_e: unknown, data: { level: number }) => {
       emitIfChanged(data.level);
@@ -2126,6 +2137,27 @@ export class Html5VideoBackend
         emitIfChanged(level);
       }
     });
+  }
+
+  private _judgedLevels(): AnsweredVariant[] {
+    return this.hls
+      ? this._variants.judged(this.hls, this._displayHdr, this._bandwidth())
+      : [];
+  }
+
+  private _emitPlayingSource(level: number): void {
+    const { chosen, switched } = this._sourceEvents.playing(this._judgedLevels(), level, {
+      atSeconds: this.element.currentTime,
+      isPicked: this.hls?.autoLevelEnabled === false,
+    });
+
+    if (chosen) {
+      this.emit('source:chosen', chosen);
+    }
+
+    if (switched) {
+      this.emit('source:switched', switched);
+    }
   }
 
   private waitForLoadedMetadata(): Promise<void> {

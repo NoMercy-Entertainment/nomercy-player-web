@@ -41,6 +41,7 @@ import type {
 } from './types';
 import {
   bridgeBackendPlayState,
+  browserPlaybackHost,
   BrowserPolicyError,
   claimPlayerInstance,
   composeMixins,
@@ -49,6 +50,8 @@ import {
   normalizeLanguage,
   NotImplementedError,
   playerCoreMethods,
+  playsNativeHls,
+  SourceJudge,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { Html5VideoBackend } from './adapters/video-backend/html5';
 import { FrameCounter } from './player/frameCounter';
@@ -218,6 +221,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   // Kit-managed state fields — set by initPlayerCoreState, declared here
   // so class methods can access them without casts.
   private declare _phase: string;
+  private declare _sourceJudge: SourceJudge;
   private declare _playState: string;
 
   // The methods composed from `playerCoreMethods` are typed by
@@ -241,6 +245,14 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     if (existing) {
       return existing as unknown as this; /* mixin return-override: TS cannot narrow constructor return through the mixin chain */
     }
+
+    // Asked before the first load too, when there is no backend yet.
+    this._sourceJudge = new SourceJudge({
+      host: () => browserPlaybackHost(playsNativeHls(
+        document.createElement('video'),
+        this.options?.preferHlsJs ?? false,
+      )),
+    });
 
     this.registerTitleTokens({
       S: 'plugin.desktop-ui.token.season',
@@ -847,6 +859,24 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       if (!data) return;
 
       this.emit('level-switched', data);
+    });
+
+    on('source:chosen', (data) => {
+      if (!data) return;
+
+      this.emit('source:chosen', data);
+    });
+
+    on('source:refused', (data) => {
+      if (!data) return;
+
+      this.emit('source:refused', data);
+    });
+
+    on('source:switched', (data) => {
+      if (!data) return;
+
+      this.emit('source:switched', data);
     });
 
     // Optional call: an older core has no reader and announces the pick at once.

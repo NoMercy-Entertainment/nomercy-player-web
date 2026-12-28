@@ -29,6 +29,7 @@ import type {
   IUrlResolver,
   LoadOptions,
   NetworkState,
+  PlaybackCapabilities,
   PlaybackMetrics,
   PlayerExperimental,
   PlayerPhase,
@@ -38,12 +39,15 @@ import type {
   QualityLevel,
   QualityState,
   RepeatState,
+  RequestableSource,
   ResolvedUrl,
   SetupState,
   ShuffleState,
+  SourceVersion,
   TimeState,
   Translations,
   UrlCategory,
+  Verdicts,
   VisibilityState,
   VolumeState,
 } from '../index';
@@ -239,6 +243,8 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
     bitrate?: number;
     framerate?: number;
   }) => Promise<CanPlayResult>;
+  capabilities: () => Promise<PlaybackCapabilities>;
+  judge: (source: SourceVersion | RequestableSource) => Promise<Verdicts>;
   bandwidth: () => number;
   bandwidthEstimator: {
     (): (() => number) | undefined;

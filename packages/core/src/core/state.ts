@@ -52,6 +52,7 @@ import type { TokenRegistry } from './title-tokens';
 import { CueParserRegistry } from '../adapters/cue-parser/registry';
 import { MediaList } from '../adapters/media-list/default';
 import { DefaultPreloadStrategy } from '../adapters/preload/default';
+import { SourceJudge } from '../adapters/quality/source-judge';
 import {
   AudioTrackState,
   PlayState,
@@ -493,6 +494,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._policyCleanup = [];
   target._streamRegistry = undefined;
   target._bandwidthEstimator = undefined;
+  target._sourceJudge = new SourceJudge();
 
   target._metrics = {
     ttfb: null,

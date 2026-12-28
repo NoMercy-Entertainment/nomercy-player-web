@@ -33,6 +33,7 @@ export {
   getMediaKeysFromElement,
   getSinkIdFromElement,
   isHls,
+  playsNativeHls,
   primeSecondaryElement,
   resetMediaElement,
   resolveOrCreateMediaElement,

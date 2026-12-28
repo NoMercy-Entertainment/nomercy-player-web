@@ -6,6 +6,11 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type {
+  SourceChosen,
+  SourceRefused,
+  SourceSwitched,
+} from '@nomercy-entertainment/nomercy-player-core';
 import shared from '@nomercy-entertainment/test-support/variant-ranking.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
@@ -38,8 +43,10 @@ interface FakeHls {
   autoLevelEnabled: boolean;
   bandwidthEstimate: number;
   loadedFrom: number[];
-  fire: (event: string) => void;
+  fire: (event: string, data?: { level: number }) => void;
 }
+
+type HlsListener = (event: string, data?: { level: number }) => void;
 
 const created = vi.hoisted((): FakeHls[] => []);
 
@@ -70,6 +77,7 @@ vi.mock('hls.js', () => {
       ERROR: 'error',
       FRAG_LOADED: 'fragLoaded',
       FRAG_BUFFERED: 'fragBuffered',
+      LEVEL_SWITCHING: 'levelSwitching',
       LEVEL_SWITCHED: 'levelSwitched',
       FRAG_CHANGED: 'fragChanged',
       BUFFER_APPENDED: 'bufferAppended',
@@ -91,18 +99,20 @@ vi.mock('hls.js', () => {
     bandwidthEstimate = 500_000;
     abrEwmaDefaultEstimate = 500_000;
     loadedFrom: number[] = [];
-    private readonly _listeners: Array<[string, () => void]> = [];
+    private readonly _listeners: Array<[string, HlsListener]> = [];
 
     constructor(readonly config: FakeConfig) {
       created.push(this);
     }
 
-    on(event: string, listener: () => void): void {
+    on(event: string, listener: HlsListener): void {
       this._listeners.push([event, listener]);
     }
 
-    fire(event: string): void {
-      this._listeners.filter(([name]) => name === event).forEach(([, listener]) => listener());
+    fire(event: string, data?: { level: number }): void {
+      this._listeners
+        .filter(([name]) => name === event)
+        .forEach(([name, listener]) => listener(name, data));
     }
 
     startLoad(position: number): void {
@@ -536,5 +546,161 @@ describe('Html5VideoBackend keeps hls.js inside the best family', () => {
     void backend.prerollAt(100);
 
     expect(created.at(-1)?.config.startLevel).toBe(EVERY_CODEC.indexOf('av1-1080'));
+  });
+});
+
+describe('Html5VideoBackend tells which level plays, which is refused and why it switched', () => {
+  const SIZES = ['h264-360', 'h264-1080', 'h264-1440'] as const satisfies string[];
+  const FAST = 40_000_000;
+  const SLOW = 5_000_000;
+
+  let refusals: SourceRefused[];
+  let choices: SourceChosen[];
+  let switches: SourceSwitched[];
+
+  beforeEach(() => {
+    refusals = [];
+    choices = [];
+    switches = [];
+
+    backend.on('source:refused', (refusal) =>
+      refusals.push(refusal));
+
+    backend.on('source:chosen', (choice) =>
+      choices.push(choice));
+
+    backend.on('source:switched', (change) =>
+      switches.push(change));
+  });
+
+  /** hls.js fetches a level first, and says that it switched when that level is on screen. */
+  function play(hls: FakeHls, level: number): void {
+    hls.fire('levelSwitching', { level });
+    hls.loadLevel = level;
+    hls.fire('levelSwitched', { level });
+  }
+
+  async function playFrom(level: number, bandwidth: number): Promise<FakeHls> {
+    const hls = await start(SIZES);
+
+    hls.bandwidthEstimate = bandwidth;
+    play(hls, level);
+
+    return hls;
+  }
+
+  it('names each refused level one time, with the part and the reason', async () => {
+    refused = ['av01'];
+    await start(['av1-360', 'h264-360', 'av1-1080', 'h264-1080']);
+    screenIsHdr = true;
+    flipScreen();
+
+    expect(refusals.map(({ id, part, verdict }) => [id, part, verdict.reason])).toEqual([
+      ['0', 'video_decoder', 'video_codec_missing'],
+      ['2', 'video_decoder', 'video_codec_missing'],
+    ]);
+  });
+
+  it('names the level that plays first, with a reason for every part', async () => {
+    backend.mediaElement().currentTime = 12;
+    await playFrom(1, FAST);
+    const [{ verdicts, ...choice } = {}] = choices;
+
+    expect(choice).toEqual({
+      id: '1',
+      kind: 'version',
+      atSeconds: 12,
+    });
+
+    expect(Object.entries(verdicts ?? {}).map(([part, { reason }]) => [part, reason])).toEqual([
+      ['container', 'system_says_yes'],
+      ['video_decoder', 'system_says_smooth'],
+      ['screen', 'screen_shows_range'],
+      ['sound_decoder', 'system_says_smooth'],
+      ['sound_output', 'output_plays'],
+      ['line', 'line_fits'],
+    ]);
+  });
+
+  it('chooses again for a new source', async () => {
+    await playFrom(1, FAST);
+    await playFrom(1, FAST);
+
+    expect(choices.map(({ id }) => id)).toEqual(['1', '1']);
+  });
+
+  it('gives the slow line as reason, as it was when the smaller level was taken', async () => {
+    const hls = await playFrom(1, FAST);
+
+    hls.bandwidthEstimate = SLOW;
+    hls.fire('levelSwitching', { level: 0 });
+    hls.bandwidthEstimate = FAST;
+    hls.fire('levelSwitched', { level: 0 });
+
+    expect(switches).toMatchObject([{
+      from: '1',
+      to: '0',
+      because: {
+        reason: 'line_too_slow',
+        source: 9519,
+        device: 4750,
+      },
+    }]);
+  });
+
+  it('gives the fast line as reason for a larger level', async () => {
+    const hls = await playFrom(0, SLOW);
+
+    hls.bandwidthEstimate = FAST;
+    play(hls, 1);
+
+    expect(switches.map(({ to, because }) => [to, because.reason])).toEqual([['1', 'line_fits']]);
+  });
+
+  it('gives the screen as reason when HDR would be turned into normal color', async () => {
+    screenIsHdr = true;
+    flipScreen();
+    const hls = await start(['hevc-hdr10-1080', 'hevc-1080']);
+
+    hls.bandwidthEstimate = FAST;
+    play(hls, 0);
+    screenIsHdr = false;
+    flipScreen();
+    play(hls, 1);
+
+    expect(switches.map(({ to, because }) => [to, because.reason]))
+      .toEqual([['1', 'screen_range_mapped']]);
+  });
+
+  it('gives no reason for a level the viewer picked, and goes on from there', async () => {
+    const hls = await playFrom(0, FAST);
+
+    hls.autoLevelEnabled = false;
+    play(hls, 2);
+    hls.autoLevelEnabled = true;
+    hls.bandwidthEstimate = SLOW;
+    play(hls, 0);
+
+    expect(switches.map(({ from, to }) => [from, to])).toEqual([['2', '0']]);
+  });
+
+  it('gives no reason for a smaller level on a line that is fast enough', async () => {
+    const hls = await playFrom(2, FAST);
+
+    play(hls, 1);
+
+    expect(switches).toEqual([]);
+  });
+
+  it('does not blame the line when the level failed to load', async () => {
+    const hls = await playFrom(0, FAST);
+
+    hls.levels.forEach((level) => {
+      level.loadError = 1;
+    });
+
+    play(hls, 1);
+
+    expect(switches).toEqual([]);
   });
 });

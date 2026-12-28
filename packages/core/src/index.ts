@@ -62,6 +62,7 @@ export {
   getMediaKeysFromElement,
   getSinkIdFromElement,
   isHls,
+  playsNativeHls,
   primeSecondaryElement,
   resetMediaElement,
   resolveOrCreateMediaElement,
@@ -135,10 +136,24 @@ export { browserDisplayRangeProbe, detectDisplayHdr } from './adapters/quality/d
 export type { DisplayRangeProbe } from './adapters/quality/display-range';
 export { hdrAbrCeiling, hdrDecision, isHdrUnplayable } from './adapters/quality/hdr-policy';
 export type { HdrDecision, HdrOnSdrFallback } from './adapters/quality/hdr-policy';
-export { browserMediaSupportProbe } from './adapters/quality/playback-host';
-export type { MediaSupportProbe } from './adapters/quality/playback-host';
+export type { NamedVerdicts, PlaybackCapabilities } from './adapters/quality/playback-capabilities';
+export { browserMediaSupportProbe, browserPlaybackHost } from './adapters/quality/playback-host';
+export type { MediaSupportProbe, PlaybackHost } from './adapters/quality/playback-host';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
+export { refusalOf, switchReason } from './adapters/quality/source-events';
+export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
+export { DEFAULT_LOAD_SIZE_LIMIT, SourceJudge } from './adapters/quality/source-judge';
 export type { JudgedVerdicts } from './adapters/quality/source-judge';
+
+export type {
+  Container,
+  RequestableSource,
+  SoundFacts,
+  SourceVersion,
+  VideoFacts,
+  VideoRange,
+} from './adapters/quality/source-offer';
+
 export { isUnplayable } from './adapters/quality/source-ranking';
 export { VariantCapabilities } from './adapters/quality/variant-capabilities';
 
@@ -154,6 +169,7 @@ export {
   DEFAULT_START_BITRATE_LIMIT,
   isSameCodec,
   isSameFamily,
+  judgedNow,
   playsAsWellAs,
   rankVariants,
   startingVariants,
@@ -161,6 +177,15 @@ export {
 } from './adapters/quality/variant-ranking';
 
 export type { AnsweredVariant, VariantPane } from './adapters/quality/variant-ranking';
+
+export { REASON_CODES, reasonTextKey } from './adapters/quality/verdicts';
+
+export type {
+  Part,
+  ReasonCode,
+  Verdict,
+  Verdicts,
+} from './adapters/quality/verdicts';
 
 export type {
   IRealtimeChannel,

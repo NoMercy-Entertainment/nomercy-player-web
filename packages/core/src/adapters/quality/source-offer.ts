@@ -34,7 +34,9 @@ export const CONTAINERS = [
 
 export type Container = (typeof CONTAINERS)[number];
 
-export type VideoRange = 'sdr' | 'hdr10' | 'hdr10plus' | 'hlg' | 'dolbyvision';
+export const VIDEO_RANGES = ['sdr', 'hdr10', 'hdr10plus', 'hlg', 'dolbyvision'] as const;
+
+export type VideoRange = (typeof VIDEO_RANGES)[number];
 
 /** Facts about the picture. A fact nobody knows is named in `unknown`, never filled in. */
 export interface VideoFacts {

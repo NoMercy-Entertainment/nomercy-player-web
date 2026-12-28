@@ -34,6 +34,7 @@ class FakeHls {
     MANIFEST_PARSED: 'hlsManifestParsed',
     ERROR: 'hlsError',
     FRAG_LOADED: 'hlsFragLoaded',
+    LEVEL_SWITCHING: 'hlsLevelSwitching',
     LEVEL_SWITCHED: 'hlsLevelSwitched',
     FRAG_CHANGED: 'hlsFragChanged',
   };

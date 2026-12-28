@@ -22,6 +22,7 @@ import {
   isSameCodec,
   isSameFamily,
   isUnplayable,
+  judgedNow,
   rankVariants,
   startingVariants,
   VariantCapabilities,
@@ -30,6 +31,9 @@ import {
 
 const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
 const SOUND_CODEC = /^(?:mp4a|ac-[34]|ec-3|opus|flac|dts)/i;
+
+/** The share of the measured connection hls.js uses itself (`abrBandWidthFactor`). */
+const BANDWIDTH_SHARE_TO_STAY = 0.95;
 
 const NO_ANSWER = { verdicts: {} } as const satisfies JudgedVerdicts;
 
@@ -225,6 +229,13 @@ export class HlsVariants {
 
   isRefused(level: HlsLevel): boolean {
     return isUnplayable(this._answers.get(level)?.verdicts ?? {});
+  }
+
+  /** Every level with its verdicts, against the screen and the connection as they are now. */
+  judged(hls: HlsLevelChoice, isHdr: boolean, bandwidth: number | undefined): AnsweredVariant[] {
+    const usable = bandwidth && bandwidth * BANDWIDTH_SHARE_TO_STAY;
+
+    return this._answered(hls.levels).map((variant) => judgedNow(variant, isHdr, usable));
   }
 
   /**

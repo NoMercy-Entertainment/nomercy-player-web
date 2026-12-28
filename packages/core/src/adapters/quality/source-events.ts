@@ -1,0 +1,71 @@
+// -----------------------------------------------------------------------------
+//  Copyright (c) NoMercy Entertainment
+//
+//  Licensed under the Apache License, Version 2.0. See LICENSE for details.
+//
+//  SPDX-License-Identifier: Apache-2.0
+// -----------------------------------------------------------------------------
+
+import type { AnsweredVariant } from './variant-ranking';
+import type { Part, Verdict, Verdicts } from './verdicts';
+
+/** The source that plays now, with a verdict for every part it has. */
+export interface SourceChosen {
+  id: string;
+  kind: 'version' | 'target';
+  verdicts: Verdicts;
+  atSeconds: number;
+}
+
+/** A source that gives no picture here, with the first part that refuses it. */
+export interface SourceRefused {
+  id: string;
+  part: Part;
+  verdict: Verdict;
+  /** Left out when it was refused before playback. */
+  atSeconds?: number;
+}
+
+/** Another source plays now, with the verdict that made the player change. */
+export interface SourceSwitched {
+  from: string;
+  to: string;
+  because: Verdict;
+  atSeconds: number;
+}
+
+const PARTS_WITHOUT_PICTURE = ['container', 'video_decoder', 'screen'] as const satisfies Part[];
+
+export function refusalOf(verdicts: Verdicts): Pick<SourceRefused, 'part' | 'verdict'> | undefined {
+  for (const part of PARTS_WITHOUT_PICTURE) {
+    const verdict = verdicts[part];
+
+    if (verdict?.answer === 'no') {
+      return {
+        part,
+        verdict,
+      };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * Why automatic quality left `from` for `to`: the line or the screen. `undefined` when
+ * neither explains it, for example after a smaller picture box: a guess is no reason.
+ */
+export function switchReason(from: AnsweredVariant, to: AnsweredVariant): Verdict | undefined {
+  const { line: oldLine, screen: oldScreen } = from.answer.verdicts;
+  const { line: newLine, screen: newScreen } = to.answer.verdicts;
+
+  if (oldLine?.answer === 'no' && to.bitrate < from.bitrate)
+    return oldLine;
+
+  if (oldScreen?.answer === 'plays' && newScreen?.answer === 'plays_well')
+    return oldScreen;
+
+  return newLine?.reason === 'line_fits' && to.bitrate > from.bitrate
+    ? newLine
+    : undefined;
+}

@@ -15,6 +15,9 @@ import type {
   IStreamSource,
   MinimalBackendEventPayload,
   QualityLevel,
+  SourceChosen,
+  SourceRefused,
+  SourceSwitched,
   SubtitleCueChange,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -117,6 +120,12 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
    * Fires on every ABR-driven switch as well as on explicit `setQuality()` calls.
    */
   'level-switched': { level: number };
+  /** The first level that plays, one time per `load()`. */
+  'source:chosen': SourceChosen;
+  /** A level this device cannot show, one time per level and `load()`. */
+  'source:refused': SourceRefused;
+  /** Automatic quality took another level, with the reason. */
+  'source:switched': SourceSwitched;
   /** A seek swapped in the standby decoder: this is the media element now. */
   elementswap: { element: HTMLVideoElement };
   /**
@@ -305,6 +314,9 @@ export interface IVideoBackend {
    * been constructed for the current load.
    */
   bandwidthEstimate?(): number;
+
+  /** Bits per second that were really measured; `undefined` while there is only a default. */
+  measuredBandwidth?(): number | undefined;
 
   // State
   state(): BackendState;

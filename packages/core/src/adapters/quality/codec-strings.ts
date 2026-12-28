@@ -87,6 +87,14 @@ const SOUND_STRINGS = new Map<string, string>([
   ['Pcm', '1'],
 ]);
 
+/** Every video codec that has a text to ask with. */
+export const VIDEO_CODECS = ['H264', 'H265', 'Av1', 'Vp9', 'Vp8', 'Vvc'] as const;
+
+/** Every sound codec that has a text to ask with. */
+export const SOUND_CODECS: ReadonlyArray<string> = [
+  ...new Set([...SOUND_STRINGS.keys()].map((name) => name.split(' ')[0] ?? name)),
+];
+
 function h265String(video: VideoFacts, level: (typeof LEVELS)[number]): string {
   if (video.range === 'dolbyvision' && video.hdrVersion)
     return `dvh1.${dolbyProfile(video.hdrVersion)}.${level.dolby}`;

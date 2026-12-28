@@ -6,10 +6,15 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { PlaybackCapabilities } from '../../adapters/quality/playback-capabilities';
+import type { SourceJudge } from '../../adapters/quality/source-judge';
+import type { RequestableSource, SourceVersion } from '../../adapters/quality/source-offer';
+import type { Verdicts } from '../../adapters/quality/verdicts';
 import type { CanPlayResult } from '../../types';
 import type { Internals } from '../state';
 
 import { browserPlatform } from '../../adapters/platform/browser';
+import { playbackCapabilities } from '../../adapters/quality/playback-capabilities';
 
 /**
  * The ABR mixin's slice of player state — composed into `PlayerCoreState`.
@@ -18,6 +23,8 @@ import { browserPlatform } from '../../adapters/platform/browser';
 export interface AbrState {
   /** Override estimator function. When set, ABR queries this instead of stream defaults. */
   _bandwidthEstimator: (() => number) | undefined;
+  /** A player with its own way to open HLS replaces it with one that asks its own host. */
+  _sourceJudge: SourceJudge;
 }
 
 /**
@@ -33,6 +40,8 @@ export interface AbrState {
  */
 interface _BackendWithBandwidthEstimate {
   bandwidthEstimate?: () => number;
+  /** Bits per second; `undefined` while the estimate is only a default that nobody measured. */
+  measuredBandwidth?: () => number | undefined;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -86,5 +95,19 @@ export const abrMethods = {
       smooth: result.smooth,
       powerEfficient: result.powerEfficient,
     };
+  },
+  /** What this device plays: a verdict with its reason per container, codec, range and output. */
+  capabilities(this: Internals): Promise<PlaybackCapabilities> {
+    return playbackCapabilities(this._sourceJudge);
+  },
+  /** One verdict per part of `source`, against the connection as it is measured now. */
+  async judge(this: Internals, source: SourceVersion | RequestableSource): Promise<Verdicts> {
+    const backend = this._peekBackendTyped<_BackendWithBandwidthEstimate>();
+    const bandwidth = this._bandwidthEstimator?.() ?? backend?.measuredBandwidth?.();
+    const { verdicts } = await this._sourceJudge.judge(source, bandwidth === undefined
+      ? {}
+      : { bandwidth });
+
+    return verdicts;
   },
 } as const;
