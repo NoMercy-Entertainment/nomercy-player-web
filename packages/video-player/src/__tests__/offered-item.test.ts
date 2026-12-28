@@ -14,6 +14,7 @@ import type {
   SourceRequester,
   SourceVersion,
 } from '@nomercy-entertainment/nomercy-player-core';
+import type { SubtitleTrackRef } from '../types';
 import { DrmError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
@@ -257,6 +258,54 @@ describe('an item with an offer', () => {
     expect(told[1]).toBe(first.replace('chosen', 'refused'));
     expect(seconds).toBe(42);
     expect(player.playState()).toBe('playing');
+  });
+
+  it('tells which file the source comes from, and only when the offer names it', async () => {
+    const files: Array<string | undefined> = [];
+
+    player.on('source:chosen', ({ fileId }) =>
+      files.push(fileId));
+
+    player.on('source:switched', ({ fileId }) =>
+      files.push(fileId));
+
+    await open([H264], [{
+      ...TARGET,
+      fileId: 'second-file',
+    }]);
+
+    await breakDown();
+
+    expect(files).toEqual([undefined, 'second-file']);
+  });
+
+  it('keeps the subtitle of the viewer when the app gives the tracks of the new file', async () => {
+    const subtitle = (file: string, type: string): SubtitleTrackRef => ({
+      id: `${file}-${type}`,
+      language: 'eng',
+      type,
+      label: type,
+      url: `https://media.example.com/${file}/eng.${type}.vtt`,
+    });
+
+    vi.stubGlobal('fetch', async () =>
+      new Response('WEBVTT'));
+
+    await open([H264], [TARGET]);
+    await player.replaceSidecarTracks({ subtitles: [subtitle('first', 'full'), subtitle('first', 'sdh')] });
+    await player.subtitle(1);
+
+    player.on('source:switched', () => {
+      void player.replaceSidecarTracks({
+        subtitles: [subtitle('second', 'sign'), subtitle('second', 'full'), subtitle('second', 'sdh')],
+      });
+    });
+
+    await breakDown();
+
+    await vi.waitUntil(() => player.subtitle()?.track.url.includes('second'));
+
+    expect(player.subtitle()?.track.id).toBe('second-sdh');
   });
 
   it('tells one time that nothing is left, with the first reason', async () => {

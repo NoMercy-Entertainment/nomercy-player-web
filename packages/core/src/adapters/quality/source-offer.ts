@@ -75,6 +75,8 @@ export interface SoundFacts {
 /** A file or playlist variant that exists. `bitrate` is bits per second, picture and sound. */
 export interface SourceVersion {
   id: string;
+  /** The file it comes from, when that is another file of the same film than the item's own. */
+  fileId?: string;
   url: string;
   variantUri?: string;
   container: Container;

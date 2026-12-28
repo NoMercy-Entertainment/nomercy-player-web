@@ -14,7 +14,7 @@
  */
 
 import type { IStorage, SubtitleTrack } from '@nomercy-entertainment/nomercy-player-core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../index';
 import { matchSubtitleTrack, TrackLanguageMemory } from '../player/track-language-memory';
 
@@ -150,6 +150,27 @@ describe('nMVideoPlayer subtitle memory', () => {
 
     (player as any).emit('mediaReady', {});
 
+    expect(storage.dump().get(KEY)).toBeUndefined();
+  });
+
+  it('does not save the default language that it shows on mediaReady', async () => {
+    const player = new NMVideoPlayer('test').setup({
+      storage,
+      autoPlay: false,
+      defaultSubtitleLanguage: 'eng',
+      playlist: [{
+        id: 'one',
+        title: 'One',
+        url: 'https://media.example.com/one.mp4',
+        subtitles: [track('a', 'eng', 'full')],
+      }],
+    });
+
+    await player.ready();
+    player.emit('mediaReady');
+    await vi.waitUntil(() => player.subtitle() !== null);
+
+    expect(player.subtitle()?.track.language).toBe('eng');
     expect(storage.dump().get(KEY)).toBeUndefined();
   });
 

@@ -31,7 +31,7 @@ export class PlayingSource {
   tell(source: SourceChosen): void {
     const from = this._id;
     const because = this._because;
-    const { id, atSeconds } = source;
+    const { id, fileId, atSeconds } = source;
 
     this._id = id;
     this._because = undefined;
@@ -45,6 +45,9 @@ export class PlayingSource {
     this._player.emit('source:switched', {
       from,
       to: id,
+      ...(fileId === undefined
+        ? {}
+        : { fileId }),
       because,
       atSeconds,
     });

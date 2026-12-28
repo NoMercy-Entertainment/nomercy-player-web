@@ -198,6 +198,19 @@ export function matchSubtitleTrack(
     : preferFullVariant(tracks, byLanguage);
 }
 
+/** The track of another file that answers `chosen`; without a language only its label tells. */
+export function sameSubtitleTrack(
+  tracks: ReadonlyArray<SubtitleTrack>,
+  chosen: SubtitleTrack,
+  matchLanguage: (languages: Array<string | undefined>, wantedLanguage: string) => number,
+): number {
+  const wanted = descriptorOf(chosen);
+
+  return wanted
+    ? matchSubtitleTrack(tracks, wanted, matchLanguage)
+    : tracks.findIndex(({ language, label }) => !language && label === chosen.label);
+}
+
 // Server order puts a sign or forced track ahead of the full one often enough
 // that "first track in the language" shows only the signs.
 function preferFullVariant(tracks: ReadonlyArray<SubtitleTrack>, matched: number): number {

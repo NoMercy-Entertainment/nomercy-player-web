@@ -13,6 +13,8 @@ import { isLoadReason } from './verdicts';
 /** The source that plays now, with a verdict for every part it has. */
 export interface SourceChosen {
   id: string;
+  /** The `fileId` that the offer gives this source. */
+  fileId?: string;
   kind: 'version' | 'target';
   verdicts: Verdicts;
   atSeconds: number;
@@ -31,6 +33,8 @@ export interface SourceRefused {
 export interface SourceSwitched {
   from: string;
   to: string;
+  /** The `fileId` that the offer gives the source of `to`. */
+  fileId?: string;
   because: Verdict;
   atSeconds: number;
 }

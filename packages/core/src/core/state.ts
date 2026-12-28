@@ -311,6 +311,7 @@ export interface MixinSurface {
   _audioTrackApplied(index: number): void;
   resolveItemTrackUrls<T extends BasePlaylistItem>(item: T): Promise<T>;
   _resolveAndEmitChapters(itemId: string | number | undefined): Promise<void>;
+  _swapSidecarTracks(item: BasePlaylistItem): Promise<boolean>;
   _applyChapterGapFill(itemId: string | number, chapters: ReadonlyArray<Chapter>, opts: { alwaysEmit: boolean }): void;
 
   // i18nMethods (see mixins/i18n.ts) — called cross-mixin by the chapter
@@ -325,6 +326,9 @@ export interface MixinSurface {
    * unchanged.
    */
   normalizePlaylistItem?: (item: BasePlaylistItem) => BasePlaylistItem;
+
+  /** The list of another file is there: the library selects what answers `chosen` in it. */
+  _restoreSubtitle?: (chosen: SubtitleTrack | undefined) => void;
 
   // stateMutatorsMethods (see mixins/state-mutators.ts) — mutation guard
   _emitBeforeMutation(method: string, args: ReadonlyArray<unknown>): boolean;

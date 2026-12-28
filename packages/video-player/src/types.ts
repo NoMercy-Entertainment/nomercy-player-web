@@ -28,6 +28,7 @@ import type {
   VolumeState,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { IVideoBackend, LiveSyncOptions, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
+import type { LegacyTrackEntry } from './player/normalize-item';
 
 export type { QualityLevel };
 
@@ -125,6 +126,14 @@ export interface VideoPlaylistItem extends BasePlaylistItem {
   /** Media release year. Consumer-supplied display field. */
   year?: number;
 }
+
+/** What belongs to one file of a film, in the fields of an item or as the server's `tracks`. */
+export type SidecarTracksInput = Pick<
+  VideoPlaylistItem,
+  'subtitles' | 'chapters' | 'previewSpriteUrl' | 'fonts'
+> & {
+  tracks?: LegacyTrackEntry[];
+};
 
 /** Returned by `player.fullscreen()`. */
 export enum FullscreenState {
@@ -345,6 +354,8 @@ export interface VideoEventMap<T extends VideoPlaylistItem = VideoPlaylistItem> 
   aspectRatio: { value: Stretching };
   /** The source turned live or stopped being live. `player.live()` holds the same value. */
   live: { live: boolean };
+  /** `replaceSidecarTracks()` changed the preview images; `undefined` when there are none. */
+  previews: { url: string | undefined };
 
   // Fired whenever the displayed video content rectangle changes — driven by
   // mediaReady, duration, fullscreen, and ResizeObserver on container + videoElement.
@@ -629,6 +640,9 @@ export interface IVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
    * subtitles off first if the removed track was the active selection.
    */
   removeSubtitleTrack(id: string, opts?: ActionOptions): void;
+
+  /** Another file of the same film plays: its tracks replace all old ones, without a load. */
+  replaceSidecarTracks(input: SidecarTracksInput): Promise<void>;
 
   audioTracks(): KitAudioTrack[];
 

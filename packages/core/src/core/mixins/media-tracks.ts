@@ -930,6 +930,42 @@ export const mediaTracksMethods = {
     this._applyChapterGapFill(itemId, chapters, { alwaysEmit: true });
   },
 
+  /** @internal */
+  async _swapSidecarTracks(this: Internals, item: BasePlaylistItem): Promise<boolean> {
+    const epoch = (this._chapterEpoch ?? 0) + 1;
+
+    this._chapterEpoch = epoch;
+    const resolved: ItemWithTracks = await this.resolveItemTrackUrls(item);
+
+    if (this._chapterEpoch !== epoch || this.item()?.id !== item.id)
+      return false;
+
+    const subtitle = mediaTracksMethods.subtitle.call(this);
+    const chosen = subtitle && 'track' in subtitle
+      ? subtitle.track
+      : undefined;
+    const description = mediaTracksMethods.descriptionTrack.call(this);
+
+    // An index of the old list means nothing in the new one.
+    this._disposeSidecarSubtitle();
+    this._currentSubtitleIdx = null;
+    this._queueList.replaceItem(resolved);
+    this.emit('subtitles', { tracks: this.subtitles() });
+    this._restoreSubtitle?.(chosen);
+
+    if (description) {
+      const language = normalizeLanguage(description.language);
+      const same = _sidecarDescriptionTracks(this).find((track) =>
+        normalizeLanguage(track.language) === language);
+
+      void mediaTracksMethods.setDescriptionTrack.call(this, same?.id ?? null);
+    }
+
+    this._applyChapterGapFill(item.id, resolved.chapters ?? [], { alwaysEmit: true });
+
+    return true;
+  },
+
   /**
    * The single seam every chapter ingest path (inline item chapters,
    * sidecar VTT, a runtime `chapters` write) and every consumer

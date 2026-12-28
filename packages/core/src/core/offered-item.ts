@@ -414,10 +414,14 @@ export class OfferedItem {
 
   private _tellPlaying(source: OpenSource): void {
     const id = this._player._resolveBackend()?.playingVersion?.() ?? source.id;
+    const { fileId, kind } = source;
 
     this._playing.tell({
       id,
-      kind: source.kind,
+      ...(fileId === undefined
+        ? {}
+        : { fileId }),
+      kind,
       verdicts: this._session.verdicts()[id] ?? source.verdicts,
       atSeconds: this._session.wantedSeconds,
     });

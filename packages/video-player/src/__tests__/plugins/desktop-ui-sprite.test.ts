@@ -129,6 +129,22 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
     expect(loadSpy).toHaveBeenCalledWith('http://example.test/canonical.vtt', expect.objectContaining({ fetchText: expect.any(Function), fetchImageUrl: expect.any(Function) }));
   });
 
+  it('loads the previews of the other file when the sidecar tracks are replaced', async () => {
+    const loadSpy = vi.spyOn(spriteModule, 'loadSpriteSet').mockResolvedValue(null);
+    const player = await makePlayer();
+
+    player.queue([{
+      id: 'movie-4',
+      url: 'http://example.test/movie.mp4',
+      previewSpriteUrl: 'http://example.test/first.vtt',
+    }]);
+
+    await player.replaceSidecarTracks({ previewSpriteUrl: 'http://example.test/second.vtt' });
+    await vi.waitUntil(() => loadSpy.mock.calls.length > 0);
+
+    expect(loadSpy.mock.lastCall?.[0]).toBe('http://example.test/second.vtt');
+  });
+
   it('does not call loadSpriteSet when item has neither previewSpriteUrl nor thumbnails track', async () => {
     const loadSpy = vi.spyOn(spriteModule, 'loadSpriteSet').mockResolvedValue(null);
     const player = await makePlayer();

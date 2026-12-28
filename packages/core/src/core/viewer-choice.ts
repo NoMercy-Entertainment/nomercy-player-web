@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { AudioTrack } from '../types';
+import type { AudioTrack, SubtitleTrack } from '../types';
 import type { Internals } from './state';
 import { AudioTrackState, PlayState } from '../types';
 import { normalizeLanguage } from './mixins/sidecar-util';
@@ -42,9 +42,9 @@ export class ViewerChoice {
   isPlaying: boolean;
 
   private _oldSound: ReadonlyArray<AudioTrack> = [];
-  private _oldSubtitles: ReadonlyArray<NamedTrack> = [];
+  private _oldSubtitles: ReadonlyArray<SubtitleTrack> = [];
   private _sound: NamedTrack | undefined;
-  private _subtitle: NamedTrack | null | undefined;
+  private _subtitle: SubtitleTrack | null | undefined;
 
   constructor(private readonly _player: Internals) {
     this.isPlaying = _player._playState === PlayState.PLAYING;
@@ -102,13 +102,11 @@ export class ViewerChoice {
   private _putBackSubtitle(): void {
     if (this._subtitle === undefined) return;
 
-    const index = this._subtitle
-      ? indexOfTrack(this._player.subtitles(), this._subtitle)
-      : -1;
-
-    void this._player.subtitle(index < 0
-      ? null
-      : index);
+    if (this._subtitle) {
+      this._player._restoreSubtitle?.(this._subtitle);
+    } else {
+      void this._player.subtitle(null);
+    }
   }
 
   private async _play(): Promise<void> {

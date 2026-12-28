@@ -440,6 +440,9 @@ export const domMethods = {
       this.refreshCapabilityVisibility();
     });
 
+    this.on('previews', () =>
+      void this.loadSpritesForItem(this.player.item()));
+
     this.on('duration', (payload) =>
       this.applyDuration(payload.duration));
 

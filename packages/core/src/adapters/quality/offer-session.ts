@@ -36,6 +36,8 @@ import { TargetRequests } from './target-requests';
 /** A source of the offer that can be played now. */
 export interface OpenSource {
   id: string;
+  /** One url is one file, so it holds for all `versions`. */
+  fileId?: string;
   kind: SourceChosen['kind'];
   url: string;
   /** Every version of `url` that may play, this one first; empty for a target. */
@@ -62,6 +64,17 @@ type SourceFilter = (judged: JudgedSource, all: ReadonlyArray<JudgedSource>) => 
 
 function orderOf(judged: JudgedSource | undefined): number {
   return (judged && groupOf(judged)) ?? Infinity;
+}
+
+function identityOf(
+  { id, fileId }: SourceVersion | RequestableSource,
+): Pick<OpenSource, 'id' | 'fileId'> {
+  return {
+    id,
+    ...(fileId === undefined
+      ? {}
+      : { fileId }),
+  };
 }
 
 /** Walks through the offer of one item: the best source, and the next one after a failure. */
@@ -216,7 +229,7 @@ export class OfferSession {
 
     return requested
       ? {
-          id: best.source.id,
+          ...identityOf(best.source),
           kind: 'target',
           url: requested.url,
           versions: [],
@@ -238,7 +251,7 @@ export class OfferSession {
         : []);
 
     return {
-      id,
+      ...identityOf(version),
       kind: 'version',
       url,
       versions: [version, ...others],

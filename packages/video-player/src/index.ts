@@ -34,6 +34,7 @@ import type {
   IVideoPlayer,
   SegmentBoundaryPayload,
   SegmentOptions,
+  SidecarTracksInput,
   Stretching,
   VideoEventMap,
   VideoPlayerConfig,
@@ -53,6 +54,7 @@ import {
   playerCoreMethods,
   playsNativeHls,
   SourceJudge,
+  stateError,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { Html5VideoBackend } from './adapters/video-backend/html5';
 import { FrameCounter } from './player/frameCounter';
@@ -60,8 +62,14 @@ import { readItemImage } from './player/itemImage';
 import { NextItemWarmup } from './player/next-item-warmup';
 import { normalizeVideoPlaylistItem } from './player/normalize-item';
 import { VideoPreloadStrategy } from './player/preload';
+import { withSidecarTracks } from './player/sidecar-tracks';
 import { pickStartItem } from './player/start-selection';
-import { matchSubtitleTrack, SUBTITLES_OFF, TrackLanguageMemory } from './player/track-language-memory';
+import {
+  matchSubtitleTrack,
+  sameSubtitleTrack,
+  SUBTITLES_OFF,
+  TrackLanguageMemory,
+} from './player/track-language-memory';
 import { titleTokenTranslations } from './plugins/desktop-ui/i18n/token-bundle';
 import {
   FullscreenState,
@@ -109,6 +117,7 @@ export type {
   SegmentBoundaryPayload,
   SegmentEndBehaviour,
   SegmentOptions,
+  SidecarTracksInput,
   Stretching,
   SubtitleTrackRef,
   VideoBackendFactory,
@@ -250,6 +259,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   /** @internal */
   declare private _playerHost: () => HostState;
+  /** @internal */
+  declare private _swapSidecarTracks: (item: VideoPlaylistItem) => Promise<boolean>;
   /** @internal */
   declare private _audioTrackApplied: ((index: number) => void) | undefined;
 
@@ -478,12 +489,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
    * instead. No warning either way.
    */
   private _applyDefaultTracks(): void {
-    this._selectingDefaults = true;
+    const subtitle = this._defaultSubtitle();
 
-    try {
-      this._selectDefaultSubtitle();
-    } finally {
-      this._selectingDefaults = false;
+    if (subtitle !== undefined) {
+      this._selectOwnSubtitle(subtitle);
     }
 
     this._selectDefaultAudio();
@@ -492,26 +501,54 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** True while the player picks a caption itself; such a pick is never remembered. */
   private _selectingDefaults = false;
 
-  private _selectDefaultSubtitle(): void {
+  /** Core tells the selection after `beforeSubtitle`, so the mark stays until it did. */
+  private _selectOwnSubtitle(index: number): void {
+    const settle = (): void => {
+      this._selectingDefaults = false;
+      this.off('subtitle', settle);
+      this.off('subtitlePrevented', settle);
+    };
+
+    this._selectingDefaults = true;
+    this.on('subtitle', settle);
+    this.on('subtitlePrevented', settle);
+    void this.subtitle(index);
+  }
+
+  /** `-1` for off; `undefined` when nothing is wanted, or this list does not have it. */
+  private _defaultSubtitle(): number | undefined {
     const remembered = this.languageMemory.subtitleChoice();
     const wanted: SubtitleChoice | undefined = remembered ??
       (this.options?.defaultSubtitleLanguage
         ? { language: this.options.defaultSubtitleLanguage }
         : undefined);
 
-    if (wanted === SUBTITLES_OFF) {
-      this.subtitle(-1);
-    } else if (wanted) {
-      let tracks: SubtitleTrack[] = [];
+    if (!wanted)
+      return undefined;
 
-      try { tracks = this.subtitles(); } catch { /* not yet available */ }
+    if (wanted === SUBTITLES_OFF)
+      return -1;
 
-      const matchIdx = matchSubtitleTrack(tracks, wanted, _matchLanguage);
+    let tracks: SubtitleTrack[] = [];
 
-      if (matchIdx >= 0) {
-        this.subtitle(matchIdx);
-      }
-    }
+    try { tracks = this.subtitles(); } catch { /* not yet available */ }
+
+    const index = matchSubtitleTrack(tracks, wanted, _matchLanguage);
+
+    return index >= 0
+      ? index
+      : undefined;
+  }
+
+  /** @internal */
+  _restoreSubtitle(chosen: SubtitleTrack | undefined): void {
+    const kept = chosen
+      ? sameSubtitleTrack(this.subtitles(), chosen, _matchLanguage)
+      : -1;
+
+    this._selectOwnSubtitle(kept >= 0
+      ? kept
+      : this._defaultSubtitle() ?? -1);
   }
 
   private _selectDefaultAudio(): void {
@@ -1366,6 +1403,18 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   /** Remove a sidecar subtitle track added via `addSubtitleTrack()`, by id. */
   declare removeSubtitleTrack: (id: string, opts?: ActionOptions) => void;
+
+  /** Rejects with `core:media-tracks/no-active-item` when no item is loaded. */
+  async replaceSidecarTracks(input: SidecarTracksInput): Promise<void> {
+    const item = this.item();
+
+    if (!item)
+      throw stateError('core:media-tracks/no-active-item', 'replaceSidecarTracks() called with no active item.');
+
+    if (await this._swapSidecarTracks(withSidecarTracks(item, input))) {
+      this.emit('previews', { url: this.item()?.previewSpriteUrl });
+    }
+  }
 
   /** Description tracks of the item, selection and cue stream; composed in via `mediaTracksMethods`. */
   declare descriptionTracks: () => SubtitleTrack[];

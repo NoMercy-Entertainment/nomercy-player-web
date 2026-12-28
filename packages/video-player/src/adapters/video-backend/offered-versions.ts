@@ -68,6 +68,9 @@ export class OfferedVersions {
           ...change,
           from: old.id,
           to: next.id,
+          ...(next.fileId === undefined
+            ? {}
+            : { fileId: next.fileId }),
         }
       : undefined;
   }
