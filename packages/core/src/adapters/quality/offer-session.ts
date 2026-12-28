@@ -31,7 +31,7 @@ export interface OpenSource {
   id: string;
   kind: SourceChosen['kind'];
   url: string;
-  /** Every version of `url` that may play, best first; empty for a target. */
+  /** Every version of `url` that may play, this one first; empty for a target. */
   versions: ReadonlyArray<SourceVersion>;
   verdicts: Verdicts;
   /** Only for a target: the calls of the app that made it. */
@@ -45,6 +45,8 @@ export interface OfferSessionOptions {
   /** The answer of this device now; `known` goes over what the device says. */
   answer: (offer: SourceOffer, known: ReadonlyMap<string, Verdicts>) => Promise<OfferAnswer>;
   onRefused: (refusal: SourceRefused) => void;
+  /** The first request waits for it: the end of what was made for the item before. */
+  released?: Promise<unknown>;
 }
 
 type SourceFilter = (judged: JudgedSource, all: ReadonlyArray<JudgedSource>) => boolean;
@@ -71,7 +73,12 @@ export class OfferSession {
 
   constructor(private readonly _options: OfferSessionOptions) {
     this._offer = _options.offer;
-    this._requests = new TargetRequests(_options.requester);
+    this._requests = new TargetRequests(_options.requester, _options.released);
+  }
+
+  /** Settles when the app ended the last target that was released. */
+  get released(): Promise<unknown> {
+    return this._requests.released;
   }
 
   /** The last answer for every version and target. */
@@ -207,17 +214,20 @@ export class OfferSession {
 
   private _version(
     { verdicts }: JudgedSource,
-    { id, url }: SourceVersion,
+    version: SourceVersion,
     open: ReadonlyArray<JudgedSource>,
   ): OpenSource {
+    const { id, url } = version;
+    const others = open.flatMap(({ source }) =>
+      !isRequestable(source) && source.url === url && source.id !== id
+        ? [source]
+        : []);
+
     return {
       id,
       kind: 'version',
       url,
-      versions: open.flatMap(({ source }) =>
-        !isRequestable(source) && source.url === url
-          ? [source]
-          : []),
+      versions: [version, ...others],
       verdicts,
     };
   }

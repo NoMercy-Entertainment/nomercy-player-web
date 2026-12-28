@@ -30,13 +30,12 @@ function mediaErrorCodeOf(cause: unknown): number | undefined {
     : undefined;
 }
 
-/** Emit `itemFailed` for `item`; a cause that is no `PlayerError` is wrapped in one. */
-export function emitItemFailed(
-  self: Internals,
+/** The error of `item`: a cause that is no `PlayerError` is wrapped in one. */
+export function itemError(
   item: BasePlaylistItem,
   cause: unknown,
   reason?: ReasonCode,
-): void {
+): PlayerError {
   const mediaErrorCode = mediaErrorCodeOf(cause);
   const detail = (cause as { message?: unknown } | null)?.message;
   const context = {
@@ -45,7 +44,8 @@ export function emitItemFailed(
       ? {}
       : { mediaErrorCode }),
   };
-  const error = cause instanceof PlayerError
+
+  return cause instanceof PlayerError
     ? cause
     : new MediaFormatError({
         code: LOAD_FAILED,
@@ -58,10 +58,17 @@ export function emitItemFailed(
         context,
         reason: reason ?? reasonOfError(LOAD_FAILED, context) ?? 'unexplained_error',
       });
+}
 
+export function emitItemFailed(
+  self: Internals,
+  item: BasePlaylistItem,
+  cause: unknown,
+  reason?: ReasonCode,
+): void {
   self.emit('itemFailed', {
     item,
-    error,
+    error: itemError(item, cause, reason),
   });
 }
 
@@ -72,12 +79,16 @@ function isUnknownType(contentType: string): boolean {
 }
 
 /** Asks the server for the file the browser refused: it may be missing, or need a login. */
-async function reasonOfRefusedUrl(self: Internals, item: BasePlaylistItem): Promise<ReasonCode> {
+async function reasonOfRefusedUrl(
+  self: Internals,
+  url: string,
+  whenThere: ReasonCode,
+): Promise<ReasonCode> {
   const question = new AbortController();
   const timer = setTimeout(() => question.abort(), URL_ANSWER_TIMEOUT_MS);
 
   try {
-    const { href } = await self.resolveUrl(item.url ?? '', 'media');
+    const { href } = await self.resolveUrl(url, 'media');
     const ask = self.options?.fetch ?? globalThis.fetch;
     const answer = await ask(appendAuthTokenParam(href, self._mediaAuthorization(href)), {
       method: 'HEAD',
@@ -87,15 +98,34 @@ async function reasonOfRefusedUrl(self: Internals, item: BasePlaylistItem): Prom
     if (!answer.ok && !QUESTION_REFUSED.includes(answer.status))
       return reasonOfStatus(answer.status);
 
-    return answer.ok && isUnknownType(answer.headers.get('content-type') ?? '')
+    if (!answer.ok)
+      return 'unexplained_error';
+
+    return isUnknownType(answer.headers.get('content-type') ?? '')
       ? 'container_unsupported'
-      : 'unexplained_error';
+      : whenThere;
   } catch {
     // Another origin may not let a page ask, so no answer proves nothing.
     return 'unexplained_error';
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Why a source of an offer failed. Its facts are known, so a file that is there says enough. */
+export async function reasonOfCause(
+  self: Internals,
+  cause: unknown,
+  url: string,
+): Promise<ReasonCode> {
+  if (cause instanceof PlayerError)
+    return cause.reason ?? 'unexplained_error';
+
+  const mediaErrorCode = mediaErrorCodeOf(cause);
+
+  return mediaErrorCode === SOURCE_NOT_SUPPORTED
+    ? reasonOfRefusedUrl(self, url, 'container_codec_pair_unsupported')
+    : reasonOfError(LOAD_FAILED, { mediaErrorCode }) ?? 'unexplained_error';
 }
 
 /** `emitItemFailed`, after asking for the reason when the cause itself does not tell it. */
@@ -111,7 +141,7 @@ export async function reportItemFailed(
     return;
   }
 
-  const reason = await reasonOfRefusedUrl(self, item);
+  const reason = await reasonOfRefusedUrl(self, item.url ?? '', 'unexplained_error');
 
   if (isCurrent()) {
     emitItemFailed(self, item, cause, reason);

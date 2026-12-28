@@ -6,6 +6,8 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { SourceOffer } from '../adapters/quality/source-offer';
+
 /**
  * The minimum shape every item in a player queue must satisfy. Both music and
  * video libraries extend this with their own domain-specific fields. The `id`
@@ -37,4 +39,6 @@ export interface BasePlaylistItem {
    * at call sites and lets queue items carry their URL without casts.
    */
   url?: string;
+  /** Every source of this item. The player takes the best one for this device, not `url`. */
+  offer?: SourceOffer;
 }

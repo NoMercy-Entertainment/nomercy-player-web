@@ -24,7 +24,6 @@ import type {
   LiveSyncOptions,
   StreamResolver,
 } from '../../adapters/video-backend/IVideoBackend';
-import type { HtmlPreloadMode } from '../../types';
 
 type Listener = (data?: unknown) => void;
 
@@ -146,7 +145,11 @@ export class CastBackend implements IVideoBackend {
     }
   }
 
-  async load(url: string, opts?: { preload?: HtmlPreloadMode; startTime?: number }): Promise<void> {
+  playingVersion(): string | undefined {
+    return this.inner.playingVersion?.();
+  }
+
+  async load(url: string, opts?: Parameters<IVideoBackend['load']>[1]): Promise<void> {
     await this.inner.load(url, opts);
 
     // A queue move during a cast: the next item goes to the receiver; the player's play() starts it.

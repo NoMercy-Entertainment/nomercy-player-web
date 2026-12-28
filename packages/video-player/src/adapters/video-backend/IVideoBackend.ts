@@ -14,12 +14,14 @@ import type {
   HdrOnSdrFallback,
   HostState,
   IStreamSource,
+  MeasuredResult,
   MinimalBackendEventPayload,
   QualityLevel,
   ReasonCode,
   SourceChosen,
   SourceRefused,
   SourceSwitched,
+  SourceVersion,
   SubtitleCueChange,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -130,7 +132,13 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   /** Automatic quality took another level, with the reason. */
   'source:switched': SourceSwitched;
   /** The backend cannot go on, one time per source. Before the first load ends, `load()` rejects. */
-  'source:stopped': { cause: unknown; atSeconds: number };
+  'source:stopped': {
+    cause: unknown;
+    atSeconds: number;
+    id?: string;
+  };
+  /** A version of an offer plays on, but it stutters or gives no sound. */
+  'source:measured': { id?: string; result: MeasuredResult };
   /** A seek swapped in the standby decoder: this is the media element now. */
   elementswap: { element: HTMLVideoElement };
   /**
@@ -192,7 +200,14 @@ export interface IVideoBackend {
 
   // Lifecycle
   /** `opts.startTime` — begin playback at this offset (seconds); the engine fetches its first data AT the offset rather than seeking after the fact. */
-  load(url: string, opts?: { preload?: HtmlPreloadMode; startTime?: number }): Promise<void>;
+  load(url: string, opts?: {
+    preload?: HtmlPreloadMode;
+    startTime?: number;
+    /** The versions of an offer in `url`, the chosen one first; empty for a target. The player then tells the `source:` events. */
+    versions?: ReadonlyArray<SourceVersion>;
+  }): Promise<void>;
+  /** Id of the version that plays; `undefined` when the backend cannot tell. */
+  playingVersion?(): string | undefined;
   unload(): void;
   dispose(): void;
 

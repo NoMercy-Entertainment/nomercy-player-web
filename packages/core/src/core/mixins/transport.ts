@@ -72,7 +72,7 @@ async function _dispatchSeek(
     });
   });
 
-  self._resolveBackend()?.currentTime?.(finalTime);
+  self._seekBackend(finalTime);
   self.emit('seeked', { time: finalTime });
 
   return { proceeded: true };
@@ -259,6 +259,15 @@ export const transportMethods = {
       this.emit('play', result.data);
     }
 
+    const viewer = this._offered?.viewer;
+
+    // A source of an offer is still opening; it starts by itself when it is there.
+    if (viewer) {
+      viewer.isPlaying = true;
+
+      return;
+    }
+
     try {
       await this._resolveBackend()?.play?.();
     } catch (cause) {
@@ -332,6 +341,10 @@ export const transportMethods = {
       this.emit('pause', result.data);
     }
 
+    if (this._offered?.viewer) {
+      this._offered.viewer.isPlaying = false;
+    }
+
     this._resolveBackend()?.pause?.();
   },
 
@@ -359,6 +372,10 @@ export const transportMethods = {
 
     if (!result.data.silent) {
       this.emit('stop', result.data);
+    }
+
+    if (this._offered?.viewer) {
+      this._offered.viewer.isPlaying = false;
     }
 
     this._resolveBackend()?.stop?.();

@@ -154,7 +154,12 @@ export type { JudgedVerdicts, MeasuredResult } from './adapters/quality/source-j
 export type {
   Container,
   RequestableSource,
+  RequestedSource,
   SoundFacts,
+  SourceOffer,
+  SourceRequest,
+  SourceRequester,
+  SourceRequestReason,
   SourceVersion,
   VideoFacts,
   VideoRange,

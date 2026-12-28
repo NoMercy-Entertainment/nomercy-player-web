@@ -7,13 +7,14 @@
 // -----------------------------------------------------------------------------
 
 import type { PlaybackCapabilities } from '../../adapters/quality/playback-capabilities';
-import type { SourceJudge } from '../../adapters/quality/source-judge';
+import type { JudgeContext, SourceJudge } from '../../adapters/quality/source-judge';
 import type { RequestableSource, SourceVersion } from '../../adapters/quality/source-offer';
 import type { Verdicts } from '../../adapters/quality/verdicts';
 import type { CanPlayResult } from '../../types';
 import type { Internals } from '../state';
 
 import { browserPlatform } from '../../adapters/platform/browser';
+import { HostState } from '../../adapters/quality/host-state';
 import { playbackCapabilities } from '../../adapters/quality/playback-capabilities';
 
 /**
@@ -25,6 +26,7 @@ export interface AbrState {
   _bandwidthEstimator: (() => number) | undefined;
   /** A player with its own way to open HLS replaces it with one that asks its own host. */
   _sourceJudge: SourceJudge;
+  _hostState?: HostState;
 }
 
 /**
@@ -102,12 +104,25 @@ export const abrMethods = {
   },
   /** One verdict per part of `source`, against the connection as it is measured now. */
   async judge(this: Internals, source: SourceVersion | RequestableSource): Promise<Verdicts> {
-    const backend = this._peekBackendTyped<_BackendWithBandwidthEstimate>();
-    const bandwidth = this._bandwidthEstimator?.() ?? backend?.measuredBandwidth?.();
-    const { verdicts } = await this._sourceJudge.judge(source, bandwidth === undefined
-      ? {}
-      : { bandwidth });
+    const { verdicts } = await this._sourceJudge.judge(source, this._judgeContext());
 
     return verdicts;
+  },
+  /** @internal */
+  _judgeContext(this: Internals): JudgeContext {
+    const backend = this._peekBackendTyped<_BackendWithBandwidthEstimate>();
+    const bandwidth = this._bandwidthEstimator?.() ?? backend?.measuredBandwidth?.();
+
+    return bandwidth === undefined
+      ? {}
+      : { bandwidth };
+  },
+  /** @internal */
+  _playerHost(this: Internals): HostState {
+    this._hostState ??= new HostState(this.options?.storage
+      ? { storage: this.options.storage }
+      : {});
+
+    return this._hostState;
   },
 } as const;

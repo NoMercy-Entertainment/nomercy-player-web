@@ -13,6 +13,7 @@ import type { ILogger } from '../adapters/logger/ILogger';
 import type { IPlatform } from '../adapters/platform/browser';
 import type { IPreloadStrategy, ITransitionStrategy } from '../adapters/preload/default';
 import type { HdrOnSdrFallback } from '../adapters/quality/hdr-policy';
+import type { SourceRequester } from '../adapters/quality/source-offer';
 import type { RealtimeFactory } from '../adapters/realtime/IRealtimeChannel';
 import type { IShuffleStrategy } from '../adapters/shuffle-strategy/IShuffleStrategy';
 import type { IStorage } from '../adapters/storage/IStorage';
@@ -210,6 +211,9 @@ export interface BasePlayerConfig {
    * config for the same reason.
    */
   hdrOnSdr?: HdrOnSdrFallback;
+
+  /** Has a target of an item's `offer` made. Without it only the versions play. */
+  sourceRequester?: SourceRequester;
 
   /** Auth pipeline applied to every kit-internal fetch. */
   auth?: AuthConfig;

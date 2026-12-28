@@ -98,10 +98,17 @@ export const timeMethods = {
         });
       });
 
-      this._resolveBackend()?.currentTime?.(this._internalCurrentTime);
+      this._seekBackend(this._internalCurrentTime);
 
       this.emit('seeked', { time: this._internalCurrentTime });
     })();
+  },
+
+  /** @internal */
+  _seekBackend(this: Internals, seconds: number): void {
+    if (!this._offered?.seek(seconds)) {
+      this._resolveBackend()?.currentTime?.(seconds);
+    }
   },
 
   /** Total track/clip duration in seconds. Returns 0 when metadata has not yet loaded. */

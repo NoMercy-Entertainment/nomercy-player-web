@@ -1046,6 +1046,8 @@ export const mediaTracksMethods = {
 
       const targetIdx = result.data.track;
 
+      this._offered?.viewer?.pickSubtitle(targetIdx);
+
       // Tear down any in-flight sidecar tracker first; switching tracks
       // (or to null) must release the prior cue stream so it doesn't
       // keep emitting active cues from the old track.
@@ -1326,6 +1328,8 @@ export const mediaTracksMethods = {
       }
 
       const targetIdx = result.data.id;
+
+      this._offered?.viewer?.pickSound(targetIdx);
 
       this._currentAudioTrackIdx = targetIdx;
 

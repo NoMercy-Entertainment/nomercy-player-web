@@ -20,7 +20,7 @@ function isReady(answer: RequestAnswer | undefined): answer is RequestedSource {
 }
 
 /** Settles with `undefined` when `answer` fails or takes too long. */
-async function inTime<Answer>(answer: Promise<Answer>): Promise<Answer | undefined> {
+export async function inTime<Answer>(answer: Promise<Answer>): Promise<Answer | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const limit = new Promise<undefined>((resolve) => {
@@ -40,9 +40,16 @@ async function inTime<Answer>(answer: Promise<Answer>): Promise<Answer | undefin
 export class TargetRequests {
   private readonly _leaving = new AbortController();
   private _refusalsInARow = 0;
-  private _released: Promise<unknown> = Promise.resolve();
 
-  constructor(private readonly _requester: SourceRequester | undefined) {}
+  constructor(
+    private readonly _requester: SourceRequester | undefined,
+    private _released: Promise<unknown> = Promise.resolve(),
+  ) {}
+
+  /** Settles when the last target that was released is ended. */
+  get released(): Promise<unknown> {
+    return this._released;
+  }
 
   get isLeft(): boolean {
     return this._leaving.signal.aborted;

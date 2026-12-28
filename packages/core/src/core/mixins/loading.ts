@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { BasePlaylistItem, LoadOptions } from '../../types';
+import type { SourceMeasured, SourcePlace } from '../offered-item';
 import type { Internals } from '../state';
 import type { ItemWithTracks } from './sidecar-util';
 import {
@@ -17,10 +18,11 @@ import {
   stateError,
 } from '../../errors';
 
-import { AudioTrackState } from '../../types';
 import { authFetch } from '../auth-fetch';
 import { emitItemFailed, reportItemFailed } from '../item-failure';
+import { takeOffer } from '../offered-item';
 import { PlayState } from '../state';
+import { forgetAudioPick } from '../viewer-choice';
 import { hasTracksField } from './sidecar-util';
 
 // The user's volume while a fadeIn ramp runs. A superseded ramp must not leave
@@ -147,12 +149,12 @@ export const loadingMethods = {
     // URLs — a bare transformUrl here left relative item URLs anchored to
     // the page origin, where an SPA fallback answers 200 with HTML.
     const item2 = beforeResult.data.item;
-    const rawUrl = item2.url;
+    const rawUrl = item2.url ?? '';
 
     // A retrying caller reports the final failure itself.
     const reportsFailure = !(opts && callerReportedLoads.has(opts));
 
-    if (!rawUrl) {
+    if (!rawUrl && !item2.offer) {
       const missingUrl = mediaFormatError('core:media/missing-url', 'load(item) requires `item.url` to be present.', { id: item2.id });
 
       if (reportsFailure) {
@@ -166,7 +168,10 @@ export const loadingMethods = {
     let resolvedItem: T;
 
     try {
-      url = (await this.resolveUrl(rawUrl, 'media')).href;
+      // An offer resolves the url of the source it takes.
+      url = item2.offer
+        ? ''
+        : (await this.resolveUrl(rawUrl, 'media')).href;
 
       if (!isLatest()) return;
 
@@ -231,13 +236,7 @@ export const loadingMethods = {
     // wanted language at the same index look applied when it is not.
     // A pick still waiting for its report is dropped too: the report of the old
     // file must not announce that pick on the new item.
-    this._pendingAudioApply?.settle(false);
-
-    if (this._currentAudioTrackIdx !== null) {
-      this._currentAudioTrackIdx = null;
-      this._audioTrackState = AudioTrackState.DEFAULT;
-      this.emit('audioTrackState', { state: this._audioTrackState });
-    }
+    forgetAudioPick(this);
 
     // Read off the event: it carries opts.startAt, and a listener's value wins.
     const requestedStartAt = beforeResult.data.startAt;
@@ -258,9 +257,11 @@ export const loadingMethods = {
 
       performance.mark('nm:kit:backend.load:start');
 
-      await backend.load(url, startAt !== undefined
+      const offered = takeOffer(this, item2);
+
+      await (offered?.open(startAt) ?? backend.load(url, startAt !== undefined
         ? { startTime: startAt }
-        : undefined);
+        : undefined));
 
       performance.mark('nm:kit:backend.load:end');
 
@@ -285,7 +286,7 @@ export const loadingMethods = {
       this._mountedItemId = item2.id;
 
       // Seek fallback for backends that can't start at an offset natively.
-      if (startAt !== undefined && backend.canStartAt !== true) {
+      if (!offered && startAt !== undefined && backend.canStartAt !== true) {
         const ret = this.time(startAt);
 
         if (ret instanceof Promise) {
@@ -375,14 +376,25 @@ export const loadingMethods = {
   },
 
   /** @internal */
-  _itemStopped(this: Internals, cause: unknown): void {
+  _itemStopped(this: Internals, cause: unknown, place?: SourcePlace): void {
     const item = this._queueList.current();
     const epoch = this._loadEpoch;
 
     if (!item || this._mediaIsStale()) return;
 
+    if (this._offered) {
+      void this._offered.stopped(cause, place);
+
+      return;
+    }
+
     void reportItemFailed(this, item, cause, () =>
       this._loadEpoch === epoch);
+  },
+
+  /** @internal */
+  _sourceMeasured(this: Internals, measured: SourceMeasured): void {
+    void this._offered?.measured(measured);
   },
 
   /**
@@ -401,6 +413,10 @@ export const loadingMethods = {
    * against, and must not have its position updates suppressed.
    */
   _mediaIsStale(this: Internals): boolean {
+    // An element that opens the next source of an offer reports second 0.
+    if (this._offered?.viewer)
+      return true;
+
     if (this._mountedItemId === undefined)
       return false;
 

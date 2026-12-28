@@ -6,6 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { SourceVersion } from '../../adapters/quality/source-offer';
 import type { PlayerPhase } from '../../types';
 import type { BeforeDispatchOutcome } from '../dispatch';
 import type { Internals } from '../state';
@@ -55,6 +56,8 @@ interface _BackendWithSetAudioTrack { setAudioTrack?: (idx: number) => void }
  */
 export interface BackendLoadHints {
   startTime?: number;
+  /** The versions of an offer that may play from this url, the chosen one first; empty for a target. */
+  versions?: ReadonlyArray<SourceVersion>;
 }
 
 export interface BackendShape {
@@ -64,6 +67,8 @@ export interface BackendShape {
   load?: (url: string, hints?: BackendLoadHints) => Promise<void>;
   /** `true` when the backend consumes `BackendLoadHints.startTime` natively — the kit then skips its post-load seek fallback. */
   canStartAt?: boolean;
+  /** Id of the version that plays, when the backend can tell it apart from the others. */
+  playingVersion?: () => string | undefined;
   currentTime?: (seconds: number) => void;
   buffered?: () => number;
   bufferedRanges?: () => TimeRanges;

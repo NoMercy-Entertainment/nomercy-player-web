@@ -13,6 +13,7 @@ import type {
   ComposedPlayerMethods,
   CurrentQualitySelection,
   CurrentSubtitleSelection,
+  HostState,
   IPlayer,
   IStreamSource,
   TimeState as KitTimeState,
@@ -47,7 +48,6 @@ import {
   composeMixins,
   EventEmitter,
   GaplessTransitionStrategy,
-  HostState,
   normalizeLanguage,
   NotImplementedError,
   playerCoreMethods,
@@ -223,8 +223,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   // so class methods can access them without casts.
   private declare _phase: string;
   private declare _sourceJudge: SourceJudge;
-  /** Made with the first backend, because the storage comes with `setup`. */
-  private _hostState: HostState | undefined;
+  private declare _hostState: HostState | undefined;
+  private declare _offered: { viewer?: unknown } | undefined;
   private declare _playState: string;
 
   // The methods composed from `playerCoreMethods` are typed by
@@ -238,7 +238,18 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** @internal */
   declare private _mediaIsStale: (() => boolean) | undefined;
   /** @internal */
-  declare private _itemStopped: ((cause: unknown) => void) | undefined;
+  declare private _itemStopped: ((
+    cause: unknown,
+    place?: { atSeconds?: number; id?: string },
+  ) => void) | undefined;
+
+  /** @internal */
+  declare private _sourceMeasured: ((
+    measured: BackendEventPayload['source:measured'],
+  ) => void) | undefined;
+
+  /** @internal */
+  declare private _playerHost: () => HostState;
   /** @internal */
   declare private _audioTrackApplied: ((index: number) => void) | undefined;
 
@@ -640,11 +651,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
     instance.setStartBitrateLimit?.(this.options?.startBitrateLimit);
 
-    this._hostState ??= new HostState(this.options?.storage
-      ? { storage: this.options.storage }
-      : {});
-
-    instance.setHostState?.(this._hostState);
+    instance.setHostState?.(this._playerHost());
     instance.setStandbyDecoder?.(this.options?.standbyDecoder ?? false);
 
     // Mount the ResizeObserver that keeps videoRect() fresh. Done here so
@@ -887,11 +894,22 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     });
 
     on('source:stopped', (data) => {
-      this._itemStopped?.(data?.cause);
+      this._itemStopped?.(data?.cause, data);
+    });
+
+    on('source:measured', (data) => {
+      if (data) {
+        this._sourceMeasured?.(data);
+      }
     });
 
     on('source:switched', (data) => {
       if (!data) return;
+
+      // The backend only goes to another level by itself, so a pick of the viewer is over.
+      if (this.quality() !== 'auto') {
+        this.quality('auto');
+      }
 
       this.emit('source:switched', data);
     });
@@ -907,8 +925,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       if (!data) return;
 
       this.emit('audioTracks', data);
-      // The list can arrive after mediaReady, when the defaults found nothing.
-      this._selectDefaultAudio();
+
+      // The list can arrive after mediaReady, when the defaults found nothing. While a
+      // source of an offer opens, core puts the sound of the viewer back itself.
+      if (!this._offered?.viewer) {
+        this._selectDefaultAudio();
+      }
     });
   }
 

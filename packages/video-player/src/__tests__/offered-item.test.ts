@@ -1,0 +1,272 @@
+// -----------------------------------------------------------------------------
+//  Copyright (c) NoMercy Entertainment
+//
+//  Licensed under the Apache License, Version 2.0. See LICENSE for details.
+//
+//  SPDX-License-Identifier: Apache-2.0
+// -----------------------------------------------------------------------------
+
+import type {
+  PlayerError,
+  RequestableSource,
+  SourceOffer,
+  SourceRequest,
+  SourceRequester,
+  SourceVersion,
+} from '@nomercy-entertainment/nomercy-player-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Html5VideoBackend } from '../adapters/video-backend/html5';
+import { NMVideoPlayer } from '../index';
+
+const PLAYER_ID = 'offered-item';
+
+function version(id: string, codec: string): SourceVersion {
+  return {
+    id,
+    url: `https://media.example.com/${id}.mp4`,
+    container: 'mp4',
+    bitrate: 4_000_000,
+    video: {
+      codec,
+      width: 1920,
+      height: 1080,
+      frameRate: 24,
+      bitDepth: 8,
+      range: 'sdr',
+    },
+    sound: [{
+      codec: 'Aac',
+      channels: 2,
+    }],
+  };
+}
+
+function target(id: string): RequestableSource {
+  const { url, ...source } = version(id, 'H264');
+
+  return {
+    ...source,
+    videoAction: 'encode',
+    soundAction: 'copy',
+  };
+}
+
+const HEVC = version('hevc', 'H265');
+const H264 = version('h264', 'H264');
+const TARGET = target('target');
+
+let player: NMVideoPlayer;
+let element: HTMLVideoElement;
+let seconds: number;
+let mediaError: { code: number; message: string } | null;
+let plays: number;
+let told: string[];
+let failures: PlayerError[];
+let requests: SourceRequest[];
+let calls: string[];
+
+const requester: SourceRequester = async (request) => {
+  requests.push(request);
+
+  return {
+    url: 'https://media.example.com/made.mp4',
+    seek: async (to) => {
+      calls.push(`seek ${to}`);
+    },
+    release: async () => {
+      calls.push('release');
+    },
+  };
+};
+
+function describeElement(): void {
+  Object.defineProperties(element, {
+    paused: { configurable: true, get: () => plays === 0 },
+    readyState: { configurable: true, get: () => 4 },
+    error: { configurable: true, get: () => mediaError },
+    currentTime: {
+      configurable: true,
+      get: () => seconds,
+      set: (to: number) => {
+        seconds = to;
+      },
+    },
+  });
+
+  vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1920, 1080));
+
+  vi.spyOn(element, 'play').mockImplementation(async () => {
+    plays += 1;
+    element.dispatchEvent(new Event('play'));
+  });
+}
+
+async function open(versions: SourceVersion[], targets: RequestableSource[] = []): Promise<void> {
+  const offer: SourceOffer = {
+    id: 'offer-1',
+    versions,
+    targets,
+  };
+
+  player.queue([
+    {
+      id: 'film',
+      title: 'Film',
+      offer,
+    },
+    {
+      id: 'other',
+      title: 'Other',
+      url: 'https://media.example.com/other.mp4',
+    },
+  ]);
+
+  await player.load(player.queue()[0]!);
+}
+
+async function breakDown(): Promise<void> {
+  mediaError = {
+    code: 3,
+    message: 'the browser says so',
+  };
+
+  element.dispatchEvent(new Event('error'));
+  mediaError = null;
+  await vi.waitUntil(() => told.length > 2 || failures.length > 0);
+}
+
+beforeEach(async () => {
+  seconds = 0;
+  mediaError = null;
+  plays = 0;
+  told = [];
+  failures = [];
+  requests = [];
+  calls = [];
+
+  vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
+
+  Object.defineProperty(navigator, 'mediaCapabilities', {
+    configurable: true,
+    value: {
+      decodingInfo: async () => ({
+        supported: true,
+        smooth: true,
+        powerEfficient: true,
+      }),
+    },
+  });
+
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
+
+  document.body.innerHTML = `<div id="${PLAYER_ID}"></div>`;
+  const backend = new Html5VideoBackend(document.body);
+
+  element = backend.mediaElement();
+  describeElement();
+
+  player = new NMVideoPlayer(PLAYER_ID).setup({
+    backendFactory: () => backend,
+    sourceRequester: requester,
+  });
+
+  await player.ready();
+
+  player.on('source:chosen', ({ id }) =>
+    told.push(`chosen ${id}`));
+
+  player.on('source:refused', ({ id }) =>
+    told.push(`refused ${id}`));
+
+  player.on('source:switched', ({ from, to }) =>
+    told.push(`switched ${from} ${to}`));
+
+  player.on('itemFailed', ({ error }) =>
+    failures.push(error));
+});
+
+afterEach(async () => {
+  await player.dispose();
+  Reflect.deleteProperty(navigator, 'mediaCapabilities');
+  document.body.innerHTML = '';
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('an item with an offer', () => {
+  it('plays the best version without a url on the item', async () => {
+    await open([HEVC, H264]);
+
+    expect(told).toHaveLength(1);
+    expect(element.src).toBe(`https://media.example.com/${told[0]?.split(' ')[1]}.mp4`);
+  });
+
+  it('goes on in the next version at the same second, still playing', async () => {
+    await open([HEVC, H264]);
+    await player.play();
+    const [first = ''] = told;
+
+    seconds = 42;
+    await breakDown();
+
+    expect(told.at(-1)).toMatch(/^switched (?:hevc h264|h264 hevc)$/);
+    expect(told[1]).toBe(first.replace('chosen', 'refused'));
+    expect(seconds).toBe(42);
+    expect(player.playState()).toBe('playing');
+  });
+
+  it('tells one time that nothing is left, with the first reason', async () => {
+    await open([H264]);
+    await breakDown();
+
+    expect(failures.map(({ code, reason }) => [code, reason])).toEqual([
+      ['core:media/nothing-left', 'nothing_left'],
+    ]);
+
+    expect(failures[0]?.context?.['because']).toBe('measured_decode_error');
+  });
+
+  it('asks for a target when nothing else plays, and moves it before the element', async () => {
+    await open([], [TARGET]);
+    await player.time(90);
+    await vi.waitUntil(() => seconds === 90);
+
+    expect(requests.map(({ target: { id }, startSeconds }) => [id, startSeconds]))
+      .toEqual([['target', 0]]);
+
+    expect(calls).toEqual(['seek 90']);
+  });
+
+  it('takes a playlist as one source when the own player of the browser opens it', async () => {
+    const url = 'https://media.example.com/film.m3u8';
+
+    await open([HEVC, H264].map((source): SourceVersion => ({
+      ...source,
+      url,
+      variantUri: `${source.id}.m3u8`,
+      container: 'hls_fmp4',
+    })), [TARGET]);
+
+    expect(element.src).toBe(url);
+
+    seconds = 42;
+    await breakDown();
+
+    expect(requests.map(({ startSeconds }) => startSeconds)).toEqual([42]);
+    expect(told.at(-1)).toBe('switched hevc target');
+  });
+
+  it('ends a target when the player is disposed', async () => {
+    await open([], [TARGET]);
+    await player.dispose();
+
+    expect(calls).toEqual(['release']);
+  });
+
+  it('releases a target when another item loads', async () => {
+    await open([], [TARGET]);
+    await player.load(player.queue()[1]!);
+
+    expect(calls).toEqual(['release']);
+  });
+});

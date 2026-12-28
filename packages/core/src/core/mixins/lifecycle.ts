@@ -244,6 +244,7 @@ export const lifecycleMethods = {
     this._transitionPhase('disposing');
 
     this._disposeAllPlugins();
+    void this._offered?.leave();
 
     for (const cleanup of this._policyCleanup) {
       try {

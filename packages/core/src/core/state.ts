@@ -10,8 +10,11 @@ import type { EventEmitter } from '../adapters/event-bus/default';
 import type { ILogger } from '../adapters/logger/ILogger';
 import type { IPlatform } from '../adapters/platform/browser';
 import type { ITransitionStrategy } from '../adapters/preload/default';
+import type { HostState } from '../adapters/quality/host-state';
+import type { JudgeContext } from '../adapters/quality/source-judge';
 import type {
   ActionOptions,
+  AudioTrack,
   BaseEventMap,
   BasePlayerConfig,
   BasePlaylistItem,
@@ -23,6 +26,7 @@ import type {
   PlayerPhase,
   PluginCtorWithId,
   ResolvedUrl,
+  SubtitleTrack,
   TimeState,
   Translations,
   UrlCategory,
@@ -48,6 +52,7 @@ import type { StreamRegistrationState } from './mixins/stream-registration';
 import type { TimeInternalState } from './mixins/time';
 import type { TransportState } from './mixins/transport';
 import type { VolumeMixinState } from './mixins/volume';
+import type { OfferedItem, SourceMeasured, SourcePlace } from './offered-item';
 import type { TokenRegistry } from './title-tokens';
 import { CueParserRegistry } from '../adapters/cue-parser/registry';
 import { MediaList } from '../adapters/media-list/default';
@@ -227,6 +232,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
    */
   _mountedItemId?: string | number;
 
+  /** The item that plays from an offer; `undefined` for an item with only a `url`. */
+  _offered?: OfferedItem | undefined;
+
   /**
    * Per-instance title-token registry. Maps a single letter (e.g. `'S'`, `'E'`)
    * to the translation key that resolves the token's display text. Empty by
@@ -284,7 +292,12 @@ export interface MixinSurface {
 
   // loadingMethods (see mixins/loading.ts) — mounted-media identity
   _mediaIsStale(): boolean;
-  _itemStopped(cause: unknown): void;
+  _itemStopped(cause: unknown, place?: SourcePlace): void;
+  _sourceMeasured(measured: SourceMeasured): void;
+
+  // abrMethods (see mixins/abr.ts)
+  _judgeContext(): JudgeContext;
+  _playerHost(): HostState;
 
   // authMethods (see mixins/auth.ts) — full URL resolution pipeline
   resolveUrl(url: string, category?: UrlCategory): Promise<ResolvedUrl>;
@@ -328,6 +341,7 @@ export interface MixinSurface {
 
   // transportMethods (see mixins/transport.ts)
   _seekingTransition(doSeek: () => void): void;
+  _seekBackend(seconds: number): void;
   play(opts?: ActionOptions): Promise<void>;
   pause(opts?: ActionOptions): Promise<void>;
 
@@ -360,6 +374,8 @@ export interface MixinSurface {
   chapters(): ReadonlyArray<Chapter>;
   seekToChapter(idx: number, opts?: ActionOptions): void;
   item(target?: BasePlaylistItem | string | number | ((item: BasePlaylistItem) => boolean), opts?: LoadOptions): BasePlaylistItem | undefined | void;
+  subtitles(): ReadonlyArray<SubtitleTrack>;
+  audioTracks(): ReadonlyArray<AudioTrack>;
   subtitle(): CurrentSubtitleSelection | null;
   subtitle(idx: number | null): Promise<void>;
   audioTrack(): CurrentAudioTrackSelection | null;
@@ -495,7 +511,11 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._policyCleanup = [];
   target._streamRegistry = undefined;
   target._bandwidthEstimator = undefined;
-  target._sourceJudge = new SourceJudge();
+
+  target._sourceJudge = new SourceJudge({
+    measured: (source) => target._hostState?.memory.find(source),
+    restrictions: () => target._hostState?.judgeOptions().restrictions() ?? [],
+  });
 
   target._metrics = {
     ttfb: null,
