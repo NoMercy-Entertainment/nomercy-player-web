@@ -52,6 +52,7 @@ interface CaseSource {
   bitrate_kbps?: number;
   video_action?: string;
   sound_action?: string;
+  slow?: boolean;
   video?: CaseVideo;
   sound: CaseSound[];
 }
@@ -178,6 +179,9 @@ function engineSource(source: CaseSource): SourceVersion | RequestableSource {
       }
     : {
         ...shape,
+        ...(source.slow
+          ? { slow: true }
+          : {}),
         videoAction: source.video_action === 'copy'
           ? 'copy'
           : 'encode',
@@ -392,7 +396,7 @@ const withOffer = shared.filter(({ offer }) => offer !== null);
 describe('the shared handshake cases', () => {
   it('belong to the contract this engine speaks', () => {
     expect([schema.$defs.offer.properties.contract.const, cases.cases.length])
-      .toEqual([HANDSHAKE_CONTRACT, 42]);
+      .toEqual([HANDSHAKE_CONTRACT, 43]);
   });
 
   it('name the same reasons as the engine', () => {

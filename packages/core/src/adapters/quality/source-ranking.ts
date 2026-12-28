@@ -70,12 +70,14 @@ export function groupOf({ source, verdicts }: JudgedSource): number | undefined 
     return 6;
 
   const { container, video_decoder: picture, sound_decoder: sound } = verdicts;
-  const isUnknown = [container, picture, verdicts.screen, sound].some((verdict) =>
-    verdict?.answer === 'not_known');
+  // A picture that was measured has played, so nothing about its source is open any more.
+  const isUnknown = picture?.proof.kind !== 'measured' &&
+    [container, picture, verdicts.screen, sound].some((verdict) =>
+      verdict?.answer === 'not_known');
   const isRough = picture?.answer === 'plays';
 
   if (isTarget) {
-    return isUnknown || isRough
+    return isUnknown || isRough || source.slow
       ? 5
       : 3;
   }

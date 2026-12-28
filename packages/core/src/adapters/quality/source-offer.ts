@@ -82,6 +82,8 @@ export interface SourceVersion {
 
 /** Something the app can have made now, by asking for it. */
 export type RequestableSource = Omit<SourceVersion, 'url' | 'variantUri'> & {
+  /** The app makes it slower than it plays. */
+  slow?: boolean;
   videoAction: 'copy' | 'encode';
   soundAction: 'copy' | 'encode';
 };
