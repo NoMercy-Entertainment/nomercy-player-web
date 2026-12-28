@@ -6,11 +6,9 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type {
-  MediaSupportProbe,
-  PlaybackAnswer,
-  VideoVariant,
-} from '../adapters/quality/variant-capabilities';
+import type { MediaSupportProbe } from '../adapters/quality/playback-host';
+import type { MeasuredResult } from '../adapters/quality/source-judge';
+import type { VideoVariant } from '../adapters/quality/variant-capabilities';
 import type { AnsweredVariant } from '../adapters/quality/variant-ranking';
 import shared from '@nomercy-entertainment/test-support/variant-ranking.json';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +27,14 @@ interface RankingCase {
   pane: number[];
   measured: object;
 }
+
+type PlaybackAnswer = 'smooth' | 'plays' | 'no' | 'unknown';
+
+const MEASURED_REASONS = {
+  smooth: 'measured_smooth',
+  plays: 'measured_dropped_frames',
+  no: 'measured_decode_error',
+} as const satisfies Record<string, MeasuredResult['reason']>;
 
 const variants = new Map(Object.entries(shared.variants));
 const ladders = new Map(Object.entries(shared.ladders));
@@ -106,13 +112,16 @@ async function rank(shape: RankingCase): Promise<AnsweredVariant[]> {
   const { preferred } = required(devices.get(shape.device), shape.device);
   const capabilities = new VariantCapabilities({
     probe: browserOf(shape, ladder),
-    preferred: preferred === 'smooth'
-      ? 'smooth'
-      : 'powerEfficient',
-    measured: ({ label }) => {
-      const picture = answerIn(shape.measured, label);
+    needsChip: preferred === 'powerEfficient',
+    measured: ({ id }) => {
+      const answer = answerIn(shape.measured, ladder[Number(id)]?.label ?? '');
 
-      return picture && { picture };
+      return answer && answer !== 'unknown'
+        ? {
+            reason: MEASURED_REASONS[answer],
+            atSeconds: 60,
+          }
+        : undefined;
     },
   });
   const answered = await Promise.all(ladder.map(async (variant) => ({

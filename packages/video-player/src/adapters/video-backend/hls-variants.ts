@@ -8,8 +8,8 @@
 
 import type {
   AnsweredVariant,
+  JudgedVerdicts,
   QualityLevel,
-  VariantAnswer,
   VariantPane,
   VideoVariant,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -21,6 +21,7 @@ import {
   betterVariants,
   isSameCodec,
   isSameFamily,
+  isUnplayable,
   rankVariants,
   startingVariants,
   VariantCapabilities,
@@ -30,10 +31,7 @@ import {
 const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
 const SOUND_CODEC = /^(?:mp4a|ac-[34]|ec-3|opus|flac|dts)/i;
 
-const NO_ANSWER = {
-  picture: 'unknown',
-  sound: 'unknown',
-} as const satisfies VariantAnswer;
+const NO_ANSWER = { verdicts: {} } as const satisfies JudgedVerdicts;
 
 interface HlsLevelHealth {
   loadError?: number;
@@ -134,8 +132,16 @@ function toVideoVariant(level: HlsLevel, index: number): VideoVariant {
   };
 }
 
-function isUnanswered(variant: AnsweredVariant): boolean {
-  return variant.answer.picture === 'unknown' && variant.answer.sound === 'unknown';
+/** The browser said nothing. A playlist that leaves out a frame rate still has its answer. */
+function isUnanswered({ videoCodec, answer }: AnsweredVariant): boolean {
+  const { video_decoder: picture, sound_decoder: sound } = answer.verdicts;
+  const answers = videoCodec
+    ? [picture, sound]
+    : [sound];
+
+  return answers.every((verdict) => !verdict ||
+    verdict.reason === 'system_no_answer' ||
+    verdict.reason === 'system_unreliable');
 }
 
 /** The best variant that fits `bandwidth`, or the smallest when none does. */
@@ -191,7 +197,7 @@ export function otherRangePeer(
 /** Knows what this device answers per hls.js level, and keeps hls.js inside the best family. */
 export class HlsVariants {
   private readonly _capabilities = new VariantCapabilities();
-  private readonly _answers = new WeakMap<HlsLevel, VariantAnswer>();
+  private readonly _answers = new WeakMap<HlsLevel, JudgedVerdicts>();
   private _chosen: AnsweredVariant[] = [];
   private _isChosenForHdr = false;
   /** The family was chosen without a measured connection, so one move to a better one is open. */
@@ -218,7 +224,7 @@ export class HlsVariants {
   }
 
   isRefused(level: HlsLevel): boolean {
-    return this._answers.get(level)?.picture === 'no';
+    return isUnplayable(this._answers.get(level)?.verdicts ?? {});
   }
 
   /**

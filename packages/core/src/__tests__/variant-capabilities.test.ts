@@ -6,9 +6,11 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { MediaSupportProbe, VideoVariant } from '../adapters/quality/variant-capabilities';
+import type { MediaSupportProbe } from '../adapters/quality/playback-host';
+import type { VideoVariant } from '../adapters/quality/variant-capabilities';
+import type { Part, ReasonCode } from '../adapters/quality/verdicts';
 import { describe, expect, it, vi } from 'vitest';
-import { VariantCapabilities } from '../adapters/quality/variant-capabilities';
+import { VariantCapabilities, variantSource } from '../adapters/quality/variant-capabilities';
 
 const AV1_1080: VideoVariant = {
   label: '1080p',
@@ -45,6 +47,46 @@ async function smooth(
     smooth: true,
   };
 }
+
+async function reasonFor(
+  capabilities: VariantCapabilities,
+  variant: VideoVariant = AV1_1080,
+  part: Part = 'video_decoder',
+): Promise<ReasonCode | undefined> {
+  return (await capabilities.ask(variant)).verdicts[part]?.reason;
+}
+
+describe('a playlist entry becomes a source of the handshake', () => {
+  it.each([
+    ['dvh1.05.06', 'pq', '5'],
+    ['dvhe.08.06', 'pq', '8.1'],
+    ['dvh1.08.06', 'hlg', '8.4'],
+    ['dav1.10.06', 'pq', '10'],
+  ] as const)('%s in %s is Dolby Vision %s', (videoCodec, transferFunction, hdrVersion) => {
+    const { video } = variantSource({
+      ...AV1_1080,
+      videoCodec,
+      transferFunction,
+    });
+
+    expect(video).toMatchObject({
+      range: 'dolbyvision',
+      hdrVersion,
+    });
+  });
+
+  it('names what the playlist leaves out', () => {
+    const { video } = variantSource({
+      label: 'auto',
+      index: 0,
+      soundCodecs: [],
+      bitrate: 0,
+      transferFunction: 'srgb',
+    });
+
+    expect(video?.unknown).toEqual(['codec', 'size', 'frame_rate']);
+  });
+});
 
 describe('VariantCapabilities asks about the exact variant', () => {
   it('sends codec, size, frame rate, bitrate, transfer function and gamut', async () => {
@@ -83,15 +125,15 @@ describe('VariantCapabilities asks about the exact variant', () => {
   it('gives two sizes of one codec their own answer', async () => {
     const capabilities = new VariantCapabilities({
       probe: browser({
-        decodingInfo: async (question) => ({
-          supported: question.video?.width !== 2560,
+        decodingInfo: async ({ video }) => ({
+          supported: (video?.width ?? 0) < 2560,
           smooth: true,
         }),
       }),
     });
-    const answers = await Promise.all([capabilities.ask(AV1_1080), capabilities.ask(AV1_1440)]);
 
-    expect(answers.map((answer) => answer.picture)).toEqual(['smooth', 'no']);
+    expect([await reasonFor(capabilities), await reasonFor(capabilities, AV1_1440)])
+      .toEqual(['system_says_smooth', 'video_size_unsupported']);
   });
 
   it('asks the browser the same question once', async () => {
@@ -105,13 +147,13 @@ describe('VariantCapabilities asks about the exact variant', () => {
   });
 });
 
-describe('VariantCapabilities turns the browser into one word', () => {
+describe('VariantCapabilities gives a reason for every answer', () => {
   it.each([
-    [true, true, 'smooth'],
-    [true, false, 'plays'],
-    [false, false, 'no'],
+    [true, true, 'system_says_smooth'],
+    [true, false, 'system_says_rough'],
+    [false, false, 'video_codec_missing'],
     // A phone browser answered "not supported" and "smooth" in one reply.
-    [false, true, 'no'],
+    [false, true, 'video_codec_missing'],
   ])('supported %s with smooth %s is "%s"', async (supported, isSmooth, expected) => {
     const capabilities = new VariantCapabilities({
       probe: browser({
@@ -122,19 +164,19 @@ describe('VariantCapabilities turns the browser into one word', () => {
       }),
     });
 
-    expect((await capabilities.ask(AV1_1080)).picture).toBe(expected);
+    expect(await reasonFor(capabilities)).toBe(expected);
   });
 
   it.each([
-    [false, 'no'],
-    [true, 'unknown'],
-    [undefined, 'unknown'],
+    [false, 'video_codec_missing'],
+    [true, 'system_no_answer'],
+    [undefined, 'system_no_answer'],
   ])('without MediaCapabilities, isTypeSupported %s is "%s"', async (supported, expected) => {
     const capabilities = new VariantCapabilities({
       probe: browser({ isTypeSupported: () => supported }),
     });
 
-    expect((await capabilities.ask(AV1_1080)).picture).toBe(expected);
+    expect(await reasonFor(capabilities)).toBe(expected);
   });
 
   it('falls back to isTypeSupported when the browser rejects the question', async () => {
@@ -147,10 +189,10 @@ describe('VariantCapabilities turns the browser into one word', () => {
       }),
     });
 
-    expect((await capabilities.ask(AV1_1080)).picture).toBe('no');
+    expect(await reasonFor(capabilities)).toBe('video_codec_missing');
   });
 
-  it('is "unknown" for a codec this browser is known to answer wrongly', async () => {
+  it('is unreliable for a codec this browser is known to answer wrongly', async () => {
     const capabilities = new VariantCapabilities({
       probe: browser({
         decodingInfo: smooth,
@@ -158,16 +200,16 @@ describe('VariantCapabilities turns the browser into one word', () => {
       }),
     });
 
-    expect((await capabilities.ask(AV1_1080)).picture).toBe('unknown');
+    expect(await reasonFor(capabilities)).toBe('system_unreliable');
   });
 
-  it('is "unknown" after the set time when the browser never answers', async () => {
+  it('stops waiting after the set time when the browser never answers', async () => {
     const capabilities = new VariantCapabilities({
       probe: browser({ decodingInfo: () => new Promise(() => {}) }),
       timeoutMs: 1,
     });
 
-    expect((await capabilities.ask(AV1_1080)).picture).toBe('unknown');
+    expect(await reasonFor(capabilities)).toBe('system_no_answer');
   });
 
   it('is silent only when every sound codec is refused', async () => {
@@ -179,18 +221,13 @@ describe('VariantCapabilities turns the browser into one word', () => {
         }),
       }),
     });
-    const answers = await Promise.all([
-      capabilities.ask({
+    const outputs = await Promise.all([['ec-3'], ['ec-3', 'mp4a.40.2']].map((soundCodecs) =>
+      reasonFor(capabilities, {
         ...AV1_1080,
-        soundCodecs: ['ec-3'],
-      }),
-      capabilities.ask({
-        ...AV1_1080,
-        soundCodecs: ['ec-3', 'mp4a.40.2'],
-      }),
-    ]);
+        soundCodecs,
+      }, 'sound_output')));
 
-    expect(answers.map((answer) => answer.sound)).toEqual(['no', 'smooth']);
+    expect(outputs).toEqual(['output_passthrough_unsupported', 'output_plays']);
   });
 });
 
@@ -204,44 +241,49 @@ describe('a smooth promise without a decoder chip', () => {
   });
 
   it.each([
-    ['powerEfficient', 'plays'],
-    ['smooth', 'smooth'],
-  ] as const)('on a device that prefers "%s" is "%s"', async (preferred, expected) => {
+    [true, 'no_decoder_chip'],
+    [false, 'system_says_smooth'],
+  ])('on a device that needs a chip (%s) is "%s"', async (needsChip, expected) => {
     const capabilities = new VariantCapabilities({
       probe: chipless,
-      preferred,
+      needsChip,
     });
 
-    // Sound is always decoded without a chip, so it keeps its promise.
-    expect(await capabilities.ask(AV1_1080)).toEqual({
-      picture: expected,
-      sound: 'smooth',
-      powerEfficient: false,
+    expect(await reasonFor(capabilities)).toBe(expected);
+  });
+
+  it('is known without the frame rate of the variant', async () => {
+    const { frameRate, ...withoutFrameRate } = AV1_1080;
+    const capabilities = new VariantCapabilities({
+      probe: chipless,
+      needsChip: true,
     });
+
+    expect(await reasonFor(capabilities, withoutFrameRate)).toBe('no_decoder_chip');
   });
 
   it('gives way to what playback measured', async () => {
     const capabilities = new VariantCapabilities({
       probe: chipless,
-      preferred: 'powerEfficient',
-      measured: () => ({ picture: 'smooth' }),
+      needsChip: true,
+      measured: () => ({
+        reason: 'measured_smooth',
+        atSeconds: 60,
+      }),
     });
 
-    expect(await capabilities.ask(AV1_1080)).toEqual({
-      picture: 'smooth',
-      sound: 'smooth',
-    });
+    expect(await reasonFor(capabilities)).toBe('measured_smooth');
   });
 
-  it('counts as "plays" on a phone without any option set', async () => {
+  it('counts as rough on a phone without any option set', async () => {
     vi.resetModules();
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile' });
     const fresh = await import('../adapters/quality/variant-capabilities');
-    const { picture } = await new fresh.VariantCapabilities({ probe: chipless }).ask(AV1_1080);
+    const reason = await reasonFor(new fresh.VariantCapabilities({ probe: chipless }));
 
     vi.unstubAllGlobals();
 
-    expect(picture).toBe('plays');
+    expect(reason).toBe('no_decoder_chip');
   });
 });
 
@@ -257,14 +299,17 @@ describe('a measured answer', () => {
       }),
       measured: () =>
         playedSmoothly
-          ? { picture: 'smooth' }
+          ? {
+              reason: 'measured_smooth',
+              atSeconds: 60,
+            }
           : undefined,
     });
-    const before = await capabilities.ask(AV1_1080);
+    const before = await reasonFor(capabilities);
 
     playedSmoothly = true;
-    const after = await capabilities.ask(AV1_1080);
+    const after = await reasonFor(capabilities);
 
-    expect([before.picture, after.picture]).toEqual(['plays', 'smooth']);
+    expect([before, after]).toEqual(['system_says_rough', 'measured_smooth']);
   });
 });

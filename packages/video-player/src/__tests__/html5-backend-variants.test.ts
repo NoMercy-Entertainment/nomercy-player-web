@@ -296,6 +296,29 @@ describe('Html5VideoBackend starts on the best variant this device plays', () =>
     expect([hls.startLevel, hls.loadedFrom]).toEqual([-1, [-1]]);
   });
 
+  it('plays a playlist of only HDR on a phone without an HDR screen', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Linux; Android 14) Mobile');
+    const failed = vi.fn();
+
+    backend.on('error', failed);
+    const hls = await start(['av1-hdr10-360', 'av1-hdr10-1080']);
+
+    expect([hls.startLevel, hls.loadedFrom, failed.mock.calls]).toEqual([0, [-1], []]);
+  });
+
+  it('stays in one codec when the playlist names no frame rates', async () => {
+    const hls = await load(EVERY_CODEC);
+
+    hls.levels = hls.levels.map((level) => ({
+      ...level,
+      frameRate: 0,
+    }));
+
+    await parseManifest(hls);
+
+    expect([hls.startLevel, hls.autoLevelCapping]).toEqual([0, 7]);
+  });
+
   it('leaves the start to hls.js when the browser can answer nothing', async () => {
     Reflect.deleteProperty(navigator, 'mediaCapabilities');
     const hls = await start(EVERY_CODEC);
