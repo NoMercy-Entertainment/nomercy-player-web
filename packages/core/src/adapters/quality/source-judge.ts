@@ -38,6 +38,20 @@ export type MeasuredResult =
   { reason: 'measured_smooth' | 'measured_dropped_frames'; atSeconds: number } |
   { reason: Extract<CombinationReason, `measured_${string}`>; atSeconds: number };
 
+export interface SoundFailure {
+  /** A decode error here is of the decoder of the sound. */
+  reason: 'measured_no_sound' | 'measured_decode_error';
+  atSeconds: number;
+}
+
+/** What playback showed, apart for the picture and for the sound. */
+export interface MeasuredResults {
+  picture?: MeasuredResult;
+  sound?: SoundFailure;
+}
+
+export type MeasuredPart = keyof MeasuredResults;
+
 /**
  * Something that takes ability away right now. For heat, power saving and low memory,
  * `device` is the longest side in pixels that is still light enough, or `null` for the
@@ -55,7 +69,10 @@ export interface SourceJudgeOptions {
   /** Defaults to `device().preferred`: a phone or TV needs a decoder chip. */
   needsChip?: boolean;
   timeoutMs?: number;
-  measured?: (source: SourceVersion | RequestableSource) => MeasuredResult | undefined;
+  measured?: (
+    source: SourceVersion | RequestableSource,
+    track?: SoundFacts,
+  ) => MeasuredResults | undefined;
   restrictions?: () => ReadonlyArray<Restriction>;
   /** Longest side in pixels that is light enough for a warm device; `DEFAULT_LOAD_SIZE_LIMIT`. */
   loadSizeLimit?: number;
@@ -80,6 +97,8 @@ export interface JudgedVerdicts {
   powerEfficient?: boolean;
   /** Only when the host took the codec text of Dolby Vision itself, not its base layer. */
   playsDolbyVision?: true;
+  /** The sound the viewer hears. */
+  track?: SoundFacts;
 }
 
 /** What the verdict of the screen needs beside the picture. */
@@ -87,6 +106,7 @@ export interface ScreenContext extends Pick<JudgeContext, 'hasPlainSibling'>,
   Pick<JudgedVerdicts, 'playsDolbyVision'> {}
 
 interface JudgedSound {
+  track: SoundFacts;
   decoder: Verdict;
   output: Verdict;
 }
@@ -428,11 +448,14 @@ export function measuredVerdict(measured: MeasuredResult, video: VideoFacts): Ve
   }
 }
 
-export function soundlessVerdict(sound: SoundFacts | undefined, atSeconds: number): Verdict {
+export function measuredSoundVerdict(
+  { reason, atSeconds }: SoundFailure,
+  sound: SoundFacts | undefined,
+): Verdict {
   return {
     answer: 'no',
     scope: 'combination',
-    reason: 'measured_no_sound',
+    reason,
     values: {
       codec: sound?.codec ?? null,
       ...(sound?.version
@@ -447,6 +470,23 @@ export function soundlessVerdict(sound: SoundFacts | undefined, atSeconds: numbe
       atSeconds,
     },
   };
+}
+
+function withMeasured(judged: JudgedSound, measured: SoundFailure | undefined): JudgedSound {
+  if (!measured)
+    return judged;
+
+  const verdict = measuredSoundVerdict(measured, judged.track);
+
+  return measured.reason === 'measured_no_sound'
+    ? {
+        ...judged,
+        output: verdict,
+      }
+    : {
+        ...judged,
+        decoder: verdict,
+      };
 }
 
 /** Gives one verdict per part of a source, from what the host answers and playback showed. */
@@ -466,16 +506,18 @@ export class SourceJudge {
       host,
       type: decodingType(source.container),
     } as const satisfies HostRoute;
-    const measured = this._options.measured?.(source);
-    const [picture, sound] = await Promise.all([
-      source.video && this._picture(route, source.video, measured),
+    const [picture, heard] = await Promise.all([
+      source.video &&
+      this._picture(route, source.video, this._options.measured?.(source)?.picture),
       this._sound(route, source.sound, context),
     ]);
-    const output = sound && measured?.reason === 'measured_no_sound'
-      ? this._silent(source.sound, context, measured.atSeconds)
-      : sound?.output;
+    const sound = heard &&
+      withMeasured(heard, this._options.measured?.(source, heard.track)?.sound);
 
     return {
+      ...(sound
+        ? { track: sound.track }
+        : {}),
       ...(picture?.powerEfficient === undefined
         ? {}
         : { powerEfficient: picture.powerEfficient }),
@@ -493,10 +535,10 @@ export class SourceJudge {
               }),
             }
           : {}),
-        ...(sound && output
+        ...(sound
           ? {
               sound_decoder: sound.decoder,
-              sound_output: output,
+              sound_output: sound.output,
             }
           : {}),
         ...(source.bitrate
@@ -511,7 +553,7 @@ export class SourceJudge {
     video: VideoFacts,
     measured: MeasuredResult | undefined,
   ): Promise<VideoAnswer> {
-    if (measured && measured.reason !== 'measured_no_sound')
+    if (measured)
       return { verdict: measuredVerdict(measured, video) };
 
     const answer = await new VideoJudge({
@@ -548,22 +590,13 @@ export class SourceJudge {
         : undefined;
 
       return {
+        track: sound,
         decoder,
         output: outputVerdict(route.host, sound, decoder, surroundOff, bitPerfect),
       };
     }));
 
     return judged.find(({ output }) => output.answer !== 'no') ?? judged[0];
-  }
-
-  private _silent(
-    tracks: ReadonlyArray<SoundFacts>,
-    { soundLanguage }: JudgeContext,
-    atSeconds: number,
-  ): Verdict {
-    const sound = tracks.find(({ language }) => language === soundLanguage) ?? tracks[0];
-
-    return soundlessVerdict(sound, atSeconds);
   }
 
   private async _hears(

@@ -24,7 +24,7 @@ export class HostState {
   /** The hooks through which every judge of the player hears about it. */
   judgeOptions(): Required<Pick<SourceJudgeOptions, 'measured' | 'restrictions'>> {
     return {
-      measured: (source) => this.memory.find(source),
+      measured: (source, track) => this.memory.find(source, track),
       restrictions: () => this._load.restrictions(),
     };
   }

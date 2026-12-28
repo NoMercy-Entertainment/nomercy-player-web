@@ -7,7 +7,11 @@
 // -----------------------------------------------------------------------------
 
 import type { PlaybackHost } from '../adapters/quality/playback-host';
-import type { MeasuredResult, Restriction } from '../adapters/quality/source-judge';
+import type {
+  MeasuredResults,
+  Restriction,
+  SourceJudgeOptions,
+} from '../adapters/quality/source-judge';
 import type {
   Container,
   RequestableSource,
@@ -20,10 +24,13 @@ import cases from '@nomercy-entertainment/test-support/handshake/cases.json';
 import schema from '@nomercy-entertainment/test-support/handshake/handshake.schema.json';
 import { describe, expect, it } from 'vitest';
 import { soundCodecOf, soundCodecString, videoFactsOf } from '../adapters/quality/codec-strings';
+import { MeasuredMemory } from '../adapters/quality/measured-memory';
 import { SourceJudge } from '../adapters/quality/source-judge';
 import { CONTAINERS, isRequestable } from '../adapters/quality/source-offer';
 import { answerOffer } from '../adapters/quality/source-ranking';
+import { variantSource } from '../adapters/quality/variant-capabilities';
 import { HANDSHAKE_CONTRACT, REASON_CODES } from '../adapters/quality/verdicts';
+import { resultsFor } from './measured-results';
 
 interface CaseVideo {
   codec: string;
@@ -295,15 +302,12 @@ function hostOf(device: CaseDevice): PlaybackHost {
   };
 }
 
-function measuredOf({ measured = [] }: HandshakeCase, id: string): MeasuredResult | undefined {
+function measuredOf({ measured = [] }: HandshakeCase, id: string): MeasuredResults | undefined {
   const entry = measured.find((result) => result.id === id);
   const reason = (['measured_decode_error', 'measured_black_picture', 'measured_no_sound'] as const)
     .find((code) => code === entry?.reason);
 
-  return entry && reason && {
-    reason,
-    atSeconds: entry.at_seconds,
-  };
+  return entry && reason && resultsFor(reason, entry.at_seconds);
 }
 
 function restrictionsOf({ now = [] }: HandshakeCase): Restriction[] {
@@ -323,7 +327,11 @@ function withoutProof({ proof, ...verdict }: Verdict): object {
   return verdict;
 }
 
-async function answer(shape: HandshakeCase, offer: SourceOffer): Promise<object> {
+async function answer(
+  shape: HandshakeCase,
+  offer: SourceOffer,
+  measured: SourceJudgeOptions['measured'] = ({ id }) => measuredOf(shape, id),
+): Promise<object> {
   const device = devices.get(shape.device);
 
   if (!device)
@@ -332,7 +340,7 @@ async function answer(shape: HandshakeCase, offer: SourceOffer): Promise<object>
   const judge = new SourceJudge({
     host: () => hostOf(device),
     needsChip: device.needs_chip ?? false,
-    measured: ({ id }) => measuredOf(shape, id),
+    measured,
     restrictions: () => restrictionsOf(shape),
   });
   const box = {
@@ -424,5 +432,58 @@ describe('the shared handshake cases', () => {
     const [shape] = shared.filter(({ offer }) => offer === null);
 
     expect([shape?.expect.action, shape?.expect.ranked]).toEqual(['server_decides', []]);
+  });
+});
+
+describe('what playback showed of an offer', () => {
+  it('is known of a version after the same picture failed as a playlist level', async () => {
+    const memory = new MeasuredMemory();
+    const level = variantSource({
+      label: '2160p',
+      index: 0,
+      videoCodec: 'hvc1.2.4.H150.90',
+      soundCodecs: ['mp4a.40.2'],
+      width: 3840,
+      height: 2160,
+      frameRate: 23.976,
+      bitrate: 25_000_000,
+      transferFunction: 'pq',
+    });
+
+    await memory.add(level, {
+      reason: 'measured_black_picture',
+      atSeconds: 6,
+    });
+
+    expect(engineOffer('hdr_only').versions.map((version) => memory.find(version)))
+      .toEqual([resultsFor('measured_black_picture', 6)]);
+  });
+
+  it('puts the version that lost its sound decoder last', async () => {
+    const shape: HandshakeCase = {
+      name: 'a film in two versions on a TV',
+      device: 'tv_bedroom',
+      offer: 'h264_4k60',
+      expect: {
+        ranked: [],
+        action: 'direct',
+        verdicts: {},
+      },
+    };
+    const offer = engineOffer('h264_4k60');
+    const stopped = await answer(shape, offer, ({ id }) =>
+      id === 'v:2160p30'
+        ? {
+            sound: {
+              reason: 'measured_decode_error',
+              atSeconds: 12,
+            },
+          }
+        : undefined);
+
+    expect([await answer(shape, offer), stopped]).toMatchObject([
+      { ranked: ['v:2160p30', 'v:1440p60'] },
+      { ranked: ['v:1440p60', 'v:2160p30'] },
+    ]);
   });
 });

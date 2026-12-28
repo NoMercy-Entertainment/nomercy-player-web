@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { browserPlaybackHost } from '../adapters/quality/playback-host';
 import { SourceJudge } from '../adapters/quality/source-judge';
 import { REASON_CODES } from '../adapters/quality/verdicts';
+import { resultsFor } from './measured-results';
 
 /** One source in one browser, and what is known about it. */
 interface Try {
@@ -117,10 +118,7 @@ async function reasonFor(part: Part, attempt: Try): Promise<ReasonCode | undefin
   const { verdicts } = await new SourceJudge({
     host: () => browserPlaybackHost(usesNativeHls),
     needsChip: true,
-    measured: () => measured && {
-      reason: measured,
-      atSeconds: 312,
-    },
+    measured: () => measured && resultsFor(measured, 312),
   }).judge({
     id: 'film',
     url: 'https://example.com/film.m3u8',

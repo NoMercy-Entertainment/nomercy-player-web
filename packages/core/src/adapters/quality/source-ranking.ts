@@ -55,15 +55,21 @@ export function isUnplayable(verdicts: Verdicts): boolean {
     isRefused(verdicts, 'screen');
 }
 
+/** Nobody hears it. A sound decoder that only says no may not be needed; one that stopped was. */
+export function isSilent(verdicts: Verdicts): boolean {
+  return isRefused(verdicts, 'sound_output') ||
+    verdicts.sound_decoder?.reason === 'measured_decode_error';
+}
+
 /** The group of the contract, 1 to 7; `undefined` for a source that never goes in the list. */
 export function groupOf({ source, verdicts }: JudgedSource): number | undefined {
   const isTarget = isRequestable(source);
-  const isSilent = isRefused(verdicts, 'sound_output');
+  const isUnheard = isSilent(verdicts);
 
-  if (isUnplayable(verdicts) || (isTarget && isSilent))
+  if (isUnplayable(verdicts) || (isTarget && isUnheard))
     return undefined;
 
-  if (isSilent)
+  if (isUnheard)
     return 7;
 
   if (isTooHeavyNow(verdicts) || isRefused(verdicts, 'line'))

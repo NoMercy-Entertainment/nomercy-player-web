@@ -98,7 +98,11 @@ function made(id: string): RequestedSource {
   };
 }
 
-function session(offer: SourceOffer, requester?: SourceRequester): OfferSession {
+function session(
+  offer: SourceOffer,
+  requester?: SourceRequester,
+  soundLanguage: () => string | undefined = () => undefined,
+): OfferSession {
   const judge = new SourceJudge({
     ...host.judgeOptions(),
     host: () => PLAYS_EVERYTHING,
@@ -109,6 +113,7 @@ function session(offer: SourceOffer, requester?: SourceRequester): OfferSession 
     memory: host.memory,
     answer: (current, known) => answerOffer(judge, current, BOX, {}, known),
     onRefused: (refusal) => refusals.push(refusal),
+    soundLanguage,
     ...(requester
       ? {
           requester: (request, signal) => {
@@ -300,6 +305,30 @@ describe('the walk through an offer', () => {
     });
 
     expect(await walk.better('v:hevc')).toBeUndefined();
+  });
+
+  it('remembers silence for the language that played, and not for the other one', async () => {
+    const english = {
+      codec: 'Aac',
+      channels: 2,
+      language: 'en',
+    };
+    const japanese = {
+      codec: 'Dts',
+      channels: 6,
+      language: 'ja',
+    };
+    const film = {
+      ...HEVC,
+      sound: [english, japanese],
+    };
+    const walk = session(offerOf([film]), undefined, () => 'ja');
+
+    await walk.next();
+    walk.fail(film.id, 'measured_no_sound', 5);
+
+    expect([english, japanese].map((track) => host.memory.find(film, track).sound?.reason))
+      .toEqual([undefined, 'measured_no_sound']);
   });
 
   it('gives the versions of one playlist that are still open', async () => {

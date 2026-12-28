@@ -268,7 +268,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
         document.createElement('video'),
         this.options?.preferHlsJs ?? false,
       )),
-      measured: (source) => this._hostState?.memory.find(source),
+      measured: (source, track) => this._hostState?.memory.find(source, track),
       restrictions: () => this._hostState?.judgeOptions().restrictions() ?? [],
     });
 

@@ -10,7 +10,7 @@ import type { QualityLevel } from '../../types/tracks';
 import type { MediaSupportProbe, ScreenAnswer } from './playback-host';
 import type { JudgedVerdicts, SourceJudgeOptions } from './source-judge';
 import type { SourceVersion, VideoFacts } from './source-offer';
-import { soundCodecOf, videoFactsOf } from './codec-strings';
+import { mayHaveMoreColor, soundCodecOf, videoFactsOf } from './codec-strings';
 import { browserMediaSupportProbe } from './playback-host';
 import { SourceJudge } from './source-judge';
 
@@ -86,6 +86,9 @@ function pictureOf(variant: VideoVariant): VideoFacts {
     ...(frameRate
       ? []
       : ['frame_rate']),
+    ...(mayHaveMoreColor(videoCodec ?? '')
+      ? ['chroma']
+      : []),
   ];
 
   return {

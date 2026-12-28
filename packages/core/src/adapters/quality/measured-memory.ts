@@ -7,15 +7,27 @@
 // -----------------------------------------------------------------------------
 
 import type { IStorage } from '../storage';
-import type { MeasuredResult } from './source-judge';
-import type { RequestableSource, SourceVersion } from './source-offer';
+import type {
+  MeasuredPart,
+  MeasuredResult,
+  MeasuredResults,
+  SoundFailure,
+} from './source-judge';
+import type {
+  RequestableSource,
+  SoundFacts,
+  SourceVersion,
+  VideoFacts,
+  VideoRange,
+} from './source-offer';
 import type { Value } from './verdicts';
 import { KIT_VERSION } from '../../core/kit-version';
+import { UNNAMED_CODEC } from './codec-strings';
 import { isRequestable } from './source-offer';
 import { REASON_CODES } from './verdicts';
-import { videoValues } from './video-verdict';
 
 const STORAGE_KEY = 'nm-measured-sources';
+const EIGHT_BITS = 8;
 
 const REMEMBERED_REASONS: ReadonlyArray<string> = [
   ...REASON_CODES.accepted,
@@ -55,31 +67,64 @@ function isStoredResults(value: unknown): value is StoredResults {
     Object.values(value.results).every(isMeasuredResult);
 }
 
-function keyOf(container: string, values: ReadonlyArray<Record<string, Value>>): string {
-  return JSON.stringify([container, ...values]);
+// The keys leave out what an engine never tells: the codec tag of a file and the bitrate of the
+// picture alone. A value that nobody knows is `null`, so it only matches where it is unknown too.
+
+function keyOf(
+  part: MeasuredPart,
+  container: string,
+  values: ReadonlyArray<Value | undefined>,
+): string {
+  return JSON.stringify([part, container, ...values.map((value) => value ?? null)]);
+}
+
+/** The range as a decoder sees it: HDR10+ is HDR10 with extra data, and HDR needs over 8 bits. */
+function decodedRange({ range, bitDepth }: VideoFacts): VideoRange | undefined {
+  if (range === 'hdr10plus')
+    return 'hdr10';
+
+  return !range && bitDepth === EIGHT_BITS
+    ? 'sdr'
+    : range;
 }
 
 /** `undefined` when nobody knows the picture: such a key would hold for every other file too. */
-function pictureKey({ container, video }: SourceVersion | RequestableSource): string | undefined {
-  if (!video || video.unknown?.includes('codec'))
+function pictureKey({ container, video }: SourceVersion): string | undefined {
+  const isKnown = (name: string): boolean => !video?.unknown?.includes(name);
+  const leftOut = (name: string, meaning: Value): Value =>
+    isKnown(name)
+      ? meaning
+      : null;
+
+  if (!video || video.codec === UNNAMED_CODEC || !isKnown('codec'))
     return undefined;
 
-  return keyOf(container, [{
-    ...videoValues(video),
-    codec_tag: video.codecTag ?? null,
-    hdr_version: video.hdrVersion ?? null,
-    bitrate: video.bitrate ?? null,
-  }]);
+  const size = isKnown('size')
+    ? [video.width, video.height]
+    : [null, null];
+
+  return keyOf('picture', container, [
+    video.codec,
+    ...size,
+    // An engine says 23.976 where an offer says 24.
+    video.frameRate && Math.round(video.frameRate),
+    video.bitDepth,
+    decodedRange(video),
+    video.hdrVersion?.split('.')[0],
+    video.chroma ?? leftOut('chroma', '420'),
+    video.interlaced ?? leftOut('interlaced', false),
+  ]);
 }
 
-function soundKey({ container, sound }: SourceVersion | RequestableSource): string | undefined {
-  return sound.length > 0
-    ? keyOf(container, sound.map(({ codec, version, channels }) => ({
-        codec,
-        version: version ?? null,
-        channels: channels ?? null,
-      })))
+/** `undefined` when nobody knows the codec of the sound. */
+function soundKey(container: string, track: SoundFacts | undefined): string | undefined {
+  return track && track.codec !== UNNAMED_CODEC
+    ? keyOf('sound', container, [track.codec, track.version, track.channels])
     : undefined;
+}
+
+function isSoundFailure(result: MeasuredResult | undefined): result is SoundFailure {
+  return result?.reason === 'measured_no_sound' || result?.reason === 'measured_decode_error';
 }
 
 /** What playback showed on this device, per exact values. An update of anything asks again. */
@@ -105,20 +150,35 @@ export class MeasuredMemory {
     return this._loading;
   }
 
-  /** A source that is made on request is another encode, so nothing measured holds for it. */
-  find(source: SourceVersion | RequestableSource): MeasuredResult | undefined {
+  /** With the `track` that plays. A source made on request is another encode, so it has nothing. */
+  find(
+    source: SourceVersion | RequestableSource,
+    track: SoundFacts | undefined = source.sound[0],
+  ): MeasuredResults {
     if (isRequestable(source))
-      return undefined;
+      return {};
 
-    return [pictureKey(source), soundKey(source)]
-      .filter((key) => key !== undefined)
-      .map((key) => this._results.get(key))
-      .find((result) => result !== undefined);
+    const picture = this._resultOf(pictureKey(source));
+    const sound = this._resultOf(soundKey(source.container, track));
+
+    return {
+      ...(picture
+        ? { picture }
+        : {}),
+      ...(isSoundFailure(sound)
+        ? { sound }
+        : {}),
+    };
   }
 
-  async add(source: SourceVersion, result: MeasuredResult): Promise<void> {
-    const key = result.reason === 'measured_no_sound'
-      ? soundKey(source)
+  /** The first sound of `source` is the one that played. */
+  async add(
+    source: SourceVersion,
+    result: MeasuredResult,
+    part: MeasuredPart = 'picture',
+  ): Promise<void> {
+    const key = part === 'sound' || result.reason === 'measured_no_sound'
+      ? soundKey(source.container, source.sound[0])
       : pictureKey(source);
 
     if (!key) return;
@@ -134,6 +194,12 @@ export class MeasuredMemory {
     } catch {
       // A full or blocked storage: the result still holds for this session.
     }
+  }
+
+  private _resultOf(key: string | undefined): MeasuredResult | undefined {
+    return key === undefined
+      ? undefined
+      : this._results.get(key);
   }
 
   private async _load(): Promise<void> {

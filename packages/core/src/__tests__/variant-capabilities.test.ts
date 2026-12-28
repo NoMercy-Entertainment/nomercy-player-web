@@ -11,6 +11,7 @@ import type { VideoVariant } from '../adapters/quality/variant-capabilities';
 import type { Part, ReasonCode } from '../adapters/quality/verdicts';
 import { describe, expect, it, vi } from 'vitest';
 import { VariantCapabilities, variantSource } from '../adapters/quality/variant-capabilities';
+import { resultsFor } from './measured-results';
 
 const AV1_1080: VideoVariant = {
   label: '1080p',
@@ -85,6 +86,26 @@ describe('a playlist entry becomes a source of the handshake', () => {
     });
 
     expect(video?.unknown).toEqual(['codec', 'size', 'frame_rate']);
+  });
+
+  it.each([
+    ['avc1.640028', undefined],
+    ['avc1.6E0033', undefined],
+    ['avc1.7A0033', ['chroma']],
+    ['avc1.F40033', ['chroma']],
+    ['hvc1.2.4.L153.90', undefined],
+    ['hvc1.4.10.L153.90', ['chroma']],
+    ['av01.0.13M.10', undefined],
+    ['av01.1.13M.10', ['chroma']],
+    ['vp09.02.51.10', undefined],
+    ['vp09.03.51.10', ['chroma']],
+  ])('leaves the color detail of %s open only when its profile does', (videoCodec, expected) => {
+    const { video } = variantSource({
+      ...AV1_1080,
+      videoCodec,
+    });
+
+    expect(video?.unknown).toEqual(expected);
   });
 });
 
@@ -266,10 +287,7 @@ describe('a smooth promise without a decoder chip', () => {
     const capabilities = new VariantCapabilities({
       probe: chipless,
       needsChip: true,
-      measured: () => ({
-        reason: 'measured_smooth',
-        atSeconds: 60,
-      }),
+      measured: () => resultsFor('measured_smooth', 60),
     });
 
     expect(await reasonFor(capabilities)).toBe('measured_smooth');
@@ -299,10 +317,7 @@ describe('a measured answer', () => {
       }),
       measured: () =>
         playedSmoothly
-          ? {
-              reason: 'measured_smooth',
-              atSeconds: 60,
-            }
+          ? resultsFor('measured_smooth', 60)
           : undefined,
     });
     const before = await reasonFor(capabilities);

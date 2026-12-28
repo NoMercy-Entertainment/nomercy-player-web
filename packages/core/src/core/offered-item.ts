@@ -8,7 +8,7 @@
 
 import type { OpenSource } from '../adapters/quality/offer-session';
 import type { MeasuredResult } from '../adapters/quality/source-judge';
-import type { SourceOffer } from '../adapters/quality/source-offer';
+import type { SoundFacts, SourceOffer } from '../adapters/quality/source-offer';
 import type { OfferAnswer } from '../adapters/quality/source-ranking';
 import type { ReasonCode, Verdict, Verdicts } from '../adapters/quality/verdicts';
 import type { BasePlaylistItem } from '../types';
@@ -72,6 +72,7 @@ export class OfferedItem {
       memory: _player._playerHost().memory,
       answer: (current, known) => this._answer(current, known),
       onRefused: (refusal) => _player.emit('source:refused', refusal),
+      soundLanguage: (tracks) => this._soundLanguage(tracks),
       ...(requester
         ? { requester }
         : {}),
@@ -229,16 +230,24 @@ export class OfferedItem {
     }
   };
 
+  /** The language the viewer hears, as `tracks` spell it. */
+  private _soundLanguage(tracks: ReadonlyArray<SoundFacts>): string | undefined {
+    const wanted = this.viewer?.soundLanguage ?? this._player.audioTrack()?.track.language;
+
+    return wanted
+      ? tracks.find(({ language }) =>
+        normalizeLanguage(language) === normalizeLanguage(wanted))?.language
+      : undefined;
+  }
+
   private async _answer(
     offer: SourceOffer,
     known: ReadonlyMap<string, Verdicts>,
   ): Promise<OfferAnswer> {
     const player = this._player;
-
-    const wanted = this.viewer?.soundLanguage ?? player.audioTrack()?.track.language;
-    const soundLanguage = wanted && [...offer.versions, ...offer.targets]
-      .flatMap(({ sound }) => sound.map(({ language }) => language))
-      .find((language) => normalizeLanguage(language) === normalizeLanguage(wanted));
+    const soundLanguage = this._soundLanguage(
+      [...offer.versions, ...offer.targets].flatMap(({ sound }) => sound),
+    );
 
     await player._playerHost().memory.ready();
 

@@ -12,7 +12,7 @@ import type { VideoVariant } from './variant-capabilities';
 import type { Verdicts } from './verdicts';
 import { videoFactsOf } from './codec-strings';
 import { lineVerdict, screenVerdict } from './source-judge';
-import { groupOf, rankSources } from './source-ranking';
+import { groupOf, isSilent, rankSources } from './source-ranking';
 import { mediaSourceScreen, variantSource } from './variant-capabilities';
 
 export interface AnsweredVariant extends VideoVariant {
@@ -88,12 +88,8 @@ export function isSameFamily(first: VideoVariant, second: VideoVariant): boolean
   return isSameCodec(first, second) && first.transferFunction === second.transferFunction;
 }
 
-function isSilent({ answer }: AnsweredVariant): boolean {
-  return answer.verdicts.sound_output?.answer === 'no';
-}
-
 function isHeardLike(variant: AnsweredVariant, best: AnsweredVariant): boolean {
-  return !isSilent(variant) || isSilent(best);
+  return !isSilent(variant.answer.verdicts) || isSilent(best.answer.verdicts);
 }
 
 function variantGroup(variant: AnsweredVariant): number {

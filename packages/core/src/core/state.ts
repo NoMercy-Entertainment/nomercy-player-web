@@ -513,7 +513,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._bandwidthEstimator = undefined;
 
   target._sourceJudge = new SourceJudge({
-    measured: (source) => target._hostState?.memory.find(source),
+    measured: (source, track) => target._hostState?.memory.find(source, track),
     restrictions: () => target._hostState?.judgeOptions().restrictions() ?? [],
   });
 

@@ -13,6 +13,7 @@ import type {
   QualityLevel,
   SourceFailure,
   SourceRefused,
+  SourceVersion,
   VariantPane,
   VideoVariant,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -28,6 +29,7 @@ import {
   isSameFamily,
   isUnplayable,
   judgedNow,
+  measuredPartOf,
   playsAsWellAs,
   rankVariants,
   startingVariants,
@@ -155,6 +157,18 @@ export function unansweredVariant(size: Pick<HlsLevel, 'width' | 'height'>): Ans
   };
 }
 
+/** The variant with the sound that plays. A playlist with more codecs does not tell which one. */
+function playedSource(playing: AnsweredVariant): SourceVersion {
+  const source = variantSource(playing);
+
+  return {
+    ...source,
+    sound: source.sound.length === 1
+      ? source.sound
+      : [],
+  };
+}
+
 /** The browser said nothing. A playlist that leaves out a frame rate still has its answer. */
 function isUnanswered({ videoCodec, answer }: AnsweredVariant): boolean {
   const { video_decoder: picture, sound_decoder: sound } = answer.verdicts;
@@ -256,7 +270,7 @@ export class HlsVariants {
     failure: SourceFailure,
   ): LevelFailure {
     const { index, answer } = playing;
-    const source = variantSource(playing);
+    const source = playedSource(playing);
     const refusal = failureRefusal(failure, source, answer.verdicts);
     const isSilent = failure.reason === 'measured_no_sound';
     const sound = playing.soundCodecs.join();
@@ -270,7 +284,7 @@ export class HlsVariants {
     // A verdict that was there already is asked again next time, so it is not remembered.
     if (failure.reason !== 'container_codec_pair_unsupported' &&
       refusal.verdict.reason === failure.reason) {
-      void this._host.memory.add(source, failure);
+      void this._host.memory.add(source, failure, measuredPartOf(refusal.part));
     }
 
     // Without other sound the silent picture plays on, so its level stays open.
@@ -287,7 +301,7 @@ export class HlsVariants {
 
   /** `playing` does not play as it should; the next `ask` hears about it. */
   remember(playing: AnsweredVariant, result: MeasuredResult): void {
-    void this._host.memory.add(variantSource(playing), result);
+    void this._host.memory.add(playedSource(playing), result);
   }
 
   async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {

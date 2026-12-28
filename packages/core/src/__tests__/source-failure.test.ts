@@ -62,6 +62,16 @@ const BLACK = {
   atSeconds: 6,
 } as const;
 
+const ONLY_SOUND = {
+  container: 'm4a',
+  sound: SOURCE.sound,
+} as const;
+
+const STOPPED = {
+  reason: 'measured_decode_error',
+  atSeconds: 6,
+} as const;
+
 const SILENT = {
   reason: 'measured_no_sound',
   atSeconds: 6,
@@ -116,6 +126,22 @@ describe('failureRefusal', () => {
       part: 'sound_output',
       verdict: {
         reason: 'measured_no_sound',
+        values: {
+          codec: 'EAC3',
+          channels: 6,
+        },
+      },
+    });
+  });
+
+  it.each([
+    ['the sound decoder is in doubt', SOURCE, { sound_decoder: NO_ANSWER }],
+    ['the source has only sound', ONLY_SOUND, {}],
+  ])('names the sound for a decoder that stopped when %s', (_name, source, verdicts) => {
+    expect(failureRefusal(STOPPED, source, verdicts)).toMatchObject({
+      part: 'sound_decoder',
+      verdict: {
+        reason: 'measured_decode_error',
         values: {
           codec: 'EAC3',
           channels: 6,

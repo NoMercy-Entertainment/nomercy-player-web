@@ -8,10 +8,11 @@
 
 import type { MeasuredMemory } from './measured-memory';
 import type { SourceChosen, SourceRefused } from './source-events';
-import type { MeasuredResult } from './source-judge';
+import type { MeasuredPart, MeasuredResult } from './source-judge';
 import type {
   RequestableSource,
   RequestedSource,
+  SoundFacts,
   SourceOffer,
   SourceRequester,
   SourceRequestReason,
@@ -20,7 +21,12 @@ import type {
 import type { JudgedSource, OfferAnswer } from './source-ranking';
 import type { ReasonCode, Verdict, Verdicts } from './verdicts';
 import { refusalOf } from './source-events';
-import { explanationOf, failureRefusal, isFailureReason } from './source-failure';
+import {
+  explanationOf,
+  failureRefusal,
+  isFailureReason,
+  measuredPartOf,
+} from './source-failure';
 import { measuredVerdict } from './source-judge';
 import { isRequestable } from './source-offer';
 import { groupOf } from './source-ranking';
@@ -45,6 +51,8 @@ export interface OfferSessionOptions {
   /** The answer of this device now; `known` goes over what the device says. */
   answer: (offer: SourceOffer, known: ReadonlyMap<string, Verdicts>) => Promise<OfferAnswer>;
   onRefused: (refusal: SourceRefused) => void;
+  /** The language of `tracks` that plays now; without it, the track of the last answer plays. */
+  soundLanguage?: (tracks: ReadonlyArray<SoundFacts>) => string | undefined;
   /** The first request waits for it: the end of what was made for the item before. */
   released?: Promise<unknown>;
 }
@@ -107,7 +115,7 @@ export class OfferSession {
 
   /** `id` does not play here. Gives the verdict, unless the reason is a fault of the file. */
   fail(id: string, reason: ReasonCode, atSeconds: number): Verdict | undefined {
-    const source = this._sourceOf(id);
+    const source = this._playedSource(id);
 
     this._failed.add(id);
     this.firstReason ??= reason;
@@ -139,7 +147,7 @@ export class OfferSession {
 
   /** `id` stays open: a source that stutters is better than none. */
   stutter(id: string, result: MeasuredResult): Verdict | undefined {
-    const source = this._sourceOf(id);
+    const source = this._playedSource(id);
 
     if (!source?.video)
       return undefined;
@@ -256,14 +264,31 @@ export class OfferSession {
       this._remember(source, {
         reason,
         atSeconds,
-      });
+      }, measuredPartOf(refusal.part));
     }
 
     return refusal;
   }
 
-  private _sourceOf(id: string): SourceVersion | RequestableSource | undefined {
-    return this._judged.find(({ source }) => source.id === id)?.source;
+  /** The source with only the sound that plays: the viewer may have picked another language. */
+  private _playedSource(id: string): SourceVersion | RequestableSource | undefined {
+    const judged = this._judged.find(({ source }) => source.id === id);
+
+    if (!judged)
+      return undefined;
+
+    const { source, track } = judged;
+    const language = this._options.soundLanguage?.(source.sound);
+    const played = language === undefined || track?.language === language
+      ? track
+      : source.sound.find((sound) => sound.language === language);
+
+    return {
+      ...source,
+      sound: played
+        ? [played]
+        : [],
+    };
   }
 
   private _learn(id: string, verdicts: Verdicts): void {
@@ -274,9 +299,13 @@ export class OfferSession {
   }
 
   /** A target is another encode, so what it showed says nothing about a version. */
-  private _remember(source: SourceVersion | RequestableSource, result: MeasuredResult): void {
+  private _remember(
+    source: SourceVersion | RequestableSource,
+    result: MeasuredResult,
+    part?: MeasuredPart,
+  ): void {
     if (!isRequestable(source)) {
-      void this._options.memory.add(source, result);
+      void this._options.memory.add(source, result, part);
     }
   }
 

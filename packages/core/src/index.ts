@@ -146,10 +146,17 @@ export type { PlaybackSample } from './adapters/quality/playback-watch';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
 export { refusalOf, switchReason } from './adapters/quality/source-events';
 export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
-export { explanationOf, failureRefusal } from './adapters/quality/source-failure';
+export { explanationOf, failureRefusal, measuredPartOf } from './adapters/quality/source-failure';
 export type { SourceFailure } from './adapters/quality/source-failure';
 export { DEFAULT_LOAD_SIZE_LIMIT, measuredVerdict, SourceJudge } from './adapters/quality/source-judge';
-export type { JudgedVerdicts, MeasuredResult } from './adapters/quality/source-judge';
+
+export type {
+  JudgedVerdicts,
+  MeasuredPart,
+  MeasuredResult,
+  MeasuredResults,
+  SoundFailure,
+} from './adapters/quality/source-judge';
 
 export type {
   Container,

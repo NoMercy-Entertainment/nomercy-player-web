@@ -49,7 +49,10 @@ export interface VideoFacts {
   /** Bits per second, picture only. */
   bitrate?: number;
   bitDepth?: number;
+  /** 420 when it is left out and not named in `unknown`. */
   chroma?: '420' | '422' | '444';
+  /** `false` when it is left out and not named in `unknown`. */
+  interlaced?: boolean;
   range?: VideoRange;
   /** Dolby Vision profile: 5, 7, 8.1, 8.4 or 10. */
   hdrVersion?: string;

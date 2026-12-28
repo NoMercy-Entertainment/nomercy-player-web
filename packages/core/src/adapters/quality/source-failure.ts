@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { SourceRefused } from './source-events';
-import type { MeasuredResult } from './source-judge';
+import type { MeasuredPart, MeasuredResult } from './source-judge';
 import type { SourceVersion } from './source-offer';
 import type {
   Part,
@@ -15,7 +15,7 @@ import type {
   Verdict,
   Verdicts,
 } from './verdicts';
-import { measuredVerdict, soundlessVerdict } from './source-judge';
+import { measuredSoundVerdict, measuredVerdict } from './source-judge';
 import { isLoadReason } from './verdicts';
 
 /** What went wrong while a source played, when no verdict explains it. */
@@ -59,9 +59,27 @@ export function isFailureReason(reason: ReasonCode): reason is SourceFailure['re
   return Object.hasOwn(PARTS_BEHIND, reason);
 }
 
-function verdictOf(failure: SourceFailure, { container, video, sound }: SourceFacts): Verdict {
-  if (failure.reason === 'measured_no_sound')
-    return soundlessVerdict(sound[0], failure.atSeconds);
+/** Which result a failure of `part` belongs to in the memory. */
+export function measuredPartOf(part: Part): MeasuredPart {
+  return part === 'sound_decoder' || part === 'sound_output'
+    ? 'sound'
+    : 'picture';
+}
+
+function verdictOf(
+  failure: SourceFailure,
+  part: Part,
+  { container, video, sound }: SourceFacts,
+): Verdict {
+  const { reason, atSeconds } = failure;
+  const isStoppedSound = reason === 'measured_decode_error' && part === 'sound_decoder';
+
+  if (reason === 'measured_no_sound' || isStoppedSound) {
+    return measuredSoundVerdict({
+      reason,
+      atSeconds,
+    }, sound[0]);
+  }
 
   if (failure.reason !== 'container_codec_pair_unsupported' && video)
     return measuredVerdict(failure, video);
@@ -108,9 +126,13 @@ export function failureRefusal(
 ): Pick<SourceRefused, 'part' | 'verdict'> {
   const { suspects, usual } = PARTS_BEHIND[failure.reason];
   const inDoubt = suspects.find((part) => verdicts[part]?.answer === 'not_known');
+  const isOnlySound = usual === 'video_decoder' && !source.video;
+  const part = inDoubt ?? (isOnlySound
+    ? 'sound_decoder'
+    : usual);
 
   return explanationOf(verdicts, suspects) ?? {
-    part: inDoubt ?? usual,
-    verdict: verdictOf(failure, source),
+    part,
+    verdict: verdictOf(failure, part, source),
   };
 }

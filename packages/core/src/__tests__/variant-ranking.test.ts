@@ -20,6 +20,7 @@ import {
   startingVariants,
   variantsForNewScreen,
 } from '../adapters/quality/variant-ranking';
+import { resultsFor } from './measured-results';
 
 interface RankingCase {
   device: string;
@@ -117,10 +118,7 @@ async function rank(shape: RankingCase): Promise<AnsweredVariant[]> {
       const answer = answerIn(shape.measured, ladder[Number(id)]?.label ?? '');
 
       return answer && answer !== 'unknown'
-        ? {
-            reason: MEASURED_REASONS[answer],
-            atSeconds: 60,
-          }
+        ? resultsFor(MEASURED_REASONS[answer], 60)
         : undefined;
     },
   });

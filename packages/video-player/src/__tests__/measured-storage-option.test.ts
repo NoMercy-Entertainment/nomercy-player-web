@@ -70,6 +70,6 @@ describe('what playback showed on this device', () => {
 
     const next = await hostStateOf(config);
 
-    expect([next === first, next?.memory.find(FILM)?.reason]).toEqual([false, expected]);
+    expect([next === first, next?.memory.find(FILM).picture?.reason]).toEqual([false, expected]);
   });
 });

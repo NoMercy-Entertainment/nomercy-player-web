@@ -87,6 +87,9 @@ const SOUND_STRINGS = new Map<string, string>([
   ['Pcm', '1'],
 ]);
 
+/** The name of a codec that nobody told. */
+export const UNNAMED_CODEC = 'Other';
+
 /** Every video codec that has a text to ask with. */
 export const VIDEO_CODECS = ['H264', 'H265', 'Av1', 'Vp9', 'Vp8', 'Vvc'] as const;
 
@@ -255,8 +258,16 @@ export function videoFactsOf(tag: string): Pick<VideoFacts, 'codec' | 'bitDepth'
         bitDepth: 8,
       };
     default:
-      return { codec: 'Other' };
+      return { codec: UNNAMED_CODEC };
   }
+}
+
+const PROFILES_WITH_MORE_COLOR =
+  /^(?:avc[1-4]\.(?:7a|f4)|(?:hvc1|hev1)\.[a-c]?(?:[4-9]|\d\d)\.|av01\.[12]|vp09\.0[13])/i;
+
+/** Whether a playlist's codec text names a profile that is not only for 4:2:0 color. */
+export function mayHaveMoreColor(tag: string): boolean {
+  return PROFILES_WITH_MORE_COLOR.test(tag);
 }
 
 /** The codec name behind a playlist's sound text. */
@@ -264,9 +275,9 @@ export function soundCodecOf(tag: string): string {
   const known = [...SOUND_STRINGS].find(([, text]) => text.toLowerCase() === tag.toLowerCase());
 
   if (known)
-    return known[0].split(' ')[0] ?? 'Other';
+    return known[0].split(' ')[0] ?? UNNAMED_CODEC;
 
   return /^mp4a\.40/i.test(tag)
     ? 'Aac'
-    : 'Other';
+    : UNNAMED_CODEC;
 }
