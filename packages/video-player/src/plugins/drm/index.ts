@@ -194,7 +194,7 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
 
   private stopForScreen({ sessionId }: MediaKeySession): void {
     const error = new DrmError({
-      code: 'core:drm/output-restricted',
+      code: 'core:drm/output-not-protected',
       severity: 'error',
       scope: {
         kind: 'plugin',

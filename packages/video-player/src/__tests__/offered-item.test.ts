@@ -58,7 +58,7 @@ const H264 = version('h264', 'H264');
 const TARGET = target('target');
 
 const SCREEN_REFUSES = new DrmError({
-  code: 'core:drm/output-restricted',
+  code: 'core:drm/output-not-protected',
   scope: { kind: 'core' },
   reason: 'screen_hdcp_missing',
 });

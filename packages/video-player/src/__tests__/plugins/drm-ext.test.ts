@@ -499,7 +499,7 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     }
 
     const SCREEN_REFUSES = {
-      code: 'core:drm/output-restricted',
+      code: 'core:drm/output-not-protected',
       reason: 'screen_hdcp_missing',
     } as const satisfies StoppedWith;
 
