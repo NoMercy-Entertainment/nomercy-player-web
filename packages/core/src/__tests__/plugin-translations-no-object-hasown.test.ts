@@ -33,21 +33,29 @@ class TranslatedPlugin extends Plugin {
   };
 }
 
-describe('plugin registration without Object.hasOwn', () => {
+/** Only around `action`: the test runner itself also calls Object.hasOwn. */
+function withoutHasOwn(action: () => void): void {
   const original = Object.hasOwn;
 
-  beforeEach(() => {
-    MockPlayer._resetRegistry();
-    Reflect.deleteProperty(Object, 'hasOwn');
-  });
+  Reflect.deleteProperty(Object, 'hasOwn');
 
-  afterEach(() => {
+  try {
+    action();
+  } finally {
     Object.defineProperty(Object, 'hasOwn', {
       value: original,
       configurable: true,
       writable: true,
     });
+  }
+}
 
+describe('plugin registration without Object.hasOwn', () => {
+  beforeEach(() => {
+    MockPlayer._resetRegistry();
+  });
+
+  afterEach(() => {
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
   });
@@ -62,8 +70,14 @@ describe('plugin registration without Object.hasOwn', () => {
 
     await player.ready();
 
-    expect(Object.hasOwn).toBeUndefined();
-    expect(() => player.addPlugin(TranslatedPlugin)).not.toThrow();
+    let hasOwnWhileAdding = true;
+
+    withoutHasOwn(() => {
+      hasOwnWhileAdding = 'hasOwn' in Object;
+      player.addPlugin(TranslatedPlugin);
+    });
+
+    expect(hasOwnWhileAdding).toBe(false);
     expect(player.t('plugin.no-hasown.label')).toBe('LABEL-EN');
   });
 });
