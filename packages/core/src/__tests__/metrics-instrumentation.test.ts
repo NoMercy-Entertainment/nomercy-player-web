@@ -15,10 +15,10 @@
  *  - rebufferRatio: cumulative `backend:waiting` durations / session duration.
  *  - Periodic `playback:metrics` emit per `metricsIntervalMs`.
  *
- * Uses real timers + manual event firing to avoid flaky timing assertions.
+ * Runs on a fake clock, so a busy machine cannot change a measured time.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   composeMixins,
   playerCoreMethods,
@@ -45,11 +45,15 @@ function make(divId: string, opts?: any): MockPlayer {
 }
 
 describe('metrics instrumentation', () => {
-  beforeEach(() => MockPlayer._resetRegistry());
+  beforeEach(() => {
+    vi.useFakeTimers();
+    MockPlayer._resetRegistry();
+  });
 
   afterEach(() => {
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
+    vi.useRealTimers();
   });
 
   it('records TTFF on the first play → firstFrame pair', async () => {
@@ -60,13 +64,10 @@ describe('metrics instrumentation', () => {
     expect(mockPlayer.metrics().ttff).toBe(0);
 
     mockPlayer.emit('play', {});
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    vi.advanceTimersByTime(30);
     mockPlayer.emit('firstFrame');
 
-    const ttff = mockPlayer.metrics().ttff;
-
-    expect(ttff).toBeGreaterThan(0);
-    expect(ttff).toBeLessThan(2000);
+    expect(mockPlayer.metrics().ttff).toBe(30);
   });
 
   it('does not overwrite TTFF on a second play→firstFrame pair', async () => {
@@ -75,16 +76,15 @@ describe('metrics instrumentation', () => {
     await mockPlayer.ready();
 
     mockPlayer.emit('play', {});
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    vi.advanceTimersByTime(20);
     mockPlayer.emit('firstFrame');
-    const firstTtff = mockPlayer.metrics().ttff;
 
     // Second play+frame — should NOT reset TTFF.
     mockPlayer.emit('play', {});
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    vi.advanceTimersByTime(50);
     mockPlayer.emit('firstFrame');
 
-    expect(mockPlayer.metrics().ttff).toBe(firstTtff);
+    expect(mockPlayer.metrics().ttff).toBe(20);
   });
 
   it('records joinTime as ready→firstFrame elapsed', async () => {
@@ -94,11 +94,12 @@ describe('metrics instrumentation', () => {
 
     expect(mockPlayer.metrics().joinTime).toBe(0);
 
+    vi.advanceTimersByTime(10);
     mockPlayer.emit('play', {});
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    vi.advanceTimersByTime(25);
     mockPlayer.emit('firstFrame');
 
-    expect(mockPlayer.metrics().joinTime).toBeGreaterThan(0);
+    expect(mockPlayer.metrics().joinTime).toBe(35);
   });
 
   it('accumulates rebufferRatio across multiple stalls', async () => {
@@ -110,20 +111,17 @@ describe('metrics instrumentation', () => {
 
     // Stall 1
     mockPlayer.emit('backend:waiting');
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    vi.advanceTimersByTime(30);
     mockPlayer.emit('backend:loaded');
+
+    vi.advanceTimersByTime(40);
 
     // Stall 2
     mockPlayer.emit('backend:waiting');
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    vi.advanceTimersByTime(30);
     mockPlayer.emit('play', {});
 
-    const ratio = mockPlayer.metrics().rebufferRatio;
-
-    expect(ratio).toBeGreaterThan(0);
-    // ratio ≤ 1 by definition; in this test the entire session is stalls,
-    // so it can hit 1.0 exactly.
-    expect(ratio).toBeLessThanOrEqual(1);
+    expect(mockPlayer.metrics().rebufferRatio).toBeCloseTo(0.6);
   });
 
   it('recordMetric writes custom fields to the snapshot', async () => {
@@ -140,10 +138,9 @@ describe('metrics instrumentation', () => {
 
     await mockPlayer.ready();
 
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    const snap = mockPlayer.metrics();
+    vi.advanceTimersByTime(30);
 
-    expect(snap.sessionDurationMs).toBeGreaterThan(0);
+    expect(mockPlayer.metrics().sessionDurationMs).toBe(30);
   });
 
   it('periodic playback:metrics emit fires per metricsIntervalMs', async () => {
@@ -151,14 +148,12 @@ describe('metrics instrumentation', () => {
 
     await mockPlayer.ready();
 
-    const seen: any[] = [];
+    const onMetrics = vi.fn();
 
-    mockPlayer.on('playback:metrics', (data: unknown) =>
-      seen.push(data));
+    mockPlayer.on('playback:metrics', onMetrics);
+    vi.advanceTimersByTime(130);
 
-    await new Promise((resolve) => setTimeout(resolve, 130));
-
-    expect(seen.length).toBeGreaterThanOrEqual(2);
+    expect(onMetrics).toHaveBeenCalledTimes(2);
   });
 
   it('metricsIntervalMs: 0 disables periodic emit', async () => {
@@ -166,13 +161,11 @@ describe('metrics instrumentation', () => {
 
     await mockPlayer.ready();
 
-    const seen: any[] = [];
+    const onMetrics = vi.fn();
 
-    mockPlayer.on('playback:metrics', (data: unknown) =>
-      seen.push(data));
+    mockPlayer.on('playback:metrics', onMetrics);
+    vi.advanceTimersByTime(60_000);
 
-    await new Promise((resolve) => setTimeout(resolve, 100));
-
-    expect(seen.length).toBe(0);
+    expect(onMetrics).not.toHaveBeenCalled();
   });
 });
