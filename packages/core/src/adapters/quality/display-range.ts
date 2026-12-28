@@ -22,8 +22,8 @@ export interface DisplayRangeProbe {
   matches: (query: string) => boolean;
 }
 
-const VIDEO_RANGE_QUERY = '(video-dynamic-range: high)';
-const PAGE_RANGE_QUERY = '(dynamic-range: high)';
+export const VIDEO_RANGE_QUERY = '(video-dynamic-range: high)';
+export const PAGE_RANGE_QUERY = '(dynamic-range: high)';
 
 /**
  * A probe backed by the real browser, or null when there is no browser.

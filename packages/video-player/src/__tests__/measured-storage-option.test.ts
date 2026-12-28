@@ -51,6 +51,7 @@ describe('what playback showed on this device', () => {
 
   afterEach(() => {
     document.body.innerHTML = '';
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -71,5 +72,24 @@ describe('what playback showed on this device', () => {
     const next = await hostStateOf(config);
 
     expect([next === first, next?.memory.find(FILM).picture?.reason]).toEqual([false, expected]);
+  });
+
+  it('counts only for the screen it was seen on', async () => {
+    const host = await hostStateOf({});
+
+    await host?.memory.add(FILM, {
+      reason: 'measured_decode_error',
+      atSeconds: 312,
+    });
+
+    const here = host?.memory.find(FILM).picture?.reason;
+
+    vi.stubGlobal('screen', {
+      width: 2560,
+      height: 1440,
+      colorDepth: 24,
+    });
+
+    expect([here, host?.memory.find(FILM)]).toEqual(['measured_decode_error', {}]);
   });
 });

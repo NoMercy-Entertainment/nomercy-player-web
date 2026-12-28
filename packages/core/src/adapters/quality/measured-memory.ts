@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { IStorage } from '../storage';
+import type { OutputNames } from './output-names';
 import type {
   MeasuredPart,
   MeasuredResult,
@@ -40,6 +41,8 @@ export interface MeasuredMemoryOptions {
   /** Names the device, the browser and their versions; the user agent without it. */
   device?: string;
   playerVersion?: string;
+  /** Asked with every result: a picture belongs to the screen, a sound to the sound output. */
+  outputs?: () => OutputNames;
 }
 
 interface StoredResults {
@@ -72,10 +75,11 @@ function isStoredResults(value: unknown): value is StoredResults {
 
 function keyOf(
   part: MeasuredPart,
+  output: string | undefined,
   container: string,
   values: ReadonlyArray<Value | undefined>,
 ): string {
-  return JSON.stringify([part, container, ...values.map((value) => value ?? null)]);
+  return JSON.stringify([part, output ?? null, container, ...values.map((value) => value ?? null)]);
 }
 
 /** The range as a decoder sees it: HDR10+ is HDR10 with extra data, and HDR needs over 8 bits. */
@@ -89,7 +93,10 @@ function decodedRange({ range, bitDepth }: VideoFacts): VideoRange | undefined {
 }
 
 /** `undefined` when nobody knows the picture: such a key would hold for every other file too. */
-function pictureKey({ container, video }: SourceVersion): string | undefined {
+function pictureKey(
+  { container, video }: SourceVersion,
+  { screen }: OutputNames,
+): string | undefined {
   const isKnown = (name: string): boolean => !video?.unknown?.includes(name);
   const leftOut = (name: string, meaning: Value): Value =>
     isKnown(name)
@@ -103,7 +110,7 @@ function pictureKey({ container, video }: SourceVersion): string | undefined {
     ? [video.width, video.height]
     : [null, null];
 
-  return keyOf('picture', container, [
+  return keyOf('picture', screen, container, [
     video.codec,
     ...size,
     // An engine says 23.976 where an offer says 24.
@@ -117,9 +124,13 @@ function pictureKey({ container, video }: SourceVersion): string | undefined {
 }
 
 /** `undefined` when nobody knows the codec of the sound. */
-function soundKey(container: string, track: SoundFacts | undefined): string | undefined {
+function soundKey(
+  container: string,
+  track: SoundFacts | undefined,
+  { sound }: OutputNames,
+): string | undefined {
   return track && track.codec !== UNNAMED_CODEC
-    ? keyOf('sound', container, [track.codec, track.version, track.channels])
+    ? keyOf('sound', sound, container, [track.codec, track.version, track.channels])
     : undefined;
 }
 
@@ -132,10 +143,17 @@ export class MeasuredMemory {
   private readonly _results = new Map<string, MeasuredResult>();
   private readonly _storage: IStorage | undefined;
   private readonly _measuredOn: string;
+  private readonly _outputs: () => OutputNames;
   private _loading: Promise<void> | undefined;
 
-  constructor({ storage, device, playerVersion = KIT_VERSION }: MeasuredMemoryOptions = {}) {
+  constructor({
+    storage,
+    device,
+    playerVersion = KIT_VERSION,
+    outputs = () => ({}),
+  }: MeasuredMemoryOptions = {}) {
     this._storage = storage;
+    this._outputs = outputs;
 
     this._measuredOn = JSON.stringify([
       playerVersion,
@@ -158,8 +176,9 @@ export class MeasuredMemory {
     if (isRequestable(source))
       return {};
 
-    const picture = this._resultOf(pictureKey(source));
-    const sound = this._resultOf(soundKey(source.container, track));
+    const outputs = this._outputs();
+    const picture = this._resultOf(pictureKey(source, outputs));
+    const sound = this._resultOf(soundKey(source.container, track, outputs));
 
     return {
       ...(picture
@@ -178,8 +197,8 @@ export class MeasuredMemory {
     part: MeasuredPart = 'picture',
   ): Promise<void> {
     const key = part === 'sound' || result.reason === 'measured_no_sound'
-      ? soundKey(source.container, source.sound[0])
-      : pictureKey(source);
+      ? soundKey(source.container, source.sound[0], this._outputs())
+      : pictureKey(source, this._outputs());
 
     if (!key) return;
 

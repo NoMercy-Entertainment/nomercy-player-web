@@ -15,6 +15,7 @@ import type { Internals } from '../state';
 
 import { browserPlatform } from '../../adapters/platform/browser';
 import { HostState } from '../../adapters/quality/host-state';
+import { browserOutputNames } from '../../adapters/quality/output-names';
 import { playbackCapabilities } from '../../adapters/quality/playback-capabilities';
 
 /**
@@ -119,9 +120,12 @@ export const abrMethods = {
   },
   /** @internal */
   _playerHost(this: Internals): HostState {
-    this._hostState ??= new HostState(this.options?.storage
-      ? { storage: this.options.storage }
-      : {});
+    this._hostState ??= new HostState({
+      outputs: () => browserOutputNames(this._audioContext),
+      ...(this.options?.storage
+        ? { storage: this.options.storage }
+        : {}),
+    });
 
     return this._hostState;
   },

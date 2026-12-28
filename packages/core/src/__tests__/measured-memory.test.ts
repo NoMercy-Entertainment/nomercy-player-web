@@ -6,6 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { OutputNames } from '../adapters/quality/output-names';
 import type { SourceVersion, VideoFacts } from '../adapters/quality/source-offer';
 import { describe, expect, it } from 'vitest';
 import { MeasuredMemory } from '../adapters/quality/measured-memory';
@@ -280,6 +281,65 @@ describe('MeasuredMemory', () => {
     await after.ready();
 
     expect(after.find(FILM)).toEqual(expected);
+  });
+
+  it('keeps a picture failure with the screen, and a sound failure with the output', async () => {
+    let outputs: OutputNames = {
+      screen: 'laptop',
+      sound: '2',
+    };
+
+    const memory = new MeasuredMemory({ outputs: () => outputs });
+
+    await memory.add(FILM, STOPPED);
+    await memory.add(FILM, SILENT);
+
+    const found = [
+      outputs,
+      {
+        screen: 'television',
+        sound: '2',
+      },
+      {
+        screen: 'laptop',
+        sound: '8',
+      },
+      {},
+    ].map((names) => {
+      outputs = names;
+
+      return memory.find(FILM);
+    });
+
+    expect(found).toEqual([
+      {
+        picture: STOPPED,
+        sound: SILENT,
+      },
+      { sound: SILENT },
+      { picture: STOPPED },
+      {},
+    ]);
+  });
+
+  it('reads results that were stored without a screen, and counts them for none', async () => {
+    const storage = new MemoryStorageBackend();
+    const before = new MeasuredMemory({ storage });
+    const withoutScreen = '["picture","hls_fmp4","H265",3840,2160,24,10,"hdr10",null,"420",false]';
+
+    await before.add(FILM, SILENT);
+    const stored = storage.get('nm-measured-sources') ?? '';
+
+    storage.set('nm-measured-sources', stored.replace(
+      '"results":{',
+      `"results":{${JSON.stringify(withoutScreen)}:${JSON.stringify(STOPPED)},`,
+    ));
+
+    const after = new MeasuredMemory({ storage });
+
+    await after.ready();
+
+    expect(after.find(FILM)).toEqual({ sound: SILENT });
   });
 
   it('starts empty when the storage holds a reason that is never remembered', async () => {
