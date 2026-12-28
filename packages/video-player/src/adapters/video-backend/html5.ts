@@ -984,6 +984,8 @@ export class Html5VideoBackend
     this.hls = handOver.hls;
     this.hlsInstance = handOver.hls;
     this.wireElementEvents();
+    this._teardownPaneResizeObserver();
+    this._wirePaneResizeObserver();
     this._watchTextTracks();
     this._wireHls(Hls, handOver.hls, undefined);
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
@@ -2383,7 +2385,8 @@ export class Html5VideoBackend
    *
    * The element rather than the container: `object-fit` letterboxing means the
    * container can be wider than the picture, and the picture is what a
-   * rendition has to cover.
+   * rendition has to cover. A video without a size of its own fills the box
+   * around it, so that one is watched too.
    */
   private _wirePaneResizeObserver(): void {
     if (typeof ResizeObserver === 'undefined') return;
@@ -2393,6 +2396,11 @@ export class Html5VideoBackend
     });
 
     observer.observe(this.element);
+
+    if (this.element.parentElement) {
+      observer.observe(this.element.parentElement);
+    }
+
     this._paneObserver = observer;
   }
 

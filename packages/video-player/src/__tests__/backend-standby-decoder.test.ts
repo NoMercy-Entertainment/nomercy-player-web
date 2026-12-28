@@ -136,6 +136,36 @@ describe('Html5VideoBackend standby decoder', () => {
     expect(swapped).toHaveBeenCalledWith({ element: standby });
   });
 
+  it('follows the size of the element that plays and of the box around it', async () => {
+    const watched = new Set<Element>();
+
+    vi.stubGlobal('ResizeObserver', class {
+      observe(element: Element): void {
+        watched.add(element);
+      }
+
+      disconnect(): void {
+        watched.clear();
+      }
+    });
+
+    backend.dispose();
+    backend = new Html5VideoBackend(container);
+    void backend.load('https://example.invalid/master.m3u8');
+    await vi.waitUntil(() => created.length === 2);
+    const before = [...watched];
+    const old = backend.mediaElement();
+
+    backend.setStandbyDecoder(true);
+    const standby = await preroll(100);
+
+    backend.currentTime(100);
+    vi.unstubAllGlobals();
+
+    expect(before).toEqual([old, container]);
+    expect([...watched]).toEqual([standby, container]);
+  });
+
   it('seeks the standby only when it sits away from the target', async () => {
     backend.setStandbyDecoder(true);
 

@@ -150,6 +150,50 @@ describe('panePixels', () => {
   });
 });
 
+describe('panePixels of a video in a box of 640x360', () => {
+  const AUTO = 'width: auto; height: auto';
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  function measured(
+    style: string,
+    drawn: [width: number, height: number],
+    picture: [width: number, height: number],
+  ): ReturnType<typeof panePixels> {
+    const box = document.createElement('div');
+    const video = document.createElement('video');
+
+    video.setAttribute('style', style);
+    box.append(video);
+    document.body.append(box);
+    box.getBoundingClientRect = () => new DOMRect(0, 0, 640, 360);
+    video.getBoundingClientRect = () => new DOMRect(0, 0, ...drawn);
+
+    Object.defineProperties(video, {
+      videoWidth: { value: picture[0] },
+      videoHeight: { value: picture[1] },
+    });
+
+    const pane = panePixels(video);
+
+    expect(box.childNodes).toHaveLength(1);
+
+    return pane;
+  }
+
+  it.each([
+    ['the picture alone gives the size', AUTO, [320, 180], [320, 180], [640, 360]],
+    ['there is no picture yet', AUTO, [300, 150], [0, 0], [640, 360]],
+    ['the page sets the size of the picture', 'width: 320px; height: 180px', [320, 180], [320, 180], [320, 180]],
+    ['the page sets the size and there is no picture yet', 'width: 50%; height: 50%', [320, 180], [0, 0], [320, 180]],
+    ['the page only limits the size', AUTO, [500, 281], [1920, 1080], [500, 281]],
+  ] as const)('%s', (_name, style, drawn, picture, [widthPx, heightPx]) => {
+    expect(measured(style, [...drawn], [...picture])).toEqual({ widthPx, heightPx });
+  });
+});
+
 describe('abrCeiling', () => {
   it('takes the more restrictive of the two', () => {
     const hdr = hdrAbrCeiling(SINTEL, false);

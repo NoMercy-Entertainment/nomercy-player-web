@@ -91,6 +91,61 @@ export function sizeAbrCeiling(
   return ceiling;
 }
 
+interface Box {
+  width: number;
+  height: number;
+}
+
+interface Measurable {
+  getBoundingClientRect(): Box;
+}
+
+function isVideo(element: Measurable): element is HTMLVideoElement {
+  return 'videoWidth' in element;
+}
+
+/** Without a box an element computes to the size as it was written, so a hidden twin tells it. */
+function hasNoSetSize(video: HTMLVideoElement): boolean {
+  const twin = video.ownerDocument.createElement('video');
+
+  for (const { name, value } of Array.from(video.attributes)) {
+    if (name !== 'src' && name !== 'poster') {
+      twin.setAttribute(name, value);
+    }
+  }
+
+  twin.style.setProperty('display', 'none', 'important');
+  video.after(twin);
+
+  const { width, height } = getComputedStyle(twin);
+
+  twin.remove();
+
+  return width === 'auto' && height === 'auto';
+}
+
+/** Whether `video` is only as large as it is because of the picture in it. */
+function isSizedByPicture(video: HTMLVideoElement, { width, height }: Box): boolean {
+  const { videoWidth, videoHeight } = video;
+  const isPictureSize = Math.round(width) === videoWidth && Math.round(height) === videoHeight;
+
+  return (!videoWidth || isPictureSize) && hasNoSetSize(video);
+}
+
+/** The box the picture may fill. A size that comes from the picture would hold it at that size. */
+function boxOf(element: Measurable): Box {
+  const own = element.getBoundingClientRect();
+
+  if (!isVideo(element) || !isSizedByPicture(element, own))
+    return own;
+
+  const around = element.parentElement?.getBoundingClientRect();
+
+  return around?.width && around.height
+    ? around
+    : own;
+}
+
 /**
  * The pane in device pixels, which is the unit a rendition is measured in.
  *
@@ -103,7 +158,7 @@ export function sizeAbrCeiling(
  * rung too high.
  */
 export function panePixels(
-  element: { getBoundingClientRect(): { width: number; height: number } } | null | undefined,
+  element: Measurable | null | undefined,
 ): { widthPx: number; heightPx: number } {
   if (!element) {
     return {
@@ -112,7 +167,7 @@ export function panePixels(
     };
   }
 
-  const rect = element.getBoundingClientRect();
+  const rect = boxOf(element);
   const reported = typeof window === 'undefined'
     ? undefined
     : window.devicePixelRatio;
