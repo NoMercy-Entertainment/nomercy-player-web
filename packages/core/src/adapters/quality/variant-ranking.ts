@@ -73,7 +73,7 @@ function compareOrder(first: ReadonlyArray<number>, second: ReadonlyArray<number
 
 /**
  * Orders the variants this device plays, best first: heard before silent, a range the
- * screen shows, smooth, HDR, the size for the pane, frame rate, then codec.
+ * screen shows, smooth, HDR, the size for the pane, frame rate, a decoder chip, then codec.
  */
 export function rankVariants(
   variants: ReadonlyArray<AnsweredVariant>,
@@ -94,6 +94,7 @@ export function rankVariants(
         Number(!isHdr),
         heights.indexOf(variant.height ?? 0),
         -(variant.frameRate ?? 0),
+        Number(variant.answer.powerEfficient === false),
         codecOrder(variant),
         -variant.bitrate,
       ],

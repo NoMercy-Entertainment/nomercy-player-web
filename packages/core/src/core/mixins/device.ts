@@ -80,6 +80,13 @@ function _detectDevice(): DetectedDevice {
   return _cachedDevice;
 }
 
+/** `'powerEfficient'` on a TV, phone or tablet, `'smooth'` on a desktop. */
+export function preferredDecoding(): DeviceCapabilities['preferred'] {
+  return _detectDevice().isDesktop
+    ? 'smooth'
+    : 'powerEfficient';
+}
+
 // ──────────────────────────────────────────────────────────────────────────
 // Mixin: device capabilities — `isTv`, `isMobile`, `isDesktop`, `device`.
 // ──────────────────────────────────────────────────────────────────────────
@@ -140,9 +147,7 @@ export const deviceMethods = {
       fullscreenSupported,
       webLocksSupported,
       autoplayAllowed: 'unknown',
-      preferred: detected.isTv || detected.isMobile
-        ? 'powerEfficient'
-        : 'smooth',
+      preferred: preferredDecoding(),
       hdrDisplay: detectDisplayHdr(),
     };
   },

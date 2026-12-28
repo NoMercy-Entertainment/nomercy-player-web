@@ -6,7 +6,9 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { DeviceCapabilities } from '../../types/device';
 import type { QualityLevel } from '../../types/tracks';
+import { preferredDecoding } from '../../core/mixins/device';
 
 /** Asked with when the playlist leaves the value out. */
 const ASSUMED_WIDTH = 1920;
@@ -27,7 +29,18 @@ export interface VariantAnswer {
   picture: PlaybackAnswer;
   /** `'no'` means the picture plays in silence. */
   sound: PlaybackAnswer;
+  /** `false` when no decoder chip takes the picture; absent when nobody can tell. */
+  powerEfficient?: boolean;
 }
+
+/** One reply of the browser. */
+interface BrowserAnswer {
+  playback: PlaybackAnswer;
+  powerEfficient?: boolean;
+}
+
+type DecodingInfo = Pick<MediaCapabilitiesInfo, 'supported' | 'smooth'> &
+  Partial<Pick<MediaCapabilitiesInfo, 'powerEfficient'>>;
 
 /** One entry of a playlist, with everything the device needs to answer for it. */
 export interface VideoVariant extends QualityLevel {
@@ -44,7 +57,7 @@ export interface MediaSupportProbe {
   /** Absent when the browser has no MediaCapabilities. */
   decodingInfo?: (
     question: MediaDecodingConfiguration,
-  ) => Promise<Pick<MediaCapabilitiesInfo, 'supported' | 'smooth'>>;
+  ) => Promise<DecodingInfo>;
   /** `undefined` when the browser has no MediaSource to ask. */
   isTypeSupported: (contentType: string) => boolean | undefined;
   /** `true` for a codec this browser is known to answer wrongly. */
@@ -56,6 +69,8 @@ export interface VariantCapabilitiesOptions {
   probe?: MediaSupportProbe;
   /** What playback on this device showed. It beats the browser's answer. */
   measured?: (variant: VideoVariant) => Partial<VariantAnswer> | undefined;
+  /** Defaults to `device().preferred`: on a phone or TV a picture without a chip is not smooth. */
+  preferred?: DeviceCapabilities['preferred'];
   /** How long one question may take before its answer is `'unknown'`. Default 1000. */
   timeoutMs?: number;
 }
@@ -117,11 +132,13 @@ function bestOf(answers: ReadonlyArray<PlaybackAnswer>): PlaybackAnswer {
   return BEST_ANSWER_FIRST.find((answer) => answers.includes(answer)) ?? 'unknown';
 }
 
+const UNKNOWN_ANSWER = { playback: 'unknown' } as const satisfies BrowserAnswer;
+
 /** Settles as `'unknown'` when `answer` takes longer than `timeoutMs`. */
-async function within(answer: Promise<PlaybackAnswer>, timeoutMs: number): Promise<PlaybackAnswer> {
+async function within(answer: Promise<BrowserAnswer>, timeoutMs: number): Promise<BrowserAnswer> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<PlaybackAnswer>((resolve) => {
-    timer = setTimeout(resolve, timeoutMs, 'unknown');
+  const late = new Promise<typeof UNKNOWN_ANSWER>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs, UNKNOWN_ANSWER);
   });
 
   try {
@@ -135,30 +152,35 @@ async function within(answer: Promise<PlaybackAnswer>, timeoutMs: number): Promi
 function answerFromType(
   probe: MediaSupportProbe,
   question: MediaDecodingConfiguration,
-): PlaybackAnswer {
+): BrowserAnswer {
   const contentType = question.video?.contentType ?? question.audio?.contentType ?? '';
 
   return probe.isTypeSupported(contentType) === false
-    ? 'no'
-    : 'unknown';
+    ? { playback: 'no' }
+    : UNKNOWN_ANSWER;
 }
 
 async function askBrowser(
   probe: MediaSupportProbe,
   question: MediaDecodingConfiguration,
-): Promise<PlaybackAnswer> {
+): Promise<BrowserAnswer> {
   if (!probe.decodingInfo)
     return answerFromType(probe, question);
 
   try {
-    const info = await probe.decodingInfo(question);
+    const { supported, smooth, powerEfficient } = await probe.decodingInfo(question);
 
-    if (!info.supported)
-      return 'no';
+    if (!supported)
+      return { playback: 'no' };
 
-    return info.smooth
-      ? 'smooth'
-      : 'plays';
+    return {
+      playback: smooth
+        ? 'smooth'
+        : 'plays',
+      ...(powerEfficient === undefined
+        ? {}
+        : { powerEfficient }),
+    };
   } catch {
     // A browser rejects a question it does not understand; that says nothing about the variant.
     return answerFromType(probe, question);
@@ -167,7 +189,7 @@ async function askBrowser(
 
 /** Answers per exact variant if this device plays it. Each full question reaches the browser once. */
 export class VariantCapabilities {
-  private readonly _answers = new Map<string, Promise<PlaybackAnswer>>();
+  private readonly _answers = new Map<string, Promise<BrowserAnswer>>();
 
   constructor(private readonly _options: VariantCapabilitiesOptions = {}) {}
 
@@ -175,26 +197,43 @@ export class VariantCapabilities {
     const { videoCodec, soundCodecs, soundChannels } = variant;
     const picture = videoCodec
       ? this._answer(videoCodec, pictureQuestion(variant, videoCodec))
-      : Promise.resolve<PlaybackAnswer>('unknown');
+      : Promise.resolve<BrowserAnswer>(UNKNOWN_ANSWER);
     const sounds = soundCodecs.map((codec) =>
       this._answer(codec, soundQuestion(codec, soundChannels)));
     const [pictureAnswer, ...soundAnswers] = await Promise.all([picture, ...sounds]);
+    const measured = this._options.measured?.(variant);
 
     return {
-      picture: pictureAnswer,
-      sound: bestOf(soundAnswers),
-      ...this._options.measured?.(variant),
+      ...(measured?.picture
+        ? { picture: measured.picture }
+        : this._pictureOf(pictureAnswer)),
+      sound: bestOf(soundAnswers.map((answer) => answer.playback)),
+      ...measured,
+    };
+  }
+
+  /** On a phone or TV `smooth` without a decoder chip stutters, so it only counts as `plays`. */
+  private _pictureOf(answer: BrowserAnswer): Omit<VariantAnswer, 'sound'> {
+    const { playback, ...chip } = answer;
+    const needsChip = (this._options.preferred ?? preferredDecoding()) === 'powerEfficient';
+    const isPromiseBroken = needsChip && playback === 'smooth' && chip.powerEfficient === false;
+
+    return {
+      picture: isPromiseBroken
+        ? 'plays'
+        : playback,
+      ...chip,
     };
   }
 
   private async _answer(
     codec: string,
     question: MediaDecodingConfiguration,
-  ): Promise<PlaybackAnswer> {
+  ): Promise<BrowserAnswer> {
     const probe = this._options.probe ?? browserMediaSupportProbe();
 
     if (probe.isUnreliable(codec))
-      return 'unknown';
+      return UNKNOWN_ANSWER;
 
     const key = JSON.stringify(question);
     const answer = this._answers.get(key) ?? askBrowser(probe, question);

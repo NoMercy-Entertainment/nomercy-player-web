@@ -194,6 +194,57 @@ describe('VariantCapabilities turns the browser into one word', () => {
   });
 });
 
+describe('a smooth promise without a decoder chip', () => {
+  const chipless = browser({
+    decodingInfo: async () => ({
+      supported: true,
+      smooth: true,
+      powerEfficient: false,
+    }),
+  });
+
+  it.each([
+    ['powerEfficient', 'plays'],
+    ['smooth', 'smooth'],
+  ] as const)('on a device that prefers "%s" is "%s"', async (preferred, expected) => {
+    const capabilities = new VariantCapabilities({
+      probe: chipless,
+      preferred,
+    });
+
+    // Sound is always decoded without a chip, so it keeps its promise.
+    expect(await capabilities.ask(AV1_1080)).toEqual({
+      picture: expected,
+      sound: 'smooth',
+      powerEfficient: false,
+    });
+  });
+
+  it('gives way to what playback measured', async () => {
+    const capabilities = new VariantCapabilities({
+      probe: chipless,
+      preferred: 'powerEfficient',
+      measured: () => ({ picture: 'smooth' }),
+    });
+
+    expect(await capabilities.ask(AV1_1080)).toEqual({
+      picture: 'smooth',
+      sound: 'smooth',
+    });
+  });
+
+  it('counts as "plays" on a phone without any option set', async () => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile' });
+    const fresh = await import('../adapters/quality/variant-capabilities');
+    const { picture } = await new fresh.VariantCapabilities({ probe: chipless }).ask(AV1_1080);
+
+    vi.unstubAllGlobals();
+
+    expect(picture).toBe('plays');
+  });
+});
+
 describe('a measured answer', () => {
   it('beats the browser, also when it comes after the browser answered', async () => {
     let playedSmoothly = false;

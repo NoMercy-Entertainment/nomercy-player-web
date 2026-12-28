@@ -6,10 +6,15 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { PlaybackAnswer } from '../adapters/quality/variant-capabilities';
+import type {
+  MediaSupportProbe,
+  PlaybackAnswer,
+  VideoVariant,
+} from '../adapters/quality/variant-capabilities';
 import type { AnsweredVariant } from '../adapters/quality/variant-ranking';
 import shared from '@nomercy-entertainment/test-support/variant-ranking.json';
 import { describe, expect, it } from 'vitest';
+import { VariantCapabilities } from '../adapters/quality/variant-capabilities';
 import {
   adaptationVariants,
   rankVariants,
@@ -36,23 +41,17 @@ function required<Value>(value: Value | undefined, name: string): Value {
   return value;
 }
 
-function pictureAnswer(name: string, shape: RankingCase): PlaybackAnswer {
-  const device = required(devices.get(shape.device), shape.device);
-  const answers = new Map<string, string>([
-    ...Object.entries(device.answers),
-    ...Object.entries(shape.measured),
-  ]);
-  const answer = answers.get(name) ?? 'smooth';
+function answerIn(answers: object, name: string): PlaybackAnswer | undefined {
+  const answer = new Map<string, string>(Object.entries(answers)).get(name);
 
-  if (!isPlaybackAnswer(answer))
+  if (answer !== undefined && !isPlaybackAnswer(answer))
     throw new Error(`"${answer}" is not an answer`);
 
   return answer;
 }
 
-function answered(name: string, index: number, shape: RankingCase): AnsweredVariant {
+function variantNamed(name: string, index: number): VideoVariant {
   const variant = required(variants.get(name), name);
-  const silentCodecs: string[] = required(devices.get(shape.device), shape.device).silentCodecs;
   const isHdr = variant.transferFunction === 'pq';
 
   return {
@@ -65,21 +64,60 @@ function answered(name: string, index: number, shape: RankingCase): AnsweredVari
     dynamicRange: isHdr
       ? 'hdr'
       : 'sdr',
-    answer: {
-      picture: pictureAnswer(name, shape),
-      sound: variant.soundCodecs.every((codec) => silentCodecs.includes(codec))
-        ? 'no'
-        : 'smooth',
+  };
+}
+
+/** The browser of the device in `shape`: it answers a question as that device did. */
+function browserOf(shape: RankingCase, ladder: ReadonlyArray<VideoVariant>): MediaSupportProbe {
+  const { answers, silentCodecs, withoutChip } = required(devices.get(shape.device), shape.device);
+  const silent: string[] = silentCodecs;
+  const chipless: string[] = withoutChip;
+
+  return {
+    isTypeSupported: () => undefined,
+    isUnreliable: () => false,
+    decodingInfo: async ({ video, audio }) => {
+      const asked = ladder.find(({ videoCodec, height }) =>
+        video?.contentType.includes(`"${videoCodec}"`) && video.height === height);
+      const answer = asked
+        ? answerIn(answers, asked.label) ?? 'smooth'
+        : 'smooth';
+
+      if (answer === 'unknown')
+        throw new TypeError('the browser does not know');
+
+      return {
+        supported: answer !== 'no' &&
+          !silent.some((codec) => audio?.contentType.includes(`"${codec}"`)),
+        smooth: answer === 'smooth',
+        powerEfficient: !asked || !chipless.includes(asked.label),
+      };
     },
   };
 }
 
-function rank(shape: RankingCase): AnsweredVariant[] {
-  const ladder = required(ladders.get(shape.ladder), shape.ladder);
+async function rank(shape: RankingCase): Promise<AnsweredVariant[]> {
+  const ladder = required(ladders.get(shape.ladder), shape.ladder).map(variantNamed);
   const [widthPx = 0, heightPx = 0] = shape.pane;
+  const { preferred } = required(devices.get(shape.device), shape.device);
+  const capabilities = new VariantCapabilities({
+    probe: browserOf(shape, ladder),
+    preferred: preferred === 'smooth'
+      ? 'smooth'
+      : 'powerEfficient',
+    measured: ({ label }) => {
+      const picture = answerIn(shape.measured, label);
+
+      return picture && { picture };
+    },
+  });
+  const answered = await Promise.all(ladder.map(async (variant) => ({
+    ...variant,
+    answer: await capabilities.ask(variant),
+  })));
 
   return rankVariants(
-    ladder.map((name, index) => answered(name, index, shape)),
+    answered,
     {
       hdr: required(devices.get(shape.device), shape.device).hdr,
       widthPx,
@@ -93,21 +131,26 @@ function labels(ranked: ReadonlyArray<AnsweredVariant>): string[] {
 }
 
 describe('rankVariants on a measured device', () => {
-  it.each(shared.cases)('$name', (shape) => {
-    expect(labels(rank(shape))[0]).toBe(shape.best);
+  it.each(shared.cases)('$name', async (shape) => {
+    const [best] = await rank(shape);
+
+    expect(best?.label).toBe(shape.best);
   });
 
-  it.each(shared.cases)('leaves out only what is refused: $name', (shape) => {
+  it.each(shared.cases)('leaves out only what is refused: $name', async (shape) => {
     const ladder = required(ladders.get(shape.ladder), shape.ladder);
-    const playable = ladder.filter((name) => pictureAnswer(name, shape) !== 'no');
+    const { answers } = required(devices.get(shape.device), shape.device);
+    const playable = ladder.filter((name) =>
+      (answerIn(shape.measured, name) ?? answerIn(answers, name)) !== 'no');
 
-    expect(labels(rank(shape)).sort()).toEqual(playable.sort());
+    expect(labels(await rank(shape)).sort()).toEqual(playable.sort());
   });
 
-  it.each(shared.cases)('never ranks a refused variant: $name', (shape) => {
+  it.each(shared.cases)('never ranks a refused variant: $name', async (shape) => {
     const refused: string[] = shape.refused;
+    const ranked = labels(await rank(shape));
 
-    expect(labels(rank(shape)).filter((name) => refused.includes(name))).toEqual([]);
+    expect(ranked.filter((name) => refused.includes(name))).toEqual([]);
   });
 
   it('answers an empty ladder with an empty ranking', () => {
@@ -122,15 +165,17 @@ describe('rankVariants on a measured device', () => {
 });
 
 describe('startingVariants picks the family this connection carries', () => {
-  it.each(shared.slowConnections)('$name', (shape) => {
-    const starting = startingVariants(rank(shape), shape.bandwidth ?? undefined);
+  it.each(shared.slowConnections)('$name', async (shape) => {
+    const starting = startingVariants(await rank(shape), shape.bandwidth ?? undefined);
 
     expect(labels(starting)).toEqual(shape.startsIn);
   });
 });
 
 describe('adaptationVariants keeps bandwidth switches inside the best family', () => {
-  it.each(shared.cases)('$name', (shape) => {
-    expect(labels(adaptationVariants(rank(shape))).sort()).toEqual([...shape.adaptsOver].sort());
+  it.each(shared.cases)('$name', async (shape) => {
+    const adapting = adaptationVariants(await rank(shape));
+
+    expect(labels(adapting).sort()).toEqual([...shape.adaptsOver].sort());
   });
 });

@@ -1,5 +1,5 @@
 {
-  "about": "Shared by the TypeScript, Kotlin and Swift engines. A device lists only the variants its browser did not call smooth. 'measured' is what playback showed.",
+  "about": "Shared by the TypeScript, Kotlin and Swift engines. A device lists only the variants its browser did not call smooth. 'withoutChip' is what it called not power efficient. 'measured' is what playback showed.",
   "variants": {
     "h264-360": { "videoCodec": "avc1.64001e", "soundCodecs": ["mp4a.40.2"], "width": 640, "height": 360, "frameRate": 30, "bitrate": 990372, "transferFunction": "srgb" },
     "h264-1080": { "videoCodec": "avc1.64002a", "soundCodecs": ["mp4a.40.2"], "width": 1920, "height": 1080, "frameRate": 60, "bitrate": 9519184, "transferFunction": "srgb" },
@@ -54,6 +54,9 @@
     ],
     "sdr-with-one-hdr": ["h264-360", "h264-1080", "hevc-hdr10-2160"],
     "only-hdr": ["hevc-hdr10-1080", "hevc-hdr10-2160"],
+    "only-av1": ["av1-360", "av1-1080"],
+    "av1-goes-larger": ["h264-360", "h264-1080", "av1-360", "av1-1080", "av1-1440"],
+    "sdr-with-small-hdr": ["h264-360", "h264-1080", "av1-hdr10-360", "av1-hdr10-1080"],
     "dolby-on-top": ["h264-360", "h264-1080", "h264-2160-dolby"],
     "only-dolby": ["h264-2160-dolby"],
     "two-frame-rates": ["h264-1080-24fps", "h264-1080"],
@@ -62,15 +65,33 @@
     "refused-is-small": ["h264-1080", "av1-360"]
   },
   "devices": {
-    "computer-sdr": { "hdr": false, "answers": {}, "silentCodecs": ["ec-3"] },
-    "phone-weak-av1": {
+    "computer-sdr": { "preferred": "smooth", "hdr": false, "answers": {}, "withoutChip": [], "silentCodecs": ["ec-3"] },
+    "computer-without-av1-chip": {
+      "preferred": "smooth",
       "hdr": false,
-      "answers": { "h264-2160": "no", "hevc-2160": "no", "hevc-hdr10-1080": "no", "hevc-hdr10-2160": "no" },
+      "answers": {},
+      "withoutChip": ["av1-360", "av1-1080", "av1-1440", "av1-2160", "av1-hdr10-360", "av1-hdr10-1080", "av1-hdr10-2160"],
       "silentCodecs": ["ec-3"]
     },
-    "computer-no-av1-1440": { "hdr": false, "answers": { "av1-1440": "no" }, "silentCodecs": [] },
-    "phone-no-av1": {
+    "computer-without-av1-chip-hdr": {
+      "preferred": "smooth",
+      "hdr": true,
+      "answers": {},
+      "withoutChip": ["av1-hdr10-360", "av1-hdr10-1080"],
+      "silentCodecs": []
+    },
+    "phone-weak-av1": {
+      "preferred": "powerEfficient",
       "hdr": false,
+      "answers": { "h264-2160": "no", "hevc-2160": "no", "hevc-hdr10-1080": "no", "hevc-hdr10-2160": "no" },
+      "withoutChip": ["av1-360", "av1-1080", "av1-1440", "av1-2160", "av1-hdr10-360", "av1-hdr10-1080", "av1-hdr10-2160"],
+      "silentCodecs": ["ec-3"]
+    },
+    "computer-no-av1-1440": { "preferred": "smooth", "hdr": false, "answers": { "av1-1440": "no" }, "withoutChip": [], "silentCodecs": [] },
+    "phone-no-av1": {
+      "preferred": "powerEfficient",
+      "hdr": false,
+      "withoutChip": [],
       "answers": {
         "hevc-360": "plays",
         "hevc-1080": "plays",
@@ -88,12 +109,14 @@
       },
       "silentCodecs": []
     },
-    "phone-hdr": { "hdr": true, "answers": {}, "silentCodecs": ["ec-3"] },
-    "laptop-warned-av1-1440": { "hdr": false, "answers": { "av1-1440": "plays" }, "silentCodecs": ["ec-3"] },
-    "tv-promises-everything": { "hdr": false, "answers": {}, "silentCodecs": [] },
-    "phone-refuses-av1-1440": { "hdr": false, "answers": { "av1-1440": "no" }, "silentCodecs": [] },
+    "phone-hdr": { "preferred": "powerEfficient", "hdr": true, "answers": {}, "withoutChip": [], "silentCodecs": ["ec-3"] },
+    "laptop-warned-av1-1440": { "preferred": "smooth", "hdr": false, "answers": { "av1-1440": "plays" }, "withoutChip": [], "silentCodecs": ["ec-3"] },
+    "tv-promises-everything": { "preferred": "powerEfficient", "hdr": false, "answers": {}, "withoutChip": [], "silentCodecs": [] },
+    "phone-refuses-av1-1440": { "preferred": "powerEfficient", "hdr": false, "answers": { "av1-1440": "no" }, "withoutChip": [], "silentCodecs": [] },
     "nothing-known": {
+      "preferred": "smooth",
       "hdr": false,
+      "withoutChip": [],
       "answers": { "h264-360": "unknown", "h264-1080": "unknown", "hevc-hdr10-2160": "unknown" },
       "silentCodecs": []
     }
@@ -101,7 +124,14 @@
   "cases": [
     { "name": "a computer takes AV1 at the size of the pane", "device": "computer-sdr", "ladder": "every-codec", "pane": [2560, 1440], "measured": {}, "best": "av1-1440", "adaptsOver": ["av1-360", "av1-1080", "av1-1440"], "refused": [] },
     { "name": "a measured stutter beats the browser that promised smooth", "device": "computer-sdr", "ladder": "every-codec", "pane": [3840, 2160], "measured": { "av1-2160": "plays" }, "best": "hevc-2160", "adaptsOver": ["hevc-360", "hevc-1080", "hevc-1440", "hevc-2160"], "refused": [] },
-    { "name": "a phone never gets a variant its browser refuses", "device": "phone-weak-av1", "ladder": "every-codec", "pane": [1081, 608], "measured": {}, "best": "av1-1080", "adaptsOver": ["av1-360", "av1-1080"], "refused": ["h264-2160", "hevc-2160", "hevc-hdr10-1080", "hevc-hdr10-2160"] },
+    { "name": "a phone never gets a variant its browser refuses", "device": "phone-weak-av1", "ladder": "every-codec", "pane": [1081, 608], "measured": {}, "best": "hevc-1080", "adaptsOver": ["hevc-360", "hevc-1080"], "refused": ["h264-2160", "hevc-2160", "hevc-hdr10-1080", "hevc-hdr10-2160"] },
+    { "name": "a phone without an AV1 chip takes a codec that has one", "device": "phone-weak-av1", "ladder": "h264-and-av1", "pane": [1081, 608], "measured": {}, "best": "h264-1080", "adaptsOver": ["h264-360", "h264-1080"], "refused": ["h264-2160"] },
+    { "name": "a phone without an AV1 chip still plays AV1 when there is nothing else", "device": "phone-weak-av1", "ladder": "only-av1", "pane": [1081, 608], "measured": {}, "best": "av1-1080", "adaptsOver": ["av1-360", "av1-1080"], "refused": [] },
+    { "name": "a phone that measured AV1 smooth takes it without a chip", "device": "phone-weak-av1", "ladder": "h264-and-av1", "pane": [1081, 608], "measured": { "av1-360": "smooth", "av1-1080": "smooth" }, "best": "av1-1080", "adaptsOver": ["av1-360", "av1-1080"], "refused": [] },
+    { "name": "a computer takes the codec with a chip at the same size", "device": "computer-without-av1-chip", "ladder": "h264-and-av1", "pane": [1920, 1080], "measured": {}, "best": "h264-1080", "adaptsOver": ["h264-360", "h264-1080"], "refused": [] },
+    { "name": "a phone takes a smaller size with a chip over a larger one without", "device": "phone-weak-av1", "ladder": "av1-goes-larger", "pane": [2556, 1179], "measured": {}, "best": "h264-1080", "adaptsOver": ["h264-360", "h264-1080"], "refused": [] },
+    { "name": "a computer takes the larger size without a chip", "device": "computer-without-av1-chip", "ladder": "av1-goes-larger", "pane": [2560, 1440], "measured": {}, "best": "av1-1440", "adaptsOver": ["av1-360", "av1-1080", "av1-1440"], "refused": [] },
+    { "name": "a computer still takes HDR over a chip", "device": "computer-without-av1-chip-hdr", "ladder": "sdr-with-small-hdr", "pane": [1920, 1080], "measured": {}, "best": "av1-hdr10-1080", "adaptsOver": ["av1-hdr10-360", "av1-hdr10-1080"], "refused": [] },
     { "name": "a phone measured too weak for AV1 falls to HEVC", "device": "phone-weak-av1", "ladder": "every-codec", "pane": [1081, 608], "measured": { "av1-1080": "plays", "av1-1440": "plays", "av1-2160": "plays" }, "best": "hevc-1080", "adaptsOver": ["hevc-360", "hevc-1080"], "refused": [] },
     { "name": "one refused AV1 size does not refuse the other AV1 sizes", "device": "computer-no-av1-1440", "ladder": "every-codec", "pane": [1920, 1080], "measured": {}, "best": "av1-1080", "adaptsOver": ["av1-360", "av1-1080"], "refused": ["av1-1440"] },
     { "name": "a refused size goes to the next codec", "device": "computer-no-av1-1440", "ladder": "every-codec", "pane": [2560, 1440], "measured": {}, "best": "hevc-1440", "adaptsOver": ["hevc-360", "hevc-1080", "hevc-1440"], "refused": ["av1-1440"] },
