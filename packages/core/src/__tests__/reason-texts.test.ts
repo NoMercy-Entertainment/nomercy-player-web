@@ -59,13 +59,13 @@ describe('every reason code has a text a viewer can read', () => {
   });
 
   it('in English for a viewer whose language has no reason texts', async () => {
-    const player = await playerIn('nl');
+    const player = await playerIn('de');
 
     expect([
       player.t('core.network.timeout'),
       player.t(reasonTextKey('line_too_slow')),
     ]).toEqual([
-      'De verbinding duurde te lang. Opnieuw proberen…',
+      'Verbindungszeitüberschreitung. Erneut versuchen…',
       'Your connection is too slow for this version.',
     ]);
   });

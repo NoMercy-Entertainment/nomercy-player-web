@@ -70,6 +70,90 @@ export const nlTranslations: Record<string, string> = {
 
   // Hoofdstukken
   'core.chapters.untitled': 'Hoofdstuk',
+
+  // Redenen: apparaat en scherm
+  'core.reason.video_codec_missing': 'Dit apparaat kan geen {codec}-video afspelen.',
+  'core.reason.sound_codec_missing': 'Dit apparaat kan geen {codec}-geluid afspelen.',
+  'core.reason.container_unsupported': 'Deze speler opent geen {source}-bestanden.',
+  'core.reason.video_profile_unsupported': 'Dit apparaat speelt dit soort {codec} niet af.',
+  'core.reason.video_chroma_unsupported': 'Dit apparaat toont geen {source}-kleurdetail.',
+  'core.reason.video_bit_depth_unsupported': 'De video is {source}-bit. Dit apparaat speelt tot {device}-bit.',
+  'core.reason.video_hdr_format_unsupported': 'Dit apparaat speelt HDR-versie {source} niet af.',
+  'core.reason.video_size_unsupported': 'Het beeld is te groot voor dit apparaat.',
+  'core.reason.video_frame_rate_unsupported': 'De video heeft {source} beelden per seconde. Dit apparaat speelt tot {device}.',
+  'core.reason.video_level_unsupported': 'De video is te zwaar voor dit apparaat.',
+  'core.reason.video_bitrate_unsupported': 'De video bevat meer gegevens dan dit apparaat kan lezen.',
+  'core.reason.video_interlaced_unsupported': 'Dit apparaat speelt geen interlaced video af.',
+  'core.reason.screen_no_hdr': 'Deze film is in HDR. Dit scherm toont geen HDR.',
+  'core.reason.screen_hdr_format_unsupported': 'Dit scherm toont geen {source}.',
+  'core.reason.sound_version_unsupported': 'Dit apparaat speelt deze versie van {codec}-geluid niet af.',
+  'core.reason.sound_channels_unsupported': 'Het geluid heeft {source} kanalen. Dit apparaat speelt tot {device}.',
+  'core.reason.sound_sample_rate_unsupported': 'Dit apparaat speelt geen geluid van {source} Hz af.',
+  'core.reason.sound_bit_depth_unsupported': 'Dit apparaat speelt geen {source}-bit geluid af.',
+  'core.reason.output_passthrough_unsupported': 'Je speaker of receiver neemt geen {source}-geluid aan.',
+  'core.reason.output_channels_unsupported': 'Je geluidsuitgang kan tot {device} kanalen aan.',
+  'core.reason.output_sample_rate_unsupported': 'Je geluidsuitgang neemt geen {source} Hz aan.',
+  'core.reason.video_property_unsupported': 'Dit apparaat speelt deze video niet af ({property}).',
+  'core.reason.screen_property_unsupported': 'Dit scherm kan deze video niet tonen ({property}).',
+  'core.reason.sound_property_unsupported': 'Dit apparaat speelt dit geluid niet af ({property}).',
+  'core.reason.output_property_unsupported': 'Je geluidsuitgang neemt dit geluid niet aan ({property}).',
+  'core.reason.container_codec_pair_unsupported': 'Deze speler speelt {codec} niet af in dit soort bestand.',
+  'core.reason.video_combination_unsupported': 'Dit formaat en deze beeldsnelheid samen zijn te veel voor dit apparaat.',
+  'core.reason.sound_combination_unsupported': 'Dit apparaat speelt dit geluid niet af in deze vorm.',
+
+  // Redenen: gemeten op dit apparaat
+  'core.reason.measured_decode_error': 'Deze versie is op dit apparaat gestopt.',
+  'core.reason.measured_black_picture': 'Deze versie gaf geen beeld op dit apparaat.',
+  'core.reason.measured_no_sound': 'Deze versie gaf geen geluid op dit apparaat.',
+
+  // Redenen: nu even
+  'core.reason.device_hot': 'Het apparaat is te warm voor deze kwaliteit.',
+  'core.reason.device_busy': 'Het apparaat is te druk voor deze kwaliteit.',
+  'core.reason.power_saving': 'Energiebesparing staat aan.',
+  'core.reason.low_memory': 'Het apparaat heeft te weinig geheugen.',
+  'core.reason.decoders_in_use': 'Een andere app gebruikt de videodecoder.',
+  'core.reason.screen_hdcp_missing': 'De kabel of het scherm staat geen beveiligde video toe.',
+  'core.reason.turned_off_by_user': 'Je hebt dit uitgezet in de instellingen.',
+  'core.reason.output_in_use': 'Een andere app gebruikt de geluidsuitgang.',
+  'core.reason.line_too_slow': 'Je verbinding is te traag voor deze versie.',
+
+  // Redenen: wat wel kan
+  'core.reason.system_says_smooth': 'Speelt goed.',
+  'core.reason.system_says_yes': 'Kan geopend worden.',
+  'core.reason.system_says_rough': 'Speelt, maar kan haperen.',
+  'core.reason.no_decoder_chip': 'Speelt zonder videochip, dus het kan haperen.',
+  'core.reason.measured_smooth': 'Speelde eerder goed op dit apparaat.',
+  'core.reason.measured_dropped_frames': 'Haperde eerder op dit apparaat.',
+  'core.reason.screen_shows_range': 'Het scherm toont het zoals het is.',
+  'core.reason.screen_shows_base_range': 'Het scherm toont deze HDR-video zonder de extra gegevens.',
+  'core.reason.screen_range_mapped': 'HDR wordt als gewone kleur getoond.',
+  'core.reason.output_plays': 'Het geluid speelt.',
+  'core.reason.output_passthrough': 'Het geluid gaat onveranderd naar je receiver.',
+  'core.reason.output_bit_perfect': 'Het geluid wordt helemaal niet veranderd.',
+  'core.reason.output_resampled': 'Het geluid wordt omgezet naar een andere samplefrequentie.',
+  'core.reason.output_downmixed': 'Surround wordt met minder kanalen afgespeeld.',
+  'core.reason.line_fits': 'Je verbinding is snel genoeg.',
+
+  // Redenen: onbekend
+  'core.reason.system_no_answer': 'Het apparaat gaf geen antwoord. We proberen het.',
+  'core.reason.system_unreliable': 'Het antwoord van het apparaat is niet te vertrouwen. We proberen het.',
+  'core.reason.source_value_missing': 'Een gegeven over dit bestand ontbreekt. We proberen het.',
+  'core.reason.line_not_measured': 'De verbinding is nog niet gemeten.',
+
+  // Redenen: server en bestand
+  'core.reason.network_unreachable': 'De server is niet bereikbaar.',
+  'core.reason.source_missing': 'Dit bestand staat nu niet op de server.',
+  'core.reason.source_corrupt': 'Dit bestand is beschadigd.',
+  'core.reason.source_protected': 'Dit bestand is tegen kopiëren beveiligd.',
+  'core.reason.access_denied': 'Je hebt hier geen toegang toe.',
+  'core.reason.server_error': 'De server had een fout.',
+  'core.reason.server_busy': 'De server is druk met andere kijkers.',
+  'core.reason.server_cannot_make': 'Deze server kan geen andere versie maken.',
+  'core.reason.offer_stale': 'Het bestand is veranderd. We vragen het opnieuw.',
+  'core.reason.stopped_by_user': 'Gestopt.',
+  'core.reason.engine_failed': 'De speler kon niet starten.',
+  'core.reason.unexplained_error': 'Het afspelen stopte, en het apparaat zei niet waarom.',
+  'core.reason.nothing_left': 'Geen enkele versie hiervan speelt hier: {reason}.',
 };
 
 export default nlTranslations;
