@@ -196,8 +196,18 @@ function baseRange({ range, hdrVersion }: VideoFacts): VideoRange | undefined {
     : undefined;
 }
 
+const NO_ANSWER = {
+  answer: 'not_known',
+  reason: 'system_no_answer',
+  proof: NOT_KNOWN,
+} as const satisfies Verdict;
+
 function containerVerdict(host: PlaybackHost, source: SourceVersion | RequestableSource): Verdict {
   const { container, video } = source;
+
+  if (container === 'other')
+    return NO_ANSWER;
+
   const proof = {
     kind: 'asked',
     question: container,
@@ -220,13 +230,8 @@ function containerVerdict(host: PlaybackHost, source: SourceVersion | Requestabl
     ? host.opens(container, video.codec)
     : true;
 
-  if (opensPair === undefined) {
-    return {
-      answer: 'not_known',
-      reason: 'system_no_answer',
-      proof: NOT_KNOWN,
-    };
-  }
+  if (opensPair === undefined)
+    return NO_ANSWER;
 
   if (video && !opensPair) {
     return {

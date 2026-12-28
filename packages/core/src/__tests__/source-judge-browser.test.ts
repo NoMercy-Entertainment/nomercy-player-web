@@ -275,6 +275,35 @@ describe('a browser that says HDR without the version', () => {
   });
 });
 
+describe('a name that this player does not know is tried, not refused', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['a container', { container: 'other' }],
+    [
+      'a codec in a transport stream',
+      {
+        container: 'hls_ts',
+        video: {
+          ...FILM,
+          codec: 'Vp10',
+        },
+      },
+    ],
+  ] as const satisfies Array<[string, Partial<SourceVersion>]>)('%s', async (_name, source) => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
+      type
+        ? 'maybe'
+        : '');
+
+    const { opens } = browserPlaybackHost();
+
+    expect(await reasons(source, {}, { opens })).toMatchObject({ container: 'system_no_answer' });
+  });
+});
+
 describe('H.265 in a transport stream', () => {
   const stream = {
     container: 'hls_ts',

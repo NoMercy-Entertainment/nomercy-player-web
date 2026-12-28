@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { Container, VideoRange } from './source-offer';
+import { VIDEO_CODECS } from './codec-strings';
 import { detectDisplayHdr } from './display-range';
 
 const DEFAULT_ANSWER_TIMEOUT_MS = 1000;
@@ -103,6 +104,8 @@ const FILE_TYPES = new Map<Container, string>([
   ['mka', 'audio/x-matroska'],
 ]);
 
+const KNOWN_CODECS: ReadonlyArray<string> = VIDEO_CODECS;
+
 /** hls.js takes no other picture out of a transport stream. */
 const TRANSPORT_STREAM_CODECS: ReadonlyArray<string> = ['H264', 'H265'];
 
@@ -110,7 +113,7 @@ const TRANSPORT_STREAM_CODECS: ReadonlyArray<string> = ['H264', 'H265'];
 const NATIVE_TRANSPORT_STREAM_CODEC = 'H264';
 
 function transportStreamCarries(codec: string, usesNativeHls: boolean): boolean | undefined {
-  if (!usesNativeHls)
+  if (!usesNativeHls && KNOWN_CODECS.includes(codec))
     return TRANSPORT_STREAM_CODECS.includes(codec);
 
   return codec === NATIVE_TRANSPORT_STREAM_CODEC || undefined;
