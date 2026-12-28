@@ -184,10 +184,10 @@ describe('the walk through an offer', () => {
     const walk = session(offerOf([HEVC, H264]));
 
     await walk.next();
-    walk.fail('v:hevc', 'screen_hdcp_missing', 5);
+    walk.fail(HEVC.id, 'screen_hdcp_missing', 5);
 
     expect([refusals, (await session(offerOf([HEVC, H264])).next())?.id]).toEqual([[{
-      id: 'v:hevc',
+      id: HEVC.id,
       part: 'screen',
       atSeconds: 5,
       verdict: {
