@@ -19,6 +19,7 @@ import type {
   SourceVersion,
   SubtitleTrack,
   VariantPane,
+  VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AbrController } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
@@ -746,6 +747,14 @@ export class Html5VideoBackend
 
   setStartBitrateLimit(bitsPerSecond: number | undefined): void {
     this._variants.setStartBitrateLimit(bitsPerSecond);
+  }
+
+  private _codecOrder: Pick<VariantPane, 'codecOrder'> = {};
+
+  setVideoCodecOrder(codecOrder: ReadonlyArray<VideoCodec> | undefined): void {
+    this._codecOrder = codecOrder
+      ? { codecOrder }
+      : {};
   }
 
   private _stopHostWatch: (() => void) | undefined;
@@ -2583,6 +2592,7 @@ export class Html5VideoBackend
   private _screen(): VariantPane {
     return {
       ...panePixels(this.element),
+      ...this._codecOrder,
       hdr: this._displayHdr,
     };
   }

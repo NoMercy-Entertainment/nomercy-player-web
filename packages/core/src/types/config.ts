@@ -12,6 +12,7 @@ import type { IIdGenerator } from '../adapters/id-generator/IIdGenerator';
 import type { ILogger } from '../adapters/logger/ILogger';
 import type { IPlatform } from '../adapters/platform/browser';
 import type { IPreloadStrategy, ITransitionStrategy } from '../adapters/preload/default';
+import type { VideoCodec } from '../adapters/quality/codec-strings';
 import type { HdrOnSdrFallback } from '../adapters/quality/hdr-policy';
 import type { SourceRequester } from '../adapters/quality/source-offer';
 import type { RealtimeFactory } from '../adapters/realtime/IRealtimeChannel';
@@ -211,6 +212,9 @@ export interface BasePlayerConfig {
    * config for the same reason.
    */
   hdrOnSdr?: HdrOnSdrFallback;
+
+  /** The video codecs to take first between two pictures that play equally well. A codec left out follows in the default order: AV1, H.265, VP9, H.264. */
+  videoCodecOrder?: ReadonlyArray<VideoCodec>;
 
   /** Has a target of an item's `offer` made. Without it only the versions play. */
   sourceRequester?: SourceRequester;

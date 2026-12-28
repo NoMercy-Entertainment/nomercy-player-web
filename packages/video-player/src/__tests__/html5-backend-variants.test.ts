@@ -279,6 +279,13 @@ describe('Html5VideoBackend starts on the best variant this device plays', () =>
     expect([hls.startLevel, hls.autoLevelCapping]).toEqual([0, 7]);
   });
 
+  it('starts in the codec that the app puts first', async () => {
+    backend.setVideoCodecOrder(['H264']);
+    const hls = await start(EVERY_CODEC);
+
+    expect(hls.startLevel).toBe(EVERY_CODEC.indexOf('h264-360'));
+  });
+
   it('starts in HEVC when the browser refuses AV1', async () => {
     refused = ['av01'];
     const hls = await start(EVERY_CODEC);

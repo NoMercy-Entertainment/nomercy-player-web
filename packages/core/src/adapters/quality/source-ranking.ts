@@ -6,6 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { VideoCodec } from './codec-strings';
 import type { JudgeContext, JudgedVerdicts, SourceJudge } from './source-judge';
 import type {
   RequestableSource,
@@ -28,6 +29,11 @@ export interface PictureBox {
   heightPx: number;
 }
 
+export interface RankingPane extends PictureBox {
+  /** The codecs the app wants first; the others follow in the default order. */
+  codecOrder?: ReadonlyArray<VideoCodec>;
+}
+
 export interface OfferAnswer {
   /** Best first. Empty when nothing of the offer plays here. */
   ranked: JudgedSource[];
@@ -38,7 +44,7 @@ export interface OfferAnswer {
 }
 
 /** Best picture for the bitrate first. */
-const CODECS_BY_PICTURE = ['Av1', 'H265', 'Vp9', 'H264'];
+const CODECS_BY_PICTURE = ['Av1', 'H265', 'Vp9', 'H264'] as const satisfies VideoCodec[];
 
 function isRefused(verdicts: Verdicts, part: Part): boolean {
   return verdicts[part]?.answer === 'no';
@@ -145,9 +151,14 @@ function extraDataOrder({ source, verdicts: { screen } }: JudgedSource): number 
 }
 
 /** The order inside a group. A decoder chip only decides between two equal pictures. */
-function pictureOrder(judged: JudgedSource, heights: ReadonlyArray<number>): number[] {
+function pictureOrder(
+  judged: JudgedSource,
+  heights: ReadonlyArray<number>,
+  codecOrder: ReadonlyArray<VideoCodec> = [],
+): number[] {
   const { source, verdicts, powerEfficient } = judged;
-  const codec = CODECS_BY_PICTURE.indexOf(source.video?.codec ?? '');
+  const codecs: string[] = [...new Set([...codecOrder, ...CODECS_BY_PICTURE])];
+  const codec = codecs.indexOf(source.video?.codec ?? '');
   const range = source.video?.range ?? 'sdr';
 
   return [
@@ -159,7 +170,7 @@ function pictureOrder(judged: JudgedSource, heights: ReadonlyArray<number>): num
     Number(isRequestable(source) && source.videoAction === 'encode'),
     Number(powerEfficient === false),
     codec === -1
-      ? CODECS_BY_PICTURE.length
+      ? codecs.length
       : codec,
     -(source.bitrate ?? 0),
   ];
@@ -168,9 +179,9 @@ function pictureOrder(judged: JudgedSource, heights: ReadonlyArray<number>): num
 /** One list of versions and targets that play here, best first. */
 export function rankSources<Judged extends JudgedSource>(
   judged: ReadonlyArray<Judged>,
-  box: PictureBox,
+  pane: RankingPane,
 ): Judged[] {
-  const heights = heightsByFit(judged.map(heightOf), box);
+  const heights = heightsByFit(judged.map(heightOf), pane);
   const entries = judged.flatMap((entry) => {
     const group = groupOf(entry);
 
@@ -183,7 +194,7 @@ export function rankSources<Judged extends JudgedSource>(
 
     return [{
       entry,
-      order: [group, ...smallestFirst, ...pictureOrder(entry, heights)],
+      order: [group, ...smallestFirst, ...pictureOrder(entry, heights, pane.codecOrder)],
     }];
   });
 
@@ -225,7 +236,7 @@ function hasPlainSibling(source: SourceVersion | RequestableSource, offer: Sourc
 export async function answerOffer(
   judge: SourceJudge,
   offer: SourceOffer,
-  box: PictureBox,
+  pane: RankingPane,
   context: JudgeContext = {},
   known: ReadonlyMap<string, Verdicts> = new Map(),
 ): Promise<OfferAnswer> {
@@ -245,17 +256,17 @@ export async function answerOffer(
     };
   }));
   const versions = judged.filter(({ source }) => !isRequestable(source));
-  const heights = heightsByFit(versions.map(heightOf), box);
+  const heights = heightsByFit(versions.map(heightOf), pane);
   const [best] = versions
     .map((entry) => ({
       entry,
-      order: pictureOrder(entry, heights),
+      order: pictureOrder(entry, heights, pane.codecOrder),
     }))
     .sort((first, second) => compareOrder(first.order, second.order));
   const because = best && firstObstacle(best.entry.verdicts);
 
   return {
-    ranked: rankSources(judged, box),
+    ranked: rankSources(judged, pane),
     judged,
     ...(because
       ? { because }

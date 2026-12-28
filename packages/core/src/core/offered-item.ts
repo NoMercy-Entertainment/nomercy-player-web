@@ -249,9 +249,17 @@ export class OfferedItem {
       [...offer.versions, ...offer.targets].flatMap(({ sound }) => sound),
     );
 
+    const { videoCodecOrder: codecOrder } = player.options ?? {};
+    const pane = {
+      ...panePixels(player.videoElement),
+      ...(codecOrder
+        ? { codecOrder }
+        : {}),
+    };
+
     await player._playerHost().memory.ready();
 
-    return answerOffer(player._sourceJudge, offer, panePixels(player.videoElement), {
+    return answerOffer(player._sourceJudge, offer, pane, {
       ...player._judgeContext(),
       ...(soundLanguage
         ? { soundLanguage }

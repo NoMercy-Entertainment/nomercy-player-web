@@ -24,6 +24,7 @@ import type {
   SourceVersion,
   SubtitleCueChange,
   SubtitleTrack,
+  VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
 
 import type { HtmlPreloadMode } from '../../types';
@@ -246,6 +247,9 @@ export interface IVideoBackend {
 
   /** `NMVideoPlayer` pushes `options.startBitrateLimit` here before the first load; `undefined` keeps the default. Backends that choose no variants omit it. */
   setStartBitrateLimit?(bitsPerSecond: number | undefined): void;
+
+  /** `NMVideoPlayer` pushes `options.videoCodecOrder` here before the first load; `undefined` keeps the default order. Backends that choose no variants omit it. */
+  setVideoCodecOrder?(codecOrder: ReadonlyArray<VideoCodec> | undefined): void;
 
   /** `NMVideoPlayer` pushes what it knows about this device here before the first load. Backends that choose no variants omit it. */
   setHostState?(host: HostState): void;

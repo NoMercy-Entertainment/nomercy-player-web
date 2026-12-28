@@ -208,6 +208,17 @@ describe('an item with an offer', () => {
     expect(element.src).toBe(`https://media.example.com/${told[0]?.split(' ')[1]}.mp4`);
   });
 
+  it('takes the codec that the app puts first between two equal pictures', async () => {
+    player.options = {
+      ...player.options,
+      videoCodecOrder: ['H264'],
+    };
+
+    await open([HEVC, H264]);
+
+    expect(element.src).toBe(H264.url);
+  });
+
   it('goes on in the next version at the same second, still playing', async () => {
     await open([HEVC, H264]);
     await player.play();

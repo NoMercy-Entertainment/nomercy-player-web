@@ -93,6 +93,8 @@ export const UNNAMED_CODEC = 'Other';
 /** Every video codec that has a text to ask with. */
 export const VIDEO_CODECS = ['H264', 'H265', 'Av1', 'Vp9', 'Vp8', 'Vvc'] as const;
 
+export type VideoCodec = (typeof VIDEO_CODECS)[number];
+
 /** Every sound codec that has a text to ask with. */
 export const SOUND_CODECS: ReadonlyArray<string> = [
   ...new Set([...SOUND_STRINGS.keys()].map((name) => name.split(' ')[0] ?? name)),

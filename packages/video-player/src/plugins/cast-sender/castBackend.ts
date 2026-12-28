@@ -14,6 +14,7 @@ import type {
   HdrOnSdrFallback,
   QualityLevel,
   SubtitleTrack,
+  VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type {
   BackendEvent,
@@ -305,6 +306,10 @@ export class CastBackend implements IVideoBackend {
 
   setStartBitrateLimit(bitsPerSecond: number | undefined): void {
     this.inner.setStartBitrateLimit?.(bitsPerSecond);
+  }
+
+  setVideoCodecOrder(codecOrder: ReadonlyArray<VideoCodec> | undefined): void {
+    this.inner.setVideoCodecOrder?.(codecOrder);
   }
 
   async warm(url: string, opts?: { segments?: number }): Promise<void> {

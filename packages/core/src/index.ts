@@ -132,6 +132,7 @@ export type {
   TransitionContext,
 } from './adapters/preload/default';
 
+export type { VideoCodec } from './adapters/quality/codec-strings';
 export { browserDisplayRangeProbe, detectDisplayHdr } from './adapters/quality/display-range';
 export type { DisplayRangeProbe } from './adapters/quality/display-range';
 export { hdrAbrCeiling, hdrDecision, isHdrUnplayable } from './adapters/quality/hdr-policy';

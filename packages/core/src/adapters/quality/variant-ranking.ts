@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { JudgedVerdicts } from './source-judge';
-import type { PictureBox } from './source-ranking';
+import type { RankingPane } from './source-ranking';
 import type { VideoVariant } from './variant-capabilities';
 import type { Verdicts } from './verdicts';
 import { videoFactsOf } from './codec-strings';
@@ -20,7 +20,7 @@ export interface AnsweredVariant extends VideoVariant {
 }
 
 /** The screen and the box the picture is drawn in, in device pixels. */
-export interface VariantPane extends PictureBox {
+export interface VariantPane extends RankingPane {
   hdr: boolean;
 }
 

@@ -650,6 +650,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     instance.setLiveSync?.(this.options?.liveSync ?? {});
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
     instance.setStartBitrateLimit?.(this.options?.startBitrateLimit);
+    instance.setVideoCodecOrder?.(this.options?.videoCodecOrder);
 
     instance.setHostState?.(this._playerHost());
     instance.setStandbyDecoder?.(this.options?.standbyDecoder ?? false);
