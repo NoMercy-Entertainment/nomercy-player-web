@@ -560,6 +560,33 @@ describe('Html5VideoBackend keeps hls.js inside the best family', () => {
     expect([hls.nextLevel, hls.nextAutoLevel, hls.loadLevel]).toEqual([2, 2, -1]);
   });
 
+  it.each([
+    [1, 2],
+    [2, 1],
+  ])(
+    'keeps the frame rate when the screen turns HDR and level %i has fewer frames',
+    async (fewerFrames, asSmooth) => {
+      const hls = await load(['hevc-1080', 'hevc-hdr10-1080', 'hevc-hdr10-1080']);
+
+      hls.levels = hls.levels.map((level, index) =>
+        index === fewerFrames
+          ? {
+              ...level,
+              frameRate: 24,
+              bitrate: 12_000_000,
+            }
+          : level);
+
+      await parseManifest(hls);
+      hls.loadLevel = 0;
+      hls.bandwidthEstimate = 40_000_000;
+      screenIsHdr = true;
+      flipScreen();
+
+      expect(hls.nextLevel).toBe(asSmooth);
+    },
+  );
+
   it('gives the standby decoder the level that plays now', async () => {
     const hls = await start(EVERY_CODEC);
 

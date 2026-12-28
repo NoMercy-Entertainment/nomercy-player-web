@@ -14,20 +14,21 @@
  * offer leaves out is never fetched.
  */
 
-import type { CDPSession, Page } from '@playwright/test';
-import type { NMVideoPlayer } from '../src/index';
+import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
+import {
+  FAST_BITS_PER_SECOND,
+  jumpPastLoaded,
+  limitLine,
+  openLine,
+  servePlaylists,
+  SLOW_BITS_PER_SECOND,
+} from './hls-line';
 
 const PLAYLIST = '/e2e/media/ep1/offer.m3u8';
-const SEGMENT_SECONDS = 4;
-const SEGMENTS = 2_000;
-const SLOW_BITS_PER_SECOND = 550_000;
-const FAST_BITS_PER_SECOND = 20_000_000;
 
 declare global {
   interface Window {
-    player: NMVideoPlayer;
-    __playerReady: boolean;
     told: string[];
   }
 }
@@ -41,30 +42,7 @@ const MASTER = [
   'v1/offer.m3u8',
   '#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=960x540,CODECS="avc1.64001f,mp4a.40.2"',
   'closed/offer.m3u8',
-].join('\n');
-
-/** One segment again and again, so the line can change more than once before the end. */
-const LONG_MEDIA_PLAYLIST = [
-  '#EXTM3U',
-  '#EXT-X-VERSION:3',
-  `#EXT-X-TARGETDURATION:${SEGMENT_SECONDS}`,
-  '#EXT-X-PLAYLIST-TYPE:VOD',
-  ...Array.from({ length: SEGMENTS }, () => [
-    '#EXT-X-DISCONTINUITY',
-    `#EXTINF:${SEGMENT_SECONDS},`,
-    'seg_000.ts',
-  ]).flat(),
-  '#EXT-X-ENDLIST',
-].join('\n');
-
-async function limitLine(line: CDPSession, bitsPerSecond: number): Promise<void> {
-  await line.send('Network.emulateNetworkConditions', {
-    offline: false,
-    latency: 20,
-    downloadThroughput: bitsPerSecond / 8,
-    uploadThroughput: bitsPerSecond / 8,
-  });
-}
+] as const satisfies string[];
 
 async function openOffer(page: Page): Promise<void> {
   await page.goto('/e2e/fixture.html');
@@ -117,47 +95,32 @@ async function openOffer(page: Page): Promise<void> {
   }, PLAYLIST);
 }
 
-/** Jumps past what is loaded: these small segments fill ten minutes of buffer at once. */
 async function playTo(page: Page, change: string): Promise<void> {
-  await expect.poll(() => page.evaluate(async (wanted) => {
-    const { player, told } = window;
-    const { buffered } = player.videoElement;
+  const lastTold = (): Promise<string | undefined> =>
+    page.evaluate(() => window.told.at(-1));
 
-    if (told.at(-1) !== wanted && buffered.length > 0) {
-      await player.time(buffered.end(buffered.length - 1) + 20);
+  await expect.poll(async () => {
+    if (await lastTold() !== change) {
+      await jumpPastLoaded(page);
     }
 
-    return told.at(-1);
-  }, change), {
+    return lastTold();
+  }, {
     timeout: 45_000,
     intervals: [2_000],
   }).toBe(change);
 }
 
-test('a playlist of an offer steps down and up with the line', async ({ page, context }) => {
+test('a playlist of an offer steps down and up with the line', async ({ page }) => {
   test.setTimeout(120_000);
 
   const fetched: string[] = [];
-  const line = await context.newCDPSession(page);
-
-  // A segment from the cache says nothing about the line.
-  await line.send('Network.enable');
-  await line.send('Network.setCacheDisabled', { cacheDisabled: true });
+  const line = await openLine(page);
 
   page.on('request', (request) =>
     fetched.push(new URL(request.url()).pathname));
 
-  await page.route(`**${PLAYLIST}`, (route) =>
-    route.fulfill({
-      contentType: 'application/vnd.apple.mpegurl',
-      body: MASTER,
-    }));
-
-  await page.route('**/ep1/*/offer.m3u8', (route) =>
-    route.fulfill({
-      contentType: 'application/vnd.apple.mpegurl',
-      body: LONG_MEDIA_PLAYLIST,
-    }));
+  await servePlaylists(page, PLAYLIST, MASTER, '**/ep1/*/offer.m3u8');
 
   await openOffer(page);
   await expect.poll(() => page.evaluate(() => window.told.length)).toBeGreaterThan(0);
