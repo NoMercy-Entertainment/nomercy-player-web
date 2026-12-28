@@ -9,8 +9,9 @@
 import type { JudgedVerdicts } from './source-judge';
 import type { PictureBox } from './source-ranking';
 import type { VideoVariant } from './variant-capabilities';
+import type { Verdicts } from './verdicts';
 import { videoFactsOf } from './codec-strings';
-import { screenVerdict } from './source-judge';
+import { lineVerdict, screenVerdict } from './source-judge';
 import { groupOf, rankSources } from './source-ranking';
 import { mediaSourceScreen, variantSource } from './variant-capabilities';
 
@@ -27,18 +28,37 @@ export interface VariantPane extends PictureBox {
 function onScreen(variant: AnsweredVariant, isHdr: boolean): AnsweredVariant {
   const { video } = variantSource(variant);
 
+  return video
+    ? withVerdicts(variant, {
+        screen: screenVerdict(mediaSourceScreen(isHdr), video, variant.answer),
+      })
+    : variant;
+}
+
+function withVerdicts(variant: AnsweredVariant, verdicts: Verdicts): AnsweredVariant {
   return {
     ...variant,
     answer: {
       ...variant.answer,
       verdicts: {
         ...variant.answer.verdicts,
-        ...(video
-          ? { screen: screenVerdict(mediaSourceScreen(isHdr), video) }
-          : {}),
+        ...verdicts,
       },
     },
   };
+}
+
+/** The variant with the verdicts that move while playing: the screen, and the line in bits per second. */
+export function judgedNow(
+  variant: AnsweredVariant,
+  isHdr: boolean,
+  bandwidth: number | undefined,
+): AnsweredVariant {
+  const shown = onScreen(variant, isHdr);
+
+  return variant.bitrate
+    ? withVerdicts(shown, { line: lineVerdict(variant.bitrate, bandwidth) })
+    : shown;
 }
 
 /** The variants this device plays, best first, in the one order that every source has. */

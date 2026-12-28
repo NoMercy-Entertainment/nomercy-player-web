@@ -23,6 +23,7 @@ import type {
   Verdict,
   Verdicts,
 } from './verdicts';
+import type { VideoAnswer } from './video-verdict';
 import { preferredDecoding } from '../../core/mixins/device';
 import { soundCodecString, soundContentType, soundVersions } from './codec-strings';
 import { browserPlaybackHost, HostQuestions } from './playback-host';
@@ -39,7 +40,8 @@ export type MeasuredResult =
 
 /**
  * Something that takes ability away right now. For heat, power saving and low memory,
- * `device` is the longest side in pixels that is still light enough.
+ * `device` is the longest side in pixels that is still light enough, or `null` for the
+ * size limit of the judge.
  */
 export interface Restriction extends ComparedValue {
   reason: Exclude<RestrictionReason, 'line_too_slow'>;
@@ -55,7 +57,11 @@ export interface SourceJudgeOptions {
   timeoutMs?: number;
   measured?: (source: SourceVersion | RequestableSource) => MeasuredResult | undefined;
   restrictions?: () => ReadonlyArray<Restriction>;
+  /** Longest side in pixels that is light enough for a warm device; `DEFAULT_LOAD_SIZE_LIMIT`. */
+  loadSizeLimit?: number;
 }
+
+export const DEFAULT_LOAD_SIZE_LIMIT = 1920;
 
 /** What the viewer and the connection ask for at this moment. */
 export interface JudgeContext {
@@ -72,7 +78,13 @@ export interface JudgedVerdicts {
   verdicts: Verdicts;
   /** `false` when no decoder chip takes the picture. */
   powerEfficient?: boolean;
+  /** Only when the host took the codec text of Dolby Vision itself, not its base layer. */
+  playsDolbyVision?: true;
 }
+
+/** What the verdict of the screen needs beside the picture. */
+export interface ScreenContext extends Pick<JudgeContext, 'hasPlainSibling'>,
+  Pick<JudgedVerdicts, 'playsDolbyVision'> {}
 
 interface JudgedSound {
   decoder: Verdict;
@@ -115,13 +127,13 @@ function restricted(restriction: Restriction): Verdict {
 }
 
 /** `restriction` with the values of this picture; `undefined` when it does not hold for it. */
-function forPicture(restriction: Restriction, video: VideoFacts): Restriction | undefined {
-  const {
-    codec,
-    property,
-    reason,
-    device,
-  } = restriction;
+function forPicture(
+  restriction: Restriction,
+  video: VideoFacts,
+  loadSizeLimit: number,
+): Restriction | undefined {
+  const { codec, property, reason } = restriction;
+  const device = restriction.device ?? loadSizeLimit;
 
   if (property === 'surround_setting' || (codec && codec !== video.codec))
     return undefined;
@@ -135,12 +147,23 @@ function forPicture(restriction: Restriction, video: VideoFacts): Restriction | 
     ? {
         ...restriction,
         source: longestSide,
+        device,
       }
     : undefined;
 }
 
-function isShown(range: VideoRange, ranges: ScreenAnswer['ranges']): boolean {
-  return range === 'sdr' || ranges === 'hdr' || ranges.includes(range);
+/** A host that only says "HDR" proves the plain ranges, and Dolby Vision when it plays that. */
+function isShown(
+  range: VideoRange,
+  ranges: ScreenAnswer['ranges'],
+  playsDolbyVision = false,
+): boolean {
+  if (ranges !== 'hdr')
+    return range === 'sdr' || ranges.includes(range);
+
+  return range === 'dolbyvision'
+    ? playsDolbyVision
+    : range !== 'hdr10plus';
 }
 
 /** The plain HDR picture inside HDR with extra data, for a screen that skips that data. */
@@ -173,7 +196,19 @@ function containerVerdict(host: PlaybackHost, source: SourceVersion | Requestabl
     };
   }
 
-  if (video && !host.opens(container, video.codec)) {
+  const opensPair = video
+    ? host.opens(container, video.codec)
+    : true;
+
+  if (opensPair === undefined) {
+    return {
+      answer: 'not_known',
+      reason: 'system_no_answer',
+      proof: NOT_KNOWN,
+    };
+  }
+
+  if (video && !opensPair) {
     return {
       answer: 'no',
       scope: 'combination',
@@ -196,7 +231,7 @@ function containerVerdict(host: PlaybackHost, source: SourceVersion | Requestabl
 export function screenVerdict(
   screen: ScreenAnswer,
   video: VideoFacts,
-  hasPlainSibling = false,
+  { hasPlainSibling, playsDolbyVision }: ScreenContext = {},
 ): Verdict {
   const {
     ranges,
@@ -223,7 +258,7 @@ export function screenVerdict(
     };
   }
 
-  if (isShown(range, ranges)) {
+  if (isShown(range, ranges, playsDolbyVision)) {
     return {
       answer: 'plays_well',
       reason: 'screen_shows_range',
@@ -239,7 +274,9 @@ export function screenVerdict(
     };
   }
 
-  if (mapsRange || (mapsBesidePlain && hasPlainSibling)) {
+  const isMapped = mapsRange || (mapsBesidePlain && hasPlainSibling);
+
+  if (ranges !== 'hdr' && isMapped) {
     return {
       answer: 'plays',
       reason: 'screen_range_mapped',
@@ -247,7 +284,7 @@ export function screenVerdict(
     };
   }
 
-  if (!showsNothingOf.includes(range)) {
+  if (ranges === 'hdr' || !showsNothingOf.includes(range)) {
     return {
       answer: 'not_known',
       reason: 'system_no_answer',
@@ -268,7 +305,7 @@ export function screenVerdict(
   };
 }
 
-function lineVerdict(bitrate: number, bandwidth: number | undefined): Verdict {
+export function lineVerdict(bitrate: number, bandwidth: number | undefined): Verdict {
   if (bandwidth === undefined) {
     return {
       answer: 'not_known',
@@ -421,12 +458,18 @@ export class SourceJudge {
       ...(picture?.powerEfficient === undefined
         ? {}
         : { powerEfficient: picture.powerEfficient }),
+      ...(picture?.playsDolbyVision
+        ? { playsDolbyVision: true }
+        : {}),
       verdicts: {
         container: containerVerdict(host, source),
         ...(source.video && picture
           ? {
               video_decoder: picture.verdict,
-              screen: screenVerdict(host.screen(), source.video, context.hasPlainSibling),
+              screen: screenVerdict(host.screen(), source.video, {
+                ...context,
+                ...picture,
+              }),
             }
           : {}),
         ...(sound && output
@@ -446,7 +489,7 @@ export class SourceJudge {
     route: HostRoute,
     video: VideoFacts,
     measured: MeasuredResult | undefined,
-  ): Promise<{ verdict: Verdict; powerEfficient?: boolean }> {
+  ): Promise<VideoAnswer> {
     if (measured && measured.reason !== 'measured_no_sound')
       return { verdict: measuredVerdict(measured, video) };
 
@@ -455,8 +498,9 @@ export class SourceJudge {
       questions: this._questions,
       needsChip: this._options.needsChip ?? preferredDecoding() === 'powerEfficient',
     }).judge(video);
+    const { loadSizeLimit = DEFAULT_LOAD_SIZE_LIMIT } = this._options;
     const restriction = this._options.restrictions?.()
-      .map((entry) => forPicture(entry, video))
+      .map((entry) => forPicture(entry, video, loadSizeLimit))
       .find((entry) => entry !== undefined);
 
     return restriction && answer.verdict.answer !== 'no'

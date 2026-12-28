@@ -8,9 +8,20 @@
 
 import type { PlaybackHost, ScreenAnswer } from '../adapters/quality/playback-host';
 import type { SourceVersion, VideoFacts, VideoRange } from '../adapters/quality/source-offer';
+import type { VideoVariant } from '../adapters/quality/variant-capabilities';
+import type { VariantPane } from '../adapters/quality/variant-ranking';
 import type { ReasonCode } from '../adapters/quality/verdicts';
-import { describe, expect, it } from 'vitest';
+import {
+  afterEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { browserPlaybackHost } from '../adapters/quality/playback-host';
 import { SourceJudge } from '../adapters/quality/source-judge';
+import { VariantCapabilities } from '../adapters/quality/variant-capabilities';
+import { rankVariants } from '../adapters/quality/variant-ranking';
 
 const FILM: VideoFacts = {
   codec: 'Av1',
@@ -59,7 +70,7 @@ function chrome(screen: Partial<ScreenAnswer> = {}): PlaybackHost {
 
 function version(facts: Partial<SourceVersion>): SourceVersion {
   return {
-    id: 'v:1',
+    id: 'film',
     url: '/film.m3u8',
     container: 'hls_fmp4',
     sound: [],
@@ -70,9 +81,13 @@ function version(facts: Partial<SourceVersion>): SourceVersion {
 async function reasons(
   source: Partial<SourceVersion>,
   screen?: Partial<ScreenAnswer>,
+  host: Partial<PlaybackHost> = {},
 ): Promise<object> {
   const { verdicts } = await new SourceJudge({
-    host: () => chrome(screen),
+    host: () => ({
+      ...chrome(screen),
+      ...host,
+    }),
     needsChip: false,
   }).judge(version(source));
 
@@ -173,6 +188,125 @@ describe('a screen that shows one HDR range', () => {
       expect(await reasons({ video }, { ranges: [range] })).toMatchObject({ screen });
     },
   );
+});
+
+describe('a browser that says HDR without the version', () => {
+  const dolby = {
+    ...FILM,
+    codec: 'H265',
+    range: 'dolbyvision',
+  } as const satisfies VideoFacts;
+  const takesDolbyVision = {
+    decodingInfo: async () => ({
+      supported: true,
+      smooth: true,
+    }),
+  } as const satisfies Partial<PlaybackHost>;
+
+  it.each([
+    ['HDR10 as it is', FILM, 'screen_shows_range'],
+    ['HLG as it is', { ...FILM, range: 'hlg' }, 'screen_shows_range'],
+    ['HDR10+ as HDR10', { ...FILM, range: 'hdr10plus' }, 'screen_shows_base_range'],
+    ['refused 8.1 as HDR10', { ...dolby, hdrVersion: '8.1' }, 'screen_shows_base_range'],
+    ['refused 8.4 as HLG', { ...dolby, hdrVersion: '8.4' }, 'screen_shows_base_range'],
+    ['refused 5 as unknown', { ...dolby, hdrVersion: '5' }, 'system_no_answer'],
+  ] as const satisfies Array<[string, VideoFacts, ReasonCode]>)(
+    'shows %s',
+    async (_name, video, screen) => {
+      expect(await reasons({ video }, { ranges: 'hdr' })).toMatchObject({ screen });
+    },
+  );
+
+  it.each(['5', '8.1', '8.4'])('shows Dolby Vision %s when it takes that text', async (version) => {
+    const video: VideoFacts = {
+      ...dolby,
+      hdrVersion: version,
+    };
+
+    expect(await reasons({ video }, { ranges: 'hdr' }, takesDolbyVision))
+      .toMatchObject({ screen: 'screen_shows_range' });
+  });
+
+  it('ranks the Dolby Vision variant of a playlist first only when it takes that text', async () => {
+    const variant = {
+      index: 0,
+      label: '1080p',
+      width: 1920,
+      height: 1080,
+      frameRate: 24,
+      bitrate: 8_000_000,
+      soundCodecs: [],
+      dynamicRange: 'hdr',
+      transferFunction: 'pq',
+      videoCodec: 'hvc1.2.4.L123.B0',
+    } as const satisfies VideoVariant;
+    const ladder = [
+      variant,
+      {
+        ...variant,
+        index: 1,
+        videoCodec: 'dvh1.08.05',
+      },
+    ] as const satisfies VideoVariant[];
+
+    const best = async (host: Partial<PlaybackHost>): Promise<string | undefined> => {
+      const capabilities = new VariantCapabilities({
+        probe: {
+          ...chrome(),
+          ...host,
+        },
+        needsChip: false,
+      });
+      const answered = await Promise.all(ladder.map(async (entry) => ({
+        ...entry,
+        answer: await capabilities.ask(entry),
+      })));
+      const pane = {
+        hdr: true,
+        widthPx: 1920,
+        heightPx: 1080,
+      } as const satisfies VariantPane;
+
+      return rankVariants(answered, pane)[0]?.videoCodec;
+    };
+
+    expect([await best(takesDolbyVision), await best({})])
+      .toEqual(['dvh1.08.05', 'hvc1.2.4.L123.B0']);
+  });
+});
+
+describe('H.265 in a transport stream', () => {
+  const stream = {
+    container: 'hls_ts',
+    video: {
+      ...FILM,
+      codec: 'H265',
+    },
+  } as const satisfies Partial<SourceVersion>;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [true, 'H265', 'system_no_answer'],
+    [true, 'H264', 'system_says_yes'],
+    [false, 'H265', 'system_says_yes'],
+    [false, 'Av1', 'container_codec_pair_unsupported'],
+  ] as const)('own player %s, %s: %s', async (usesNativeHls, codec, container) => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('maybe');
+
+    const { opens } = browserPlaybackHost(usesNativeHls);
+    const video: VideoFacts = {
+      ...stream.video,
+      codec,
+    };
+
+    expect(await reasons({
+      ...stream,
+      video,
+    }, {}, { opens })).toMatchObject({ container });
+  });
 });
 
 describe('a screen without HDR', () => {

@@ -21,7 +21,7 @@ const ASSUMED_FRAME_RATE = 30;
 const ASSUMED_BITRATE = 4_000_000;
 
 /** Small and plain: a decoder that refuses this does not have the codec. */
-const SMALL_PICTURE = {
+export const SMALL_PICTURE = {
   width: 640,
   height: 360,
   frameRate: 30,
@@ -34,6 +34,8 @@ export interface VideoAnswer {
   verdict: Verdict;
   /** `false` when no decoder chip takes the picture; absent when nobody can tell. */
   powerEfficient?: boolean;
+  /** Only when the host took the codec text of Dolby Vision itself, not its base layer. */
+  playsDolbyVision?: true;
 }
 
 export interface VideoAsker {
@@ -252,7 +254,12 @@ export class VideoJudge {
     if (reply.playback === 'unknown')
       return this._withoutQuestion('system_no_answer');
 
-    const accepted = this._accepted(reply, proof);
+    const accepted = {
+      ...this._accepted(reply, proof),
+      ...(video.range === 'dolbyvision'
+        ? { playsDolbyVision: true }
+        : {}),
+    } as const satisfies VideoAnswer;
 
     // A missing chip is missing at every value, so the playlist does not have to name them all.
     return video.unknown?.length && accepted.verdict.reason !== 'no_decoder_chip'

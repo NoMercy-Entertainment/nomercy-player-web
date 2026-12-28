@@ -51,8 +51,8 @@ export interface OutputAnswer {
 
 /** Everything the engine asks the device it runs on. */
 export interface PlaybackHost extends MediaSupportProbe {
-  /** `codecs` is a video codec name; leave it out to ask for the container itself. */
-  opens: (container: Container, codec?: string) => boolean;
+  /** Leave out the video codec to ask for the container. `undefined`: nobody measured the pair. */
+  opens: (container: Container, codec?: string) => boolean | undefined;
   screen: () => ScreenAnswer;
   output: () => OutputAnswer;
 }
@@ -103,27 +103,33 @@ const FILE_TYPES = new Map<Container, string>([
 /** hls.js takes no other picture out of a transport stream. */
 const TRANSPORT_STREAM_CODECS: ReadonlyArray<string> = ['H264', 'H265'];
 
-/** Apple, HLS Authoring Specification 1.5: "The container format for HEVC video MUST be fMP4." */
-const NATIVE_TRANSPORT_STREAM_CODECS: ReadonlyArray<string> = ['H264'];
+/** Apple tells makers to put every other codec in fMP4; that does not prove that Safari refuses it. */
+const NATIVE_TRANSPORT_STREAM_CODEC = 'H264';
+
+function transportStreamCarries(codec: string, usesNativeHls: boolean): boolean | undefined {
+  if (!usesNativeHls)
+    return TRANSPORT_STREAM_CODECS.includes(codec);
+
+  return codec === NATIVE_TRANSPORT_STREAM_CODEC || undefined;
+}
 
 function opensInBrowser(
   container: Container,
   codec: string | undefined,
   usesNativeHls: boolean,
-): boolean {
+): boolean | undefined {
   if (typeof document === 'undefined')
     return false;
 
   const element = document.createElement('video');
 
   if (container === 'hls_ts' || container === 'hls_fmp4') {
-    const carried = usesNativeHls
-      ? NATIVE_TRANSPORT_STREAM_CODECS
-      : TRANSPORT_STREAM_CODECS;
-    const isCarried = !codec || container === 'hls_fmp4' || carried.includes(codec);
     const hasMediaSource = typeof MediaSource !== 'undefined' || 'ManagedMediaSource' in globalThis;
+    const opensPlaylist = hasMediaSource || element.canPlayType(NATIVE_HLS) !== '';
 
-    return isCarried && (hasMediaSource || element.canPlayType(NATIVE_HLS) !== '');
+    return opensPlaylist && codec && container === 'hls_ts'
+      ? transportStreamCarries(codec, usesNativeHls)
+      : opensPlaylist;
   }
 
   return element.canPlayType(FILE_TYPES.get(container) ?? '') !== '';
