@@ -51,6 +51,8 @@ import {
   createFamilyAbrController,
   HlsVariants,
   measuredBandwidth,
+  moveToLevel,
+  otherRangePeer,
   toQualityLevel,
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
@@ -2010,15 +2012,19 @@ export class Html5VideoBackend
 
         const playingIdx = this.currentLevel();
 
-        if (playingIdx >= 0 && !this._levelIsHdr[playingIdx]) {
-          const currentHeight = this.hls.levels[playingIdx]?.height;
-          const hdrPeerIdx = this.hls.levels.findIndex(
-            (level, idx) => this._levelIsHdr[idx] && level.height === currentHeight,
-          );
+        const playingHeight = this.hls.levels[playingIdx]?.height ?? 0;
+        const isTooLarge = playingHeight > (sizeCeiling?.height ?? Infinity);
+        const hdrPeerIdx = this._levelIsHdr[playingIdx] || isTooLarge
+          ? undefined
+          : otherRangePeer(this.hls.levels, playingIdx);
 
-          if (hdrPeerIdx >= 0) {
-            this.hls.nextLevel = hdrPeerIdx;
+        if (hdrPeerIdx !== undefined) {
+          // hls.js holds its own choice under the cap, and a peer of the same height sorts above it.
+          if (sizeCapIndex >= 0) {
+            this.hls.autoLevelCapping = Math.max(sizeCapIndex, hdrPeerIdx);
           }
+
+          moveToLevel(this.hls, hdrPeerIdx);
         }
 
         break;
@@ -2031,15 +2037,11 @@ export class Html5VideoBackend
 
         const playingIdx = this.currentLevel();
 
-        if (playingIdx >= 0 && this._levelIsHdr[playingIdx]) {
-          const currentHeight = this.hls.levels[playingIdx]?.height;
-          const sdrPeerIdx = this.hls.levels.findIndex(
-            (level, idx) => !this._levelIsHdr[idx] && level.height === currentHeight,
+        if (this._levelIsHdr[playingIdx]) {
+          moveToLevel(
+            this.hls,
+            otherRangePeer(this.hls.levels, playingIdx) ?? ceiling.index,
           );
-
-          this.hls.nextLevel = sdrPeerIdx >= 0
-            ? sdrPeerIdx
-            : ceiling.index;
         }
 
         break;

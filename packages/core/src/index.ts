@@ -151,10 +151,12 @@ export {
   BANDWIDTH_SHARE_TO_MOVE_UP,
   betterVariants,
   DEFAULT_START_BITRATE_LIMIT,
+  isSameCodec,
   isSameFamily,
   playsAsWellAs,
   rankVariants,
   startingVariants,
+  variantsForNewScreen,
 } from './adapters/quality/variant-ranking';
 
 export type { AnsweredVariant, VariantPane } from './adapters/quality/variant-ranking';

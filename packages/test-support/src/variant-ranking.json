@@ -55,6 +55,7 @@
     "sdr-with-one-hdr": ["h264-360", "h264-1080", "hevc-hdr10-2160"],
     "only-hdr": ["hevc-hdr10-1080", "hevc-hdr10-2160"],
     "only-large": ["h264-1080", "hevc-hdr10-2160", "av1-hdr10-1080"],
+    "hevc-only-large": ["hevc-1080", "hevc-hdr10-1080", "av1-hdr10-360", "av1-hdr10-1080"],
     "only-av1": ["av1-360", "av1-1080"],
     "av1-goes-larger": ["h264-360", "h264-1080", "av1-360", "av1-1080", "av1-1440"],
     "sdr-with-small-hdr": ["h264-360", "h264-1080", "av1-hdr10-360", "av1-hdr10-1080"],
@@ -167,6 +168,13 @@
     { "name": "a slow connection never trades sound for silence", "device": "computer-sdr", "ladder": "small-dolby", "pane": [1920, 1080], "measured": {}, "bandwidth": 2000000, "startsIn": ["h264-1080"] },
     { "name": "a slow connection never puts HDR on an SDR screen", "device": "computer-sdr", "ladder": "small-hdr", "pane": [1920, 1080], "measured": {}, "bandwidth": 2000000, "startsIn": ["h264-1080"] },
     { "name": "a slow connection never starts in a refused family", "device": "phone-no-av1", "ladder": "refused-is-small", "pane": [1206, 678], "measured": {}, "bandwidth": 2000000, "startsIn": ["h264-1080"] }
+  ],
+  "screenTurnedHdr": [
+    { "name": "HEVC stays HEVC when its HDR looks as good", "device": "phone-hdr", "ladder": "every-codec", "pane": [1080, 608], "measured": {}, "playing": "hevc-1080", "bandwidth": 40000000, "movesTo": ["hevc-hdr10-1080"] },
+    { "name": "a codec without HDR gives way to one that has it", "device": "phone-hdr", "ladder": "every-codec", "pane": [1080, 608], "measured": {}, "playing": "h264-1080", "bandwidth": 40000000, "movesTo": ["av1-hdr10-1080", "av1-hdr10-360"] },
+    { "name": "a connection too slow for the HDR of the same codec takes the other codec", "device": "phone-hdr", "ladder": "every-codec", "pane": [1080, 608], "measured": {}, "playing": "hevc-1080", "bandwidth": 5000000, "movesTo": ["av1-hdr10-1080", "av1-hdr10-360"] },
+    { "name": "a codec with only large variants gives way on a slow connection", "device": "phone-hdr", "ladder": "hevc-only-large", "pane": [1080, 608], "measured": {}, "playing": "hevc-1080", "bandwidth": 5000000, "movesTo": ["av1-hdr10-1080", "av1-hdr10-360"] },
+    { "name": "a codec whose HDR stutters gives way to one that plays it", "device": "phone-hdr", "ladder": "every-codec", "pane": [1080, 608], "measured": { "hevc-hdr10-1080": "plays", "hevc-hdr10-2160": "plays" }, "playing": "hevc-1080", "bandwidth": 40000000, "movesTo": ["av1-hdr10-1080", "av1-hdr10-360"] }
   ],
   "measuredWhilePlaying": [
     { "name": "a fast connection moves from SDR to HDR", "device": "phone-hdr", "ladder": "sdr-with-one-hdr", "pane": [1080, 608], "measured": {}, "playing": "h264-360", "bandwidth": 50000000, "movesTo": ["hevc-hdr10-2160"] },

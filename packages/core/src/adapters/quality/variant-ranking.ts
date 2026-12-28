@@ -106,10 +106,13 @@ export function rankVariants(
   return ranked.map((entry) => entry.variant);
 }
 
+export function isSameCodec(first: VideoVariant, second: VideoVariant): boolean {
+  return codecOrder(first) === codecOrder(second);
+}
+
 /** Same codec and dynamic range, so a player can switch between them without a new decoder. */
 export function isSameFamily(first: VideoVariant, second: VideoVariant): boolean {
-  return codecOrder(first) === codecOrder(second) &&
-    first.transferFunction === second.transferFunction;
+  return isSameCodec(first, second) && first.transferFunction === second.transferFunction;
 }
 
 function isHeardLike(variant: AnsweredVariant, best: AnsweredVariant): boolean {
@@ -182,6 +185,35 @@ export function startingVariants(
     lowestBitrate(first) - lowestBitrate(second));
 
   return families.find((family) => fits(family, bandwidth)) ?? smallest;
+}
+
+/** Whether `variant` gives the picture and sound of `best`, whatever its codec. */
+function showsAsWellAs(variant: AnsweredVariant, best: AnsweredVariant): boolean {
+  const isSamePicture = variant.dynamicRange === best.dynamicRange &&
+    variant.height === best.height &&
+    (variant.frameRate ?? 0) >= (best.frameRate ?? 0);
+
+  return isSamePicture && playsAsWellAs(variant, best);
+}
+
+/** `startingVariants` for a screen that changed while playing: in the same codec when that looks as good. */
+export function variantsForNewScreen(
+  ranked: ReadonlyArray<AnsweredVariant>,
+  current: VideoVariant,
+  bandwidth: number = DEFAULT_START_BITRATE_LIMIT,
+): AnsweredVariant[] {
+  const starting = startingVariants(ranked, bandwidth);
+  const sameCodec = startingVariants(
+    ranked.filter((variant) => isSameCodec(variant, current)),
+    bandwidth,
+  );
+  const [best] = starting;
+  const [bestOfCodec] = sameCodec;
+  const canStay = best && bestOfCodec && showsAsWellAs(bestOfCodec, best);
+
+  return canStay && fits(sameCodec, Math.max(bandwidth, lowestBitrate(starting)))
+    ? sameCodec
+    : starting;
 }
 
 /** The best family above `current` that a measured connection carries easily; empty without one. */

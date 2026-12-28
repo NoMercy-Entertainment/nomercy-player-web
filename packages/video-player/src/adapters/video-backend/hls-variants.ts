@@ -19,10 +19,12 @@ import {
   adaptationVariants,
   BANDWIDTH_SHARE_TO_MOVE_UP,
   betterVariants,
+  isSameCodec,
   isSameFamily,
   rankVariants,
   startingVariants,
   VariantCapabilities,
+  variantsForNewScreen,
 } from '@nomercy-entertainment/nomercy-player-core';
 
 const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
@@ -157,6 +159,35 @@ function cappingFor(levels: ReadonlyArray<HlsLevel>, best: AnsweredVariant): num
     : highest;
 }
 
+/** Moves at the next fragment and keeps automatic quality on. A level the viewer picked stays. */
+export function moveToLevel(hls: HlsLevelChoice, index: number): void {
+  if (hls.autoLevelEnabled === false) return;
+
+  // Setting nextLevel holds that level like a pick; loadLevel gives the choice back.
+  hls.nextLevel = index;
+  hls.nextAutoLevel = index;
+  hls.loadLevel = -1;
+}
+
+/** The level that shows `playing` in the other dynamic range: same codec and height. */
+export function otherRangePeer(
+  levels: ReadonlyArray<HlsLevel>,
+  playing: number,
+): number | undefined {
+  const variants = levels.map(toVideoVariant);
+  const current = variants[playing];
+
+  if (!current)
+    return undefined;
+
+  const peers = variants.filter((variant) =>
+    variant.dynamicRange !== current.dynamicRange &&
+    variant.height === current.height &&
+    isSameCodec(variant, current));
+
+  return (peers.find((peer) => peer.frameRate === current.frameRate) ?? peers[0])?.index;
+}
+
 /** Knows what this device answers per hls.js level, and keeps hls.js inside the best family. */
 export class HlsVariants {
   private readonly _capabilities = new VariantCapabilities();
@@ -286,7 +317,11 @@ export class HlsVariants {
 
     this._mayMoveUp = bandwidth === undefined;
 
-    return startingVariants(ranked, bandwidth ?? this._startBitrateLimit);
+    const limit = bandwidth ?? this._startBitrateLimit;
+
+    return current
+      ? variantsForNewScreen(ranked, current, limit)
+      : startingVariants(ranked, limit);
   }
 
   private _markLevels(levels: ReadonlyArray<HlsLevel>): void {
@@ -308,16 +343,11 @@ export class HlsVariants {
     loading: AnsweredVariant | undefined,
     best: AnsweredVariant,
   ): void {
-    const isPickedByViewer = hls.autoLevelEnabled === false;
-
-    if (!loading || isPickedByViewer || isSameFamily(loading, best)) return;
+    if (!loading || isSameFamily(loading, best)) return;
 
     const next = fittingVariant(this._chosen, hls.bandwidthEstimate ?? 0) ?? best;
 
-    // Setting nextLevel holds that level like a pick; loadLevel gives the choice back.
-    hls.nextLevel = next.index;
-    hls.nextAutoLevel = next.index;
-    hls.loadLevel = -1;
+    moveToLevel(hls, next.index);
   }
 }
 

@@ -373,6 +373,70 @@ describe('Html5VideoBackend starts safely on a connection nobody measured', () =
   });
 });
 
+describe('Html5VideoBackend follows the screen in a browser that answers nothing', () => {
+  const EVERY_RANGE = [
+    'h264-1080',
+    'hevc-1080',
+    'av1-1080',
+    'hevc-hdr10-1080',
+    'av1-hdr10-1080',
+    'h264-2160',
+  ] as const satisfies string[];
+
+  async function play(name: (typeof EVERY_RANGE)[number], isHdr: boolean): Promise<FakeHls> {
+    Reflect.deleteProperty(navigator, 'mediaCapabilities');
+    screenIsHdr = isHdr;
+    const hls = await start(EVERY_RANGE);
+
+    hls.loadLevel = EVERY_RANGE.indexOf(name);
+
+    return hls;
+  }
+
+  function turnScreen(isHdr: boolean): void {
+    screenIsHdr = isHdr;
+    flipScreen();
+  }
+
+  it('moves to HDR in the same codec and leaves automatic quality on', async () => {
+    const hls = await play('av1-1080', false);
+
+    turnScreen(true);
+
+    const hdr = EVERY_RANGE.indexOf('av1-hdr10-1080');
+
+    expect([hls.nextLevel, hls.nextAutoLevel, hls.loadLevel, hls.autoLevelCapping])
+      .toEqual([hdr, hdr, -1, hdr]);
+  });
+
+  it('moves back to SDR in the same codec and leaves automatic quality on', async () => {
+    const hls = await play('av1-hdr10-1080', true);
+
+    turnScreen(false);
+
+    const sdr = EVERY_RANGE.indexOf('av1-1080');
+
+    expect([hls.nextLevel, hls.nextAutoLevel, hls.loadLevel]).toEqual([sdr, sdr, -1]);
+  });
+
+  it('stays in SDR when the codec that plays has no HDR', async () => {
+    const hls = await play('h264-1080', false);
+
+    turnScreen(true);
+
+    expect([hls.nextLevel, hls.loadLevel]).toEqual([-1, 0]);
+  });
+
+  it('keeps the level a viewer picked', async () => {
+    const hls = await play('av1-1080', false);
+
+    hls.autoLevelEnabled = false;
+    turnScreen(true);
+
+    expect([hls.nextLevel, hls.loadLevel]).toEqual([-1, EVERY_RANGE.indexOf('av1-1080')]);
+  });
+});
+
 describe('Html5VideoBackend keeps hls.js inside the best family', () => {
   function nextLevelAfter(hls: FakeHls, picked: number): number {
     const Controller = hls.config.abrController;
@@ -427,6 +491,18 @@ describe('Html5VideoBackend keeps hls.js inside the best family', () => {
     flipScreen();
 
     expect([hls.nextLevel, hls.loadLevel]).toEqual([-1, EVERY_CODEC.indexOf('h264-1080')]);
+  });
+
+  it('stays in the same codec when the screen turns HDR', async () => {
+    // A 1080p pane starts in HEVC, the only codec with SDR in that size.
+    const hls = await start(['hevc-360', 'hevc-1080', 'hevc-hdr10-1080', 'av1-hdr10-1080']);
+
+    hls.loadLevel = 1;
+    hls.bandwidthEstimate = 40_000_000;
+    screenIsHdr = true;
+    flipScreen();
+
+    expect([hls.nextLevel, hls.nextAutoLevel, hls.loadLevel]).toEqual([2, 2, -1]);
   });
 
   it('gives the standby decoder the level that plays now', async () => {

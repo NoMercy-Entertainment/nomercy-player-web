@@ -20,12 +20,15 @@ import {
   betterVariants,
   rankVariants,
   startingVariants,
+  variantsForNewScreen,
 } from '../adapters/quality/variant-ranking';
 
-type RankingCase = Pick<
-  (typeof shared.cases)[number],
-  'device' | 'ladder' | 'pane' | 'measured'
->;
+interface RankingCase {
+  device: string;
+  ladder: string;
+  pane: number[];
+  measured: object;
+}
 
 const variants = new Map(Object.entries(shared.variants));
 const ladders = new Map(Object.entries(shared.ladders));
@@ -182,6 +185,18 @@ describe('betterVariants moves up when the measured connection has room', () => 
     );
 
     expect(labels(better)).toEqual(shape.movesTo);
+  });
+});
+
+describe('variantsForNewScreen changes the codec only for a better picture', () => {
+  it.each(shared.screenTurnedHdr)('$name', async (shape) => {
+    const chosen = variantsForNewScreen(
+      await rank(shape),
+      variantNamed(shape.playing, 0),
+      shape.bandwidth,
+    );
+
+    expect(labels(chosen)).toEqual(shape.movesTo);
   });
 });
 
