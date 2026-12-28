@@ -6,6 +6,8 @@
   "description": "Test helpers shared by the player packages. Never published.",
   "license": "Apache-2.0",
   "exports": {
+    "./handshake/cases.json": "./src/handshake/cases.json",
+    "./handshake/handshake.schema.json": "./src/handshake/handshake.schema.json",
     "./hls.js": "./src/hls.js.ts",
     "./variant-ranking.json": "./src/variant-ranking.json",
     "./web-audio": "./src/web-audio.ts",
