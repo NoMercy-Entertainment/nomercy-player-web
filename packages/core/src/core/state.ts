@@ -330,6 +330,12 @@ export interface MixinSurface {
   /** The list of another file is there: the library selects what answers `chosen` in it. */
   _restoreSubtitle?: (chosen: SubtitleTrack | undefined) => void;
 
+  /** Only a player with a crossfade sets it; `true` while one runs. */
+  _isTransitioning?: boolean;
+
+  /** Only a player that does not move to a better source inside an item has it. */
+  _holdsBetterSource?: () => boolean;
+
   // stateMutatorsMethods (see mixins/state-mutators.ts) — mutation guard
   _emitBeforeMutation(method: string, args: ReadonlyArray<unknown>): boolean;
 

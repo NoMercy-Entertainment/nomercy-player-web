@@ -403,6 +403,12 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     this._wireAutomaticCrossfade();
   }
 
+  // Inside a track the file only changes when it may not play on.
+  /** @internal */
+  _holdsBetterSource(): boolean {
+    return true;
+  }
+
   /**
    * The kit's transition runner reports the overlap window and ramps the
    * secondary gain, but it never loads a secondary, so on its own the gain

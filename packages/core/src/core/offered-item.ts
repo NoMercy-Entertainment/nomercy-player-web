@@ -6,19 +6,21 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { OpenSource } from '../adapters/quality/offer-session';
+import type { DeviceMoveCall } from '../adapters/quality/device-watch';
+import type { OpenSource, SourceMove } from '../adapters/quality/offer-session';
 import type { MeasuredResult } from '../adapters/quality/source-judge';
 import type { SoundFacts, SourceOffer } from '../adapters/quality/source-offer';
 import type { OfferAnswer } from '../adapters/quality/source-ranking';
 import type { ReasonCode, Verdict, Verdicts } from '../adapters/quality/verdicts';
 import type { BasePlaylistItem } from '../types';
 import type { Internals } from './state';
+import { DEVICE_MOVE_INTERVAL_MS, DeviceWatch } from '../adapters/quality/device-watch';
 import { OfferSession } from '../adapters/quality/offer-session';
 import { panePixels } from '../adapters/quality/size-policy';
 import { answerOffer } from '../adapters/quality/source-ranking';
 import { inTime } from '../adapters/quality/target-requests';
 import { MediaFormatError } from '../errors';
-import { QualityState } from '../types';
+import { PlayState, QualityState } from '../types';
 import { emitItemFailed, itemError, reasonOfCause } from './item-failure';
 import { normalizeLanguage } from './mixins/sidecar-util';
 import { PlayingSource } from './playing-source';
@@ -56,6 +58,10 @@ export class OfferedItem {
   private _pendingSeek: { seconds: number } | undefined;
   private _isImproving = false;
   private _isLeft = false;
+  private readonly _device = new DeviceWatch({
+    review: () => this._review(),
+    moveIntervalMs: () => this._player.options?.deviceMoveIntervalMs ?? DEVICE_MOVE_INTERVAL_MS,
+  });
 
   constructor(
     private readonly _player: Internals,
@@ -86,12 +92,18 @@ export class OfferedItem {
   async open(startSeconds = 0): Promise<void> {
     this._session.wantedSeconds = startSeconds;
     this._player.on('item', this._onItem);
+    // The device may have changed while nothing listened.
+    this._player._sourceJudge.forget();
 
     try {
       await this._openNext(new ViewerChoice(this._player));
     } catch (cause) {
       void this.leave();
       throw cause;
+    }
+
+    if (!this._isLeft) {
+      this._device.start(this._player._playerHost());
     }
   }
 
@@ -210,6 +222,7 @@ export class OfferedItem {
       return this._session.released;
 
     this._isLeft = true;
+    this._device.stop();
     this._player.off('item', this._onItem);
     this._session.leave();
 
@@ -222,6 +235,68 @@ export class OfferedItem {
     this.viewer = undefined;
 
     return this._session.released;
+  }
+
+  /** Nothing moves while the player is stopped, opens a source or hands over to the next one. */
+  private _movable(): OpenSource | undefined {
+    const player = this._player;
+    const isStill = player._playState === PlayState.STOPPED ||
+      player._playState === PlayState.ERROR;
+    const isBusy = this.viewer !== undefined || this._isImproving;
+
+    return isStill || isBusy
+      ? undefined
+      : this._current;
+  }
+
+  private async _review(): Promise<DeviceMoveCall | undefined> {
+    this._player._sourceJudge.forget();
+    const source = this._movable();
+
+    if (!source)
+      return undefined;
+
+    const id = this._player._resolveBackend()?.playingVersion?.() ?? source.id;
+    const move = await this._session.review(id, source.url);
+
+    if (!move || source !== this._movable())
+      return undefined;
+
+    // A better source does not go over a picked quality, and nothing cuts a crossfade.
+    const isHeld = !move.isRefused &&
+      (this._player._qualityState === QualityState.MANUAL ||
+        this._player._holdsBetterSource?.() === true);
+
+    if (isHeld || this._player._isTransitioning)
+      return undefined;
+
+    return {
+      isRefused: move.isRefused,
+      follow: () => this._follow(source, id, move),
+    };
+  }
+
+  private async _follow(source: OpenSource, id: string, move: SourceMove): Promise<void> {
+    const atSeconds = this._player._internalCurrentTime;
+
+    this._session.wantedSeconds = atSeconds;
+    this._isImproving = true;
+    const next = await this._session.moveOn(id, move, atSeconds);
+
+    this._isImproving = false;
+
+    if (this._isLeft || !next) return;
+
+    if (this.viewer !== undefined || source !== this._current) {
+      this._session.release(next);
+
+      return;
+    }
+
+    this._session.wantedSeconds = this._player._internalCurrentTime;
+    this._playing.failed(id, move.refusal?.verdict);
+    this._session.release(source);
+    await this._goOn(new ViewerChoice(this._player).keepTracks(), next);
   }
 
   private readonly _onItem = ({ item }: { item: BasePlaylistItem | undefined }): void => {

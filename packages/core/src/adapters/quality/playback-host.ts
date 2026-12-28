@@ -244,6 +244,11 @@ export class HostQuestions {
 
   constructor(private readonly _timeoutMs: number = DEFAULT_ANSWER_TIMEOUT_MS) {}
 
+  /** The device changed, so every question is asked again. */
+  forget(): void {
+    this._replies.clear();
+  }
+
   ask(probe: MediaSupportProbe, question: MediaDecodingConfiguration): Promise<HostReply> {
     const key = JSON.stringify(question);
     const reply = this._replies.get(key) ?? askProbe(probe, question);

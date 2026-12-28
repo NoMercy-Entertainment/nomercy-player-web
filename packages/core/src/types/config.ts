@@ -216,6 +216,9 @@ export interface BasePlayerConfig {
   /** The video codecs to take first between two pictures that play equally well. A codec left out follows in the default order: AV1, H.265, VP9, H.264. */
   videoCodecOrder?: ReadonlyArray<VideoCodec>;
 
+  /** The least time between two moves to a better source after the screen, sound output or load changes. Default 30 000. */
+  deviceMoveIntervalMs?: number;
+
   /** Has a target of an item's `offer` made. Without it only the versions play. */
   sourceRequester?: SourceRequester;
 

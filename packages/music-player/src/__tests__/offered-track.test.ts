@@ -25,6 +25,10 @@ function version(id: string, codec: string): SourceVersion {
       codec,
       channels: 2,
       sampleRate: 44_100,
+      // Not known for the MP3, so the FLAC is in a better group where it plays.
+      ...(codec === 'Flac'
+        ? {}
+        : { unknown: ['channels'] as const satisfies string[] }),
     }],
   };
 }
@@ -32,8 +36,120 @@ function version(id: string, codec: string): SourceVersion {
 afterEach(() => {
   document.body.innerHTML = '';
   Reflect.deleteProperty(navigator, 'mediaCapabilities');
+  Reflect.deleteProperty(navigator, 'mediaDevices');
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+});
+
+/** A player with one track of two files; FLAC plays well where it is not refused. */
+async function playTrack(isFlacRefused: boolean): Promise<{
+  element: HTMLMediaElement;
+  player: NMMusicPlayer;
+  change: (refusesFlac: boolean) => Promise<void>;
+}> {
+  const output = new EventTarget();
+  let isRefused = isFlacRefused;
+
+  vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
+
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: output,
+  });
+
+  Object.defineProperty(navigator, 'mediaCapabilities', {
+    configurable: true,
+    value: {
+      decodingInfo: async ({ audio }: MediaDecodingConfiguration) => {
+        const isFlac = audio?.contentType.includes('flac') ?? false;
+
+        return {
+          supported: !(isFlac && isRefused),
+          smooth: isFlac,
+          powerEfficient: true,
+        };
+      },
+    },
+  });
+
+  document.body.innerHTML = `<div id="${PLAYER_ID}"></div>`;
+  const backend = new AudioElementBackend(document.body);
+  const element = backend.mediaElement();
+
+  vi.spyOn(element, 'load').mockImplementation(() => {
+    element.dispatchEvent(new Event('loadedmetadata'));
+  });
+
+  const player = new NMMusicPlayer(PLAYER_ID).setup({ backendFactory: () => backend });
+
+  await player.ready();
+
+  player.queue([{
+    id: 'track',
+    name: 'Track',
+    offer: {
+      id: 'offer-1',
+      versions: [version('flac', 'Flac'), version('mp3', 'Mp3')],
+      targets: [],
+    },
+  }]);
+
+  await player.load(player.queue()[0]!);
+  vi.useFakeTimers();
+
+  const change = async (refusesFlac: boolean): Promise<void> => {
+    isRefused = refusesFlac;
+    output.dispatchEvent(new Event('devicechange'));
+    await vi.advanceTimersByTimeAsync(1000);
+  };
+
+  return {
+    element,
+    player,
+    change,
+  };
+}
+
+describe('a change of the sound output while a track plays', () => {
+  const FLAC = 'https://media.example.com/flac';
+  const MP3 = 'https://media.example.com/mp3';
+
+  it('leaves a file that becomes no in the middle of the track', async () => {
+    const { element, player, change } = await playTrack(false);
+
+    await change(true);
+    const { src } = element;
+
+    await player.dispose();
+
+    expect(src).toBe(MP3);
+  });
+
+  it('keeps the file in the middle of the track when only a better one comes back', async () => {
+    const { element, player, change } = await playTrack(true);
+
+    await change(false);
+    const { src } = element;
+
+    await player.dispose();
+
+    expect(src).toBe(MP3);
+  });
+
+  it('does not cut a crossfade', async () => {
+    const { element, player, change } = await playTrack(false);
+
+    Reflect.set(player, '_isTransitioning', true);
+    await change(true);
+    const { src } = element;
+
+    Reflect.set(player, '_isTransitioning', false);
+    await player.dispose();
+
+    expect(src).toBe(FLAC);
+  });
 });
 
 describe('a track with an offer', () => {

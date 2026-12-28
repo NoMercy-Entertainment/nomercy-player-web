@@ -504,6 +504,11 @@ export class SourceJudge {
     this._questions = new HostQuestions(_options.timeoutMs);
   }
 
+  /** The device changed: the next judgement asks it again. */
+  forget(): void {
+    this._questions.forget();
+  }
+
   async judge(
     source: SourceVersion | RequestableSource,
     context: JudgeContext = {},

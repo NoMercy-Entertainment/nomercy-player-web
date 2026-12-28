@@ -30,7 +30,7 @@ import {
 } from './source-failure';
 import { measuredVerdict } from './source-judge';
 import { isRequestable } from './source-offer';
-import { groupOf } from './source-ranking';
+import { groupOf, isSilent, isTooHeavyNow } from './source-ranking';
 import { TargetRequests } from './target-requests';
 
 /** A source of the offer that can be played now. */
@@ -62,8 +62,37 @@ export interface OfferSessionOptions {
 
 type SourceFilter = (judged: JudgedSource, all: ReadonlyArray<JudgedSource>) => boolean;
 
+/** A better source after the device changed, or the only way on. */
+export interface SourceMove {
+  /** The source that plays is a no for this moment or this output. */
+  isRefused: boolean;
+  /** What keeps that source from playing; only set when it is refused. */
+  refusal?: Pick<SourceRefused, 'part' | 'verdict'>;
+  isWorthIt: SourceFilter;
+}
+
 function orderOf(judged: JudgedSource | undefined): number {
   return (judged && groupOf(judged)) ?? Infinity;
+}
+
+const UNHEARD_OR_HEAVY_PARTS = [
+  'sound_output',
+  'sound_decoder',
+  'video_decoder',
+] as const satisfies ReadonlyArray<keyof Verdicts>;
+
+/** The reason for a source that shows a picture and still may not play on. */
+function unheardOrHeavy(
+  verdicts: Verdicts,
+): Pick<SourceRefused, 'part' | 'verdict'> | undefined {
+  const part = UNHEARD_OR_HEAVY_PARTS.find((name) => verdicts[name] &&
+    (verdicts[name]?.answer === 'no' || name === 'video_decoder'));
+  const verdict = part && verdicts[part];
+
+  return part && verdict && {
+    part,
+    verdict,
+  };
 }
 
 function identityOf(
@@ -125,6 +154,54 @@ export class OfferSession {
         !this._stuttered.has(judged.source.id) &&
         orderOf(judged) < orderOf(current);
     });
+  }
+
+  /** What the answer of the device says now about `id` and its `url`. Requests nothing. */
+  async review(id: string, url: string): Promise<SourceMove | undefined> {
+    const { ranked, judged } = await this._options.answer(this._offer, this._known);
+    const from = judged.find(({ source }) => source.id === id);
+
+    if (!from || this._requests.isLeft)
+      return undefined;
+
+    const isRefused = groupOf(from) === undefined || isSilent(from.verdicts) ||
+      isTooHeavyNow(from.verdicts);
+    // The engine moves between the sizes of one url by itself.
+    const isWorthIt: SourceFilter = (entry) =>
+      entry.source.id !== id &&
+      (isRequestable(entry.source) || entry.source.url !== url) &&
+      (isRefused || !this._stuttered.has(entry.source.id)) &&
+      orderOf(entry) < orderOf(from);
+    const hasBetter = ranked.some((entry) =>
+      this._isOpen(entry.source) && isWorthIt(entry, judged));
+
+    if (!hasBetter)
+      return undefined;
+
+    const refusal = isRefused
+      ? refusalOf(from.verdicts) ?? unheardOrHeavy(from.verdicts)
+      : undefined;
+
+    return {
+      isRefused,
+      isWorthIt,
+      ...(refusal
+        ? { refusal }
+        : {}),
+    };
+  }
+
+  /** Tells why `id` is left, and gives the source to go on in. It is not remembered. */
+  moveOn(id: string, move: SourceMove, atSeconds: number): Promise<OpenSource | undefined> {
+    if (move.refusal) {
+      this._tell({
+        id,
+        ...move.refusal,
+        atSeconds,
+      });
+    }
+
+    return this._next(move.isWorthIt);
   }
 
   /** `id` does not play here. Gives the verdict, unless the reason is a fault of the file. */

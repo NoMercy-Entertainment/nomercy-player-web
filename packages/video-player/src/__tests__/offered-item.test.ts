@@ -408,3 +408,201 @@ describe('an item with an offer', () => {
     expect(calls).toEqual(['request target', 'release']);
   });
 });
+
+describe('a change of the device while an offer plays', () => {
+  const HEVC_TYPE = /hvc1|hev1/;
+  let output: EventTarget;
+  let isHevcRefused: boolean;
+  let asked: number;
+
+  beforeEach(() => {
+    output = new EventTarget();
+    isHevcRefused = false;
+    asked = 0;
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: output,
+    });
+
+    // H.265 plays well here and H.264 stutters, so H.265 is the better group.
+    Object.defineProperty(navigator, 'mediaCapabilities', {
+      configurable: true,
+      value: {
+        decodingInfo: async ({ video }: MediaDecodingConfiguration) => {
+          asked += 1;
+          const isHevc = HEVC_TYPE.test(video?.contentType ?? '');
+
+          return {
+            supported: !(isHevc && isHevcRefused),
+            smooth: video === undefined || isHevc,
+            powerEfficient: true,
+          };
+        },
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(navigator, 'mediaDevices');
+  });
+
+  function tell(): void {
+    output.dispatchEvent(new Event('devicechange'));
+  }
+
+  async function wait(milliseconds: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  }
+
+  // The DOM types do not call the screen an event target, and the test browser's screen is one of
+  // its own kind, so it is told apart by the method.
+  function canTell(target: unknown): target is Pick<EventTarget, 'dispatchEvent'> {
+    return typeof target === 'object' && target !== null && 'dispatchEvent' in target;
+  }
+
+  function turnScreen(): void {
+    const screens: ReadonlyArray<unknown> = [globalThis.screen];
+
+    screens.filter(canTell).forEach((screen) =>
+      screen.dispatchEvent(new Event('change')));
+  }
+
+  async function change(refusesHevc: boolean): Promise<void> {
+    isHevcRefused = refusesHevc;
+    tell();
+    await wait(1000);
+  }
+
+  async function openBoth(): Promise<void> {
+    await open([HEVC, H264]);
+    vi.useFakeTimers();
+  }
+
+  it('leaves a version that becomes no at the same second, without an error', async () => {
+    await openBoth();
+    await player.play();
+    seconds = 42;
+
+    await change(true);
+
+    expect([told, element.src, seconds, player.playState(), failures]).toEqual([
+      ['chosen hevc', 'refused hevc', 'switched hevc h264'],
+      H264.url,
+      42,
+      'playing',
+      [],
+    ]);
+  });
+
+  it('counts changes that come together as one', async () => {
+    await openBoth();
+    isHevcRefused = true;
+
+    tell();
+    await wait(999);
+    tell();
+    await wait(999);
+    const before = element.src;
+
+    await wait(1);
+
+    expect([before, element.src]).toEqual([HEVC.url, H264.url]);
+  });
+
+  it('does not remember a no, so the better version comes back', async () => {
+    await openBoth();
+    await change(true);
+    await wait(30_000);
+
+    await change(false);
+
+    expect(element.src).toBe(HEVC.url);
+  });
+
+  it('keeps one move in thirty seconds, but a no does not wait', async () => {
+    await openBoth();
+    await change(true);
+
+    await change(false);
+    const early = element.src;
+
+    await wait(30_000);
+
+    expect([early, element.src]).toEqual([H264.url, HEVC.url]);
+  });
+
+  it('takes the time between two moves from the setting', async () => {
+    player.options = {
+      ...player.options,
+      deviceMoveIntervalMs: 2000,
+    };
+
+    await openBoth();
+    await change(true);
+
+    await change(false);
+    await wait(2000);
+
+    expect(element.src).toBe(HEVC.url);
+  });
+
+  it('holds back a better version when the viewer picked the quality', async () => {
+    await openBoth();
+    await change(true);
+    await wait(30_000);
+    player.quality(0);
+
+    await change(false);
+
+    expect(element.src).toBe(H264.url);
+  });
+
+  it('leaves a no even when the viewer picked the quality', async () => {
+    await openBoth();
+    player.quality(0);
+
+    await change(true);
+
+    expect(element.src).toBe(H264.url);
+  });
+
+  it('does not move for a version of the same group', async () => {
+    await open([H264, version('second', 'H264')]);
+    const before = element.src;
+
+    vi.useFakeTimers();
+    await change(false);
+
+    expect([element.src, told.length]).toEqual([before, 1]);
+  });
+
+  it('keeps a paused player paused', async () => {
+    await openBoth();
+
+    await change(true);
+
+    expect([element.src, plays]).toEqual([H264.url, 0]);
+  });
+
+  it('asks again when the screen changes', async () => {
+    await openBoth();
+    isHevcRefused = true;
+
+    turnScreen();
+    await wait(1000);
+
+    expect(element.src).toBe(H264.url);
+  });
+
+  it('stops listening when another item loads', async () => {
+    await openBoth();
+    await player.load(player.queue()[1]!);
+    const before = asked;
+
+    await change(true);
+
+    expect([asked, element.src]).toEqual([before, 'https://media.example.com/other.mp4']);
+  });
+});

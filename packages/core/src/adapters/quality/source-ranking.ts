@@ -50,7 +50,7 @@ function isRefused(verdicts: Verdicts, part: Part): boolean {
   return verdicts[part]?.answer === 'no';
 }
 
-function isTooHeavyNow({ video_decoder: picture }: Verdicts): boolean {
+export function isTooHeavyNow({ video_decoder: picture }: Verdicts): boolean {
   return picture !== undefined && isLoadReason(picture.reason);
 }
 
