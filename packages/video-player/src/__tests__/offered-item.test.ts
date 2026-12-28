@@ -64,12 +64,19 @@ let told: string[];
 let failures: PlayerError[];
 let requests: SourceRequest[];
 let calls: string[];
+/** The app hands over a target when this settles. */
+let making: Promise<void>;
+let backend: Html5VideoBackend;
 
 const requester: SourceRequester = async (request) => {
+  const { id } = request.target;
+
   requests.push(request);
+  calls.push(`request ${id}`);
+  await making;
 
   return {
-    url: 'https://media.example.com/made.mp4',
+    url: `https://media.example.com/${id}.mp4`,
     seek: async (to) => {
       calls.push(`seek ${to}`);
     },
@@ -143,6 +150,7 @@ beforeEach(async () => {
   failures = [];
   requests = [];
   calls = [];
+  making = Promise.resolve();
 
   vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
 
@@ -160,8 +168,7 @@ beforeEach(async () => {
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
 
   document.body.innerHTML = `<div id="${PLAYER_ID}"></div>`;
-  const backend = new Html5VideoBackend(document.body);
-
+  backend = new Html5VideoBackend(document.body);
   element = backend.mediaElement();
   describeElement();
 
@@ -234,7 +241,7 @@ describe('an item with an offer', () => {
     expect(requests.map(({ target: { id }, startSeconds }) => [id, startSeconds]))
       .toEqual([['target', 0]]);
 
-    expect(calls).toEqual(['seek 90']);
+    expect(calls).toEqual(['request target', 'seek 90']);
   });
 
   it('takes a playlist as one source when the own player of the browser opens it', async () => {
@@ -256,17 +263,62 @@ describe('an item with an offer', () => {
     expect(told.at(-1)).toBe('switched hevc target');
   });
 
+  it('releases a target that broke down before it asks for the next one', async () => {
+    await open([], [TARGET, target('smaller')]);
+    calls = [];
+
+    mediaError = {
+      code: 3,
+      message: 'the browser says so',
+    };
+
+    element.dispatchEvent(new Event('error'));
+    await vi.waitUntil(() => told.length > 2);
+
+    expect(calls).toEqual(['release', 'request smaller']);
+    expect(told.at(-1)).toBe('switched target smaller');
+  });
+
+  it('plays a target that stutters on until the next one is there', async () => {
+    let make = (): void => {};
+
+    const isMade = new Promise<void>((resolve) => {
+      make = resolve;
+    });
+
+    await open([], [TARGET, target('smaller')]);
+    calls = [];
+    making = isMade;
+
+    backend.emit('source:measured', {
+      result: {
+        reason: 'measured_dropped_frames',
+        atSeconds: 8,
+      },
+    });
+
+    await vi.waitUntil(() => requests.length > 1);
+    const whileMaking = [element.src, ...calls];
+
+    make();
+    await vi.waitUntil(() => told.length > 1);
+
+    expect(whileMaking).toEqual(['https://media.example.com/target.mp4', 'request smaller']);
+    expect(calls).toEqual(['request smaller', 'release']);
+    expect(element.src).toBe('https://media.example.com/smaller.mp4');
+  });
+
   it('ends a target when the player is disposed', async () => {
     await open([], [TARGET]);
     await player.dispose();
 
-    expect(calls).toEqual(['release']);
+    expect(calls).toEqual(['request target', 'release']);
   });
 
   it('releases a target when another item loads', async () => {
     await open([], [TARGET]);
     await player.load(player.queue()[1]!);
 
-    expect(calls).toEqual(['release']);
+    expect(calls).toEqual(['request target', 'release']);
   });
 });
