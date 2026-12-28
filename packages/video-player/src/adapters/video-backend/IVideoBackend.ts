@@ -125,6 +125,8 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
    * Fires on every ABR-driven switch as well as on explicit `setQuality()` calls.
    */
   'level-switched': { level: number };
+  /** The level that the viewer picked did not load, so automatic quality chooses again. */
+  'quality:failed': { level: number };
   /** The first level that plays, one time per `load()`. */
   'source:chosen': SourceChosen;
   /** A level this device cannot show, one time per level and `load()`. */

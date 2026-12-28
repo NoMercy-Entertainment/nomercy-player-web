@@ -26,6 +26,7 @@ interface FakeLevel {
   frameRate: number;
   attrs: { CODECS: string };
   loadError?: number;
+  supportedResult?: { decodingInfoResults: Array<{ smooth: boolean }> };
 }
 
 interface HlsFailure {
@@ -33,6 +34,7 @@ interface HlsFailure {
   type: string;
   details: string;
   response?: { code: number };
+  level?: number;
 }
 
 type HlsPayload = HlsFailure | { levels: FakeLevel[] } | { level: number };
@@ -46,7 +48,9 @@ interface FakeHls {
   nextLevel: number;
   autoLevelEnabled: boolean;
   autoLevelCapping: number;
+  bandwidthEstimate: number;
   audioTrack: number;
+  subtitleTrack: number;
   config: { startPosition?: number };
   loads: number;
   fire: (event: string, data?: HlsPayload) => void;
@@ -68,24 +72,54 @@ vi.mock('hls.js', () => {
       MANIFEST_LOADED: 'manifestLoaded',
       MANIFEST_PARSED: 'manifestParsed',
       FRAG_LOADED: 'fragLoaded',
-      LEVEL_LOADING: 'levelLoading',
       AUDIO_TRACK_SWITCHED: 'audioTrackSwitched',
+      LEVEL_SWITCHING: 'levelSwitching',
       LEVEL_SWITCHED: 'levelSwitched',
     };
 
     levels: FakeLevel[] = [];
     audioTracks = [{ name: 'English' }, { name: 'Commentary' }];
     audioTrack = 0;
-    subtitleTracks = [];
+    subtitleTracks = [
+      {
+        name: 'English',
+        lang: 'en',
+      },
+      {
+        name: 'Dutch',
+        lang: 'nl',
+      },
+    ];
+
+    subtitleTrack = -1;
     currentLevel = -1;
     startLevel = -1;
-    loadLevel = -1;
-    nextLevel = -1;
     autoLevelCapping = -1;
     autoLevelEnabled = true;
     bandwidthEstimate = 40_000_000;
     loads = 0;
+    private _loadLevel = -1;
+    private _nextLevel = -1;
     private readonly _listeners: Array<[string, HlsListener]> = [];
+
+    get loadLevel(): number {
+      return this._loadLevel;
+    }
+
+    /** Like hls.js: a level that is set is held, and -1 gives the choice back. */
+    set loadLevel(index: number) {
+      this._loadLevel = index;
+      this.autoLevelEnabled = index === -1;
+    }
+
+    get nextLevel(): number {
+      return this._nextLevel;
+    }
+
+    set nextLevel(index: number) {
+      this._nextLevel = index;
+      this.autoLevelEnabled = index === -1;
+    }
 
     constructor(readonly config: { startPosition?: number }) {
       created.push(this);
@@ -103,6 +137,10 @@ vi.mock('hls.js', () => {
 
     startLoad(): void {
       this.loads += 1;
+    }
+
+    removeLevel(index: number): void {
+      this.levels = this.levels.filter((_level, position) => position !== index);
     }
 
     loadSource(): void {}
@@ -251,6 +289,8 @@ async function openPlaylist(levels: FakeLevel[], current = 0): Promise<FakeHls> 
 }
 
 const LADDER = [level(HEVC), level(H264)];
+/** In the order of hls.js: by height first. */
+const SIZES = [level(HEVC, SOUND, 720), level(H264, SOUND, 720), ...LADDER];
 let told: string[];
 
 /** The version of an offer that one level of a playlist is. */
@@ -259,8 +299,8 @@ function versionOf({ uri, bitrate, width, height, frameRate, attrs }: FakeLevel)
 
   return {
     id: isHevc
-      ? 'hevc'
-      : 'h264',
+      ? `hevc-${height}`
+      : `h264-${height}`,
     url: PLAYLIST,
     variantUri: uri,
     container: 'hls_fmp4',
@@ -282,7 +322,12 @@ function versionOf({ uri, bitrate, width, height, frameRate, attrs }: FakeLevel)
   };
 }
 
-async function openOffer(versions: SourceVersion[]): Promise<FakeHls> {
+/** Plays the offer of a playlist with `levels`; `current` counts the levels that stay open. */
+async function openOffer(
+  versions: SourceVersion[],
+  levels: FakeLevel[] = LADDER,
+  current = 0,
+): Promise<FakeHls> {
   told = [];
   vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
 
@@ -305,28 +350,45 @@ async function openOffer(versions: SourceVersion[]): Promise<FakeHls> {
   const opened = player.load(player.queue()[0]!);
   const hls = await vi.waitUntil(() => created[0]);
 
-  await parse(hls, LADDER);
+  await parse(hls, levels, current);
   await opened;
   element.dispatchEvent(new Event('playing'));
 
   return hls;
 }
 
-/** The next source of the offer opens, with `current` on screen. */
-async function openNext(current: number): Promise<FakeHls> {
+/** The playlist opens again, with `current` on screen. */
+async function openNext(current: number, levels: FakeLevel[] = LADDER): Promise<FakeHls> {
   const count = created.length;
   const hls = await vi.waitUntil(() => created[count]);
 
-  await parse(hls, LADDER, current);
+  await parse(hls, levels, current);
 
   return hls;
 }
 
-function fail(hls: FakeHls, type: string, details: string, status?: number): void {
+/** hls.js fetches `index` first, and says that it switched when that level is on screen. */
+function show(hls: FakeHls, index: number): void {
+  hls.fire('levelSwitching', { level: index });
+  hls.currentLevel = index;
+  hls.fire('levelSwitched', { level: index });
+}
+
+function addressesOf({ levels }: FakeHls): string[] {
+  return levels.map(({ uri }) => uri);
+}
+
+function fail(
+  hls: FakeHls,
+  type: string,
+  details: string,
+  { status, ...place }: { status?: number | undefined; level?: number } = {},
+): void {
   hls.fire('error', {
     fatal: true,
     type,
     details,
+    ...place,
     ...(status === undefined
       ? {}
       : { response: { code: status } }),
@@ -557,21 +619,95 @@ describe('a source that does not come out as it should', () => {
 
 describe('a playlist that an offer names the versions of', () => {
   const versions = LADDER.map(versionOf);
+  const sizes = SIZES.map(versionOf);
 
-  it('stays on the version that was chosen, also when a level does not load', async () => {
-    const hls = await openOffer(versions);
+  function steeringOf(hls: FakeHls): object {
+    return {
+      start: hls.startLevel,
+      cap: hls.autoLevelCapping,
+      isAutomatic: hls.autoLevelEnabled,
+      isOpen: hls.levels.map(({ supportedResult }) =>
+        supportedResult?.decodingInfoResults[0]?.smooth),
+    };
+  }
 
-    hls.fire('levelLoading', { level: 0 });
+  it('leaves the sizes of one codec to hls.js, as without an offer', async () => {
+    const plain = steeringOf(await openPlaylist(SIZES, 2));
 
-    expect([hls.startLevel, hls.loadLevel, told]).toEqual([0, 0, ['chosen hevc']]);
-    expect(hls.levels.map(({ loadError }) => loadError)).toEqual([undefined, 1]);
+    created.length = 0;
+
+    expect(steeringOf(await openOffer(sizes, SIZES, 2))).toEqual(plain);
+
+    expect(plain).toMatchObject({
+      isAutomatic: true,
+      isOpen: [true, false, true, false],
+    });
+  });
+
+  it('names the versions when the line gets slow and comes back, without a new load', async () => {
+    const hls = await openOffer(sizes, SIZES, 2);
+
+    show(hls, 2);
+    hls.bandwidthEstimate = 3_500_000;
+    show(hls, 0);
+    hls.bandwidthEstimate = 40_000_000;
+    show(hls, 2);
+
+    expect([told, created.length]).toEqual([
+      ['chosen hevc-1080', 'switched hevc-1080 hevc-720', 'switched hevc-720 hevc-1080'],
+      1,
+    ]);
+  });
+
+  it('takes a version that the device refuses out of the playlist, the standby too', async () => {
+    refusedCodecs = ['hvc1', 'hev1'];
+    const hls = await openOffer(sizes, SIZES, 1);
+    const open = addressesOf(hls);
+
+    backend.setStandbyDecoder(true);
+    void backend.prerollAt(100);
+    const standby = created.at(-1)!;
+
+    standby.levels = [...SIZES];
+    standby.fire('manifestParsed');
+
+    expect(open).toEqual([SIZES[1]?.uri, SIZES[3]?.uri]);
+    expect([created.length, addressesOf(standby)]).toEqual([2, open]);
+    expect(told).toEqual(['chosen h264-1080']);
+  });
+
+  it('does not enter a version again that failed', async () => {
+    const hls = await openOffer(sizes, SIZES, 2);
+    const next = openNext(1, SIZES);
+
+    fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+
+    expect(addressesOf(await next)).toEqual([SIZES[0], SIZES[1], SIZES[3]].map((size) =>
+      size?.uri));
+  });
+
+  it('refuses the level that did not load, and not the one on screen', async () => {
+    const hls = await openOffer(sizes, SIZES, 0);
+    const next = openNext(0, SIZES);
+
+    for (let i = 0; i < 10; i++) {
+      fail(hls, 'networkError', 'levelLoadError', {
+        status: 404,
+        level: 2,
+      });
+
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+
+    expect(addressesOf(await next)).toEqual([SIZES[0], SIZES[1], SIZES[3]].map((size) =>
+      size?.uri));
   });
 
   it('leaves the levels to hls.js when the version is the whole playlist', async () => {
     const { variantUri, ...whole } = versionOf(level(HEVC));
     const hls = await openOffer([whole]);
 
-    expect([hls.loadLevel, told]).toEqual([-1, ['chosen hevc']]);
+    expect([hls.loadLevel, hls.levels.length, told]).toEqual([-1, 2, ['chosen hevc-1080']]);
   });
 
   it('opens the next version at the same second, with the sound and the speed', async () => {
@@ -584,34 +720,94 @@ describe('a playlist that an offer names the versions of', () => {
     await picked;
     player.playbackRate(1.5);
     playing.seconds = 42;
-    const next = openNext(1);
+    const next = openNext(0);
 
     fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
-    const { startLevel, audioTrack, config } = await next;
+    const opened = await next;
 
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([startLevel, audioTrack, config.startPosition]).toEqual([1, 1, 42]);
+    expect([addressesOf(opened), opened.audioTrack, opened.config.startPosition])
+      .toEqual([[LADDER[1]?.uri], 1, 42]);
 
     expect([told, refusals.map(({ id }) => id), failures])
-      .toEqual([['chosen hevc', 'switched hevc h264'], ['hevc'], []]);
+      .toEqual([['chosen hevc-1080', 'switched hevc-1080 h264-1080'], ['hevc-1080'], []]);
 
     expect(element.playbackRate).toBe(1.5);
   });
 
-  it('goes to the next version when the picture stutters', async () => {
-    await openOffer(versions);
-    const next = openNext(1);
+  it('keeps the subtitles that were on in the next version', async () => {
+    const hls = await openOffer(versions);
+
+    await player.subtitle(1);
+    const next = openNext(0);
+
+    fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+    const opened = await next;
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([opened.subtitleTrack, player.subtitle()]).toMatchObject([1, { index: 1 }]);
+  });
+
+  it('starts the next version with the subtitles picked during the switch', async () => {
+    const hls = await openOffer(versions);
+
+    await player.subtitle(1);
+    const next = openNext(0);
+
+    fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+    await player.subtitle(0);
+    const opened = await next;
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([opened.subtitleTrack, player.subtitle()]).toMatchObject([0, { index: 0 }]);
+  });
+
+  it('leaves a stutter to hls.js when a smaller size is in the same playlist', async () => {
+    const hls = await openOffer(sizes, SIZES, 2);
+
+    show(hls, 2);
 
     await watch(40, {
       shown: 12,
       dropped: 12,
     });
 
-    await next;
+    show(hls, 0);
 
-    expect([told, refusals, failures])
-      .toEqual([['chosen hevc', 'switched hevc h264'], [], []]);
+    expect([hls.autoLevelCapping, created.length, told, refusals]).toEqual([
+      1,
+      1,
+      ['chosen hevc-1080', 'switched hevc-1080 hevc-720'],
+      [],
+    ]);
+  });
+
+  it('opens another file when the picture stutters and the playlist has nothing better', async () => {
+    const [hevc, h264] = versions;
+    const { variantUri, ...file } = h264!;
+
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
+      type.includes('mp4')
+        ? 'probably'
+        : '');
+
+    await openOffer([hevc!, {
+      ...file,
+      id: 'file',
+      url: FILE,
+      container: 'mp4',
+    }]);
+
+    await watch(40, {
+      shown: 12,
+      dropped: 12,
+    });
+
+    expect([told, element.src, refusals, failures])
+      .toEqual([['chosen hevc-1080', 'switched hevc-1080 file'], FILE, [], []]);
   });
 
   it('goes to a version with other sound when nothing is heard', async () => {
@@ -625,12 +821,13 @@ describe('a playlist that an offer names the versions of', () => {
       }],
     }]);
 
-    const next = openNext(1);
+    const next = openNext(0);
 
     await watch(40, { soundBytes: 0 });
     await next;
 
-    expect([told, failures]).toEqual([['chosen hevc', 'switched hevc h264'], []]);
+    expect([told, failures])
+      .toEqual([['chosen hevc-1080', 'switched hevc-1080 h264-1080'], []]);
   });
 
   it('keeps the picture without an error when every version has the same sound', async () => {
@@ -657,19 +854,34 @@ describe('a playlist that an offer names the versions of', () => {
 
     fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
 
-    expect((await next).loadLevel).toBe(0);
+    expect((await next).autoLevelEnabled).toBe(true);
 
     expect([refusals.map(({ id }) => id), told, player.quality()])
-      .toEqual([['h264'], ['chosen hevc', 'switched h264 hevc'], 'auto']);
+      .toEqual([['h264-1080'], ['chosen hevc-1080', 'switched h264-1080 hevc-1080'], 'auto']);
   });
 
-  it('goes back to the version that was chosen when the viewer picks automatic', async () => {
+  it('gives the choice back to hls.js when the viewer picks automatic', async () => {
     const hls = await openOffer(versions);
 
     player.quality(1);
     player.quality('auto');
 
-    expect(hls.nextLevel).toBe(0);
+    expect([hls.nextLevel, hls.autoLevelEnabled]).toEqual([-1, true]);
+  });
+
+  it('shows automatic again when hls.js leaves the pick because it did not load', async () => {
+    const hls = await openOffer(sizes, SIZES, 0);
+
+    player.quality(2);
+    show(hls, 2);
+    const held = player.quality();
+
+    // What hls.js does itself after a 404: it gives the choice back and takes another level.
+    hls.loadLevel = -1;
+    show(hls, 0);
+
+    expect([held, player.quality(), created.length])
+      .toMatchObject([{ index: 2 }, 'auto', 1]);
   });
 });
 
@@ -688,6 +900,34 @@ describe('what the viewer does while the same source opens again', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect([audioTrack, loadLevel, play.mock.calls.length]).toEqual([1, 1, 0]);
+  });
+
+  it('keeps the subtitles off when the viewer turns them off', async () => {
+    const hls = await openPlaylist([level(HEVC), level(H264)]);
+
+    await player.subtitle(1);
+    const next = openNext(1);
+
+    fail(hls, 'muxError', 'internalException');
+    await player.subtitle(null);
+    const opened = await next;
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([hls.subtitleTrack, opened.subtitleTrack, player.subtitle()]).toEqual([1, -1, null]);
+  });
+
+  it('shows automatic again when the level that was picked does not play', async () => {
+    const hls = await openPlaylist([level(HEVC), level(H264)]);
+
+    player.quality(0);
+    show(hls, 0);
+    const next = openNext(1);
+
+    fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+    show(await next, 1);
+
+    expect([refusals.map(({ id }) => id), player.quality()]).toEqual([['0'], 'auto']);
   });
 });
 
@@ -733,7 +973,7 @@ describe('a failure after the first load reaches the app one time, with its reas
     const hls = await openPlaylist([level(H264)]);
 
     for (let i = 0; i < 12; i++) {
-      fail(hls, 'networkError', 'fragLoadError', status);
+      fail(hls, 'networkError', 'fragLoadError', { status });
     }
 
     expect([failures, refusals]).toEqual([[reason], []]);

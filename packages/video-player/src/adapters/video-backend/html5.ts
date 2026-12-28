@@ -135,7 +135,7 @@ interface HlsConstructor {
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: Record<
     'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
-    'MANIFEST_LOADED' | 'LEVEL_LOADING' | 'FRAG_LOADING' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
+    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
     string
   >;
   ErrorTypes: Record<string, string>;
@@ -165,6 +165,8 @@ interface HlsInstance extends HlsLevelChoice {
   startLoad(startPosition?: number): void;
   stopLoad(): void;
   recoverMediaError(): void;
+  /** The levels after it move up one place. */
+  removeLevel(index: number): void;
 }
 
 const CODEC_LABELS: Array<[RegExp, string]> = [
@@ -541,8 +543,6 @@ export class Html5VideoBackend
           ? startTime
           : -1,
         startFragPrefetch: true,
-        // With an offer a level that fails is a refused source, not a reason to move.
-        preserveManualLevelOnError: this._offered !== undefined,
         xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
       });
 
@@ -616,7 +616,7 @@ export class Html5VideoBackend
     hls: HlsInstance,
     warmedLevelUrl: string | undefined,
   ): Promise<void> {
-    this._offered?.match(hls.levels);
+    this._offered?.keepOpen(hls);
     await this._prepareLevels(hls);
 
     if (this.hls !== hls) return;
@@ -638,7 +638,7 @@ export class Html5VideoBackend
       hls.startLevel = startLevel;
     }
 
-    this._holdLevel(hls);
+    this._holdPick(hls);
 
     // hls.js reads this again when the media element is attached anew.
     hls.config.autoStartLoad = true;
@@ -649,18 +649,20 @@ export class Html5VideoBackend
   private _offered: OfferedVersions | undefined;
   private _pickedLevel: number | undefined;
 
-  /** The pick of the viewer goes before the source that the offer chose. */
-  private _holdLevel(hls: HlsInstance): void {
-    const level = this._pickedLevel ?? this._offered?.chosenLevel;
+  /** A new hls.js instance does not know what the viewer picked. */
+  private _holdPick(hls: HlsInstance): void {
+    if (this._pickedLevel === undefined) return;
 
-    if (level === undefined) return;
-
-    hls.startLevel = level;
-    hls.loadLevel = level;
+    hls.startLevel = this._pickedLevel;
+    hls.loadLevel = this._pickedLevel;
   }
 
   playingVersion(): string | undefined {
-    return this._offered?.versionOf(this.currentLevel())?.id;
+    return this._versionAt(this.currentLevel())?.id;
+  }
+
+  private _versionAt(level: number): SourceVersion | undefined {
+    return this._offered?.versionOf(this.hls?.levels[level]);
   }
 
   /** Listen to the hls.js events that feed the backend's own events. Runs for the playing instance, never the standby. */
@@ -676,15 +678,6 @@ export class Html5VideoBackend
       if (data?.type === 'audiovideo') {
         drainCaptionCache(hlsInstance);
       }
-    });
-
-    // hls.js clears the errors of its levels when it stops, so this is set at every request.
-    hlsInstance.on(Hls.Events.LEVEL_LOADING, (_event, data: { level: number }) => {
-      this._offered?.keepOn(hlsInstance, data.level);
-    });
-
-    hlsInstance.on(Hls.Events.FRAG_LOADING, () => {
-      this._offered?.keepOn(hlsInstance, hlsInstance.loadLevel);
     });
 
     // hls.js adds its bandwidth sample on this event, before this listener runs.
@@ -912,8 +905,8 @@ export class Html5VideoBackend
 
   private _createStandbyHls(Hls: HlsConstructor, startPosition: number): HlsInstance {
     const playingLevel = this.currentLevel();
-
-    return new Hls({
+    const offered = this._offered;
+    const hls: HlsInstance = new Hls({
       ...this._hlsControllers(Hls),
       ...(playingLevel >= 0
         ? { startLevel: playingLevel }
@@ -924,6 +917,12 @@ export class Html5VideoBackend
       startPosition,
       xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
     });
+
+    // The number of a level must mean the same in both decoders.
+    hls.on(Hls.Events.MANIFEST_PARSED, () =>
+      offered?.keepOpen(hls));
+
+    return hls;
   }
 
   override currentTime(): number;
@@ -989,7 +988,7 @@ export class Html5VideoBackend
     this._wireHls(Hls, handOver.hls, undefined);
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
     this._attachHlsLevelSwitchedHandler(Hls);
-    this._holdLevel(handOver.hls);
+    this._holdPick(handOver.hls);
     void this._prepareLevels(handOver.hls);
     this._emitAudioTracks();
     this.emit('elementswap', { element: next });
@@ -1459,7 +1458,7 @@ export class Html5VideoBackend
 
     const all: QL[] = this.hls.levels.map((level, index) => ({
       ...toQualityLevel(level, index),
-      supported: !this._variants.isRefused(level) && !this._offered?.isClosed(index),
+      supported: !this._variants.isRefused(level),
     }));
 
     if (opts?.includeUnsupported)
@@ -1480,7 +1479,7 @@ export class Html5VideoBackend
     if (!this.hls) return;
 
     // currentLevel would flush the whole buffer and stall; nextLevel switches at the next fragment.
-    this.hls.nextLevel = this._pickedLevel ?? this._offered?.chosenLevel ?? -1;
+    this.hls.nextLevel = this._pickedLevel ?? -1;
   }
 
   currentLevel(): number {
@@ -2059,7 +2058,7 @@ export class Html5VideoBackend
       return undefined;
 
     const { index, videoCodec, soundCodecs } = this._playingVariant();
-    const version = this._offered?.versionOf(this.currentLevel());
+    const version = this._versionAt(this.currentLevel());
 
     return {
       id: String(index),
@@ -2191,7 +2190,7 @@ export class Html5VideoBackend
   ): void {
     if (!this._isOpen || this._isStopped) return;
 
-    const id = this._offered?.versionOf(level)?.id;
+    const id = this._versionAt(level)?.id;
 
     this._isStopped = true;
 
@@ -2485,11 +2484,7 @@ export class Html5VideoBackend
 
     if (!this.hls || this._levelIsHdr.length === 0) return;
 
-    const all = this.qualityLevels();
-    const chosenLevel = this._offered?.chosenLevel;
-    const levels = chosenLevel === undefined
-      ? all
-      : all.filter(({ index }) => index === chosenLevel);
+    const levels = this.qualityLevels();
     const pane = panePixels(this.element);
     const sizeCeiling = sizeAbrCeiling(levels, pane.widthPx, pane.heightPx);
     const sizeCapIndex = sizeCeiling === null
@@ -2501,9 +2496,8 @@ export class Html5VideoBackend
     const backendCanToneMap = false;
     const decision = hdrDecision(levels, displayHdr, backendCanToneMap, this._hdrOnSdrFallback ?? 'play');
 
-    // hls.js stays on the version that the offer chose, so there is nothing to steer.
-    if (decision.kind !== 'refuse' && (chosenLevel !== undefined ||
-      this._variants.steer(this.hls, this._screen(), this._bandwidth()))) {
+    if (decision.kind !== 'refuse' &&
+      this._variants.steer(this.hls, this._screen(), this._bandwidth())) {
       this._emitLevels();
 
       return;
@@ -2615,6 +2609,7 @@ export class Html5VideoBackend
       if (level < 0 || level === lastLevel) return;
 
       lastLevel = level;
+      this._forgetFailedPick();
       this.emit('level-switched', { level });
       this._emitPlayingSource(level);
     };
@@ -2636,6 +2631,16 @@ export class Html5VideoBackend
     });
   }
 
+  /** hls.js gives a held level up by itself when that level does not load. */
+  private _forgetFailedPick(): void {
+    const level = this._pickedLevel;
+
+    if (level === undefined || !this.hls?.autoLevelEnabled) return;
+
+    this._pickedLevel = undefined;
+    this.emit('quality:failed', { level });
+  }
+
   private _judgedLevels(): AnsweredVariant[] {
     return this.hls
       ? this._variants.judged(this.hls, this._displayHdr, this._bandwidth())
@@ -2643,20 +2648,22 @@ export class Html5VideoBackend
   }
 
   private _emitPlayingSource(level: number): void {
-    // The player tells which source of an offer plays.
-    if (this._offered) return;
-
     const { chosen, switched } = this._sourceEvents.playing(this._judgedLevels(), level, {
       atSeconds: this.element.currentTime,
       isPicked: this.hls?.autoLevelEnabled === false,
     });
 
-    if (chosen) {
+    // The player tells which source of an offer it opened.
+    if (chosen && !this._offered) {
       this.emit('source:chosen', chosen);
     }
 
-    if (switched) {
-      this.emit('source:switched', switched);
+    const change = switched && this._offered
+      ? this._offered.withVersionIds(switched, this.hls?.levels ?? [])
+      : switched;
+
+    if (change) {
+      this.emit('source:switched', change);
     }
   }
 

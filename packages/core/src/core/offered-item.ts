@@ -151,10 +151,11 @@ export class OfferedItem {
     if (this._isLeft) return;
 
     const hasStopped = this.viewer !== undefined || source !== this._current;
-    // A backend that cannot name its version plays the same again from the same url.
-    const isSame = id === undefined && next?.url === source.url;
+    // The engine takes a smaller size of its playlist itself. A backend that cannot name
+    // its version plays the same again from the same url.
+    const staysOpen = next?.url === source.url && (isStutter || id === undefined);
 
-    if (next && !hasStopped && !isSame) {
+    if (next && !hasStopped && !staysOpen) {
       this._session.wantedSeconds = this._player._internalCurrentTime;
       this._playing.failed(playingId, because);
       this._session.release(source);

@@ -881,6 +881,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this.emit('level-switched', data);
     });
 
+    on('quality:failed', () =>
+      this.quality('auto'));
+
     on('source:chosen', (data) => {
       if (!data) return;
 
