@@ -26,6 +26,7 @@
  *   - FairPlay key system uses skd initDataType in handshake config
  */
 
+import { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
@@ -355,6 +356,7 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
   interface FakeSession extends EventTarget {
     generateRequest: ReturnType<typeof vi.fn>;
     update: ReturnType<typeof vi.fn>;
+    keyStatuses: Map<number, MediaKeyStatus>;
   }
 
   async function setupEme(opts: { updateFails?: boolean } = {}): Promise<{
@@ -367,6 +369,7 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     fetchLicense: ReturnType<typeof vi.spyOn>;
   }> {
     const session = Object.assign(new EventTarget(), {
+      keyStatuses: new Map<number, MediaKeyStatus>(),
       generateRequest: vi.fn(async () => {}),
       update: vi.fn(async () => {
         if (opts.updateFails)
@@ -402,12 +405,25 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     };
   }
 
+  const PLAIN_ITEM = {
+    id: 'ep2',
+    url: '/ep2.m3u8',
+  } as const;
+
+  const PROTECTED_ITEM = {
+    id: 'ep1',
+    url: '/ep1.m3u8',
+    drm: { keySystem: 'com.widevine.alpha' },
+  } as const;
+
+  const tellItem = (
+    player: NMVideoPlayer<any>,
+    item: typeof PLAIN_ITEM | typeof PROTECTED_ITEM,
+  ): void =>
+    (player as unknown as EventBusLike).emit('item', { item });
+
   const loadDrmItem = async (player: NMVideoPlayer<any>): Promise<void> => {
-    (player as unknown as EventBusLike).emit('item', { item: {
-      id: 'ep1',
-      url: '/ep1.m3u8',
-      drm: { keySystem: 'com.widevine.alpha' },
-    } });
+    tellItem(player, PROTECTED_ITEM);
 
     await new Promise<void>((resolve) => setTimeout(resolve, 10));
   };
@@ -438,6 +454,135 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 10));
     expect(fetchLicense).toHaveBeenCalledWith(challenge);
     expect(session.update).toHaveBeenCalledWith(new Uint8Array([9, 9]).buffer);
+  });
+
+  describe('when the screen refuses protected video', () => {
+    interface StoppedWith {
+      code: PlayerError['code'];
+      reason: PlayerError['reason'];
+    }
+
+    async function openProtected(): Promise<{
+      video: HTMLVideoElement;
+      stops: StoppedWith[];
+      tell: (...statuses: MediaKeyStatus[]) => void;
+      session: FakeSession;
+      player: NMVideoPlayer<any>;
+      fetchLicense: ReturnType<typeof vi.spyOn>;
+    }> {
+      const { player, video, session, fetchLicense } = await setupEme();
+      const stops: StoppedWith[] = [];
+
+      vi.spyOn(player.backend(), 'stopSource').mockImplementation((cause) => {
+        if (cause instanceof PlayerError) {
+          stops.push({
+            code: cause.code,
+            reason: cause.reason,
+          });
+        }
+      });
+
+      await loadDrmItem(player);
+      video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData: new ArrayBuffer(1) }));
+
+      return {
+        player,
+        video,
+        session,
+        stops,
+        fetchLicense,
+        tell: (...statuses) => {
+          session.keyStatuses = new Map(statuses.map((status, index) => [index, status]));
+          session.dispatchEvent(new Event('keystatuseschange'));
+        },
+      };
+    }
+
+    const SCREEN_REFUSES = {
+      code: 'core:drm/output-restricted',
+      reason: 'screen_hdcp_missing',
+    } as const satisfies StoppedWith;
+
+    it('stops the item one time, with the screen as the reason', async () => {
+      const { stops, tell } = await openProtected();
+
+      tell('output-restricted');
+      tell('output-restricted');
+
+      expect(stops).toEqual([SCREEN_REFUSES]);
+    });
+
+    it.each(['usable', 'output-downscaled', 'status-pending'] as const)(
+      'plays on while another key is %s',
+      async (status) => {
+        const { stops, tell } = await openProtected();
+
+        tell('output-restricted', status);
+
+        expect(stops).toEqual([]);
+      },
+    );
+
+    it('names no screen for a key that is only expired', async () => {
+      const { stops, tell } = await openProtected();
+
+      tell('expired');
+
+      expect(stops).toEqual([]);
+    });
+
+    it('stops when the picture waits for the key that the screen refuses', async () => {
+      const { stops, tell, video } = await openProtected();
+
+      tell('output-restricted', 'usable');
+      video.dispatchEvent(new Event('waitingforkey'));
+
+      expect(stops).toEqual([SCREEN_REFUSES]);
+    });
+
+    it('waits for a license that is still on its way', async () => {
+      const { stops, tell, video, session, fetchLicense } = await openProtected();
+
+      fetchLicense.mockReturnValue(new Promise(() => {}));
+      tell('output-restricted', 'usable');
+      session.dispatchEvent(Object.assign(new Event('message'), { message: new ArrayBuffer(1) }));
+      video.dispatchEvent(new Event('waitingforkey'));
+
+      expect(stops).toEqual([]);
+    });
+
+    it('plays the next item on when only the keys of the previous one are refused', async () => {
+      const { stops, tell, player } = await openProtected();
+
+      tellItem(player, PLAIN_ITEM);
+      tell('output-restricted');
+
+      expect(stops).toEqual([]);
+    });
+
+    it('stops the next item too', async () => {
+      const { stops, tell, player, video } = await openProtected();
+
+      tell('output-restricted');
+      await loadDrmItem(player);
+      video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData: new ArrayBuffer(1) }));
+      tell('output-restricted');
+
+      expect(stops).toEqual([SCREEN_REFUSES, SCREEN_REFUSES]);
+    });
+  });
+
+  it('opens the session of the next item on its own keys', async () => {
+    const { player, video, session, createMediaKeys, keys } = await setupEme();
+    const nextKeys = { createSession: vi.fn(() => session) };
+
+    await loadDrmItem(player);
+    createMediaKeys.mockResolvedValue(nextKeys);
+    await loadDrmItem(player);
+    video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData: new ArrayBuffer(1) }));
+
+    expect([keys.createSession.mock.calls.length, nextKeys.createSession.mock.calls.length])
+      .toEqual([0, 1]);
   });
 
   it('emits plugin:drm:key:error when the license update fails', async () => {

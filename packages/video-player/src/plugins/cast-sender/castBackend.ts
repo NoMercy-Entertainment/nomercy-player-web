@@ -12,6 +12,7 @@ import type {
   CastRemoteChange,
   CastRemoteSession,
   HdrOnSdrFallback,
+  PlayerError,
   QualityLevel,
   SubtitleTrack,
   VideoCodec,
@@ -272,6 +273,10 @@ export class CastBackend implements IVideoBackend {
       this.inner.off(event, forwarder);
       this.forwarders.delete(listener);
     }
+  }
+
+  stopSource(cause: PlayerError): void {
+    this.inner.stopSource?.(cause);
   }
 
   unload(): void {

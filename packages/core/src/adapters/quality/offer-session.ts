@@ -24,6 +24,7 @@ import { refusalOf } from './source-events';
 import {
   explanationOf,
   failureRefusal,
+  HDCP_REFUSAL,
   isFailureReason,
   measuredPartOf,
 } from './source-failure';
@@ -254,6 +255,9 @@ export class OfferSession {
     reason: ReasonCode,
     atSeconds: number,
   ): Pick<SourceRefused, 'part' | 'verdict'> | undefined {
+    if (reason === 'screen_hdcp_missing')
+      return HDCP_REFUSAL;
+
     const verdicts = this.verdicts()[source.id] ?? {};
 
     if (!isFailureReason(reason))

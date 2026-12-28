@@ -118,6 +118,25 @@ export function explanationOf(
   return undefined;
 }
 
+/** The browser keeps the picture back. That holds for this cable and screen, and only now. */
+export const HDCP_REFUSAL = {
+  part: 'screen',
+  verdict: {
+    answer: 'no',
+    scope: 'property',
+    reason: 'screen_hdcp_missing',
+    lasts: 'now',
+    property: 'hdcp',
+    source: null,
+    device: null,
+    proof: {
+      kind: 'asked',
+      question: 'keyStatuses',
+      reply: 'output-restricted',
+    },
+  },
+} as const satisfies Pick<SourceRefused, 'part' | 'verdict'>;
+
 /** Looks at the verdicts first; only without a "no" there, the failure itself is the reason. */
 export function failureRefusal(
   failure: SourceFailure,

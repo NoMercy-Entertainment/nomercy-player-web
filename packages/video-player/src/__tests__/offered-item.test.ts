@@ -14,6 +14,7 @@ import type {
   SourceRequester,
   SourceVersion,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { DrmError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { NMVideoPlayer } from '../index';
@@ -54,6 +55,12 @@ function target(id: string): RequestableSource {
 const HEVC = version('hevc', 'H265');
 const H264 = version('h264', 'H264');
 const TARGET = target('target');
+
+const SCREEN_REFUSES = new DrmError({
+  code: 'core:drm/output-restricted',
+  scope: { kind: 'core' },
+  reason: 'screen_hdcp_missing',
+});
 
 let player: NMVideoPlayer;
 let element: HTMLVideoElement;
@@ -217,6 +224,25 @@ describe('an item with an offer', () => {
     await open([HEVC, H264]);
 
     expect(element.src).toBe(H264.url);
+  });
+
+  it('ends with the screen as the reason when that refuses protected video', async () => {
+    await open([HEVC]);
+    backend.stopSource(SCREEN_REFUSES);
+    await vi.waitUntil(() => failures.length > 0);
+
+    expect([told, failures[0]?.context?.['because']])
+      .toEqual([['chosen hevc', 'refused hevc'], 'screen_hdcp_missing']);
+  });
+
+  it('rejects the load when the screen refuses the video before it is open', async () => {
+    vi.spyOn(element, 'readyState', 'get').mockReturnValue(0);
+    const load = backend.load('https://media.example.com/film.mp4');
+
+    backend.stopSource(SCREEN_REFUSES);
+    element.dispatchEvent(new Event('loadedmetadata'));
+
+    await expect(load).rejects.toBe(SCREEN_REFUSES);
   });
 
   it('goes on in the next version at the same second, still playing', async () => {

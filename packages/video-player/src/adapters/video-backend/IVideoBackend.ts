@@ -16,6 +16,7 @@ import type {
   IStreamSource,
   MeasuredResult,
   MinimalBackendEventPayload,
+  PlayerError,
   QualityLevel,
   ReasonCode,
   SourceChosen,
@@ -211,6 +212,8 @@ export interface IVideoBackend {
   }): Promise<void>;
   /** Id of the version that plays; `undefined` when the backend cannot tell. */
   playingVersion?(): string | undefined;
+  /** Ends the source for a reason the backend cannot see itself, for example a screen that refuses protected video. Before the first load ends, `load()` rejects with `cause`. */
+  stopSource?(cause: PlayerError): void;
   unload(): void;
   dispose(): void;
 

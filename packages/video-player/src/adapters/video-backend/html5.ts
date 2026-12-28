@@ -13,6 +13,7 @@ import type {
   HostState,
   IStreamSource,
   MeasuredResult,
+  PlayerError,
   QualityLevel,
   ReasonCode,
   SourceFailure,
@@ -387,6 +388,7 @@ export class Html5VideoBackend
     this._switch = undefined;
     this._isOpen = false;
     this._isStopped = false;
+    this._stoppedWhileLoading = undefined;
     this._reopenedAt = undefined;
     this._pickedLevel = undefined;
 
@@ -567,6 +569,11 @@ export class Html5VideoBackend
     performance.mark('nm:backend:waitForLoadedMetadata:start');
     await this.waitForLoadedMetadata();
     performance.mark('nm:backend:waitForLoadedMetadata:end');
+
+    if (this._stoppedWhileLoading) {
+      this._state = 'error';
+      throw this._stoppedWhileLoading;
+    }
 
     // Native-HLS / progressive path: no hls.js startPosition available, so
     // position the element as soon as metadata is in. The browser then only
@@ -2054,6 +2061,7 @@ export class Html5VideoBackend
   /** The first load ended, so a failure from here on reaches nobody through `load()`. */
   private _isOpen = false;
   private _isStopped = false;
+  private _stoppedWhileLoading: PlayerError | undefined;
   /** Where the source was opened again after broken data; the same place twice is the source. */
   private _reopenedAt: number | undefined;
   private _parsedLevels: HlsLevel[] = [];
@@ -2192,6 +2200,14 @@ export class Html5VideoBackend
     this._switch = next;
     await this._open(url, { startTime: next.seconds });
     this._finishSwitch(next);
+  }
+
+  stopSource(cause: PlayerError): void {
+    if (this._state === 'loading') {
+      this._stoppedWhileLoading = cause;
+    }
+
+    this._stop(cause);
   }
 
   /** The source ends here: the player hears it once, whatever fails after it. */

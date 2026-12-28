@@ -9,6 +9,7 @@
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import { DrmError, Plugin } from '@nomercy-entertainment/nomercy-player-core';
+import { ProtectedOutput } from './protected-output';
 
 /** Options for the video {@link DrmPlugin}. */
 export interface DrmOptions {
@@ -57,6 +58,9 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
 
   private supported = false;
   private listening = false;
+  /** The keys of the item that plays; the `encrypted` listener outlives an item. */
+  private keys: MediaKeys | undefined;
+  private readonly output = new ProtectedOutput((session) => this.stopForScreen(session));
 
   /** Probes EME availability and wires the `current` listener to trigger the key-system handshake. */
   override use(): void {
@@ -76,6 +80,8 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
       const item = payload?.item as DrmItemHint | undefined;
       const drm = item?.drm;
 
+      this.output.startItem();
+
       if (!drm) return;
 
       void this.tryHandshake(drm.keySystem ?? this.opts?.keySystem);
@@ -86,6 +92,8 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
   override dispose(): void {
     this.supported = false;
     this.listening = false;
+    this.keys = undefined;
+    this.output.startItem();
   }
 
   /**
@@ -161,6 +169,8 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
   private openSession(keys: MediaKeys, event: MediaEncryptedEvent): void {
     const session = keys.createSession();
 
+    this.output.open(session);
+
     const fail = (err: unknown): void => {
       this.emit('key:error', {
         sessionId: session.sessionId,
@@ -171,10 +181,35 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     };
 
     this.listen(session, 'message', (message) => {
-      this.exchangeLicense(session, (message as MediaKeyMessageEvent).message).catch(fail);
+      this.output
+        .during(this.exchangeLicense(session, (message as MediaKeyMessageEvent).message))
+        .catch(fail);
     });
 
+    this.listen(session, 'keystatuseschange', () =>
+      this.output.read(session));
+
     session.generateRequest(event.initDataType, event.initData as BufferSource).catch(fail);
+  }
+
+  private stopForScreen({ sessionId }: MediaKeySession): void {
+    const error = new DrmError({
+      code: 'core:drm/output-restricted',
+      severity: 'error',
+      scope: {
+        kind: 'plugin',
+        id: DrmPlugin.id,
+      },
+      message: 'DrmPlugin: the cable or screen does not allow protected video.',
+      reason: 'screen_hdcp_missing',
+    });
+
+    this.emit('key:error', {
+      sessionId,
+      error,
+    });
+
+    this.player.backend().stopSource?.(error);
   }
 
   private async exchangeLicense(session: MediaKeySession, challenge: ArrayBuffer): Promise<void> {
@@ -217,9 +252,17 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
 
       await video.setMediaKeys(keys);
 
+      this.keys = keys;
+
       if (!this.listening) {
         this.listening = true;
-        this.listen(video, 'encrypted', (event) => { this.openSession(keys, event as MediaEncryptedEvent); });
+
+        this.listen(video, 'encrypted', (event) => {
+          this.openSession(this.keys ?? keys, event as MediaEncryptedEvent);
+        });
+
+        this.listen(video, 'waitingforkey', () =>
+          this.output.waitForKey());
       }
     } catch (err) {
       this.emit('key:error', {

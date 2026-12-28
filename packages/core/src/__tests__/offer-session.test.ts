@@ -180,6 +180,33 @@ describe('the walk through an offer', () => {
     expect([next?.id, refusals, walk.firstReason]).toEqual(['v:h264', [], 'source_corrupt']);
   });
 
+  it('names the screen for a protected picture, and tries it again next time', async () => {
+    const walk = session(offerOf([HEVC, H264]));
+
+    await walk.next();
+    walk.fail('v:hevc', 'screen_hdcp_missing', 5);
+
+    expect([refusals, (await session(offerOf([HEVC, H264])).next())?.id]).toEqual([[{
+      id: 'v:hevc',
+      part: 'screen',
+      atSeconds: 5,
+      verdict: {
+        answer: 'no',
+        scope: 'property',
+        reason: 'screen_hdcp_missing',
+        lasts: 'now',
+        property: 'hdcp',
+        source: null,
+        device: null,
+        proof: {
+          kind: 'asked',
+          question: 'keyStatuses',
+          reply: 'output-restricted',
+        },
+      },
+    }], 'v:hevc']);
+  });
+
   it('asks for a target with the failure of the version as the reason', async () => {
     const walk = session(offerOf([HEVC], [FIRST]), async () =>
       made('t:720'));
