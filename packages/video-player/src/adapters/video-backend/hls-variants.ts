@@ -21,12 +21,13 @@ import {
   adaptationVariants,
   BANDWIDTH_SHARE_TO_MOVE_UP,
   betterVariants,
+  HostState,
   isSameCodec,
   isSameFamily,
   isUnplayable,
   judgedNow,
-  MeasuredMemory,
   measuredVerdict,
+  playsAsWellAs,
   rankVariants,
   startingVariants,
   VariantCapabilities,
@@ -205,10 +206,8 @@ export function otherRangePeer(
 
 /** Knows what this device answers per hls.js level, and keeps hls.js inside the best family. */
 export class HlsVariants {
-  private readonly _memory = new MeasuredMemory();
-  private readonly _capabilities = new VariantCapabilities({
-    measured: (source) => this._memory.find(source),
-  });
+  private _host = new HostState();
+  private _capabilities = new VariantCapabilities(this._host.judgeOptions());
 
   private readonly _answers = new WeakMap<HlsLevel, JudgedVerdicts>();
   /** Levels of this source that stopped here; none is tried twice. */
@@ -218,6 +217,12 @@ export class HlsVariants {
   /** The family was chosen without a measured connection, so one move to a better one is open. */
   private _mayMoveUp = false;
   private _startBitrateLimit: number | undefined;
+
+  /** Shares what playback showed, and what the device is short of, with the player. */
+  setHostState(host: HostState): void {
+    this._host = host;
+    this._capabilities = new VariantCapabilities(host.judgeOptions());
+  }
 
   /** Bits per second; `undefined` keeps the default of the ranking. */
   setStartBitrateLimit(bitsPerSecond: number | undefined): void {
@@ -245,7 +250,7 @@ export class HlsVariants {
 
     this._failed.add(index);
     this._chosen = [];
-    void this._memory.add(source, result);
+    void this._host.memory.add(source, result);
 
     const hasNext = levels.some((other, position) =>
       !this._failed.has(position) && !this.isRefused(other));
@@ -256,6 +261,8 @@ export class HlsVariants {
   }
 
   async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {
+    await this._host.memory.ready();
+
     await Promise.all(levels.map(async (level, index) => {
       const answer = await this._capabilities.ask(toVideoVariant(level, index));
 
@@ -367,12 +374,15 @@ export class HlsVariants {
     bandwidth: number | undefined,
   ): AnsweredVariant[] {
     const ranked = this._ranked(answered, pane);
+    const [best] = ranked;
     const [current] = this._chosen;
     const kept = current && this._isChosenForHdr === pane.hdr
       ? ranked.filter((variant) => isSameFamily(variant, current))
       : [];
+    const [bestKept] = kept;
 
-    if (kept.length > 0)
+    // A busy device can make the whole family too heavy, and then another one is better.
+    if (best && bestKept && playsAsWellAs(bestKept, best))
       return adaptationVariants(kept);
 
     this._mayMoveUp = bandwidth === undefined;

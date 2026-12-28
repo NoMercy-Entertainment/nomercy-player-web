@@ -59,6 +59,7 @@ export const REASON_CODES = {
   ],
   now: [
     'device_hot',
+    'device_busy',
     'power_saving',
     'low_memory',
     'decoders_in_use',
@@ -111,7 +112,12 @@ export type PropertyReason = ReasonsOf<'property'>;
 export type CombinationReason = ReasonsOf<'combination'>;
 export type RestrictionReason = ReasonsOf<'now'>;
 
-const LOAD_REASONS: ReadonlyArray<ReasonCode> = ['device_hot', 'power_saving', 'low_memory'];
+const LOAD_REASONS: ReadonlyArray<ReasonCode> = [
+  'device_hot',
+  'device_busy',
+  'power_saving',
+  'low_memory',
+];
 
 /** `true` for a reason that puts a heavy version last and never takes it away. */
 export function isLoadReason(reason: ReasonCode): boolean {
@@ -159,6 +165,7 @@ export const VERDICT_PROPERTIES = [
   'free_decoders',
   'hdcp',
   'heat',
+  'load',
   'power',
   'memory',
   'surround_setting',

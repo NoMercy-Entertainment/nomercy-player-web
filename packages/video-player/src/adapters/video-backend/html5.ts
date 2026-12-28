@@ -10,6 +10,7 @@ import type {
   AnsweredVariant,
   AudioTrack,
   HdrOnSdrFallback,
+  HostState,
   IStreamSource,
   QualityLevel,
   SubtitleTrack,
@@ -662,6 +663,19 @@ export class Html5VideoBackend
     this._variants.setStartBitrateLimit(bitsPerSecond);
   }
 
+  private _stopHostWatch: (() => void) | undefined;
+
+  setHostState(host: HostState): void {
+    this._stopHostWatch?.();
+    this._variants.setHostState(host);
+
+    this._stopHostWatch = host.onChange(() => {
+      if (this.hls) {
+        void this._prepareLevels(this.hls);
+      }
+    });
+  }
+
   /** The element's own HLS, unless hls.js is preferred and MediaSource lets it run. */
   private _useNativeHls(): boolean {
     return playsNativeHls(this.element, this._preferHlsJs);
@@ -920,6 +934,7 @@ export class Html5VideoBackend
 
   dispose(): void {
     this._warmCache.cancel();
+    this._stopHostWatch?.();
 
     if (this._retryTimer !== undefined) {
       clearTimeout(this._retryTimer);
@@ -1949,7 +1964,7 @@ export class Html5VideoBackend
 
   /**
    * Ask the device about every level of `hls`, then point its automatic choice at
-   * the best ones and emit `levels`. Runs once per hls.js instance.
+   * the best ones and emit `levels`. Runs per hls.js instance, and when the device changes.
    */
   private async _prepareLevels(hls: HlsInstance): Promise<void> {
     this._classifyHdrLevels();

@@ -98,6 +98,7 @@ export const enTranslations: Record<string, string> = {
 
   // What takes an ability away right now
   'core.reason.device_hot': 'The device is too warm for this quality.',
+  'core.reason.device_busy': 'The device is too busy for this quality.',
   'core.reason.power_saving': 'Power saving is on.',
   'core.reason.low_memory': 'The device is low on memory.',
   'core.reason.decoders_in_use': 'Another app uses the video decoder.',

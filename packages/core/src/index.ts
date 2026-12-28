@@ -136,7 +136,7 @@ export { browserDisplayRangeProbe, detectDisplayHdr } from './adapters/quality/d
 export type { DisplayRangeProbe } from './adapters/quality/display-range';
 export { hdrAbrCeiling, hdrDecision, isHdrUnplayable } from './adapters/quality/hdr-policy';
 export type { HdrDecision, HdrOnSdrFallback } from './adapters/quality/hdr-policy';
-export { MeasuredMemory } from './adapters/quality/measured-memory';
+export { HostState } from './adapters/quality/host-state';
 export type { MeasuredMemoryOptions } from './adapters/quality/measured-memory';
 export type { NamedVerdicts, PlaybackCapabilities } from './adapters/quality/playback-capabilities';
 export { browserMediaSupportProbe, browserPlaybackHost } from './adapters/quality/playback-host';

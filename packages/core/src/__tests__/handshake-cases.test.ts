@@ -392,7 +392,7 @@ const withOffer = shared.filter(({ offer }) => offer !== null);
 describe('the shared handshake cases', () => {
   it('belong to the contract this engine speaks', () => {
     expect([schema.$defs.offer.properties.contract.const, cases.cases.length])
-      .toEqual([HANDSHAKE_CONTRACT, 41]);
+      .toEqual([HANDSHAKE_CONTRACT, 42]);
   });
 
   it('name the same reasons as the engine', () => {

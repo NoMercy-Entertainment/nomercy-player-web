@@ -47,6 +47,7 @@ import {
   composeMixins,
   EventEmitter,
   GaplessTransitionStrategy,
+  HostState,
   normalizeLanguage,
   NotImplementedError,
   playerCoreMethods,
@@ -222,6 +223,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   // so class methods can access them without casts.
   private declare _phase: string;
   private declare _sourceJudge: SourceJudge;
+  /** Made with the first backend, because the storage comes with `setup`. */
+  private _hostState: HostState | undefined;
   private declare _playState: string;
 
   // The methods composed from `playerCoreMethods` are typed by
@@ -252,6 +255,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
         document.createElement('video'),
         this.options?.preferHlsJs ?? false,
       )),
+      measured: (source) => this._hostState?.memory.find(source),
+      restrictions: () => this._hostState?.judgeOptions().restrictions() ?? [],
     });
 
     this.registerTitleTokens({
@@ -632,6 +637,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     instance.setLiveSync?.(this.options?.liveSync ?? {});
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
     instance.setStartBitrateLimit?.(this.options?.startBitrateLimit);
+
+    this._hostState ??= new HostState(this.options?.storage
+      ? { storage: this.options.storage }
+      : {});
+
+    instance.setHostState?.(this._hostState);
     instance.setStandbyDecoder?.(this.options?.standbyDecoder ?? false);
 
     // Mount the ResizeObserver that keeps videoRect() fresh. Done here so

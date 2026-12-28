@@ -408,6 +408,9 @@ const NOT_ASKED_YET = [
   'output_resampled',
 ] as const satisfies ReasonCode[];
 
+/** Told while playing and not by a question: processor-load.test.ts. */
+const TOLD_WHILE_PLAYING = ['device_busy'] as const satisfies ReasonCode[];
+
 /** No browser tells this, or only a newer contract sends it. */
 const NEVER_IN_A_BROWSER = [
   'device_hot',
@@ -442,7 +445,12 @@ describe('a browser gives each reason only to the source it is true for', () => 
   });
 
   it('and every reason of a verdict is tried here or named as not given', () => {
-    const named = [...Object.keys(GIVEN), ...NOT_ASKED_YET, ...NEVER_IN_A_BROWSER];
+    const named = [
+      ...Object.keys(GIVEN),
+      ...NOT_ASKED_YET,
+      ...TOLD_WHILE_PLAYING,
+      ...NEVER_IN_A_BROWSER,
+    ];
     const ofVerdicts = Object.entries(REASON_CODES).flatMap(([kind, codes]) =>
       kind === 'fault'
         ? []

@@ -8,6 +8,7 @@
 
 import type { AnsweredVariant } from './variant-ranking';
 import type { Part, Verdict, Verdicts } from './verdicts';
+import { isLoadReason } from './verdicts';
 
 /** The source that plays now, with a verdict for every part it has. */
 export interface SourceChosen {
@@ -52,12 +53,15 @@ export function refusalOf(verdicts: Verdicts): Pick<SourceRefused, 'part' | 'ver
 }
 
 /**
- * Why automatic quality left `from` for `to`: the line or the screen. `undefined` when
- * neither explains it, for example after a smaller picture box: a guess is no reason.
+ * Why automatic quality left `from` for `to`: a short load, the line or the screen. `undefined`
+ * when none explains it, for example after a smaller picture box: a guess is no reason.
  */
 export function switchReason(from: AnsweredVariant, to: AnsweredVariant): Verdict | undefined {
-  const { line: oldLine, screen: oldScreen } = from.answer.verdicts;
+  const { video_decoder: oldPicture, line: oldLine, screen: oldScreen } = from.answer.verdicts;
   const { line: newLine, screen: newScreen } = to.answer.verdicts;
+
+  if (oldPicture && isLoadReason(oldPicture.reason))
+    return oldPicture;
 
   if (oldLine?.answer === 'no' && to.bitrate < from.bitrate)
     return oldLine;

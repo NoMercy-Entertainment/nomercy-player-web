@@ -11,6 +11,7 @@ import type {
   SourceRefused,
   SourceSwitched,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { HostState } from '@nomercy-entertainment/nomercy-player-core';
 import shared from '@nomercy-entertainment/test-support/variant-ranking.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
@@ -716,6 +717,66 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
     play(hls, 1);
 
     expect(switches).toEqual([]);
+  });
+
+  describe('while other work keeps the processor busy', () => {
+    let tell: (state: 'nominal' | 'critical') => void;
+    let stopWatching: ReturnType<typeof vi.fn>;
+
+    async function keepBusy(): Promise<void> {
+      vi.useFakeTimers();
+      tell('critical');
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+    }
+
+    beforeEach(() => {
+      stopWatching = vi.fn();
+
+      vi.stubGlobal('PressureObserver', class {
+        observe = (): Promise<void> => Promise.resolve();
+        disconnect = stopWatching;
+
+        constructor(listener: (records: Array<{ state: string }>) => void) {
+          tell = (state) => listener([{ state }]);
+        }
+      });
+
+      backend.setHostState(new HostState());
+      resize(3840, 2160);
+    });
+
+    it('goes down to a picture that is light enough, and says why', async () => {
+      const hls = await start(['h264-1080', 'h264-2160']);
+
+      hls.bandwidthEstimate = FAST;
+      play(hls, 1);
+      const before = hls.autoLevelCapping;
+
+      await keepBusy();
+      play(hls, 0);
+
+      expect([before, hls.autoLevelCapping, switches.map(({ because }) => because.reason)])
+        .toEqual([-1, 0, ['device_busy']]);
+    });
+
+    it('takes a lighter version in another codec when its own codec has none', async () => {
+      backend.setStartBitrateLimit(50_000_000);
+      const hls = await start(['h264-1080', 'hevc-2160']);
+
+      hls.bandwidthEstimate = FAST;
+      hls.loadLevel = 1;
+      play(hls, 1);
+      await keepBusy();
+
+      expect([hls.startLevel, hls.nextAutoLevel]).toEqual([1, 0]);
+    });
+
+    it('stops asking the browser when the player goes away', () => {
+      backend.dispose();
+
+      expect(stopWatching).toHaveBeenCalledOnce();
+    });
   });
 
   describe('after a second decode error', () => {
