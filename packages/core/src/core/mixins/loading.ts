@@ -11,7 +11,6 @@ import type { Internals } from '../state';
 import type { ItemWithTracks } from './sidecar-util';
 import {
   makePlayerErrorEvent,
-  MediaFormatError,
   mediaFormatError,
   PlayerError,
   resourceError,
@@ -20,6 +19,7 @@ import {
 
 import { AudioTrackState } from '../../types';
 import { authFetch } from '../auth-fetch';
+import { emitItemFailed, reportItemFailed } from '../item-failure';
 import { PlayState } from '../state';
 import { hasTracksField } from './sidecar-util';
 
@@ -52,34 +52,6 @@ const RESUMABLE_PHASES_FOR_ERROR = ['ready', 'playing', 'paused', 'ended'] as co
 
 // Loads whose caller reports the failure itself, after its own retries.
 export const callerReportedLoads = new WeakSet<LoadOptions>();
-
-/** Emit `itemFailed` for `item`; a cause that is no `PlayerError` is wrapped in one. */
-export function emitItemFailed(self: Internals, item: BasePlaylistItem, cause: unknown): void {
-  const mediaErrorCode = (cause as { code?: unknown } | null)?.code;
-  const detail = (cause as { message?: unknown } | null)?.message;
-  const error = cause instanceof PlayerError
-    ? cause
-    : new MediaFormatError({
-        code: 'core:media/load-failed',
-        severity: 'error',
-        scope: { kind: 'core' },
-        message: `core:media/load-failed: ${typeof detail === 'string' && detail !== ''
-          ? detail
-          : 'The media failed to load.'}`,
-        cause,
-        context: {
-          id: item.id,
-          ...(typeof mediaErrorCode === 'number'
-            ? { mediaErrorCode }
-            : {}),
-        },
-      });
-
-  self.emit('itemFailed', {
-    item,
-    error,
-  });
-}
 
 export const loadingMethods = {
   /**
@@ -395,11 +367,22 @@ export const loadingMethods = {
 
       // A load a newer one replaced is no failed start of its item.
       if (reportsFailure && isLatest()) {
-        emitItemFailed(this, item2, err);
+        await reportItemFailed(this, item2, err, isLatest);
       }
 
       throw err;
     }
+  },
+
+  /** @internal */
+  _itemStopped(this: Internals, cause: unknown): void {
+    const item = this._queueList.current();
+    const epoch = this._loadEpoch;
+
+    if (!item || this._mediaIsStale()) return;
+
+    void reportItemFailed(this, item, cause, () =>
+      this._loadEpoch === epoch);
   },
 
   /**

@@ -390,6 +390,8 @@ export type {
   Severity,
 } from './errors';
 
+export { reasonOfStatus } from './errors/reason';
+
 // i18n — default English bundle + Dutch bundle (audit I7)
 export { defaultTranslations, enTranslations } from './i18n/en';
 export { nlTranslations } from './i18n/nl';

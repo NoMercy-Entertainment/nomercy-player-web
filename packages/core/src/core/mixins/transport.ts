@@ -10,8 +10,9 @@ import type { ActionOptions, BasePlaylistItem, LoadOptions } from '../../types';
 
 import type { Internals } from '../state';
 import { makePlayerErrorEvent, PlayerError } from '../../errors';
+import { reportItemFailed } from '../item-failure';
 import { PlayState, RepeatState } from '../state';
-import { callerReportedLoads, emitItemFailed } from './loading';
+import { callerReportedLoads } from './loading';
 
 /**
  * The transport mixin's slice of player state — composed into `PlayerCoreState`.
@@ -112,7 +113,10 @@ async function _loadWithAuthRetry(
       }
     }
   } catch (err) {
-    emitItemFailed(self, item, err);
+    const epoch = self._loadEpoch;
+
+    await reportItemFailed(self, item, err, () =>
+      self._loadEpoch === epoch);
 
     throw err;
   }

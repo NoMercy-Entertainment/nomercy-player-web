@@ -12,6 +12,7 @@
  * missing file or a server error.
  */
 
+import type { IFetch } from '../adapters/fetch/IFetch';
 import type { BasePlaylistItem } from '../types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -68,13 +69,20 @@ function streamFailure(code: string, status?: number): PlayerError {
   });
 }
 
+async function answerFound(): Promise<Response> {
+  return new Response(null, { status: 200 });
+}
+
 /** A player whose backend runs `outcome` for every load, keyed by item id. */
-function setup(outcome: (id: string) => Promise<void>): { player: MockPlayer; failed: ItemFailed[] } {
+function setup(
+  outcome: (id: string) => Promise<void>,
+  fetch: IFetch = answerFound,
+): { player: MockPlayer; failed: ItemFailed[] } {
   const div = document.createElement('div');
 
   div.id = 'item-failed-mock';
   document.body.appendChild(div);
-  const player = new MockPlayer('item-failed-mock').setup({});
+  const player = new MockPlayer('item-failed-mock').setup({ fetch });
 
   (player as unknown as { backend: () => unknown }).backend = (): unknown => ({
     load: (url: string): Promise<void> => outcome(url.slice(url.lastIndexOf('/') + 1, url.lastIndexOf('.'))),
@@ -124,6 +132,69 @@ describe('itemFailed', () => {
     expect(failed[0]!.error.message).toContain('Format error');
     expect(failed[0]!.error.cause).toBe(mediaError);
     expect(failed[0]!.error.context).toMatchObject({ mediaErrorCode: 4 });
+  });
+
+  describe('for a file the browser refused', () => {
+    const REFUSED = {
+      code: 4,
+      message: 'MEDIA_ELEMENT_ERROR: Format error',
+    } as const;
+
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('asks the server for the file without loading it, and gives the reason', async () => {
+      const asked: Array<[string, string | undefined]> = [];
+      const { player, failed } = setup(async () => { throw REFUSED; }, async (url, options) => {
+        asked.push([url, options?.method]);
+
+        return new Response(null, { status: 404 });
+      });
+
+      await player.ready();
+      await player.load(ITEMS[0]!).catch(() => {});
+
+      expect([asked, failed.map(({ error }) => error.reason)]).toEqual([
+        [['https://media.example/a.m3u8', 'HEAD']],
+        ['source_missing'],
+      ]);
+    });
+
+    it('waits five seconds for an answer, and not longer', async () => {
+      vi.useFakeTimers();
+      const { player, failed } = setup(async () => { throw REFUSED; }, (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options?.signal?.addEventListener('abort', () =>
+            reject(new Error('stopped')));
+        }));
+
+      await player.ready();
+      player.load(ITEMS[0]!).catch(() => {});
+      await vi.advanceTimersByTimeAsync(4_999);
+      const before = failed.length;
+
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect([before, failed.map(({ error }) => error.reason)]).toEqual([0, ['unexplained_error']]);
+    });
+
+    it('stays silent when a newer load started while it asked', async () => {
+      let answer: ((response: Response) => void) | undefined;
+      const { player, failed } = setup(async (id) => {
+        if (id === 'a')
+          throw REFUSED;
+      }, () =>
+        new Promise((resolve) => { answer = resolve; }));
+
+      await player.ready();
+      const first = player.load(ITEMS[0]!).catch(() => {});
+
+      await vi.waitUntil(() => answer);
+      await player.load(ITEMS[1]!);
+      answer?.(new Response(null, { status: 404 }));
+      await first;
+
+      expect(failed).toEqual([]);
+    });
   });
 
   it('fires for an item without a URL', async () => {

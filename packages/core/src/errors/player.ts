@@ -6,8 +6,10 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { ReasonCode } from '../adapters/quality/verdicts';
 import type { ErrorScope } from './code';
 import type { Severity } from './severity';
+import { reasonOfError } from './reason';
 
 export interface PlayerErrorInit {
   code: string;
@@ -32,6 +34,8 @@ export interface PlayerErrorInit {
    * never "an error has occurred".
    */
   suggestion?: string;
+  /** Left out, it follows from the code or the HTTP status when one of those proves it. */
+  reason?: ReasonCode;
 }
 
 /**
@@ -52,6 +56,8 @@ export class PlayerError extends Error {
   override readonly cause?: unknown;
   readonly context?: Record<string, unknown>;
   readonly suggestion?: string;
+  /** Why playback failed; `reasonTextKey` gives the text for it. */
+  readonly reason?: ReasonCode;
 
   constructor(init: PlayerErrorInit) {
     super(init.message ?? init.code);
@@ -71,6 +77,12 @@ export class PlayerError extends Error {
 
     if (init.suggestion !== undefined) {
       this.suggestion = init.suggestion;
+    }
+
+    const reason = init.reason ?? reasonOfError(init.code, init.context);
+
+    if (reason !== undefined) {
+      this.reason = reason;
     }
   }
 

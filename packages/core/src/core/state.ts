@@ -284,6 +284,7 @@ export interface MixinSurface {
 
   // loadingMethods (see mixins/loading.ts) — mounted-media identity
   _mediaIsStale(): boolean;
+  _itemStopped(cause: unknown): void;
 
   // authMethods (see mixins/auth.ts) — full URL resolution pipeline
   resolveUrl(url: string, category?: UrlCategory): Promise<ResolvedUrl>;
