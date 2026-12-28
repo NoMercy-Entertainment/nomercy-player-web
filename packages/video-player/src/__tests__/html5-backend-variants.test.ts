@@ -69,6 +69,7 @@ vi.mock('hls.js', () => {
       MANIFEST_PARSED: 'manifestParsed',
       ERROR: 'error',
       FRAG_LOADED: 'fragLoaded',
+      FRAG_BUFFERED: 'fragBuffered',
       LEVEL_SWITCHED: 'levelSwitched',
       FRAG_CHANGED: 'fragChanged',
       BUFFER_APPENDED: 'bufferAppended',
@@ -300,6 +301,75 @@ describe('Html5VideoBackend starts on the best variant this device plays', () =>
     const hls = await start(EVERY_CODEC);
 
     expect([hls.startLevel, hls.loadedFrom]).toEqual([-1, [-1]]);
+  });
+});
+
+describe('Html5VideoBackend starts safely on a connection nobody measured', () => {
+  /** On an HDR screen: SDR in two sizes, and one HDR variant of 28 Mbps. */
+  const ONE_LARGE_HDR = ['h264-360', 'h264-1080', 'hevc-hdr10-2160'] as const satisfies string[];
+
+  async function startUnmeasured(): Promise<FakeHls> {
+    screenIsHdr = true;
+    flipScreen();
+    const hls = await start(ONE_LARGE_HDR);
+
+    hls.loadLevel = hls.startLevel;
+
+    return hls;
+  }
+
+  it('starts on the small SDR variant and not on the large HDR one', async () => {
+    const hls = await startUnmeasured();
+
+    expect([hls.startLevel, hls.autoLevelCapping]).toEqual([0, 1]);
+  });
+
+  it('starts on the large HDR variant when the app allows that bitrate', async () => {
+    backend.setStartBitrateLimit(30_000_000);
+    const hls = await startUnmeasured();
+
+    expect(hls.startLevel).toBe(2);
+  });
+
+  it('moves to HDR for the next fragment once the connection has room', async () => {
+    const hls = await startUnmeasured();
+
+    hls.bandwidthEstimate = 50_000_000;
+    hls.fire('fragBuffered');
+
+    // nextLevel and loadLevel stay as they are: writing those flushes or aborts what is loading.
+    expect([hls.nextAutoLevel, hls.autoLevelCapping, hls.nextLevel, hls.loadLevel])
+      .toEqual([2, -1, -1, 0]);
+  });
+
+  it('stays in SDR while the connection carries HDR without room to spare', async () => {
+    const hls = await startUnmeasured();
+
+    hls.bandwidthEstimate = 30_000_000;
+    hls.fire('fragBuffered');
+
+    expect([hls.nextAutoLevel, hls.autoLevelCapping]).toEqual([-1, 1]);
+  });
+
+  it('moves one time only', async () => {
+    const hls = await startUnmeasured();
+
+    hls.bandwidthEstimate = 50_000_000;
+    hls.fire('fragBuffered');
+    hls.nextAutoLevel = -1;
+    hls.fire('fragBuffered');
+
+    expect(hls.nextAutoLevel).toBe(-1);
+  });
+
+  it('leaves a level the viewer picked alone', async () => {
+    const hls = await startUnmeasured();
+
+    hls.autoLevelEnabled = false;
+    hls.bandwidthEstimate = 50_000_000;
+    hls.fire('fragBuffered');
+
+    expect([hls.nextAutoLevel, hls.autoLevelCapping]).toEqual([-1, 1]);
   });
 });
 

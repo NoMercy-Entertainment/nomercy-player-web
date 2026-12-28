@@ -54,6 +54,7 @@
     ],
     "sdr-with-one-hdr": ["h264-360", "h264-1080", "hevc-hdr10-2160"],
     "only-hdr": ["hevc-hdr10-1080", "hevc-hdr10-2160"],
+    "only-large": ["h264-1080", "hevc-hdr10-2160", "av1-hdr10-1080"],
     "only-av1": ["av1-360", "av1-1080"],
     "av1-goes-larger": ["h264-360", "h264-1080", "av1-360", "av1-1080", "av1-1440"],
     "sdr-with-small-hdr": ["h264-360", "h264-1080", "av1-hdr10-360", "av1-hdr10-1080"],
@@ -157,12 +158,20 @@
     { "name": "a connection under the smallest AV1 starts in HEVC", "device": "computer-sdr", "ladder": "every-codec", "pane": [2560, 1440], "measured": {}, "bandwidth": 1200000, "startsIn": ["hevc-1440", "hevc-1080", "hevc-360"] },
     { "name": "a connection under every AV1 and HEVC starts in H.264", "device": "computer-sdr", "ladder": "every-codec", "pane": [2560, 1440], "measured": {}, "bandwidth": 1000000, "startsIn": ["h264-1440", "h264-1080", "h264-360"] },
     { "name": "a connection under the only HDR variant starts in SDR", "device": "phone-hdr", "ladder": "sdr-with-one-hdr", "pane": [1080, 608], "measured": {}, "bandwidth": 5000000, "startsIn": ["h264-1080", "h264-360"] },
-    { "name": "a guessed bandwidth does not move the start", "device": "phone-hdr", "ladder": "sdr-with-one-hdr", "pane": [1080, 608], "measured": {}, "bandwidth": null, "startsIn": ["hevc-hdr10-2160"] },
+    { "name": "an unmeasured connection does not start on a 28 Mbps HDR variant", "device": "phone-hdr", "ladder": "sdr-with-one-hdr", "pane": [1080, 608], "measured": {}, "bandwidth": null, "startsIn": ["h264-1080", "h264-360"] },
+    { "name": "an unmeasured connection starts in HDR when its smallest variant is small", "device": "phone-hdr", "ladder": "sdr-with-small-hdr", "pane": [1080, 608], "measured": {}, "bandwidth": null, "startsIn": ["av1-hdr10-1080", "av1-hdr10-360"] },
+    { "name": "an unmeasured connection takes the smallest family when none is small", "device": "phone-hdr", "ladder": "only-large", "pane": [3840, 2160], "measured": {}, "bandwidth": null, "startsIn": ["h264-1080"] },
     { "name": "a connection that carries nothing starts in the family with the smallest variant", "device": "computer-sdr", "ladder": "every-codec", "pane": [2560, 1440], "measured": {}, "bandwidth": 100000, "startsIn": ["h264-1440", "h264-1080", "h264-360"] },
     { "name": "a connection that carries nothing still never trades sound for silence", "device": "computer-sdr", "ladder": "small-dolby", "pane": [1920, 1080], "measured": {}, "bandwidth": 100000, "startsIn": ["h264-1080"] },
     { "name": "a connection that carries nothing still never puts HDR on an SDR screen", "device": "computer-sdr", "ladder": "small-hdr", "pane": [1920, 1080], "measured": {}, "bandwidth": 100000, "startsIn": ["h264-1080"] },
     { "name": "a slow connection never trades sound for silence", "device": "computer-sdr", "ladder": "small-dolby", "pane": [1920, 1080], "measured": {}, "bandwidth": 2000000, "startsIn": ["h264-1080"] },
     { "name": "a slow connection never puts HDR on an SDR screen", "device": "computer-sdr", "ladder": "small-hdr", "pane": [1920, 1080], "measured": {}, "bandwidth": 2000000, "startsIn": ["h264-1080"] },
     { "name": "a slow connection never starts in a refused family", "device": "phone-no-av1", "ladder": "refused-is-small", "pane": [1206, 678], "measured": {}, "bandwidth": 2000000, "startsIn": ["h264-1080"] }
+  ],
+  "measuredWhilePlaying": [
+    { "name": "a fast connection moves from SDR to HDR", "device": "phone-hdr", "ladder": "sdr-with-one-hdr", "pane": [1080, 608], "measured": {}, "playing": "h264-360", "bandwidth": 50000000, "movesTo": ["hevc-hdr10-2160"] },
+    { "name": "a connection that only just carries HDR stays in SDR", "device": "phone-hdr", "ladder": "sdr-with-one-hdr", "pane": [1080, 608], "measured": {}, "playing": "h264-360", "bandwidth": 30000000, "movesTo": [] },
+    { "name": "the best family has nowhere to move", "device": "phone-hdr", "ladder": "sdr-with-small-hdr", "pane": [1080, 608], "measured": {}, "playing": "av1-hdr10-360", "bandwidth": 50000000, "movesTo": [] },
+    { "name": "a fast connection never moves an SDR screen to HDR", "device": "computer-sdr", "ladder": "sdr-with-one-hdr", "pane": [3840, 2160], "measured": {}, "playing": "h264-360", "bandwidth": 50000000, "movesTo": [] }
   ]
 }

@@ -150,26 +150,53 @@ function lowestBitrate(variants: ReadonlyArray<VideoVariant>): number {
   return Math.min(...variants.map((variant) => variant.bitrate));
 }
 
+/** In bits per second. hls.js trusts no unmeasured connection above 5 Mbps either. */
+export const DEFAULT_START_BITRATE_LIMIT = 5_000_000;
+
+/** Share of a measured connection a better family may use; hls.js moves up at the same 0.7. */
+export const BANDWIDTH_SHARE_TO_MOVE_UP = 0.7;
+
+/** The families that may play here, best first. */
+function startableFamilies(ranked: ReadonlyArray<AnsweredVariant>): AnsweredVariant[][] {
+  const [best] = ranked;
+
+  return best
+    ? familiesOf(ranked.filter((variant) => canStandInFor(variant, best)))
+    : [];
+}
+
+function fits(family: ReadonlyArray<AnsweredVariant>, bandwidth: number): boolean {
+  return lowestBitrate(family) <= bandwidth;
+}
+
 /**
- * The best family with a variant that fits `measuredBandwidth`, in bits per second, or the
- * family with the smallest variant when nothing fits. Without a measurement, the best family.
+ * The best family with a variant that fits `bandwidth`, in bits per second, or the family
+ * with the smallest variant when nothing fits. Leave `bandwidth` out when it is not measured.
  */
 export function startingVariants(
   ranked: ReadonlyArray<AnsweredVariant>,
-  measuredBandwidth?: number,
+  bandwidth: number = DEFAULT_START_BITRATE_LIMIT,
 ): AnsweredVariant[] {
-  const [best] = ranked;
+  const families = startableFamilies(ranked);
+  const [smallest = []] = [...families].sort((first, second) =>
+    lowestBitrate(first) - lowestBitrate(second));
 
-  if (!best || measuredBandwidth === undefined)
-    return adaptationVariants(ranked);
+  return families.find((family) => fits(family, bandwidth)) ?? smallest;
+}
 
-  const families = familiesOf(ranked.filter((variant) => canStandInFor(variant, best)));
-  const fitting = families.find((family) => lowestBitrate(family) <= measuredBandwidth);
+/** The best family above `current` that a measured connection carries easily; empty without one. */
+export function betterVariants(
+  ranked: ReadonlyArray<AnsweredVariant>,
+  current: VideoVariant,
+  measuredBandwidth: number,
+): AnsweredVariant[] {
+  const families = startableFamilies(ranked);
+  const currentRank = families.findIndex((family) =>
+    family.some((variant) => isSameFamily(variant, current)));
 
-  return fitting ?? families.reduce((smallest, family) =>
-    lowestBitrate(family) < lowestBitrate(smallest)
-      ? family
-      : smallest);
+  return families
+    .slice(0, Math.max(currentRank, 0))
+    .find((family) => fits(family, measuredBandwidth * BANDWIDTH_SHARE_TO_MOVE_UP)) ?? [];
 }
 
 /** The variants that bandwidth may move between: the best one and its smaller family. */

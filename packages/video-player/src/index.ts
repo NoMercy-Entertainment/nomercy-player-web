@@ -619,6 +619,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     instance.setHdrOnSdrFallback?.(this.options?.hdrOnSdr ?? 'play');
     instance.setLiveSync?.(this.options?.liveSync ?? {});
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
+    instance.setStartBitrateLimit?.(this.options?.startBitrateLimit);
     instance.setStandbyDecoder?.(this.options?.standbyDecoder ?? false);
 
     // Mount the ResizeObserver that keeps videoRect() fresh. Done here so

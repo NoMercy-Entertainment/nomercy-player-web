@@ -17,6 +17,8 @@ import type { AbrController } from 'hls.js';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import {
   adaptationVariants,
+  BANDWIDTH_SHARE_TO_MOVE_UP,
+  betterVariants,
   isSameFamily,
   rankVariants,
   startingVariants,
@@ -161,10 +163,19 @@ export class HlsVariants {
   private readonly _answers = new WeakMap<HlsLevel, VariantAnswer>();
   private _chosen: AnsweredVariant[] = [];
   private _isChosenForHdr = false;
+  /** The family was chosen without a measured connection, so one move to a better one is open. */
+  private _mayMoveUp = false;
+  private _startBitrateLimit: number | undefined;
+
+  /** Bits per second; `undefined` keeps the default of the ranking. */
+  setStartBitrateLimit(bitsPerSecond: number | undefined): void {
+    this._startBitrateLimit = bitsPerSecond;
+  }
 
   /** A new source chooses its family again. */
   reset(): void {
     this._chosen = [];
+    this._mayMoveUp = false;
   }
 
   async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {
@@ -184,10 +195,7 @@ export class HlsVariants {
    * until the screen changes. `false` when the browser could answer nothing.
    */
   steer(hls: HlsLevelChoice, pane: VariantPane, bandwidth: number | undefined): boolean {
-    const answered = hls.levels.map((level, index) => ({
-      ...toVideoVariant(level, index),
-      answer: this._answers.get(level) ?? NO_ANSWER,
-    }));
+    const answered = this._answered(hls.levels);
 
     if (answered.every(isUnanswered))
       return false;
@@ -199,11 +207,31 @@ export class HlsVariants {
     if (!best)
       return false;
 
-    this._markLevels(hls.levels);
-    hls.autoLevelCapping = cappingFor(hls.levels, best);
+    this._limitTo(hls, best);
     this._leaveOtherFamily(hls, answered[hls.loadLevel], best);
 
     return true;
+  }
+
+  /** Moves one time to a better family, from the next fragment on: no flush, unlike `nextLevel`. */
+  moveUp(hls: HlsLevelChoice, pane: VariantPane): void {
+    const [current] = this._chosen;
+    const bandwidth = measuredBandwidth(hls);
+    const isOpen = this._mayMoveUp && hls.autoLevelEnabled !== false;
+
+    if (!isOpen || !current || !bandwidth) return;
+
+    const ranked = rankVariants(this._answered(hls.levels), pane);
+    const better = betterVariants(ranked, current, bandwidth);
+    const [best] = better;
+    const next = fittingVariant(better, bandwidth * BANDWIDTH_SHARE_TO_MOVE_UP);
+
+    if (!best || !next) return;
+
+    this._mayMoveUp = false;
+    this._chosen = better;
+    this._limitTo(hls, best);
+    hls.nextAutoLevel = next.index;
   }
 
   /** The level to start on; `undefined` leaves it to hls.js. */
@@ -225,6 +253,19 @@ export class HlsVariants {
     return fittingVariant(working, bandwidth)?.index ?? level;
   }
 
+  private _answered(levels: ReadonlyArray<HlsLevel>): AnsweredVariant[] {
+    return levels.map((level, index) => ({
+      ...toVideoVariant(level, index),
+      answer: this._answers.get(level) ?? NO_ANSWER,
+    }));
+  }
+
+  /** Keeps the automatic choice of hls.js inside the chosen family, up to `best`. */
+  private _limitTo(hls: HlsLevelChoice, best: AnsweredVariant): void {
+    this._markLevels(hls.levels);
+    hls.autoLevelCapping = cappingFor(hls.levels, best);
+  }
+
   private _isChosen(index: number): boolean {
     return this._chosen.some((variant) => variant.index === index);
   }
@@ -240,9 +281,12 @@ export class HlsVariants {
       ? ranked.filter((variant) => isSameFamily(variant, current))
       : [];
 
-    return kept.length > 0
-      ? adaptationVariants(kept)
-      : startingVariants(ranked, bandwidth);
+    if (kept.length > 0)
+      return adaptationVariants(kept);
+
+    this._mayMoveUp = bandwidth === undefined;
+
+    return startingVariants(ranked, bandwidth ?? this._startBitrateLimit);
   }
 
   private _markLevels(levels: ReadonlyArray<HlsLevel>): void {

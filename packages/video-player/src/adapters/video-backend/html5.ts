@@ -12,6 +12,7 @@ import type {
   IStreamSource,
   QualityLevel,
   SubtitleTrack,
+  VariantPane,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AbrController } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
@@ -86,7 +87,7 @@ interface HlsConstructor {
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: Record<
-    'ERROR' | 'FRAG_LOADED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
+    'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
     'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
     string
   >;
@@ -555,6 +556,11 @@ export class Html5VideoBackend
       }
     });
 
+    // hls.js adds its bandwidth sample on this event, before this listener runs.
+    hlsInstance.on(Hls.Events.FRAG_BUFFERED, () => {
+      this._variants.moveUp(hlsInstance, this._screen());
+    });
+
     hlsInstance.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
       const live = Boolean(data?.details?.live);
 
@@ -612,6 +618,10 @@ export class Html5VideoBackend
 
   setPreferHlsJs(prefer: boolean): void {
     this._preferHlsJs = prefer;
+  }
+
+  setStartBitrateLimit(bitsPerSecond: number | undefined): void {
+    this._variants.setStartBitrateLimit(bitsPerSecond);
   }
 
   /** The element's own HLS, unless hls.js is preferred and MediaSource lets it run. */
@@ -1986,13 +1996,9 @@ export class Html5VideoBackend
     // HDR→SDR tone-map during decode — a platform fact, not unfinished work.
     const backendCanToneMap = false;
     const decision = hdrDecision(levels, displayHdr, backendCanToneMap, this._hdrOnSdrFallback ?? 'play');
-    const screen = {
-      ...pane,
-      hdr: displayHdr,
-    };
 
     if (decision.kind !== 'refuse' &&
-      this._variants.steer(this.hls, screen, this._bandwidth())) {
+      this._variants.steer(this.hls, this._screen(), this._bandwidth())) {
       this._emitLevels();
 
       return;
@@ -2065,6 +2071,13 @@ export class Html5VideoBackend
     // Re-emit the level list so overlay plugins can update their menus
     // to show or hide HDR variants without waiting for the next user action.
     this._emitLevels();
+  }
+
+  private _screen(): VariantPane {
+    return {
+      ...panePixels(this.element),
+      hdr: this._displayHdr,
+    };
   }
 
   /** Called by the matchMedia listener when the display's HDR capability changes. */

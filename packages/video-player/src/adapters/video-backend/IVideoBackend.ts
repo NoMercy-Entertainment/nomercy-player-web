@@ -213,6 +213,9 @@ export interface IVideoBackend {
   /** Use hls.js over the element's native HLS when it is supported. `NMVideoPlayer` pushes `options.preferHlsJs` here before the first load; backends with one HLS path omit it. */
   setPreferHlsJs?(prefer: boolean): void;
 
+  /** `NMVideoPlayer` pushes `options.startBitrateLimit` here before the first load; `undefined` keeps the default. Backends that choose no variants omit it. */
+  setStartBitrateLimit?(bitsPerSecond: number | undefined): void;
+
   /** Fetch the manifests and first `segments` segments of `url` into memory for the next `load(url)`. Optional; a repeat call for the same URL is a no-op. */
   warm?(url: string, opts?: { segments?: number }): Promise<void>;
 

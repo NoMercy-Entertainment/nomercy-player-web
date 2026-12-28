@@ -148,6 +148,9 @@ export type {
 
 export {
   adaptationVariants,
+  BANDWIDTH_SHARE_TO_MOVE_UP,
+  betterVariants,
+  DEFAULT_START_BITRATE_LIMIT,
   isSameFamily,
   playsAsWellAs,
   rankVariants,

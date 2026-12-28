@@ -300,6 +300,10 @@ export class CastBackend implements IVideoBackend {
     this.inner.setPreferHlsJs?.(prefer);
   }
 
+  setStartBitrateLimit(bitsPerSecond: number | undefined): void {
+    this.inner.setStartBitrateLimit?.(bitsPerSecond);
+  }
+
   async warm(url: string, opts?: { segments?: number }): Promise<void> {
     if (!this.remote) {
       await this.inner.warm?.(url, opts);

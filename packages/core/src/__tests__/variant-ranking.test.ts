@@ -17,6 +17,7 @@ import { describe, expect, it } from 'vitest';
 import { VariantCapabilities } from '../adapters/quality/variant-capabilities';
 import {
   adaptationVariants,
+  betterVariants,
   rankVariants,
   startingVariants,
 } from '../adapters/quality/variant-ranking';
@@ -169,6 +170,18 @@ describe('startingVariants picks the family this connection carries', () => {
     const starting = startingVariants(await rank(shape), shape.bandwidth ?? undefined);
 
     expect(labels(starting)).toEqual(shape.startsIn);
+  });
+});
+
+describe('betterVariants moves up when the measured connection has room', () => {
+  it.each(shared.measuredWhilePlaying)('$name', async (shape) => {
+    const better = betterVariants(
+      await rank(shape),
+      variantNamed(shape.playing, 0),
+      shape.bandwidth,
+    );
+
+    expect(labels(better)).toEqual(shape.movesTo);
   });
 });
 
