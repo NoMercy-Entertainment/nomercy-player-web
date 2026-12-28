@@ -87,6 +87,19 @@ interface HlsSubtitleTrack {
   url?: string;
 }
 
+interface BackendLoadOptions {
+  preload?: HtmlPreloadMode;
+  startTime?: number;
+}
+
+/** What the viewer had when a level stopped; the next one starts with it. */
+interface LevelSwitch {
+  seconds: number;
+  isPlaying: boolean;
+  audioTrack: number;
+  subtitleTrack: number;
+}
+
 interface HlsConstructor {
   new(config?: Record<string, unknown>): HlsInstance;
   isSupported?(): boolean;
@@ -318,7 +331,14 @@ export class Html5VideoBackend
    */
   readonly canStartAt: boolean = true;
 
-  async load(url: string, opts?: { preload?: HtmlPreloadMode; startTime?: number }): Promise<void> {
+  load(url: string, opts?: BackendLoadOptions): Promise<void> {
+    this._switch = undefined;
+
+    return this._open(url, opts);
+  }
+
+  /** Opens `url`; while a switch runs it is the same source, without the level that stopped. */
+  private async _open(url: string, opts?: BackendLoadOptions): Promise<void> {
     this.currentUrl = url;
     this._hadError = false;
     this._networkErrorEscalated = false;
@@ -349,8 +369,11 @@ export class Html5VideoBackend
     // against the same media element — symptom: thousands of identical
     // fragment requests after a single playlist switch.
     this._destroyHls();
-    this._variants.reset();
-    this._sourceEvents.reset();
+
+    if (!this._switch) {
+      this._variants.reset();
+      this._sourceEvents.reset();
+    }
 
     // Clear cues from every existing TextTrack on the element. The
     // HTML5 textTracks list survives `src` changes — HLS.js / native
@@ -441,6 +464,8 @@ export class Html5VideoBackend
         });
       }
 
+      // The viewer may have moved while hls.js was imported.
+      const startTime = this._switch?.seconds ?? opts?.startTime ?? 0;
       const hlsInstance: HlsInstance = new Hls({
         ...this._hlsControllers(Hls),
         // Loading starts in _startOnBestVariant, once the device answered for each variant.
@@ -452,8 +477,8 @@ export class Html5VideoBackend
           ? this._maxCatchUpRate()
           : 1,
         enableCEA708Captions: true,
-        startPosition: typeof opts?.startTime === 'number' && opts.startTime > 0
-          ? opts.startTime
+        startPosition: startTime > 0
+          ? startTime
           : -1,
         startFragPrefetch: true,
         xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
@@ -532,9 +557,11 @@ export class Html5VideoBackend
 
     if (this.hls !== hls) return;
 
-    refusedLevels(this._judgedLevels()).forEach((refused) => {
-      this.emit('source:refused', refused);
-    });
+    if (!this._switch) {
+      refusedLevels(this._judgedLevels()).forEach((refused) => {
+        this.emit('source:refused', refused);
+      });
+    }
 
     // The warmed level has its playlist and segments in memory.
     const warmedLevel = warmedLevelUrl
@@ -797,7 +824,17 @@ export class Html5VideoBackend
   override currentTime(seconds: number): void;
   override currentTime(seconds?: number): number | void {
     if (seconds === undefined)
-      return super.currentTime();
+      return this._switch?.seconds ?? super.currentTime();
+
+    if (this._switch) {
+      this._switch.seconds = seconds;
+
+      if (this.hls) {
+        this.hls.config.startPosition = seconds;
+      }
+
+      return;
+    }
 
     if (this.isPrerolled(seconds) && this._swapToStandby(seconds)) return;
 
@@ -1776,13 +1813,16 @@ export class Html5VideoBackend
         const now = Date.now();
 
         if (this._mediaRecoveryStartMs > 0 && (now - this._mediaRecoveryStartMs) < 5_000) {
-          // Second media error within 5 s — recovery didn't take, escalate.
+          // Second media error within 5 s: recovery didn't take.
+          if (this._playNextLevel()) return;
+
           this._escalateHlsError(data.details, `HLS media error unrecoverable: ${data.details}`);
 
           return;
         }
 
         this._mediaRecoveryStartMs = now;
+        this._beforeRecovery = this._viewerState();
 
         this.emit('stream:recovering', {
           details: data.details,
@@ -1827,6 +1867,84 @@ export class Html5VideoBackend
         this._state = 'ready';
       }
     });
+  }
+
+  private _switch: LevelSwitch | undefined;
+  /** Recovery empties the element, so what the viewer had is read before it. */
+  private _beforeRecovery: LevelSwitch | undefined;
+
+  private _viewerState(): LevelSwitch {
+    return {
+      seconds: this.element.currentTime,
+      isPlaying: !this.element.paused,
+      audioTrack: this.hls?.audioTrack ?? -1,
+      subtitleTrack: this.hls?.subtitleTrack ?? -1,
+    };
+  }
+
+  /** Goes on in another level at the same second. `false` when this one was the last. */
+  private _playNextLevel(): boolean {
+    const url = this.currentUrl;
+    const level = this.currentLevel();
+    const state = this._beforeRecovery ?? this._viewerState();
+    const atSeconds = this.element.currentTime || state.seconds;
+    const verdict = this._variants.fail(this.hls?.levels ?? [], level, {
+      reason: 'measured_decode_error',
+      atSeconds,
+    });
+
+    if (!url || !verdict)
+      return false;
+
+    this.emit('source:refused', {
+      id: String(level),
+      part: 'video_decoder',
+      verdict,
+      atSeconds,
+    });
+
+    this._sourceEvents.failed(level, verdict);
+    this._mediaRecoveryStartMs = 0;
+
+    const next = {
+      ...state,
+      seconds: atSeconds,
+    };
+
+    this._switch = next;
+
+    this._open(url, { startTime: atSeconds })
+      .then(() => this._finishSwitch(next))
+      .catch(() => {
+        this._escalateHlsError('bufferAppendError', 'The next version did not open.');
+      });
+
+    return true;
+  }
+
+  private _finishSwitch(next: LevelSwitch): void {
+    // A newer load or another failed level took over.
+    if (this._switch !== next) return;
+
+    this._switch = undefined;
+
+    if (this.element.currentTime !== next.seconds) {
+      this.element.currentTime = next.seconds;
+    }
+
+    if (next.audioTrack >= 0) {
+      this.setAudioTrack(next.audioTrack);
+    }
+
+    if (next.subtitleTrack >= 0) {
+      this.setSubtitleTrack(next.subtitleTrack);
+    }
+
+    this.playbackRate(this._viewerRate);
+
+    if (next.isPlaying) {
+      void this.play();
+    }
   }
 
   /**

@@ -39,6 +39,7 @@ export function refusedLevels(variants: ReadonlyArray<AnsweredVariant>): SourceR
 export class HlsSourceEvents {
   private _playing: number | undefined;
   private _loading: number | undefined;
+  private _failure: Verdict | undefined;
   /** Per level, noted when hls.js took it: the measured line moves before it is on screen. */
   private readonly _reasons = new Map<number, Verdict>();
 
@@ -46,7 +47,14 @@ export class HlsSourceEvents {
   reset(): void {
     this._playing = undefined;
     this._loading = undefined;
+    this._failure = undefined;
     this._reasons.clear();
+  }
+
+  /** `level` stopped with this verdict; the next level that plays is there because of it. */
+  failed(level: number, verdict: Verdict): void {
+    this._playing = level;
+    this._failure = verdict;
   }
 
   /** hls.js starts to fetch `level`; it also does that when the level before it does not load. */
@@ -79,10 +87,11 @@ export class HlsSourceEvents {
     context: { atSeconds: number; isPicked: boolean },
   ): PlayingLevel {
     const from = this._playing;
-    const because = this._reasons.get(level);
+    const because = this._failure ?? this._reasons.get(level);
     const { atSeconds, isPicked } = context;
 
     this._playing = level;
+    this._failure = undefined;
     this._reasons.delete(level);
 
     if (from === undefined) {

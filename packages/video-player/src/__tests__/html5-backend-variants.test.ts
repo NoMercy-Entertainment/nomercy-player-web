@@ -29,6 +29,7 @@ interface FakeLevel {
 interface FakeConfig {
   autoStartLoad?: boolean;
   startLevel?: number;
+  startPosition?: number;
   abrController?: new (hls: FakeHls) => { nextAutoLevel: number };
 }
 
@@ -43,10 +44,19 @@ interface FakeHls {
   autoLevelEnabled: boolean;
   bandwidthEstimate: number;
   loadedFrom: number[];
-  fire: (event: string, data?: { level: number }) => void;
+  currentLevel: number;
+  fire: (event: string, data?: HlsEventData) => void;
 }
 
-type HlsListener = (event: string, data?: { level: number }) => void;
+const DECODE_ERROR = {
+  fatal: true,
+  type: 'mediaError',
+  details: 'bufferAppendError',
+} as const;
+
+type HlsEventData = { level: number } | typeof DECODE_ERROR;
+
+type HlsListener = (event: string, data?: HlsEventData) => void;
 
 const created = vi.hoisted((): FakeHls[] => []);
 
@@ -71,7 +81,11 @@ vi.mock('hls.js', () => {
   class Hls implements FakeHls {
     static isSupported = (): boolean => true;
     static DefaultConfig = { abrController: AbrController };
-    static ErrorTypes = {};
+    static ErrorTypes = {
+      NETWORK_ERROR: 'networkError',
+      MEDIA_ERROR: 'mediaError',
+    };
+
     static Events = {
       MANIFEST_PARSED: 'manifestParsed',
       ERROR: 'error',
@@ -109,7 +123,7 @@ vi.mock('hls.js', () => {
       this._listeners.push([event, listener]);
     }
 
-    fire(event: string, data?: { level: number }): void {
+    fire(event: string, data?: HlsEventData): void {
       this._listeners
         .filter(([name]) => name === event)
         .forEach(([name, listener]) => listener(name, data));
@@ -702,5 +716,115 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
     play(hls, 1);
 
     expect(switches).toEqual([]);
+  });
+
+  describe('after a second decode error', () => {
+    const FAILED_AT = 312;
+    const CODECS = ['hevc-1080', 'h264-1080'] as const satisfies string[];
+
+    async function playUntilDecodeError(names: ReadonlyArray<string>): Promise<FakeHls> {
+      const hls = await start(names);
+
+      backend.mediaElement().dispatchEvent(new Event('loadedmetadata'));
+      hls.bandwidthEstimate = FAST;
+      hls.currentLevel = 0;
+      play(hls, 0);
+      backend.mediaElement().currentTime = FAILED_AT;
+      hls.fire('error', DECODE_ERROR);
+
+      return hls;
+    }
+
+    /** The hls.js instance that opens the playlist again, with its levels parsed. */
+    async function reopened(names: ReadonlyArray<string>): Promise<FakeHls> {
+      const hls = await vi.waitUntil(() => created[1]);
+
+      hls.levels = levelsFor(names);
+      await parseManifest(hls);
+
+      return hls;
+    }
+
+    it('goes on in the next codec at the same second', async () => {
+      const failing = await playUntilDecodeError(CODECS);
+
+      failing.fire('error', DECODE_ERROR);
+      const next = await reopened(CODECS);
+
+      expect([next.startLevel, next.config.startPosition]).toEqual([1, FAILED_AT]);
+    });
+
+    it('tells which values failed, and why the other codec plays now', async () => {
+      const failing = await playUntilDecodeError(CODECS);
+
+      failing.fire('error', DECODE_ERROR);
+      play(await reopened(CODECS), 1);
+
+      const because = {
+        reason: 'measured_decode_error',
+        scope: 'combination',
+        values: {
+          codec: 'H265',
+          height: 1080,
+        },
+        proof: {
+          kind: 'measured',
+          atSeconds: FAILED_AT,
+        },
+      } as const;
+
+      expect({
+        refusals,
+        switches,
+        chosen: choices.length,
+      }).toMatchObject({
+        refusals: [{
+          id: '0',
+          part: 'video_decoder',
+          verdict: because,
+          atSeconds: FAILED_AT,
+        }],
+        switches: [{
+          from: '0',
+          to: '1',
+          because,
+        }],
+        chosen: 1,
+      });
+    });
+
+    it('starts at the last seek of the viewer, and never says that it is at zero', async () => {
+      const failing = await playUntilDecodeError(CODECS);
+
+      failing.fire('error', DECODE_ERROR);
+      const before = backend.currentTime();
+
+      backend.currentTime(900);
+      const next = await reopened(CODECS);
+
+      expect([before, backend.currentTime(), next.loadedFrom]).toEqual([FAILED_AT, 900, [900]]);
+    });
+
+    it('skips the values that failed for the next item too', async () => {
+      const failing = await playUntilDecodeError(CODECS);
+
+      failing.fire('error', DECODE_ERROR);
+      await reopened(CODECS);
+
+      expect((await start(CODECS)).startLevel).toBe(1);
+    });
+
+    it('gives one error when no other version is left', async () => {
+      const fatal: string[] = [];
+
+      backend.on('stream:error', (error) =>
+        fatal.push(String(error?.details)));
+
+      const failing = await playUntilDecodeError(['h264-1080']);
+
+      failing.fire('error', DECODE_ERROR);
+
+      expect([fatal, created.length]).toEqual([['bufferAppendError'], 1]);
+    });
   });
 });

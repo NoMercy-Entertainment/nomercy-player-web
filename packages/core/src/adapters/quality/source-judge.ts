@@ -398,7 +398,7 @@ function outputVerdict(
     : playsWell('output_plays');
 }
 
-function measuredVerdict(measured: MeasuredResult, video: VideoFacts): Verdict {
+export function measuredVerdict(measured: MeasuredResult, video: VideoFacts): Verdict {
   const proof = {
     kind: 'measured',
     atSeconds: measured.atSeconds,

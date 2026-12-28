@@ -9,8 +9,10 @@
 import type {
   AnsweredVariant,
   JudgedVerdicts,
+  MeasuredResult,
   QualityLevel,
   VariantPane,
+  Verdict,
   VideoVariant,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AbrController } from 'hls.js';
@@ -23,10 +25,13 @@ import {
   isSameFamily,
   isUnplayable,
   judgedNow,
+  MeasuredMemory,
+  measuredVerdict,
   rankVariants,
   startingVariants,
   VariantCapabilities,
   variantsForNewScreen,
+  variantSource,
 } from '@nomercy-entertainment/nomercy-player-core';
 
 const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
@@ -200,8 +205,14 @@ export function otherRangePeer(
 
 /** Knows what this device answers per hls.js level, and keeps hls.js inside the best family. */
 export class HlsVariants {
-  private readonly _capabilities = new VariantCapabilities();
+  private readonly _memory = new MeasuredMemory();
+  private readonly _capabilities = new VariantCapabilities({
+    measured: (source) => this._memory.find(source),
+  });
+
   private readonly _answers = new WeakMap<HlsLevel, JudgedVerdicts>();
+  /** Levels of this source that stopped here; none is tried twice. */
+  private readonly _failed = new Set<number>();
   private _chosen: AnsweredVariant[] = [];
   private _isChosenForHdr = false;
   /** The family was chosen without a measured connection, so one move to a better one is open. */
@@ -217,6 +228,31 @@ export class HlsVariants {
   reset(): void {
     this._chosen = [];
     this._mayMoveUp = false;
+    this._failed.clear();
+  }
+
+  /** Level `index` stopped here. Gives its verdict; `undefined` when no other level is left. */
+  fail(
+    levels: ReadonlyArray<HlsLevel>,
+    index: number,
+    result: MeasuredResult,
+  ): Verdict | undefined {
+    const level = levels[index];
+    const source = level && variantSource(toVideoVariant(level, index));
+
+    if (!source?.video || this._failed.has(index))
+      return undefined;
+
+    this._failed.add(index);
+    this._chosen = [];
+    void this._memory.add(source, result);
+
+    const hasNext = levels.some((other, position) =>
+      !this._failed.has(position) && !this.isRefused(other));
+
+    return hasNext
+      ? measuredVerdict(result, source.video)
+      : undefined;
   }
 
   async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {
@@ -269,7 +305,7 @@ export class HlsVariants {
 
     if (!isOpen || !current || !bandwidth) return;
 
-    const ranked = rankVariants(this._answered(hls.levels), pane);
+    const ranked = this._ranked(this._answered(hls.levels), pane);
     const better = betterVariants(ranked, current, bandwidth);
     const [best] = better;
     const next = fittingVariant(better, bandwidth * BANDWIDTH_SHARE_TO_MOVE_UP);
@@ -308,6 +344,13 @@ export class HlsVariants {
     }));
   }
 
+  private _ranked(
+    answered: ReadonlyArray<AnsweredVariant>,
+    pane: VariantPane,
+  ): AnsweredVariant[] {
+    return rankVariants(answered.filter(({ index }) => !this._failed.has(index)), pane);
+  }
+
   /** Keeps the automatic choice of hls.js inside the chosen family, up to `best`. */
   private _limitTo(hls: HlsLevelChoice, best: AnsweredVariant): void {
     this._markLevels(hls.levels);
@@ -323,7 +366,7 @@ export class HlsVariants {
     pane: VariantPane,
     bandwidth: number | undefined,
   ): AnsweredVariant[] {
-    const ranked = rankVariants(answered, pane);
+    const ranked = this._ranked(answered, pane);
     const [current] = this._chosen;
     const kept = current && this._isChosenForHdr === pane.hdr
       ? ranked.filter((variant) => isSameFamily(variant, current))

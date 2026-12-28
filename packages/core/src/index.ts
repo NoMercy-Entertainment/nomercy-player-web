@@ -136,14 +136,16 @@ export { browserDisplayRangeProbe, detectDisplayHdr } from './adapters/quality/d
 export type { DisplayRangeProbe } from './adapters/quality/display-range';
 export { hdrAbrCeiling, hdrDecision, isHdrUnplayable } from './adapters/quality/hdr-policy';
 export type { HdrDecision, HdrOnSdrFallback } from './adapters/quality/hdr-policy';
+export { MeasuredMemory } from './adapters/quality/measured-memory';
+export type { MeasuredMemoryOptions } from './adapters/quality/measured-memory';
 export type { NamedVerdicts, PlaybackCapabilities } from './adapters/quality/playback-capabilities';
 export { browserMediaSupportProbe, browserPlaybackHost } from './adapters/quality/playback-host';
 export type { MediaSupportProbe, PlaybackHost } from './adapters/quality/playback-host';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
 export { refusalOf, switchReason } from './adapters/quality/source-events';
 export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
-export { DEFAULT_LOAD_SIZE_LIMIT, SourceJudge } from './adapters/quality/source-judge';
-export type { JudgedVerdicts } from './adapters/quality/source-judge';
+export { DEFAULT_LOAD_SIZE_LIMIT, measuredVerdict, SourceJudge } from './adapters/quality/source-judge';
+export type { JudgedVerdicts, MeasuredResult } from './adapters/quality/source-judge';
 
 export type {
   Container,
@@ -155,7 +157,7 @@ export type {
 } from './adapters/quality/source-offer';
 
 export { isUnplayable } from './adapters/quality/source-ranking';
-export { VariantCapabilities } from './adapters/quality/variant-capabilities';
+export { VariantCapabilities, variantSource } from './adapters/quality/variant-capabilities';
 
 export type {
   VariantCapabilitiesOptions,
