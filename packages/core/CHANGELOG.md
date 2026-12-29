@@ -27,6 +27,12 @@ An app that changes nothing keeps playing `url`, as before.
 - `source:switched` tells every change of version that you did not pick, with `because`. When no cause is known, the reason is `unexplained_error` with what was measured.
 - `playbackReport()` gives one report of the playback for support: the device, what was offered, chosen, refused and switched, the failures and the metrics. `asText()` makes it text. It takes addresses and secrets out of the failures.
 - Playback goes on in the background by default (`pauseWhenHidden` is off). When the browser pauses a hidden page anyway, you get the warning `core:policy/pausedWhileHidden`.
+- A subtitle track can have a `windows` address for subtitles that load in time windows. An item can say it is still being made with `madeWhilePlaying`.
+- A cast takes the subtitle files of the item along. Subtitles, the audio track and the speed can be changed on the TV.
+- Every cast failure has a code and a reason.
+- An error tells `where` it happened and the server's `traceId`. The report also counts how often it came in a row (`count`).
+- When the player knows that the platform said something untrue about a source, the report says so.
+- The warning `core:media/preload-failed` tells that the next item could not be fetched ahead.
 
 ### Changed
 
@@ -50,6 +56,14 @@ An app that changes nothing keeps playing `url`, as before.
 - A lost cast session hands back the position and the play state.
 - The end of an item on the TV is reported once, also without a routing backend.
 - The cast sender removes its message listener, and the receiver page title names no app.
+- Errors and error events carry no sign-in data any more: not in an address, a request header or a message.
+- A failed load of translations or chapters writes a log line.
+- A television that does not have the track you pick says so, and a refused volume command is told.
+- A failing source gets one more try. A failure names a part of the server or the engine only when something proves it.
+- A codec or container that the player does not know is tried.
+- The cast script is loaded again after a failed try.
+- Chapters from a separate file are written on the queue item.
+- An equalizer band that does not exist is reported, and the position is held while the player waits.
 
 ## [2.16.1] — 2026-12-27
 
