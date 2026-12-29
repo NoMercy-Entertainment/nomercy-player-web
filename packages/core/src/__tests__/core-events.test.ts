@@ -25,8 +25,9 @@
  *    in core. 'buffering' is a container CSS class token. No test for it.
  *  - F4 ('playing', 'ended'): Backend-bridge-only — emitted by per-library
  *    _wireBackend, not by core mixins. Cannot test in the core package without
- *    a cross-package import. 'playing' stays pending; 'ended' is proven in
- *    music-player facade-residue.test.ts.
+ *    a cross-package import. Both are proven in music-player
+ *    facade-residue.test.ts, and 'playing' for both players in the shared
+ *    scenario file controls.json.
  *  - F5 (cast:* namespace): Plugin.emit() ALWAYS namespaces as
  *    'plugin:<id>:<event>'. CastSenderPlugin.emit('cast:connected', ...) fires
  *    'plugin:cast-sender:cast:connected' on the player bus — never bare
@@ -131,14 +132,6 @@ describe('core-events — declared BaseEventMap events emit with payload shape',
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
   });
-
-  // ── Test 1: 'playing' ─────────────────────────────────────────────────────
-  // Finding F4: 'playing' is emitted only by the per-library _wireBackend bridge
-  // (nomercy-music-player/src/index.ts line 459). Cannot test in the core
-  // package without importing nomercy-music-player, and no test there listens
-  // for the event yet. 'ended' is proven in music-player facade-residue.test.ts.
-
-  it.todo('\'playing\' emits after backend fires \'playing\' (no test proves this event yet)');
 
   // ── Test 3: 'seek' event payload ──────────────────────────────────────────
   // Finding F2: spec named this test "'seeking' event payload" but 'seeking' is
