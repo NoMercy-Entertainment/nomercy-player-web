@@ -50,15 +50,20 @@ export const preloadStrategyMethods = {
    * transition first (emitting `transitionCancelled`).
    */
   setTransitionStrategy(this: Internals, strategy: ITransitionStrategy): void {
+    preloadStrategyMethods._cancelTransition.call(this, 'strategy-replaced');
+    this._transitionFired = false;
+    this._transitionStrategy = strategy;
+  },
+
+  /** Stop the running transition ramp and say why. */
+  _cancelTransition(this: Internals, reason: 'strategy-replaced' | 'superseded'): void {
     if (this._transitionRafHandle !== undefined) {
       cancelAnimationFrame(this._transitionRafHandle);
       this._transitionRafHandle = undefined;
     }
 
-    this._transitionStrategy.cancel('strategy-replaced');
-    this.emit('transitionCancelled', { reason: 'strategy-replaced' });
-    this._transitionFired = false;
-    this._transitionStrategy = strategy;
+    this._transitionStrategy.cancel(reason);
+    this.emit('transitionCancelled', { reason });
   },
 
   /** Return the active preload strategy instance. */

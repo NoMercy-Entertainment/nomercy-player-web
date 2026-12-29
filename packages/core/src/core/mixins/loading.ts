@@ -102,6 +102,20 @@ export const loadingMethods = {
     item: T,
     opts?: LoadOptions,
   ): Promise<void> {
+    this._openLoads = (this._openLoads ?? 0) + 1;
+
+    try {
+      await loadingMethods._loadNow.call(this, item, opts);
+    } finally {
+      this._openLoads -= 1;
+    }
+  },
+
+  async _loadNow<T extends BasePlaylistItem>(
+    this: Internals,
+    item: T,
+    opts?: LoadOptions,
+  ): Promise<void> {
     this._assertReady();
 
     // Capture phase before any async work so the loading transition

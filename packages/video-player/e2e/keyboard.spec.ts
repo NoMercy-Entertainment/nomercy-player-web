@@ -242,27 +242,13 @@ test.describe('KeyHandlerPlugin — ArrowUp/Down changes volume', () => {
 });
 
 test.describe('KeyHandlerPlugin — f key toggles fullscreen', () => {
-  test('f key does not throw', async ({ page }) => {
+  test('f key enters fullscreen', async ({ page }) => {
     await loadFixture(page);
     await loadAndPlay(page);
 
-    const threw = await page.evaluate(async () => {
-      try {
-        document.dispatchEvent(new KeyboardEvent('keydown', {
-          key: 'f',
-          code: 'KeyF',
-          bubbles: true,
-          cancelable: true,
-        }));
+    await page.keyboard.press('f');
 
-        await new Promise((r) => setTimeout(r, 100));
-
-        return false;
-      } catch {
-        return true;
-      }
-    });
-
-    expect(threw).toBe(false);
+    await expect.poll(() => page.evaluate(() =>
+      document.fullscreenElement === (window as any).player.container)).toBe(true);
   });
 });

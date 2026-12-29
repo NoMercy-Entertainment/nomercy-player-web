@@ -287,13 +287,21 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
     player.seek = (seconds: number, opts?: ActionOptions): number => {
       warn('seek');
       const duration = player.duration();
-      const clamped = Number.isFinite(duration) && duration > 0
-        ? Math.max(0, Math.min(duration, seconds))
-        : seconds;
 
-      void player.time(clamped, opts);
+      if (Number.isFinite(duration) && duration > 0) {
+        const clamped = Math.max(0, Math.min(duration, seconds));
 
-      return clamped;
+        void player.time(clamped, opts);
+
+        return clamped;
+      }
+
+      // Unknown length: v1 apps expect a position back, not the number they passed.
+      const current = Math.max(0, player.time());
+
+      void player.time(Math.max(0, seconds), opts);
+
+      return current;
     };
 
     function speed(): number;

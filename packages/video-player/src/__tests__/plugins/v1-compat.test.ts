@@ -129,6 +129,7 @@ describe('V1VideoCompatPlugin', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
   });
@@ -316,15 +317,16 @@ describe('V1VideoCompatPlugin', () => {
       expect(seeks).toEqual([300, 0, 100]);
     });
 
-    it('seek() passes the raw value through when duration is unknown (0)', async () => {
+    it('seek() answers the current time, never below 0, when duration is unknown', async () => {
       const player = await buildCompatPlayer();
       const seeks: number[] = [];
+      let current = 0;
 
       Object.assign(player, {
         duration: () => 0,
         time: (seconds?: number) => {
           if (seconds === undefined)
-            return 0;
+            return current;
 
           seeks.push(seconds);
 
@@ -332,8 +334,11 @@ describe('V1VideoCompatPlugin', () => {
         },
       });
 
-      expect(player.seek(500)).toBe(500);
-      expect(seeks).toEqual([500]);
+      expect(player.seek(500)).toBe(0);
+      expect(player.seek(-5)).toBe(0);
+      current = 42;
+      expect(player.seek(500)).toBe(42);
+      expect(seeks).toEqual([500, 0, 500]);
     });
 
     it('speed() reads playbackRate(); speed(rate) writes it', async () => {
@@ -462,10 +467,12 @@ describe('V1VideoCompatPlugin', () => {
       expect(player.element()).toBe(player.container);
     });
 
-    it('resize() is a safe no-op (reads videoRect, never throws pre-backend)', async () => {
+    it('resize() reads videoRect so subscribers get fresh geometry', async () => {
       const player = await buildCompatPlayer();
+      const rect = vi.spyOn(player, 'videoRect');
 
-      expect(() => player.resize()).not.toThrow();
+      player.resize();
+      expect(rect).toHaveBeenCalledOnce();
     });
 
     it('state() mirrors playState()', async () => {
@@ -970,10 +977,14 @@ describe('V1VideoCompatPlugin', () => {
       expect(displayed).toEqual(['hello']);
       expect(removed).toEqual([]);
 
+      vi.useFakeTimers();
       player.displayMessage('bye', 20);
       expect(displayed).toEqual(['hello', 'bye']);
-      await new Promise((resolve) => { setTimeout(resolve, 60); });
+      await vi.advanceTimersByTimeAsync(19);
+      expect(removed).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
       expect(removed).toEqual(['bye']);
+      vi.useRealTimers();
     });
 
     it('snakeToCamel and spaceToCamel convert legacy v1 event-name spellings to camelCase', async () => {

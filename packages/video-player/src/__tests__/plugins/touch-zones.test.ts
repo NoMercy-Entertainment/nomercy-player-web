@@ -37,7 +37,13 @@ describe('TouchZonesPlugin', () => {
     document.body.appendChild(div);
   });
 
+  // Fake time keeps a busy machine from stretching a gap past the double-tap window.
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
   afterEach(() => {
+    vi.useRealTimers();
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
   });
@@ -45,18 +51,11 @@ describe('TouchZonesPlugin', () => {
   const setup = (_opts?: Record<string, unknown>): NMVideoPlayer<any> =>
     new NMVideoPlayer('test').setup({});
 
-  // Fake time keeps a busy machine from stretching the 50ms gap past the double-tap window.
   const clickTwice = async (box: Element, settleMs: number): Promise<void> => {
-    vi.useFakeTimers();
-
-    try {
-      box.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await vi.advanceTimersByTimeAsync(50);
-      box.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await vi.advanceTimersByTimeAsync(settleMs);
-    } finally {
-      vi.useRealTimers();
-    }
+    box.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(50);
+    box.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(settleMs);
   };
 
   const findZoneBox = (container: Element, colStart: string, colEnd: string): HTMLElement | undefined =>
@@ -84,7 +83,7 @@ describe('TouchZonesPlugin', () => {
       expect(centerBox).toBeDefined();
 
       centerBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       expect(toggleSpy).toHaveBeenCalledTimes(1);
     });
@@ -115,7 +114,7 @@ describe('TouchZonesPlugin', () => {
         // Cold tap — controlsVisible is false, _isMobile is true.
         // The fixed code calls togglePlayback unconditionally.
         centerBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await vi.advanceTimersByTimeAsync(350);
 
         expect(toggleSpy).toHaveBeenCalledTimes(1);
       } finally {
@@ -139,7 +138,7 @@ describe('TouchZonesPlugin', () => {
       expect(centerBox).toBeDefined();
 
       centerBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       expect(toggleSpy).not.toHaveBeenCalled();
     });
@@ -160,7 +159,7 @@ describe('TouchZonesPlugin', () => {
       expect(centerBox).toBeDefined();
 
       centerBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       expect(toggleSpy).not.toHaveBeenCalled();
     });
@@ -202,7 +201,7 @@ describe('TouchZonesPlugin', () => {
       // its controlsVisible flag by doubleTapThreshold+10ms, so wait past
       // that before clicking — otherwise onSingle reads the pre-tap value.
       player.emit('activity' as any, { active: true });
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      await vi.advanceTimersByTimeAsync(320);
 
       const container = document.getElementById('test')!;
       const centerBox = findZoneBox(container, '2', '3');
@@ -210,7 +209,7 @@ describe('TouchZonesPlugin', () => {
       expect(centerBox).toBeDefined();
 
       centerBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       expect(toggleSpy).toHaveBeenCalledTimes(1);
     });
@@ -253,7 +252,7 @@ describe('TouchZonesPlugin', () => {
       // (initial bump). Drive them hidden first, and wait past the
       // plugin's controlsVisible debounce so onSingle reads false.
       player.emit('activity' as any, { active: false });
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      await vi.advanceTimersByTimeAsync(320);
 
       const emitSpy = vi.spyOn(player, 'emit');
 
@@ -263,7 +262,7 @@ describe('TouchZonesPlugin', () => {
       expect(leftBox).toBeDefined();
 
       leftBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       const activityCalls = emitSpy.mock.calls.filter(
         (call) => call[0] === 'activity',
@@ -281,7 +280,7 @@ describe('TouchZonesPlugin', () => {
       // Make controls visible. Wait past the controlsVisible debounce
       // (doubleTapThreshold+10ms) before tapping so onSingle reads true.
       player.emit('activity' as any, { active: true });
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      await vi.advanceTimersByTimeAsync(320);
 
       const emitSpy = vi.spyOn(player, 'emit');
 
@@ -291,7 +290,7 @@ describe('TouchZonesPlugin', () => {
       expect(leftBox).toBeDefined();
 
       leftBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       const activityCalls = emitSpy.mock.calls.filter(
         (call) => call[0] === 'activity',
@@ -310,7 +309,7 @@ describe('TouchZonesPlugin', () => {
       // Same as the left-zone case: hide the controls the player's own
       // tracker surfaced at setup, then wait out the debounce.
       player.emit('activity' as any, { active: false });
-      await new Promise((resolve) => setTimeout(resolve, 320));
+      await vi.advanceTimersByTimeAsync(320);
 
       const emitSpy = vi.spyOn(player, 'emit');
 
@@ -320,7 +319,7 @@ describe('TouchZonesPlugin', () => {
       expect(rightBox).toBeDefined();
 
       rightBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 350));
+      await vi.advanceTimersByTimeAsync(350);
 
       const activityCalls = emitSpy.mock.calls.filter(
         (call) => call[0] === 'activity',
@@ -422,9 +421,9 @@ describe('TouchZonesPlugin', () => {
 
       // Two taps 120ms apart (beyond the 80ms window) → two single-taps.
       leftBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 120));
+      await vi.advanceTimersByTimeAsync(120);
       leftBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await vi.advanceTimersByTimeAsync(150);
 
       // No seek should have fired.
       expect(rewindSpy).not.toHaveBeenCalled();

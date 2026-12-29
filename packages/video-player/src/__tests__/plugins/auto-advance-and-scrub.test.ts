@@ -62,8 +62,10 @@ describe('core autoAdvance option (video)', () => {
       { id: 'b', url: 'http://example.test/b.mp4' },
     ]);
 
+    vi.useFakeTimers();
     player.emit('ended', undefined);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
+    vi.useRealTimers();
 
     expect(nextSpy).toHaveBeenCalledOnce();
     expect(nextSpy).toHaveBeenCalledWith({ source: 'auto-advance' });
@@ -81,8 +83,10 @@ describe('core autoAdvance option (video)', () => {
       { id: 'b', url: 'http://example.test/b.mp4' },
     ]);
 
+    vi.useFakeTimers();
     player.emit('ended', undefined);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
+    vi.useRealTimers();
 
     expect(nextSpy).not.toHaveBeenCalled();
   });

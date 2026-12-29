@@ -145,7 +145,7 @@ describe('DesktopUiPlugin — vertical popup mute button', () => {
   // ── Icon sync via mute event ──────────────────────────────────────────────
 
   describe('icon sync on mute event', () => {
-    it('updates aria-label when mute event fires with muted=true', async () => {
+    it('keeps the Mute / Unmute aria-label when mute event fires with muted=true', async () => {
       const player = setup({ volumeSlider: 'vertical' });
 
       await player.ready();
@@ -155,7 +155,7 @@ describe('DesktopUiPlugin — vertical popup mute button', () => {
       player.emit('mute', { muted: true });
 
       // The aria-label should still be the "Mute / Unmute" label.
-      expect(muteBtn.getAttribute('aria-label')).toBeTruthy();
+      expect(muteBtn.getAttribute('aria-label')).toBe('Mute / Unmute');
     });
 
     it('icon SVG changes when mute event fires (muted → unmuted)', async () => {

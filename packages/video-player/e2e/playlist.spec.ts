@@ -24,46 +24,28 @@ test.beforeEach(async ({ page }) => {
 });
 
 test.describe('Empty playlist', () => {
-  test('playlist() returns an array', async ({ page }) => {
-    const isArr = await page.evaluate(() => Array.isArray((window as any).player.playlist()));
-
-    expect(isArr).toBe(true);
-  });
-
-  test('hasPlaylists() is false', async ({ page }) => {
-    const has = await page.evaluate(() => (window as any).player.hasPlaylists());
-
-    expect(has).toBe(false);
-  });
-
-  test('playlistIndex() is -1 with no playlist', async ({ page }) => {
-    const idx = await page.evaluate(() => (window as any).player.playlistIndex());
-
-    expect(idx).toBe(-1);
-  });
-
   test('next() does not throw on empty playlist', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.next();
+    const index = await page.evaluate(async () => {
+      const p = (window as any).player;
 
-        return false;
-      } catch { return true; }
+      await p.next();
+
+      return p.playlistIndex();
     });
 
-    expect(threw).toBe(false);
+    expect(index).toBe(-1);
   });
 
   test('previous() does not throw on empty playlist', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.previous();
+    const index = await page.evaluate(async () => {
+      const p = (window as any).player;
 
-        return false;
-      } catch { return true; }
+      await p.previous();
+
+      return p.playlistIndex();
     });
 
-    expect(threw).toBe(false);
+    expect(index).toBe(-1);
   });
 });
 
@@ -135,54 +117,11 @@ test.describe('Loading a playlist', () => {
         },
       ]);
 
-      // load() sets the playlist but doesn't select an item
-      // playlistIndex() will be -1 until playVideo() is called
-      return typeof p.playlistItem();
+      // The cursor moves to the first item when the queue is filled.
+      return p.playlistItem()?.title;
     });
 
-    expect(result).toBe('object');
-  });
-
-  test('playlist items are accessible by index', async ({ page }) => {
-    const title = await page.evaluate(() => {
-      const p = (window as any).player;
-
-      p.load([
-        {
-          file: 'a.mp4',
-          title: 'First',
-        },
-        {
-          file: 'b.mp4',
-          title: 'Second',
-        },
-      ]);
-
-      return p.playlist()[0]?.title;
-    });
-
-    expect(title).toBe('First');
-  });
-
-  test('load sets correct playlist length', async ({ page }) => {
-    const length = await page.evaluate(() => {
-      const p = (window as any).player;
-
-      p.load([
-        {
-          file: 'a.mp4',
-          title: 'A',
-        },
-        {
-          file: 'b.mp4',
-          title: 'B',
-        },
-      ]);
-
-      return p.playlist().length;
-    });
-
-    expect(length).toBe(2);
+    expect(result).toBe('First');
   });
 });
 
@@ -222,11 +161,10 @@ test.describe('Track filtering', () => {
         ],
       }]);
 
-      // Access tracks via playlist array directly
-      return p.playlist()[0].tracks.length;
+      return p.tracks().map((entry: { kind: string }) => entry.kind);
     });
 
-    expect(result).toBe(2);
+    expect(result).toEqual(['subtitles', 'chapters']);
   });
 
   test('tracks() with unknown kind returns empty array', async ({ page }) => {

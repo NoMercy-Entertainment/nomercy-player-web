@@ -14,6 +14,7 @@ import type {
   StreamFactoryOptions,
   StreamSourceState,
 } from './IStreamSource';
+import { untilAborted } from '../media-element/helpers';
 
 const AUDIO_EXT_RE = /\.(?:mp3|flac|aac|m4a|wav|ogg|opus|weba)(?:[?#]|$)/iu;
 const VIDEO_EXT_RE = /\.(?:mp4|webm|mov|m4v|ogv)(?:[?#]|$)/iu;
@@ -27,7 +28,10 @@ class NativeStreamSource implements IStreamSource {
 
   constructor(private readonly url: string) {}
 
+  private attachAbort = new AbortController();
+
   async attach(element: HTMLMediaElement): Promise<void> {
+    this.attachAbort = new AbortController();
     this.element = element;
     this._state = 'loading';
 
@@ -43,7 +47,7 @@ class NativeStreamSource implements IStreamSource {
 
     element.src = this.url;
 
-    await new Promise<void>((resolve, reject) => {
+    await untilAborted(new Promise<void>((resolve, reject) => {
       const cleanup = () => {
         element.removeEventListener('loadedmetadata', onLoad);
         element.removeEventListener('error', onError);
@@ -64,10 +68,12 @@ class NativeStreamSource implements IStreamSource {
 
       element.addEventListener('loadedmetadata', onLoad, { once: true });
       element.addEventListener('error', onError, { once: true });
-    });
+    }), this.attachAbort.signal);
   }
 
   detach(): void {
+    this.attachAbort.abort();
+
     if (this.element && this.boundError) {
       this.element.removeEventListener('error', this.boundError);
     }

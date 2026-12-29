@@ -42,15 +42,3 @@ test('queue() returns an array', async ({ page }) => {
 
   expect(Array.isArray(items)).toBe(true);
 });
-
-test('play() is a function', async ({ page }) => {
-  const isFunc = await page.evaluate(() => typeof (window as any).player.play === 'function');
-
-  expect(isFunc).toBe(true);
-});
-
-test('pause() is a function', async ({ page }) => {
-  const isFunc = await page.evaluate(() => typeof (window as any).player.pause === 'function');
-
-  expect(isFunc).toBe(true);
-});

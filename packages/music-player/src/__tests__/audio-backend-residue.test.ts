@@ -368,7 +368,7 @@ describe('audio-backend residue', () => {
     it('resolves the webkit-prefixed AudioContext when the unprefixed one is absent', () => {
       (globalThis as any).webkitAudioContext = MockAudioContext;
 
-      expect(() => new WebAudioBackend(makeContainer())).not.toThrow();
+      expect(new WebAudioBackend(makeContainer()).audioContext()).toBeInstanceOf(MockAudioContext);
     });
 
     it('reuses an existing <audio> element found in the container and never removes it on dispose', () => {

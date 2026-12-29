@@ -91,6 +91,8 @@ async function makeReadyPlayer(id: string, opts?: { backend?: 'webaudio' | 'audi
   if (!audioEl)
     throw new Error('AudioElementBackend did not append <audio> to container');
 
+  audioEl.setAttribute('src', 'track.mp3');
+
   return { player, audioEl };
 }
 

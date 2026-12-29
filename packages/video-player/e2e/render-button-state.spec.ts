@@ -103,67 +103,19 @@ test.describe('Render: play button icon swaps on play/pause', () => {
   test('play button shows pause icon while playing', async ({ page }) => {
     await loadFixture(page);
 
-    // autoPlay: true → player is playing. Wait for the play event to confirm.
-    await page.waitForFunction(
-      () => {
-        const btn = document.querySelector<HTMLButtonElement>('[id="playback"]');
-        // When playing, setPlayingState() injects the pause SVG path into .btn-icon.
-        const path = btn?.querySelector('.btn-icon path');
+    await page.waitForFunction(() => (window as any).player.playState() === 'playing');
 
-        // The pause icon has TWO <rect> elements, not a <path>. Check that the
-        // inner SVG is a pause glyph by verifying the icon wrapper is non-empty.
-        return path !== null && path !== undefined;
-      },
-      { timeout: 5_000 },
-    );
+    const playingIcon = await btnIconPath(page, '[id="playback"]');
 
-    // Pause the player and confirm the icon changes back to the play glyph.
-    await page.evaluate(async () => {
-      await (window as any).player.pause().catch(() => {});
-    });
+    expect(playingIcon).not.toBeNull();
 
-    // After pause, the play button should show the play icon (not pause).
-    await page.waitForFunction(
-      () => {
-        const btn = document.querySelector<HTMLButtonElement>('[id="playback"]');
-        const icon = btn?.querySelector('.btn-icon');
+    await page.evaluate(() => (window as any).player.pause());
 
-        return icon && icon.innerHTML.length > 0;
-      },
-      { timeout: 3_000 },
-    );
+    await expect.poll(() => btnIconPath(page, '[id="playback"]')).not.toBe(playingIcon);
 
-    // Verify the icon element is rendered and non-empty in the real DOM.
-    const iconHtml = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="playback"]');
+    await page.evaluate(() => (window as any).player.play());
 
-      return btn?.querySelector('.btn-icon')?.innerHTML ?? '';
-    });
-
-    expect(iconHtml.length).toBeGreaterThan(0);
-    expect(iconHtml).toContain('<svg');
-
-    // Resume and confirm the icon updates again (proves the swap is live, not static).
-    await page.evaluate(async () => {
-      await (window as any).player.play().catch(() => {});
-    });
-
-    await page.waitForFunction(
-      () => {
-        const btn = document.querySelector<HTMLButtonElement>('[id="playback"]');
-
-        return btn?.querySelector('.btn-icon svg') !== null;
-      },
-      { timeout: 3_000 },
-    );
-
-    const playingIconHtml = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="playback"]');
-
-      return btn?.querySelector('.btn-icon')?.innerHTML ?? '';
-    });
-
-    expect(playingIconHtml).toContain('<svg');
+    await expect.poll(() => btnIconPath(page, '[id="playback"]')).toBe(playingIcon);
   });
 });
 
@@ -177,11 +129,7 @@ test.describe('Render: speed button .is-active at non-default rate', () => {
       return document.querySelector('[id="speed"]') !== null;
     });
 
-    if (!speedBtnExists) {
-      test.skip();
-
-      return;
-    }
+    expect(speedBtnExists).toBe(true);
 
     // Confirm no .is-active at rate 1 (default).
     const defaultActive = await btnHasClass(page, '[id="speed"]', 'is-active');
@@ -222,11 +170,7 @@ test.describe('Render: aspect-ratio button .is-active at non-default ratio', () 
       return document.querySelector('[id="aspect-ratio"]') !== null;
     });
 
-    if (!aspectBtnExists) {
-      test.skip();
-
-      return;
-    }
+    expect(aspectBtnExists).toBe(true);
 
     // Default is 'uniform' — no .is-active.
     const defaultActive = await btnHasClass(page, '[id="aspect-ratio"]', 'is-active');
@@ -358,12 +302,7 @@ test.describe('Render: PiP button .is-active when PiP is engaged', () => {
       return document.querySelector('[id="pip"]') !== null;
     });
 
-    if (!pipBtnExists) {
-      // pip is not enabled in the fixture's button set — skip rather than fail.
-      test.skip();
-
-      return;
-    }
+    expect(pipBtnExists).toBe(true);
 
     // The pip button should start without .is-active.
     expect(await btnHasClass(page, '[id="pip"]', 'is-active')).toBe(false);
@@ -372,27 +311,16 @@ test.describe('Render: PiP button .is-active when PiP is engaged', () => {
     // listens for this event and calls applyPipIcon(true). We cannot safely
     // call videoElement.requestPictureInPicture() in headless CI because it
     // requires a user gesture, so we drive the event directly.
+    // applyPipIcon reads document.pictureInPictureElement, so report the video there.
     await page.evaluate(() => {
+      Object.defineProperty(document, 'pictureInPictureElement', {
+        configurable: true,
+        get: () => document.querySelector('video'),
+      });
+
       (window as any).player.emit('pip', {});
     });
 
-    // applyPipIcon reads document.pictureInPictureElement to determine state.
-    // Since we can't actually enter PiP, assert the icon swap happened (the
-    // .btn-icon innerHTML changes) — the .is-active path requires real PiP.
-    await page.waitForFunction(
-      () => {
-        const btn = document.querySelector('[id="pip"]');
-
-        return btn?.querySelector('.btn-icon svg') !== null;
-      },
-      { timeout: 3_000 },
-    );
-
-    // Icon rendered — proves the event wiring reaches the DOM.
-    const iconHtml = await page.evaluate(() => {
-      return document.querySelector('[id="pip"]')?.querySelector('.btn-icon')?.innerHTML ?? '';
-    });
-
-    expect(iconHtml).toContain('<svg');
+    await expect.poll(() => btnHasClass(page, '[id="pip"]', 'is-active')).toBe(true);
   });
 });

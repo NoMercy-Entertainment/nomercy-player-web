@@ -55,13 +55,15 @@ describe('next() with the app plugin set', () => {
     const loadSpy = vi.spyOn(player, 'load').mockResolvedValue(undefined);
     const playSpy = vi.spyOn(player, 'play').mockResolvedValue(undefined);
 
+    vi.useFakeTimers();
     player.item(0, { autoplay: false });
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await vi.advanceTimersByTimeAsync(10);
     loadSpy.mockClear();
     playSpy.mockClear();
 
     await player.next({ source: 'ui' } as never);
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
+    vi.useRealTimers();
 
     expect(loadSpy).toHaveBeenCalledTimes(1);
     expect((loadSpy.mock.calls[0]![0] as { id: number }).id).toBe(2);

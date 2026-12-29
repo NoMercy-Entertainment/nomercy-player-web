@@ -246,6 +246,15 @@ export const transportMethods = {
       return;
     }
 
+    // play() on an element with no source never settles; a load on its way brings one.
+    const idle = !this._offered?.viewer && !this._openLoads && (this as { item?: () => unknown }).item?.() === undefined;
+
+    if (idle && (this._resolveBackend() as { hasSource?: () => boolean } | undefined)?.hasSource?.() === false) {
+      this.emit('playPrevented', { reason: 'nothing-loaded' });
+
+      return;
+    }
+
     const priorPhase = this._phase;
     const loadEpoch = this._loadEpoch;
 

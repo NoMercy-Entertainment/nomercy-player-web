@@ -14,6 +14,9 @@ import type {
 } from '../../types';
 import { Plugin } from '../../core/plugin';
 
+/** A position that does not move: the smallest rate `setPositionState` accepts in practice. */
+const STANDING_RATE = 0.000001;
+
 /** MIME type inferred from a URL's lowercase file extension. */
 const MIME_BY_EXT: Readonly<Record<string, string>> = {
   jpg: 'image/jpeg',
@@ -193,10 +196,10 @@ export class MediaSessionPlugin<
       this.updatePositionState(data?.time ?? 0);
     }) as never);
 
-    // A wait for data stands still (rate 0); `playing` counts again. Same as KMP.
+    // A wait for data stands still; browsers refuse a rate of exactly 0.
     for (const waitEvent of ['waiting', 'stalled']) {
       this.on(waitEvent as keyof BaseEventMap, (() => {
-        this.updatePositionState(this._lastPosition, 0);
+        this.updatePositionState(this._lastPosition, STANDING_RATE);
       }) as never);
     }
 

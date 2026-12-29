@@ -278,8 +278,7 @@ describe('TvKeyHandlerPlugin — extended coverage', () => {
     key('Info');
     const info = infoEvents[0] as { chapterLabel: string };
 
-    // Should contain chapter number but no title (empty string check in source)
-    expect(info.chapterLabel).toBeTruthy();
+    expect(info.chapterLabel).toBe('Chapter 1');
   });
 
   // ── TvKeyHandlerPlugin registration ──────────────────────────────────────

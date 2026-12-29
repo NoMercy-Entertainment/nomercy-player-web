@@ -28,6 +28,7 @@ import type {
   StreamSourceState,
 } from './IStreamSource';
 import { MediaFormatError, StreamError } from '../../errors';
+import { untilAborted } from '../media-element/helpers';
 
 export const HLS_EXT_RE = /\.m3u8(?:[?#]|$)/iu;
 // RFC 8216 + IANA: canonical is `application/vnd.apple.mpegurl`, legacy aliases include `application/x-mpegurl` and `audio/mpegurl`.
@@ -62,7 +63,12 @@ export class HlsStreamSource implements IStreamSource {
     return this.registry;
   }
 
+  private attachAbort = new AbortController();
+
   async attach(element: HTMLMediaElement): Promise<void> {
+    this.attachAbort = new AbortController();
+    const { signal } = this.attachAbort;
+
     this.element = element;
     this._state = 'loading';
 
@@ -79,7 +85,10 @@ export class HlsStreamSource implements IStreamSource {
 
     if (native) {
       element.src = this.url;
-      await this.waitForLoadedMetadata(element);
+      await untilAborted(this.waitForLoadedMetadata(element), signal);
+
+      if (signal.aborted) return;
+
       this._state = 'ready';
       this.emit('manifest-loaded', undefined);
 
@@ -87,6 +96,8 @@ export class HlsStreamSource implements IStreamSource {
     }
 
     const { default: Hls } = await import('hls.js');
+
+    if (signal.aborted) return;
 
     if (!Hls.isSupported()) {
       throw new MediaFormatError({
@@ -139,7 +150,7 @@ export class HlsStreamSource implements IStreamSource {
 
     this.hls.attachMedia(element);
 
-    await new Promise<void>((resolve, reject) => {
+    await untilAborted(new Promise<void>((resolve, reject) => {
       const cleanup = () => {
         this.hls?.off(Hls.Events.MEDIA_ATTACHED, onAttached);
         this.hls?.off(Hls.Events.ERROR, onErr);
@@ -169,12 +180,16 @@ export class HlsStreamSource implements IStreamSource {
 
       this.hls!.on(Hls.Events.MEDIA_ATTACHED, onAttached);
       this.hls!.on(Hls.Events.ERROR, onErr);
-    });
+    }), signal);
+
+    if (signal.aborted) return;
 
     this.hls.loadSource(this.url);
   }
 
   detach(): void {
+    this.attachAbort.abort();
+
     if (this.element && this.boundElementError) {
       this.element.removeEventListener('error', this.boundElementError);
     }

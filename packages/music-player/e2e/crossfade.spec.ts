@@ -84,6 +84,11 @@ test.describe('crossfade (NMMusicPlayer.crossfadeTo)', () => {
         completeFired = true;
       });
 
+      // The player's own window may be running; a stacked call is ignored.
+      player.cancelCrossfade();
+      startFired = false;
+      completeFired = false;
+
       // 1-second crossfade to keep the test fast.
       await player.crossfadeTo(trackB, { duration: 1 });
 
@@ -134,20 +139,7 @@ test.describe('crossfade (NMMusicPlayer.crossfadeTo)', () => {
 
       await backend.play();
 
-      // Wait for AudioContext to be running (autoplay policy resume).
-      await new Promise<void>((r) => setTimeout(r, 500));
-
-      const ctx = player.audioContext();
-
-      if (!ctx || ctx.state !== 'running') {
-        return {
-          skipped: true,
-          reason: `AudioContext state: ${ctx?.state ?? 'null'}`,
-        };
-      }
-
-      function readBandEnergy(loHz: number, hiHz: number): number {
-        const analyser = graph.analyserSource();
+      function readBandEnergy(analyser: AnalyserNode, loHz: number, hiHz: number): number {
         const buf = new Uint8Array(analyser.frequencyBinCount);
 
         analyser.getByteFrequencyData(buf);
@@ -164,66 +156,53 @@ test.describe('crossfade (NMMusicPlayer.crossfadeTo)', () => {
         return sum / Math.max(1, hi - lo + 1);
       }
 
-      // Baseline: sample 440 Hz and 880 Hz energy while only trackA plays.
-      const energyBefore440 = readBandEnergy(400, 480);
-      const energyBefore880 = readBandEnergy(840, 920);
+      // The 3 s tone opens the player's own window at once, and crossfadeTo() ignores
+      // a stacked call. Drop that one, or nothing below runs the call under test.
+      player.cancelCrossfade();
+      let energyBefore440 = 0;
+      const deadline = performance.now() + 5_000;
 
-      // Start 2-second crossfade — sample mid-flight at ~1 s.
-      // Both sources are active: primary (440) fading out, secondary (880) ramping in.
-      const crossfadePromise = player.crossfadeTo(trackB, { duration: 2 });
+      // Wait for the outgoing tone to reach the analyser at full level (about 190 of 255).
+      while (energyBefore440 < 150 && performance.now() < deadline) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        energyBefore440 = readBandEnergy(graph.analyserSource(), 400, 480);
+      }
 
-      await new Promise<void>((r) => setTimeout(r, 1_000));
-      const energyDuring440 = readBandEnergy(400, 480);
-      const energyDuring880 = readBandEnergy(840, 920);
+      // The graph analyser taps the outgoing source before its gain, so it never
+      // hears the incoming element. Read the outgoing tone scaled by its live
+      // gain, and the incoming tone on the secondary chain's own analyser.
+      const wa = backend as any;
+      let bestOverlap = 0;
+      let done = false;
+      const crossfadePromise = player.crossfadeTo(trackB, { duration: 2 }).then(() => { done = true; });
+      const isDone = (): boolean => done;
+
+      while (!isDone()) {
+        await new Promise<void>((r) => setTimeout(r, 80));
+        const secondary = wa._secondaryAnalyser as AnalyserNode | undefined;
+        const out440 = readBandEnergy(graph.analyserSource(), 400, 480) * (wa.gainNode?.gain.value ?? 1);
+        const in880 = secondary
+          ? readBandEnergy(secondary, 840, 920)
+          : 0;
+
+        bestOverlap = Math.max(bestOverlap, Math.min(out440, in880));
+      }
 
       await crossfadePromise;
 
       return {
-        skipped: false,
         energyBefore440,
-        energyBefore880,
-        energyDuring440,
-        energyDuring880,
+        bestOverlap,
       };
     });
 
-    if ((result as { skipped: true; reason: string }).skipped) {
-      test.skip(true, `Skipped: ${(result as { skipped: true; reason: string }).reason}`);
-
-      return;
-    }
-
-    const {
-      energyBefore440,
-      energyBefore880,
-      energyDuring440,
-      energyDuring880,
-    } = result as {
-      skipped: false;
-      energyBefore440: number;
-      energyBefore880: number;
-      energyDuring440: number;
-      energyDuring880: number;
-    };
+    const { energyBefore440, bestOverlap } = result;
 
     // Before crossfade: 440 Hz tone must be present (primary active).
-    expect(energyBefore440).toBeGreaterThan(0);
+    expect(energyBefore440).toBeGreaterThan(100);
 
-    // Before crossfade: 880 Hz (the secondary track) must be WEAKER than the
-    // active 440 Hz primary — it is not yet mixed in. This is what makes the
-    // during-crossfade 880 Hz reading proof of movement, not a constant.
-    expect(energyBefore880).toBeLessThan(energyBefore440);
-
-    // During crossfade: 880 Hz energy must be non-zero — proves secondary
-    // audio (trackB = 880 Hz tone) was decoded, loaded into a secondary
-    // buffer, and is actively mixed into the AudioContext output.
-    // This is the structural proof: real crossfade plumbing, not just events.
-    // Both sources are mixed at the destination — 880 Hz energy must register.
-    expect(energyDuring880).toBeGreaterThan(0);
-
-    // 440 Hz (primary fading out) must still have some energy mid-crossfade.
-    // This proves we're measuring mid-fade, not after it completed.
-    expect(energyDuring440).toBeGreaterThan(0);
+    // Both tones loud at the same instant: the one thing a cut cannot produce.
+    expect(bestOverlap).toBeGreaterThan(energyBefore440 * 0.4);
   });
 
   // The two tests above drive `crossfadeTo` directly. The queue's own window is

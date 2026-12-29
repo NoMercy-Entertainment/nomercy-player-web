@@ -370,6 +370,16 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
 
     const value = this.toFloat(target.gain);
 
+    if (!this.findBand(target.frequency)) {
+      this.report({
+        code: 'equalizer:band/unknown-frequency',
+        message: `There is no equalizer band at ${target.frequency}.`,
+        context: { frequency: target.frequency },
+      });
+
+      return;
+    }
+
     this.writeBand(target.frequency, value);
     const node = this.findFilter(target.frequency);
 

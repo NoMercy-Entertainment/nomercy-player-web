@@ -243,10 +243,15 @@ describe('video-plugins', () => {
         return 0;
       }) as unknown;
 
-      videoPlayer.addPlugin(KeyHandlerPlugin);
+      videoPlayer.addPlugin(KeyHandlerPlugin, { cooldownMs: 0 });
       await videoPlayer.ready();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
       expect(seek).not.toHaveBeenCalled();
+
+      // The same key must work once paused, or the check above proves nothing.
+      Object.assign(videoPlayer as object, { playState: () => 'paused' });
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+      expect(seek).toHaveBeenCalledOnce();
     });
   });
 });

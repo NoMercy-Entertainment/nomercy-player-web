@@ -248,7 +248,7 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       // the declare is stale; test the runtime surface via `any` cast.
       const anyP = musicPlayer as unknown as { bandwidthEstimator: (fn?: () => number) => (() => number) | void };
 
-      expect(() => anyP.bandwidthEstimator(() => 12345)).not.toThrow();
+      anyP.bandwidthEstimator(() => 12345);
       expect(typeof anyP.bandwidthEstimator()).toBe('function');
       // Same wiring as the video player — the override must actually
       // feed bandwidth(), not sit in an unread slot.
@@ -293,7 +293,7 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       let emittedId: unknown;
 
       musicPlayer.on('audioTrack' as any, (data: any) => { emittedId = data?.id; });
-      await expect(musicPlayer.audioTrack(0)).resolves.not.toThrow();
+      await musicPlayer.audioTrack(0);
       expect(emittedId).toBe(0);
     });
 
@@ -304,12 +304,12 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       expect(musicPlayer.qualityLevels()).toEqual([]);
     });
 
-    it('quality is a no-op on audio backend (no HLS variants)', async () => {
+    it('quality() stays auto on the audio backend (no HLS variants)', async () => {
       const musicPlayer = player();
 
       await musicPlayer.ready();
-      expect(() => musicPlayer.quality('auto')).not.toThrow();
-      expect(() => musicPlayer.quality(0)).not.toThrow();
+      musicPlayer.quality(0);
+      expect(musicPlayer.quality()).toBe('auto');
     });
 
     it('chapters returns [] — no chapter wiring on audio yet', async () => {
@@ -323,21 +323,39 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       const musicPlayer = player();
 
       await musicPlayer.ready();
-      expect(() => musicPlayer.seekToChapter(0)).not.toThrow();
+      const moves: unknown[] = [];
+
+      musicPlayer.on('chapter', (event) =>
+        moves.push(event));
+
+      musicPlayer.seekToChapter(0);
+      expect(moves).toEqual([]);
     });
 
     it('nextChapter is a no-op when chapters() is empty', async () => {
       const musicPlayer = player();
 
       await musicPlayer.ready();
-      expect(() => musicPlayer.nextChapter()).not.toThrow();
+      const moves: unknown[] = [];
+
+      musicPlayer.on('chapter', (event) =>
+        moves.push(event));
+
+      musicPlayer.nextChapter();
+      expect(moves).toEqual([]);
     });
 
     it('previousChapter is a no-op when chapters() is empty', async () => {
       const musicPlayer = player();
 
       await musicPlayer.ready();
-      expect(() => musicPlayer.previousChapter()).not.toThrow();
+      const moves: unknown[] = [];
+
+      musicPlayer.on('chapter', (event) =>
+        moves.push(event));
+
+      musicPlayer.previousChapter();
+      expect(moves).toEqual([]);
     });
   });
 

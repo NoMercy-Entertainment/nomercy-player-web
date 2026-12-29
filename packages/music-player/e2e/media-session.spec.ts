@@ -46,10 +46,7 @@ test.describe('media-session (MediaSessionPlugin)', () => {
   });
 
   test('navigator.mediaSession.metadata.title matches current track title', async ({ page }) => {
-    const title = await page.evaluate(async () => {
-      if (!('mediaSession' in navigator))
-        return '__unsupported__';
-
+    await page.evaluate(() => {
       const player = (window as any).playerBasic;
 
       // Queue a track and set it as current.
@@ -66,28 +63,14 @@ test.describe('media-session (MediaSessionPlugin)', () => {
       // item() setter triggers the 'item' event which MediaSessionPlugin
       // listens to and pushes metadata from.
       player.item('session-test-1');
-
-      // _pushMetadata is async (resolveUrl). Wait a short tick.
-      await new Promise<void>((r) => setTimeout(r, 200));
-
-      return navigator.mediaSession.metadata?.title ?? null;
     });
 
-    // If the browser doesn't support MediaSession in headless, skip gracefully.
-    if (title === '__unsupported__') {
-      test.skip(true, 'navigator.mediaSession not available in this headless environment');
-
-      return;
-    }
-
-    expect(title).toBe('E2E Title Track');
+    // _pushMetadata is async (resolveUrl).
+    await expect.poll(() => page.evaluate(() => navigator.mediaSession.metadata?.title ?? null)).toBe('E2E Title Track');
   });
 
   test('playbackState is "playing" after play()', async ({ page }) => {
-    const state = await page.evaluate(async () => {
-      if (!('mediaSession' in navigator))
-        return '__unsupported__';
-
+    await page.evaluate(async () => {
       const player = (window as any).playerBasic;
       const backend = player.backend();
 
@@ -107,26 +90,13 @@ test.describe('media-session (MediaSessionPlugin)', () => {
       });
 
       await backend.play();
-      // Give the 'play' event listener in MediaSessionPlugin a tick.
-      await new Promise<void>((r) => setTimeout(r, 50));
-
-      return navigator.mediaSession.playbackState;
     });
 
-    if (state === '__unsupported__') {
-      test.skip(true, 'navigator.mediaSession not available in this headless environment');
-
-      return;
-    }
-
-    expect(state).toBe('playing');
+    await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe('playing');
   });
 
   test('playbackState is "paused" after pause()', async ({ page }) => {
-    const state = await page.evaluate(async () => {
-      if (!('mediaSession' in navigator))
-        return '__unsupported__';
-
+    await page.evaluate(async () => {
       const player = (window as any).playerBasic;
       const backend = player.backend();
 
@@ -147,17 +117,8 @@ test.describe('media-session (MediaSessionPlugin)', () => {
 
       await backend.play();
       await backend.pause();
-      await new Promise<void>((r) => setTimeout(r, 50));
-
-      return navigator.mediaSession.playbackState;
     });
 
-    if (state === '__unsupported__') {
-      test.skip(true, 'navigator.mediaSession not available in this headless environment');
-
-      return;
-    }
-
-    expect(state).toBe('paused');
+    await expect.poll(() => page.evaluate(() => navigator.mediaSession.playbackState)).toBe('paused');
   });
 });

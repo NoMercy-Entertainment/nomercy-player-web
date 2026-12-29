@@ -39,6 +39,7 @@ export class StandbyDecoder<H extends StandbyHls> {
   private _target = 0;
   private _url: string | undefined;
   private _ready = false;
+  private _abandon: (() => void) | undefined;
 
   constructor(private readonly _options: StandbyDecoderOptions<H>) {}
 
@@ -59,6 +60,8 @@ export class StandbyDecoder<H extends StandbyHls> {
     this._target = at;
 
     const decoded = new Promise<void>((resolve) => {
+      this._abandon = resolve;
+
       element.addEventListener('loadeddata', () => {
         this._ready = this._element === element;
         resolve();
@@ -108,6 +111,8 @@ export class StandbyDecoder<H extends StandbyHls> {
   dispose(): void {
     const element = this._element;
 
+    this._abandon?.();
+    this._abandon = undefined;
     this._element = undefined;
     this._ready = false;
     this._url = undefined;

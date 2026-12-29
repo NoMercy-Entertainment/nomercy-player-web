@@ -315,6 +315,7 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
   });
@@ -333,9 +334,7 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
 
     // Emit beforeLoad — should reset transcodedTo to 0
     (player as unknown as EventBusLike).emit('beforeLoad', { data: { item: { id: 'ep2', url: '/ep2.m3u8' } } });
-    await new Promise<void>((resolve) => setTimeout(resolve, 100));
-
-    expect(inst.transcodedTo()).toBe(0);
+    await vi.waitFor(() => { expect(inst.transcodedTo()).toBe(0); });
   });
 
   describe('holds the load for the transcoder', () => {
@@ -374,16 +373,22 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
     it('stays pending until the requested timestamp is transcoded', async () => {
       const { dispatch, emitProgress } = await setup();
       let settled = false;
+
+      vi.useFakeTimers();
       const pending = dispatch().then((outcome) => {
         settled = true;
 
         return outcome;
       });
 
-      await new Promise<void>((resolve) => setTimeout(resolve, 150));
+      await vi.advanceTimersByTimeAsync(150);
       expect(settled).toBe(false);
 
       emitProgress(40);
+      // Still short of seekTimeoutMs, so only the progress message can release it.
+      await vi.advanceTimersByTimeAsync(100);
+      expect(settled).toBe(true);
+      vi.useRealTimers();
       const outcome = await pending;
 
       expect(outcome.prevented).toBe(false);

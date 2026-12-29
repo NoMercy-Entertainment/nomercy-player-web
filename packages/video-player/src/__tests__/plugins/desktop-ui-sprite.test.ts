@@ -56,9 +56,11 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
     container.className = 'nomercyplayer';
     document.body.appendChild(container);
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    vi.useFakeTimers();
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
@@ -78,7 +80,7 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
       index: 0,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
 
     expect(loadSpy).toHaveBeenCalledOnce();
     expect(loadSpy).toHaveBeenCalledWith('http://example.test/sprites.vtt', expect.objectContaining({ fetchText: expect.any(Function), fetchImageUrl: expect.any(Function) }));
@@ -101,7 +103,7 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
       index: 0,
     } as never);
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
 
     expect(loadSpy).toHaveBeenCalledOnce();
     expect(loadSpy).toHaveBeenCalledWith('http://example.test/legacy-sprites.vtt', expect.objectContaining({ fetchText: expect.any(Function), fetchImageUrl: expect.any(Function) }));
@@ -123,7 +125,7 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
       index: 0,
     } as never);
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
 
     expect(loadSpy).toHaveBeenCalledOnce();
     expect(loadSpy).toHaveBeenCalledWith('http://example.test/canonical.vtt', expect.objectContaining({ fetchText: expect.any(Function), fetchImageUrl: expect.any(Function) }));
@@ -157,7 +159,7 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
       index: 0,
     });
 
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.advanceTimersByTimeAsync(20);
 
     expect(loadSpy).not.toHaveBeenCalled();
   });

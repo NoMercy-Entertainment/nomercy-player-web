@@ -212,10 +212,11 @@ test('export what the web chrome renders at each breakpoint', async ({ page }) =
   // would be decoration — which is exactly what happened when this selected on
   // a data attribute the chrome does not write.
   for (const [width, rows] of Object.entries(byWidth)) {
+    // Every width lists every name, so only a visible control proves the chrome mounted.
     expect(
-      rows.length,
-      `no controls found at ${width}px — the chrome did not mount, or its ids changed`,
-    ).toBeGreaterThan(0);
+      rows.find((row) => row.id === 'play')?.visible,
+      `no play button at ${width}px — the chrome did not mount, or its ids changed`,
+    ).toBe(true);
   }
 
   mkdirSync(dirname(OUTPUT), { recursive: true });

@@ -170,6 +170,22 @@ describe('EqualizerPlugin — deep behavioral coverage', () => {
     document.body.innerHTML = '';
   });
 
+  it('band() on a frequency that is not there changes nothing and reports a warning', () => {
+    const { plugin } = wireEqPlugin({ preset: 'Rock' });
+    const report = vi.spyOn(plugin as unknown as { report: (payload: { code: string }) => void }, 'report');
+    const changed = vi.fn();
+    const before = structuredClone(plugin.bands());
+
+    (plugin as unknown as { on: (event: string, fn: () => void) => void }).on('band:changed', changed);
+    (plugin as unknown as { on: (event: string, fn: () => void) => void }).on('change', changed);
+    plugin.band(777 as never, 6);
+
+    expect(plugin.bands()).toEqual(before);
+    expect(plugin.preset()).toBe('Rock');
+    expect(changed).not.toHaveBeenCalled();
+    expect(report.mock.calls[0]?.[0].code).toBe('equalizer:band/unknown-frequency');
+  });
+
   // ── use() + ready event ───────────────────────────────────────────────────
 
   describe('use()', () => {

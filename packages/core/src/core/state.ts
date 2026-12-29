@@ -226,6 +226,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
   /** Monotonic counter bumped on each `load()` call; stale continuations bail when epoch mismatches. Bumped by both `loadingMethods` and `queueMethods`. */
   _loadEpoch?: number;
 
+  /** `load()` calls still running; `play()` waits for their source. */
+  _openLoads?: number;
+
   /**
    * Id of the item whose media the backend currently has mounted. Written by
    * `load()` once `backend.load()` resolves. `undefined` until the first

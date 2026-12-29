@@ -199,11 +199,6 @@ describe('TransitionPlugin', () => {
 
   it('emits position while the file sounds', async () => {
     const { plugin, player, backend, fades } = await setup();
-    const seen: unknown[] = [];
-
-    player.on(TransitionPlugin, 'position', (data: unknown) => {
-      seen.push(data);
-    });
 
     plugin.prepare(request());
     await flush();
@@ -211,11 +206,11 @@ describe('TransitionPlugin', () => {
     await flush();
     backend.clock = 110.5;
 
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 300);
+    const first = await new Promise<unknown>((resolve) => {
+      player.on(TransitionPlugin, 'position', resolve);
     });
 
-    expect(seen[0]).toEqual({ item: items[0], position: 60500 });
+    expect(first).toEqual({ item: items[0], position: 60500 });
   });
 
   it('cancels with not-ready when the file is not ready by the stop', async () => {

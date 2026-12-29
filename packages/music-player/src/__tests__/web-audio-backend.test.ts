@@ -126,7 +126,7 @@ describe('WebAudioBackend', () => {
       installAudioContext();
       const container = makeContainer();
 
-      expect(() => new WebAudioBackend(container)).not.toThrow();
+      expect(new WebAudioBackend(container).audioContext()).toBeInstanceOf(MockAudioContext);
     });
 
     it('accepts an externally-provided AudioContext via opts', () => {
@@ -134,7 +134,9 @@ describe('WebAudioBackend', () => {
       const externalCtx = new MockAudioContext();
       const container = makeContainer();
 
-      expect(() => new WebAudioBackend(container, { audioContext: externalCtx as any })).not.toThrow();
+      const backend = new WebAudioBackend(container, { audioContext: externalCtx as any });
+
+      expect(backend.audioContext()).toBe(externalCtx);
     });
   });
 

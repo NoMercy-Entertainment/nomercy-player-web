@@ -430,12 +430,16 @@ describe('element event bridging', () => {
     expect(received[0]?.v2ErrorCode).toBe('media/decode-fatal-all');
   });
 
-  it('error event without element.error does not throw', () => {
-    backend.on('error', () => undefined);
+  it('error event without element.error reaches listeners with no error code', () => {
+    const received: Array<{ v2ErrorCode?: string }> = [];
+
+    backend.on('error', (event) => { received.push(event as { v2ErrorCode?: string }); });
     const videoEl = container.querySelector('video') as HTMLVideoElement;
 
     Object.defineProperty(videoEl, 'error', { get: () => null, configurable: true });
-    expect(() => videoEl.dispatchEvent(new Event('error'))).not.toThrow();
+    videoEl.dispatchEvent(new Event('error'));
+    expect(received).toHaveLength(1);
+    expect(received[0]?.v2ErrorCode).toBeUndefined();
   });
 
   it('dispose removes element listeners — further element events do not reach backend', () => {
@@ -444,7 +448,13 @@ describe('element event bridging', () => {
     backend.on('play', (event) =>
       received.push(event));
 
+    const videoEl = container.querySelector('video') as HTMLVideoElement;
+
+    videoEl.dispatchEvent(new Event('play'));
     backend.dispose();
+    videoEl.dispatchEvent(new Event('play'));
+
+    expect(received).toHaveLength(1);
     container.appendChild(document.createElement('div'));
     backend = new Html5VideoBackend(container);
   });
@@ -2337,7 +2347,7 @@ describe('MANIFEST_PARSED event handling', () => {
 // ---------------------------------------------------------------------------
 
 describe('dispose()', () => {
-  it('clears the retry timer without throwing', async () => {
+  it('clears the retry timer', async () => {
     const loadPromise = backend.load('https://example.invalid/test.m3u8');
 
     await flushMicrotasks();
@@ -2356,7 +2366,9 @@ describe('dispose()', () => {
       details: 'fragLoadError',
     });
 
-    expect(() => backend.dispose()).not.toThrow();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    backend.dispose();
+    expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
     backend = new Html5VideoBackend(container);
   });

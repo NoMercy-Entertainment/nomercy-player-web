@@ -79,6 +79,7 @@ export {
   setMediaKeysOnElement,
   setSinkIdOnElement,
   supportsNativeHls,
+  untilAborted,
   waitForMediaElementMetadata,
 } from './adapters/media-element';
 
