@@ -13,6 +13,7 @@ import type {
   BufferState,
   DeviceCapabilities,
   ICueParser,
+  IPlayer,
   IPreloadStrategy,
   IStreamFactory,
   ITransitionStrategy,
@@ -47,6 +48,7 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   _endItem: () => void;
 
   ready: () => Promise<void>;
+  seekStep: IPlayer['seekStep'];
   dispose: () => Promise<void>;
   setupState: () => SetupState;
   dispatching: () => ReadonlyArray<string>;

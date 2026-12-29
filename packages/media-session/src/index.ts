@@ -54,6 +54,7 @@ export default class MediaSession {
     next,
     seek,
     getPosition,
+    seekStep,
     skipAd,
   }: {
     play?: MediaSessionActionHandler;
@@ -63,6 +64,8 @@ export default class MediaSession {
     next?: MediaSessionActionHandler;
     seek?: (number: number) => void;
     getPosition?: () => number;
+    /** Read the current player step when the system omits its offset. */
+    seekStep?: () => number;
     skipAd?: MediaSessionActionHandler;
   }) {
     if (!('mediaSession' in navigator)) return;
@@ -81,14 +84,17 @@ export default class MediaSession {
       typeof seek === 'function' &&
       typeof getPosition === 'function'
     ) {
+      const distance = (details: MediaSessionActionDetails): number =>
+        details.seekOffset ?? seekStep?.() ?? SKIP_SECONDS;
+
       navigator.mediaSession.setActionHandler(
         'seekbackward',
-        (details) => seek(getPosition() - (details.seekOffset ?? SKIP_SECONDS)),
+        (details) => seek(getPosition() - distance(details)),
       );
 
       navigator.mediaSession.setActionHandler(
         'seekforward',
-        (details) => seek(getPosition() + (details.seekOffset ?? SKIP_SECONDS)),
+        (details) => seek(getPosition() + distance(details)),
       );
 
       navigator.mediaSession.setActionHandler(

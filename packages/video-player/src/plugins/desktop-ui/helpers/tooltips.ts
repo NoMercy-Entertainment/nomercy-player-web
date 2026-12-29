@@ -19,7 +19,7 @@
  * resolver is involved here.
  */
 
-import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
+import type { DesktopUiInternals } from '../internals';
 import type { SliderBarRefs } from './progressBar';
 
 // ── Button-refs bag ────────────────────────────────────────────────────────────
@@ -161,7 +161,7 @@ export function clampTooltip(
  * directly — no token resolver.
  */
 export function wireTooltips(
-  player: IVideoPlayer<VideoPlaylistItem>,
+  player: DesktopUiInternals['player'],
   refs: TooltipButtonRefs,
   sliderRefs: SliderBarRefs,
   listen: (target: EventTarget, event: string, fn: (event: Event) => void) => void,
@@ -170,18 +170,29 @@ export function wireTooltips(
   scheduleTimeout: (fn: () => void, ms: number) => number,
   translate: (key: string, params?: Record<string, string>) => string,
   safeCurrentIndex: () => number,
-): void {
+): () => void {
   const attach = (btn: HTMLButtonElement, getText: () => string): void =>
     addTooltip(btn, getText, listen, sliderRefs, player.container, getTooltipToken, setTooltipToken, scheduleTimeout);
 
   attach(refs.playBtn, () =>
     translate('tooltip.play', {}));
 
-  attach(refs.rewindBtn, () =>
-    translate('tooltip.seekBack', {}));
+  const seekTooltip = (button: HTMLButtonElement, key: string) => {
+    const label = () => translate(key, { seconds: String(player.seekStep()) });
 
-  attach(refs.forwardBtn, () =>
-    translate('tooltip.seekForward', {}));
+    attach(button, label);
+
+    return (): void => {
+      const tooltip = button.querySelector('.tooltip-visible');
+
+      if (tooltip) {
+        tooltip.textContent = label();
+      }
+    };
+  };
+
+  const refreshBack = seekTooltip(refs.rewindBtn, 'tooltip.seekBack');
+  const refreshForward = seekTooltip(refs.forwardBtn, 'tooltip.seekForward');
 
   attach(refs.volBtn, () =>
     translate('tooltip.mute', {}));
@@ -265,4 +276,9 @@ export function wireTooltips(
 
     return translate('tooltip.chapterNext', {});
   });
+
+  return () => {
+    refreshBack();
+    refreshForward();
+  };
 }

@@ -35,3 +35,9 @@ export interface BeforeEvent<TData> {
  * player contract.
  */
 export type { BaseEventMap } from './event-map';
+
+declare module './event-map' {
+  interface BaseEventMap {
+    seekStep: { seconds: number };
+  }
+}

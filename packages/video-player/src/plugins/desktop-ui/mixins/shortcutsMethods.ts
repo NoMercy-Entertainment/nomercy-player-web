@@ -15,8 +15,22 @@
  * (`_shortcutsVisible`) live on the plugin class.
  */
 
-import type { VideoPlayerConfig } from '../../../types';
+import type { TvKeyHandlerOptions } from '../../tv-key-handler';
 import type { DesktopUiInternals } from '../internals';
+
+import { refreshSeekLabels } from '../helpers/dom';
+
+export function arrowStep(player: DesktopUiInternals['player']): number {
+  const handler = player.getPluginById<{
+    enabled(): boolean;
+    options(): TvKeyHandlerOptions;
+  }>('tv-key-handler');
+
+  if (handler?.enabled())
+    return handler.options().arrowSeekSeconds ?? player.seekStep();
+
+  return player.seekStep();
+}
 
 export const shortcutsMethods = {
   toggleShortcuts(this: DesktopUiInternals): void {
@@ -29,7 +43,7 @@ export const shortcutsMethods = {
 
   /** By id: the key handler imports this plugin, so its classes cannot come in here. */
   hasKeyHandler(this: DesktopUiInternals): boolean {
-    if ((this.player as { options?: VideoPlayerConfig }).options?.disableControls)
+    if (this.player.options?.disableControls)
       return false;
 
     return ['key-handler', 'tv-key-handler'].some((id) =>
@@ -37,10 +51,13 @@ export const shortcutsMethods = {
   },
 
   showShortcuts(this: DesktopUiInternals): void {
-    if (!this.hasKeyHandler()) return;
+    if (!this.hasKeyHandler() || !this.shortcutsOverlay) return;
 
+    const step = arrowStep(this.player);
+
+    refreshSeekLabels(this.shortcutsOverlay, this.t.bind(this), step);
     this._shortcutsVisible = true;
-    this.shortcutsOverlay?.classList.add('keybinds-dialog-visible');
+    this.shortcutsOverlay.classList.add('keybinds-dialog-visible');
   },
 
   hideShortcuts(this: DesktopUiInternals): void {

@@ -311,6 +311,7 @@ describe('desktop-ui tooltip helpers', () => {
 
       Object.assign(player, {
         queue: () => opts.queue ?? [],
+        seekStep: () => 10,
         chapters: () => opts.chapters ?? [],
         time: (seconds?: number) => {
           if (seconds === undefined)

@@ -33,6 +33,7 @@ test.describe('Playback API methods exist', () => {
     'seekByPercentage',
     'restart',
     'rewind',
+    'seekStep',
     'forward',
     'speed',
     'speeds',

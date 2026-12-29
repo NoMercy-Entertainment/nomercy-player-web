@@ -23,9 +23,10 @@
  * compound (time → 0 + play).
  */
 
-import { PlayerError, StateError } from '@nomercy-entertainment/nomercy-player-core';
+import { PlayerError, PlayState, StateError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NMMusicPlayer } from '../index';
+import { KeyHandlerPlugin } from '../plugins/key-handler';
 
 describe('NMMusicPlayer — transport', () => {
   beforeEach(() => {
@@ -50,6 +51,67 @@ describe('NMMusicPlayer — transport', () => {
 
     return player;
   };
+
+  async function checkMusicKeys(player: NMMusicPlayer, seconds: number): Promise<void> {
+    const jumps: number[] = [];
+
+    await player.addPlugin(KeyHandlerPlugin, { cooldownMs: 0 }).ready();
+
+    player.on('beforeSeek', (event) => {
+      jumps.push(event.data.time);
+      event.preventDefault();
+    });
+
+    for (const key of ['ArrowLeft', 'ArrowRight', 'MediaRewind', 'MediaFastForward']) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+    }
+
+    player.removePlugin(KeyHandlerPlugin);
+    expect(jumps).toEqual([-seconds, seconds, -seconds, seconds]);
+  }
+
+  it('uses the configured step for both directions', async () => {
+    const player = new NMMusicPlayer('test').setup({ seekStep: 15 });
+
+    await player.time(60);
+    await player.rewind();
+    expect(player.time()).toBe(45);
+    await player.forward();
+    expect(player.time()).toBe(60);
+    await checkMusicKeys(player, 15);
+  });
+
+  it('changes the step during playback and reports only effective changes', async () => {
+    const player = setup();
+    const changes: number[] = [];
+
+    await player.play();
+    expect(player.playState()).toBe(PlayState.PLAYING);
+
+    player.on('seekStep', ({ seconds }) => {
+      changes.push(seconds);
+    });
+
+    expect(player.seekStep()).toBe(10);
+    player.seekStep(20);
+    player.seekStep(20);
+    await player.time(60);
+    await player.forward();
+    expect(player.time()).toBe(80);
+    await player.rewind();
+    expect(player.time()).toBe(60);
+    expect(changes).toEqual([20]);
+    await checkMusicKeys(player, 20);
+  });
+
+  it.each([0, -1, Number.NaN, Infinity, -Infinity])('ignores invalid step %s', (value) => {
+    const player = new NMMusicPlayer('test').setup({ seekStep: value });
+
+    expect(player.seekStep()).toBe(10);
+    player.seekStep(2.5);
+    player.seekStep(value);
+    expect(player.seekStep()).toBe(2.5);
+  });
 
   describe('play()', () => {
     it('returns a Promise', () => {

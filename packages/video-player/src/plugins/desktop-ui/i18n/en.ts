@@ -17,8 +17,8 @@ const translations = {
   'plugin.desktop-ui.tooltip.play': 'Play / Pause',
   'plugin.desktop-ui.tooltip.previous': 'Previous',
   'plugin.desktop-ui.tooltip.next': 'Next',
-  'plugin.desktop-ui.tooltip.seekBack': 'Seek back 10 s',
-  'plugin.desktop-ui.tooltip.seekForward': 'Seek forward 10 s',
+  'plugin.desktop-ui.tooltip.seekBack': 'Seek back {seconds} s',
+  'plugin.desktop-ui.tooltip.seekForward': 'Seek forward {seconds} s',
   'plugin.desktop-ui.tooltip.chapterPrev': 'Previous chapter',
   'plugin.desktop-ui.tooltip.chapterNext': 'Next chapter',
   'plugin.desktop-ui.tooltip.mute': 'Mute / Unmute',
@@ -58,17 +58,10 @@ const translations = {
   'plugin.desktop-ui.shortcuts.mute': 'Mute / Unmute',
 
   // Seeking group
-  'plugin.desktop-ui.shortcuts.seekBack5': 'Seek back 5 s',
-  'plugin.desktop-ui.shortcuts.seekForward5': 'Seek forward 5 s',
-  'plugin.desktop-ui.shortcuts.seek3s': 'Seek ±3 seconds',
-  'plugin.desktop-ui.shortcuts.seek10s': 'Seek ±10 seconds',
-  'plugin.desktop-ui.shortcuts.seek60s': 'Seek ±1 minute',
+  'plugin.desktop-ui.shortcuts.seekBoth': 'Seek ±{seconds} seconds',
 
   // Quick seek group
-  'plugin.desktop-ui.shortcuts.seek30s': 'Seek +30 seconds',
-  'plugin.desktop-ui.shortcuts.seek60sKey': 'Seek +60 seconds',
-  'plugin.desktop-ui.shortcuts.seek90s': 'Seek +90 seconds',
-  'plugin.desktop-ui.shortcuts.seek120s': 'Seek +120 seconds',
+  'plugin.desktop-ui.shortcuts.seekAhead': 'Seek +{seconds} seconds',
 
   // Navigation group
   'plugin.desktop-ui.shortcuts.next': 'Next item',
@@ -90,7 +83,6 @@ const translations = {
   'plugin.desktop-ui.shortcuts.help': 'Keyboard shortcuts',
 
   // Legacy keys kept for backwards compat
-  'plugin.desktop-ui.shortcuts.seekBackForward': 'Seek −10 s / +10 s',
   'plugin.desktop-ui.shortcuts.volumeUpDown': 'Volume +10% / −10%',
   'plugin.desktop-ui.shortcuts.theater': 'Theater mode',
   'plugin.desktop-ui.shortcuts.pip': 'Picture-in-picture',

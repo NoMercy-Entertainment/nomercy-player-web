@@ -466,6 +466,9 @@ export interface BasePlayerConfig {
    */
   crossfadeLeadSeconds?: number;
 
+  /** Positive finite seconds for a relative seek without an explicit distance. Defaults to 10. */
+  seekStep?: number;
+
   /**
    * How many seconds the incoming item plays in parallel with (on top of) the
    * outgoing item before the outgoing is fully silent. Only used when

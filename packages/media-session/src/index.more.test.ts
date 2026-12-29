@@ -226,6 +226,28 @@ describe('MediaSession (extended)', () => {
       expect(names).toContain('seekto');
     });
 
+    it('reads the live player step unless the system gives an offset', () => {
+      const positions: number[] = [];
+      let step = 15;
+
+      mediaSession.setActionHandler({
+        seek: (position) => positions.push(position),
+        getPosition: () => 100,
+        seekStep: () => step,
+      });
+
+      const back = handlerFor(ms, 'seekbackward');
+      const forward = handlerFor(ms, 'seekforward');
+
+      back({});
+      forward({});
+      step = 20;
+      back({});
+      forward({});
+      forward({ seekOffset: 4 });
+      expect(positions).toEqual([85, 115, 80, 120, 104]);
+    });
+
     it('seekbackward uses a 10s default delta and details.seekOffset when present', () => {
       const seek = vi.fn();
       const getPosition = vi.fn().mockReturnValue(100);
