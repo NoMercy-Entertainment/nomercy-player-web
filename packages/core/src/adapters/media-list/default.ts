@@ -8,28 +8,11 @@
 
 import type { BasePlaylistItem } from '../../types';
 import type { IShuffleStrategy } from '../shuffle-strategy/IShuffleStrategy';
-import type { IMediaList } from './IMediaList';
+import type { IPlayerMediaList, MediaListEventMap } from './IMediaList';
 import { EventEmitter } from '../event-bus/default';
 import { fisherYatesShuffle } from '../shuffle-strategy/default';
 
 export type { MediaListEvent } from './IMediaList';
-
-interface MediaListEventMap<T> {
-  change: { items: ReadonlyArray<T> };
-  append: { items: T[]; from: number };
-  prepend: { items: T[] };
-  insert: { items: T[]; index: number };
-  remove: {
-    id: string | number;
-    index: number;
-    item: T;
-  };
-  move: { from: number; to: number };
-  clear: { previousLength: number };
-  shuffle: void;
-  sort: void;
-  item: { item: T | undefined; index: number };
-}
 
 /**
  * Cursor-aware ordered list shared by both player libraries.
@@ -46,7 +29,7 @@ interface MediaListEventMap<T> {
  *    cursor to the new last index.
  *  - `setCurrent()` accepts the item itself, its id, an index, or a predicate.
  */
-export class MediaList<T extends BasePlaylistItem> extends EventEmitter<MediaListEventMap<T>> implements IMediaList<T> {
+export class MediaList<T extends BasePlaylistItem> extends EventEmitter<MediaListEventMap<T>> implements IPlayerMediaList<T> {
   private items: T[] = [];
   private cursor = -1;
   private shuffleStrategy: IShuffleStrategy = fisherYatesShuffle;

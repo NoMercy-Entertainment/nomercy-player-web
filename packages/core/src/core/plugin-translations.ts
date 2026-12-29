@@ -6,14 +6,15 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { ILanguageMatcher } from '../adapters/language-matcher/ILanguageMatcher';
 import type { PluginCtorWithId, Translations } from '../types';
 
 import { bcp47FallbackChain } from '../adapters/language-matcher/bcp47';
 import { getLazyTranslationLoader } from '../adapters/translator/loaders/translations-glob';
 
 /** BCP-47 chain plus the translator's default fallback `en`, so a language without a plugin file never shows raw keys. */
-export function pluginLanguageChain(lang: string): string[] {
-  const chain = bcp47FallbackChain(lang);
+export function pluginLanguageChain(lang: string, matcher: ILanguageMatcher = bcp47FallbackChain): string[] {
+  const chain = [...matcher(lang)];
 
   if (!chain.includes('en')) {
     chain.push('en');
@@ -52,6 +53,7 @@ export function loadPluginStaticTranslations(
   language: string,
   addTranslations: (bundle: Translations) => void,
   onLangLoaded?: (tag: string) => void,
+  matcher?: ILanguageMatcher,
 ): void | Promise<void> {
   const stack: Translations[] = [];
   let cur: unknown = ctor;
@@ -76,7 +78,7 @@ export function loadPluginStaticTranslations(
     return undefined;
   }
 
-  return _loadSequentially(stack, language, addTranslations, onLangLoaded);
+  return _loadSequentially(stack, pluginLanguageChain(language, matcher), addTranslations, onLangLoaded);
 }
 
 /**
@@ -88,12 +90,10 @@ export function loadPluginStaticTranslations(
  */
 async function _loadSequentially(
   stack: Translations[],
-  language: string,
+  langChain: string[],
   addTranslations: (bundle: Translations) => void,
   onLangLoaded?: (tag: string) => void,
 ): Promise<void> {
-  const langChain = pluginLanguageChain(language);
-
   for (const translationBundle of stack) {
     const lazy = getLazyTranslationLoader(translationBundle);
 

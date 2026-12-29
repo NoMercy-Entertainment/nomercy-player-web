@@ -6,7 +6,9 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { ILifecycleRegistry } from '../../adapters/lifecycle-registry/ILifecycleRegistry';
 import type { ILogger } from '../../adapters/logger/ILogger';
+import type { IPluginRegistry, PluginRegistryEntry } from '../../adapters/plugin-registry/IPluginRegistry';
 import type { IPlayer, PluginCtorWithId } from '../../types';
 import type { Plugin } from '../plugin';
 import type { Internals } from '../state';
@@ -34,11 +36,7 @@ export interface PluginRegistrationState {
    * `LifecycleRegistry` (for disposal), and the constructor (for `getPlugin`
    * type-safe lookup). Written by `pluginRegistrationMethods._registerPlugin`.
    */
-  _plugins: Array<{
-    instance: Plugin;
-    lifecycle: LifecycleRegistry;
-    ctor: PluginCtorWithId;
-  }>;
+  _plugins: IPluginRegistry;
 
   /**
    * Pre-setup plugin queue. `addPlugin` calls during `'idle'` or `'setup'` phase
@@ -106,7 +104,7 @@ function _failRegistration(
   self: Internals,
   id: string,
   instance: Plugin | undefined,
-  lifecycle: LifecycleRegistry,
+  lifecycle: ILifecycleRegistry,
   error: unknown,
   findDependents: (id: string) => string[],
 ): void {
@@ -149,7 +147,7 @@ function _cascadeDisable(self: Internals, failedId: string, reason: string, find
   const dependents = findDependents(failedId);
 
   for (const depId of dependents) {
-    const entry = self._plugins.find((plugin) => plugin.ctor.id === depId);
+    const entry = self._plugins.entries().find((plugin) => plugin.ctor.id === depId);
 
     if (!entry) continue;
 
@@ -274,7 +272,7 @@ function _findDependents(self: Internals, id: string): string[] {
     return false;
   };
 
-  for (const { ctor } of self._plugins) {
+  for (const { ctor } of self._plugins.entries()) {
     if (ctor.id === id) continue;
 
     if (requiresId(ctor, id)) {
@@ -328,11 +326,7 @@ function _findDependents(self: Internals, id: string): string[] {
  */
 function _teardownPluginEntry(
   self: Internals,
-  entry: {
-    instance: Plugin;
-    lifecycle: LifecycleRegistry;
-    ctor: PluginCtorWithId;
-  },
+  entry: PluginRegistryEntry,
 ): void {
   const { instance, lifecycle, ctor } = entry;
 
@@ -415,12 +409,12 @@ export const pluginRegistrationMethods = {
   async _registerPlugin(this: Internals, ctor: PluginCtorWithId, opts: unknown, timeoutMs: number): Promise<void> {
     const id = ctor.id;
 
-    if (this._plugins.some((plugin) => plugin.ctor.id === id)) {
+    if (this._plugins.entries().some((plugin) => plugin.ctor.id === id)) {
       return;
     }
 
     type _InstantiableCtor = new () => Plugin;
-    const lifecycle = new LifecycleRegistry();
+    const lifecycle = this.options?.lifecycleRegistry?.() ?? new LifecycleRegistry();
     let instance: Plugin | undefined;
 
     try {
@@ -458,6 +452,7 @@ export const pluginRegistrationMethods = {
         // pass 1 so the initial-language pipeline step doesn't refetch a
         // bundle this registration already loaded.
         (tag) => this._markPluginLangLoaded(`${id}::static`, tag),
+        this.options?.languageMatcher,
       );
 
       // Only await when there's genuinely async work — see the doc comment
@@ -524,7 +519,7 @@ export const pluginRegistrationMethods = {
       return;
     }
 
-    this._plugins.push({
+    this._plugins.add({
       instance,
       lifecycle,
       ctor,
@@ -581,10 +576,10 @@ export const pluginRegistrationMethods = {
     // one registers (which will fire `plugin:installed`). Non-matching id
     // is not an error — registration proceeds as a fresh install.
     if (PluginClass.replaces) {
-      const existingIdx = this._plugins.findIndex((plugin) => plugin.ctor.id === PluginClass.replaces);
+      const isInstalled = this._plugins.entries().some((plugin) => plugin.ctor.id === PluginClass.replaces);
       const queuedIdx = this._pluginQueue.findIndex((queued) => queued.ctor.id === PluginClass.replaces);
 
-      if (existingIdx >= 0) {
+      if (isInstalled) {
         this.removePluginById(PluginClass.replaces);
       } else if (queuedIdx >= 0) {
         this._pluginQueue.splice(queuedIdx, 1);
@@ -593,7 +588,7 @@ export const pluginRegistrationMethods = {
 
     const inflight = _inflightPlugins.get(this);
 
-    if (this._plugins.some((plugin) => plugin.ctor.id === id) || this._pluginQueue.some((queued) => queued.ctor.id === id) || inflight?.has(id)) {
+    if (this._plugins.entries().some((plugin) => plugin.ctor.id === id) || this._pluginQueue.some((queued) => queued.ctor.id === id) || inflight?.has(id)) {
       throw pluginError('core:plugin/duplicate-id', `Plugin "${id}" is already registered.`, { context: { id } });
     }
 
@@ -612,7 +607,7 @@ export const pluginRegistrationMethods = {
         ? undefined
         : spec.minVersion;
       const reqId = requiredCtor.id;
-      const present = this._plugins.some((plugin) => plugin.ctor.id === reqId) ||
+      const present = this._plugins.entries().some((plugin) => plugin.ctor.id === reqId) ||
         this._pluginQueue.some((queued) => queued.ctor.id === reqId) ||
         inflight?.has(reqId) === true;
 
@@ -627,7 +622,7 @@ export const pluginRegistrationMethods = {
 
       if (present && minVersion !== undefined) {
         // Resolve the actual ctor we'd be using (registered first, queued fallback).
-        const reg = this._plugins.find((plugin) => plugin.ctor.id === reqId);
+        const reg = this._plugins.entries().find((plugin) => plugin.ctor.id === reqId);
         const queued = this._pluginQueue.find((qEntry) => qEntry.ctor.id === reqId);
         const installedVersion = (reg?.ctor.version ?? queued?.ctor.version ?? inflight?.get(reqId)?.version ?? '0.0.0');
 
@@ -714,7 +709,7 @@ export const pluginRegistrationMethods = {
    * full type information instead of `object`.
    */
   getPlugin<P extends object>(this: Internals, PluginClass: PluginCtorWithId & (new () => P)): P | undefined {
-    const entry = this._plugins.find((registration) => registration.ctor.id === PluginClass.id);
+    const entry = this._plugins.entries().find((registration) => registration.ctor.id === PluginClass.id);
 
     return entry?.instance as P | undefined;
   },
@@ -725,7 +720,7 @@ export const pluginRegistrationMethods = {
    * Use when the class isn't in scope (e.g. cross-plugin discovery by id).
    */
   getPluginById<P extends object = object>(this: Internals, id: string): P | undefined {
-    return this._plugins.find((reg) => reg.ctor.id === id)?.instance as P | undefined;
+    return this._plugins.entries().find((reg) => reg.ctor.id === id)?.instance as P | undefined;
   },
 
   /**
@@ -781,14 +776,12 @@ export const pluginRegistrationMethods = {
       this._pluginQueue.splice(queueIdx, 1);
     }
 
-    const idx = this._plugins.findIndex((plugin) => plugin.ctor.id === id);
+    const entry = this._plugins.entries().find((plugin) => plugin.ctor.id === id);
 
-    if (idx < 0) return;
-
-    const entry = this._plugins[idx]!;
+    if (!entry) return;
 
     _teardownPluginEntry(this, entry);
-    this._plugins.splice(idx, 1);
+    this._plugins.remove(id);
     const payload = { id };
 
     this.emit('plugin:disposed', payload);
@@ -814,17 +807,16 @@ export const pluginRegistrationMethods = {
    * dispose.
    */
   _disposeAllPlugins(this: Internals): void {
-    const reverseIds = this._plugins.map((entry) => entry.ctor.id).reverse();
+    const reverseIds = this._plugins.entries().map((entry) => entry.ctor.id)
+      .reverse();
 
     for (const id of reverseIds) {
-      const idx = this._plugins.findIndex((plugin) => plugin.ctor.id === id);
+      const entry = this._plugins.entries().find((plugin) => plugin.ctor.id === id);
 
-      if (idx < 0) continue;
-
-      const entry = this._plugins[idx]!;
+      if (!entry) continue;
 
       _teardownPluginEntry(this, entry);
-      this._plugins.splice(idx, 1);
+      this._plugins.remove(id);
 
       const payload = { id };
 
@@ -839,7 +831,7 @@ export const pluginRegistrationMethods = {
    * internal list. For only-enabled, ordered by priority, use `enabledPlugins`.
    */
   plugins(this: Internals): ReadonlyArray<Plugin> {
-    return this._plugins.map((plugin) => plugin.instance);
+    return this._plugins.entries().map((plugin) => plugin.instance);
   },
 
   /**
@@ -849,7 +841,7 @@ export const pluginRegistrationMethods = {
    * dispatch chains where higher-priority plugins should see the event first.
    */
   enabledPlugins(this: Internals): ReadonlyArray<Plugin> {
-    const enabled = this._plugins
+    const enabled = this._plugins.entries()
       .map((entry, index) => ({
         entry,
         index,

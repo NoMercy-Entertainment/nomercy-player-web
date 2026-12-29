@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { BasePlaylistItem } from '../../types';
+import type { IShuffleStrategy } from '../shuffle-strategy/IShuffleStrategy';
 
 export const MEDIA_LIST_EVENT = {
   CHANGE: 'change',
@@ -22,6 +23,24 @@ export const MEDIA_LIST_EVENT = {
 } as const;
 
 export type MediaListEvent = typeof MEDIA_LIST_EVENT[keyof typeof MEDIA_LIST_EVENT];
+
+/** What each media list event carries. */
+export interface MediaListEventMap<T> {
+  change: { items: ReadonlyArray<T> };
+  append: { items: T[]; from: number };
+  prepend: { items: T[] };
+  insert: { items: T[]; index: number };
+  remove: {
+    id: string | number;
+    index: number;
+    item: T;
+  };
+  move: { from: number; to: number };
+  clear: { previousLength: number };
+  shuffle: void;
+  sort: void;
+  item: { item: T | undefined; index: number };
+}
 
 /**
  * Cursor-aware ordered list contract shared by both player libraries.
@@ -50,4 +69,10 @@ export interface IMediaList<T extends BasePlaylistItem> {
   shuffle(): void;
   sort(compare: (itemA: T, itemB: T) => number): void;
   dispose(): void;
+}
+
+/** What the player calls on its queue and backlog; the `mediaList` option makes them. */
+export interface IPlayerMediaList<T extends BasePlaylistItem> extends IMediaList<T> {
+  on<K extends keyof MediaListEventMap<T>>(event: K, fn: (data: MediaListEventMap<T>[K]) => void): void;
+  setShuffleStrategy(strategy: IShuffleStrategy): void;
 }

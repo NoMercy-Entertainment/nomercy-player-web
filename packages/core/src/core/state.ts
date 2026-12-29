@@ -56,6 +56,7 @@ import type { OfferedItem, SourceMeasured, SourcePlace } from './offered-item';
 import type { TokenRegistry } from './title-tokens';
 import { CueParserRegistry } from '../adapters/cue-parser/registry';
 import { MediaList } from '../adapters/media-list/default';
+import { PluginRegistry } from '../adapters/plugin-registry/default';
 import { DefaultPreloadStrategy } from '../adapters/preload/default';
 import { browserPlaybackHost } from '../adapters/quality/playback-host';
 import { SourceJudge } from '../adapters/quality/source-judge';
@@ -507,7 +508,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._queueList = new MediaList();
   target._backlogList = new MediaList();
   target._queueWired = false;
-  target._plugins = [];
+  target._plugins = new PluginRegistry();
   target._pluginQueue = [];
   target._pendingPluginRegistrations = new Set();
   target._authConfig = undefined;
@@ -524,7 +525,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._bandwidthEstimator = undefined;
 
   target._sourceJudge = new SourceJudge({
-    host: () => browserPlaybackHost(false, target._audioContext),
+    host: () => browserPlaybackHost(false, target._audioContext, target.options?.displayRangeProbe),
     measured: (source, track) => target._hostState?.memory.find(source, track),
     restrictions: () => target._hostState?.judgeOptions().restrictions() ?? [],
   });

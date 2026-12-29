@@ -92,6 +92,7 @@
 import type { Translations } from '@nomercy-entertainment/nomercy-player-core';
 import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
 
+import type { IThumbnailSource } from '../../adapters/thumbnail-source/IThumbnailSource';
 import type { ActivityState } from './helpers/activity';
 import type { MenuControlRefs, MenuControlState } from './helpers/menuControl';
 import type {
@@ -377,6 +378,8 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   private declare spriteSet: SpriteSet | null;
   private declare spriteLoadId: number;
   private declare spriteObjectUrl: string | null;
+  private declare thumbnailSource: IThumbnailSource | undefined;
+  private declare thumbnailsReady: boolean;
 
   private declare isMouseDown: boolean;
   private declare isScrubbing: boolean;
@@ -442,6 +445,8 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
     this.spriteSet = null;
     this.spriteLoadId = 0;
     this.spriteObjectUrl = null;
+    this.thumbnailSource = undefined;
+    this.thumbnailsReady = false;
     this.isMouseDown = false;
     this.isScrubbing = false;
     this._showRemaining = true;
@@ -573,6 +578,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
 
   override dispose(): void {
     this._revokeSpriteObjectUrl();
+    this.thumbnailSource?.unload();
   }
 
   /**

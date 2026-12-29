@@ -52,7 +52,24 @@ export const spriteMethods = {
   },
 
   paintSpriteAt(this: DesktopUiInternals, time: number): void {
-    paintSpriteAt(time, this.spriteSet, this.sliderRefs.sliderPopImage);
+    const image = this.sliderRefs.sliderPopImage;
+
+    if (!this.thumbnailSource) {
+      paintSpriteAt(time, this.spriteSet, image);
+
+      return;
+    }
+
+    const frame = this.thumbnailsReady
+      ? this.thumbnailSource.lookup(time)
+      : null;
+
+    if (!frame) return;
+
+    image.style.backgroundImage = `url('${frame.spriteUrl}')`;
+    image.style.backgroundPosition = `-${frame.x}px -${frame.y}px`;
+    image.style.width = `${frame.w}px`;
+    image.style.height = `${frame.h}px`;
   },
 
   _resolveSpriteUrl(this: DesktopUiInternals, item: VideoPlaylistItem | undefined | null): string | undefined {
@@ -76,6 +93,20 @@ export const spriteMethods = {
     this.sliderRefs.sliderPopImage.style.backgroundPosition = '';
     this.sliderRefs.sliderPopImage.style.width = '';
     this.sliderRefs.sliderPopImage.style.height = '';
+    this.thumbnailsReady = false;
+    this.thumbnailSource ??= this.player.options?.thumbnailSource?.();
+
+    if (this.thumbnailSource) {
+      this.thumbnailSource.unload();
+
+      const ready = !!item && await this.thumbnailSource.load(item).catch(() => false);
+
+      if (myToken === this.spriteLoadId) {
+        this.thumbnailsReady = ready;
+      }
+
+      return;
+    }
 
     const rawSpriteUrl = this._resolveSpriteUrl(item);
 

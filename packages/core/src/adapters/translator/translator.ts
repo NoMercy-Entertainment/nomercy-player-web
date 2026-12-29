@@ -7,6 +7,8 @@
 // -----------------------------------------------------------------------------
 
 import type { Translations } from '../../types';
+import type { ILanguageMatcher } from '../language-matcher/ILanguageMatcher';
+
 import type { DefaultTranslatorOptions, ITranslator } from './ITranslator';
 
 import { bcp47FallbackChain } from '../language-matcher/bcp47';
@@ -42,6 +44,7 @@ export class DefaultTranslator implements ITranslator {
   private readonly loader?: ((lang: string) => Promise<Record<string, string> | undefined>) | undefined;
   private readonly missingHandler?: ((key: string, lang: string) => string) | undefined;
   private readonly fallbackLanguage: string | null;
+  private readonly languageMatcher: ILanguageMatcher;
 
   constructor(opts?: DefaultTranslatorOptions) {
     this.currentLanguage = opts?.language ?? 'en';
@@ -56,6 +59,7 @@ export class DefaultTranslator implements ITranslator {
 
     this.loader = opts?.loadTranslations;
     this.missingHandler = opts?.onMissingTranslation;
+    this.languageMatcher = opts?.languageMatcher ?? bcp47FallbackChain;
 
     // `null` opts out of the global default; `undefined` keeps `'en'`.
     this.fallbackLanguage = opts?.fallbackLanguage === null
@@ -64,7 +68,7 @@ export class DefaultTranslator implements ITranslator {
   }
 
   t(key: string, vars?: Record<string, string>): string {
-    const chain = bcp47FallbackChain(this.currentLanguage);
+    const chain = [...this.languageMatcher(this.currentLanguage)];
 
     if (this.fallbackLanguage && !chain.includes(this.fallbackLanguage)) {
       chain.push(this.fallbackLanguage);
@@ -117,7 +121,7 @@ export class DefaultTranslator implements ITranslator {
     // Walk the full BCP-47 chain so regional variants (`pt-BR`) also have
     // the parent bundle (`pt`) in memory as a natural fallback for keys
     // the regional file doesn't override.
-    const chain = bcp47FallbackChain(lang);
+    const chain = this.languageMatcher(lang);
 
     for (const tag of chain) {
       if (this.loaded.has(tag)) continue;

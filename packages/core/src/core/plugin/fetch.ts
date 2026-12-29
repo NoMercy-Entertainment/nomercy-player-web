@@ -6,11 +6,12 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { LifecycleRegistry } from '../../adapters/lifecycle-registry/default';
+import type { ILifecycleRegistry } from '../../adapters/lifecycle-registry/ILifecycleRegistry';
 import type { RetryConfig } from '../../errors';
 import type { AuthConfig, BasePlayerConfig, IPlayer } from '../../types';
 import type { AuthFetchOptions } from '../auth-fetch';
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
 
 /**
  * Options accepted by `Plugin.fetch<T>(url, options)`.
@@ -51,7 +52,7 @@ type PluginFetchPlayer = IPlayer & {
 /** State `pluginFetch` needs from the calling plugin. */
 interface PluginFetchHost {
   id: string;
-  lifecycle: LifecycleRegistry;
+  lifecycle: ILifecycleRegistry;
   player: PluginFetchPlayer;
 }
 
@@ -78,9 +79,7 @@ export function pluginFetch<T = string>(host: PluginFetchHost, url: string, opti
     ...(auth !== undefined
       ? { auth }
       : {}),
-    ...(config.fetch !== undefined
-      ? { fetch: config.fetch }
-      : {}),
+    ...transportOptions(config),
     ...(authless
       ? {}
       : { liveAuth: () => host.player._rawAuth?.() ?? config.auth }),

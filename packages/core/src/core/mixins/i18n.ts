@@ -153,9 +153,9 @@ export const i18nMethods = {
       const targetLang = result.data.lang;
 
       await _ensureTranslator(this).language(targetLang);
-      const langChain = pluginLanguageChain(targetLang);
+      const langChain = pluginLanguageChain(targetLang, this.options?.languageMatcher);
 
-      for (const { instance, ctor } of this._plugins) {
+      for (const { instance, ctor } of this._plugins.entries()) {
         const pluginId = ctor.id;
 
         // Static bundles and the instance hook are independent sources —

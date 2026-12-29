@@ -25,7 +25,6 @@ import { browserPlatform } from '../../adapters/platform/browser';
 import { DefaultPreloadStrategy } from '../../adapters/preload/default';
 import { hlsFactory } from '../../adapters/stream/hls';
 import { nativeFactory } from '../../adapters/stream/native';
-import { StreamRegistry } from '../../adapters/stream/registry';
 import { getLazyTranslationLoader } from '../../adapters/translator/loaders/translations-glob';
 import { DefaultTranslator } from '../../adapters/translator/translator';
 import { makePlayerErrorEvent, stateError, StateError } from '../../errors';
@@ -34,8 +33,11 @@ import { kitTranslations } from '../../kit-translations';
 
 import { SetupState } from '../../types';
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
+import { adoptReplacements } from '../replaceable';
 import { wireActivityTracking } from './activity';
 import { applyPendingSelection } from './queue';
+import { ensureStreamRegistry } from './stream-registration';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Playlist URL resolver
@@ -58,9 +60,7 @@ async function _resolvePlaylistUrl(self: Internals, url: string): Promise<void> 
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...(self.options?.fetch !== undefined
-        ? { fetch: self.options.fetch }
-        : {}),
+      ...transportOptions(self.options),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'json',
@@ -128,6 +128,7 @@ export const lifecycleMethods = {
     this._setupCalled = true;
 
     _normalizeOptions(this, config);
+    adoptReplacements(this);
     _registerConfigPlugins(this, config);
     _seedFromOptions(this);
     this.container.classList.add('nomercyplayer');
@@ -475,6 +476,9 @@ function _initTranslator(self: Internals): void {
       ? { language: self.options.language }
       : {}),
     translations: seededTranslations,
+    ...(self.options.languageMatcher !== undefined
+      ? { languageMatcher: self.options.languageMatcher }
+      : {}),
     ...(loadTranslations !== undefined
       ? { loadTranslations }
       : {}),
@@ -978,15 +982,6 @@ function _wireWindowExpose(self: Internals): void {
 // Setup pipeline + transition helpers — async work fired by setup()
 // ──────────────────────────────────────────────────────────────────────────
 
-/** Lazily build the stream registry. Each call returns the same instance. */
-function _ensureStreamRegistry(self: Internals): StreamRegistry {
-  if (!self._streamRegistry) {
-    self._streamRegistry = new StreamRegistry();
-  }
-
-  return self._streamRegistry;
-}
-
 function _isDisposing(self: Internals): boolean {
   return self._phase === 'disposing' || self._phase === 'disposed';
 }
@@ -1068,7 +1063,7 @@ function _runSetupPipeline(self: Internals): void {
         // would splice them out and push them back as the newest entries,
         // which is exactly how a consumer's pre-setup factory used to lose
         // its priority.
-        const reg = _ensureStreamRegistry(self);
+        const reg = ensureStreamRegistry(self);
 
         if (!reg.has('native')) {
           reg.register(nativeFactory);
@@ -1186,9 +1181,7 @@ async function _runPreload(player: Internals, nextItem: BasePlaylistItem, strate
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...(player.options?.fetch !== undefined
-          ? { fetch: player.options.fetch }
-          : {}),
+        ...transportOptions(player.options),
         liveAuth: withoutTransform,
         signal: abort.signal,
         method: asset.mode === 'auto'

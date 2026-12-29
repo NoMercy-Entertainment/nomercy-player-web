@@ -19,10 +19,12 @@
 
 import type { IPreloadStrategy, ITransitionStrategy } from '../adapters/preload/default';
 import type { BasePlaylistItem, PluginCtorWithId } from '../types';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   composeMixins,
+  EventEmitter,
   playerCoreMethods,
+  Plugin,
 } from '../index';
 import { makeFakeLogger } from './helpers/fake-logger';
 import { makeFakePlatform } from './helpers/fake-platform';
@@ -32,6 +34,14 @@ import { makeFakeTransitionStrategy } from './helpers/fake-transition-strategy';
 import { makeFakeTranslator } from './helpers/fake-translator';
 import { makeFakeUrlResolver } from './helpers/fake-url-resolver';
 import { MockPlayerBase } from './helpers/mock-player-base';
+import {
+  RecordingCueParserRegistry,
+  RecordingEventBus,
+  RecordingLifecycleRegistry,
+  RecordingMediaList,
+  RecordingPluginRegistry,
+  RecordingStreamRegistry,
+} from './helpers/recording-registries';
 
 // ── MockPlayer (same minimal shape used in base-player.test.ts) ───────────────
 
@@ -56,6 +66,7 @@ class MockPlayer extends MockPlayerBase {
   declare removeTranslations: (prefix: string, lang?: string) => void;
   declare registerCueParser: (parser: any, prepend?: boolean) => void;
   declare unregisterCueParser: (id: string) => void;
+  declare resolveCueParser: (url: string) => unknown;
   declare resolveUrl: (url: string, category?: string) => Promise<any>;
   declare urlResolver: { (): any; (fn: any): void };
   declare play: (opts?: any) => Promise<void>;
@@ -106,6 +117,7 @@ class MockPlayer extends MockPlayerBase {
   declare backlogAppend: (item: any) => void;
   declare backlogRemove: (id: any) => void;
   declare backlogClear: () => void;
+  declare device: () => { hdrDisplay: boolean };
   declare addPlugin: (PluginClass: any, opts?: any) => this;
   declare getPlugin: (PluginClass: any) => any;
   declare getPluginById: (id: string) => any;
@@ -124,6 +136,8 @@ class MockPlayer extends MockPlayerBase {
   declare baseImageUrl: { (): string | undefined; (url: string): void };
   declare cueParsers: () => any[];
   declare load: (url: string, opts?: any) => Promise<void>;
+  declare registerStream: (factory: any) => void;
+  declare streams: () => ReadonlyArray<string>;
   declare pushDispatch: (name: string) => void;
   declare popDispatch: () => string | undefined;
 }
@@ -131,6 +145,56 @@ class MockPlayer extends MockPlayerBase {
 composeMixins(MockPlayer.prototype, ...playerCoreMethods);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+class ProbePlugin extends Plugin {
+  static override readonly id = 'probe';
+  static override readonly version = '1.0.0';
+
+  override use(): void {}
+}
+
+class TextPlugin extends Plugin {
+  static override readonly id = 'text';
+  static override readonly version = '1.0.0';
+  static override readonly translations = { fy: { 'plugin.text.bye': 'Oant sjen' } };
+
+  override use(): void {}
+}
+
+class DomPlugin extends Plugin {
+  static override readonly id = 'dom';
+  static override readonly version = '1.0.0';
+
+  override use(): void {
+    this.createElement('span', 'own-span').get();
+    this.createButton('own-button', 'Own', () => {});
+    this.createSVG('own-svg', '0 0 1 1');
+    this.mount('layer');
+    this.appendInlineStyles('.own {}', 'own-style');
+  }
+}
+
+function frisianFirst(tag: string): string[] {
+  return tag === 'nl'
+    ? ['nl', 'fy']
+    : [tag];
+}
+
+function failingTwice(): () => Promise<Response> {
+  let calls = 0;
+
+  return vi.fn(async () => {
+    calls += 1;
+
+    return calls <= 2
+      ? new Response('', { status: 500 })
+      : new Response('[{"id":"one"}]', { status: 200 });
+  });
+}
+
+function nativeSource(): never {
+  throw new Error('The probe factory never creates a source.');
+}
 
 let divCounter = 0;
 
@@ -266,5 +330,236 @@ describe('adapter-injection', () => {
     player.emit('time', { time: 55 });
 
     expect(fakeStrategy.shouldTransitionCalls).toBeGreaterThanOrEqual(1);
+  });
+
+  it('eventBus injection — the given bus carries events, earlier listeners included', async () => {
+    const bus = new RecordingEventBus();
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+    const heard: string[] = [];
+
+    player.on('early', () =>
+      heard.push('early'));
+
+    player.once('single', () =>
+      heard.push('single'));
+
+    player.setup({ eventBus: () => bus });
+    await player.ready();
+
+    player.emit('early');
+    player.emit('single');
+    player.emit('single');
+
+    expect(heard).toEqual(['early', 'single']);
+    expect(bus.emitted).toContain('early');
+    expect(player).toBeInstanceOf(EventEmitter);
+  });
+
+  it('mediaList injection — queue and backlog are the given lists', async () => {
+    const lists: RecordingMediaList<BasePlaylistItem>[] = [];
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+
+    player.queue([makeItem('early')]);
+
+    player.setup({
+      mediaList: () => {
+        const list = new RecordingMediaList<BasePlaylistItem>();
+
+        lists.push(list);
+
+        return list;
+      },
+    });
+
+    await player.ready();
+
+    const queueEvents: number[] = [];
+
+    player.on('queue', (items: ReadonlyArray<BasePlaylistItem>) =>
+      queueEvents.push(items.length));
+
+    player.queueAppend(makeItem('late'));
+
+    expect(lists).toHaveLength(2);
+    expect(lists[0]?.appended.map((item) => item.id)).toEqual(['late']);
+
+    expect((player.queue() as ReadonlyArray<BasePlaylistItem>).map((item) => item.id))
+      .toEqual(['early', 'late']);
+
+    expect(queueEvents).toEqual([2]);
+  });
+
+  it('cueParserRegistry injection — holds earlier parsers and the built-ins', async () => {
+    const registry = new RecordingCueParserRegistry();
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+
+    player.registerCueParser({
+      id: 'mine',
+      canParse: () => false,
+      parse: () => [],
+    });
+
+    player.setup({ cueParserRegistry: () => registry });
+    await player.ready();
+
+    expect(registry.list()[0]).toBe('mine');
+    expect(registry.list().length).toBeGreaterThan(1);
+    const lateParser = {
+      id: 'late',
+      canParse: (url: string) => url.endsWith('.late'),
+      parse: () => [],
+    };
+
+    player.registerCueParser(lateParser);
+
+    expect(player.resolveCueParser('file.late')).toBe(lateParser);
+    expect(registry.list()[0]).toBe('late');
+  });
+
+  it('streamRegistry injection — holds earlier factories above the built-ins', async () => {
+    const registry = new RecordingStreamRegistry();
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+
+    player.registerStream({
+      id: 'mine',
+      canPlay: () => false,
+      create: () => nativeSource(),
+    });
+
+    player.setup({ streamRegistry: () => registry });
+    await player.ready();
+
+    expect(registry.list()).toEqual(['mine', 'hls', 'native']);
+    expect(player.streams()).toEqual(registry.list());
+  });
+
+  it('lifecycleRegistry injection — every plugin gets one and it is disposed', async () => {
+    const made: RecordingLifecycleRegistry[] = [];
+    const player = buildPlayer({
+      plugins: [ProbePlugin],
+      lifecycleRegistry: () => {
+        const registry = new RecordingLifecycleRegistry();
+
+        made.push(registry);
+
+        return registry;
+      },
+    });
+
+    await player.ready();
+    player.removePlugin(ProbePlugin);
+
+    expect(made).toHaveLength(1);
+    expect(made[0]?.disposeCalls).toBe(1);
+  });
+
+  it('pluginRegistry injection — registration, lookup and removal go through it', async () => {
+    const registry = new RecordingPluginRegistry();
+    const player = buildPlayer({ plugins: [ProbePlugin], pluginRegistry: () => registry });
+
+    await player.ready();
+
+    expect(player.getPlugin(ProbePlugin)).toBeInstanceOf(ProbePlugin);
+    expect(player.plugins()).toHaveLength(1);
+
+    player.removePlugin(ProbePlugin);
+
+    expect(registry.added).toEqual(['probe']);
+    expect(registry.removed).toEqual(['probe']);
+  });
+
+  it('languageMatcher injection — player and plugin texts follow its chain', async () => {
+    const player = buildPlayer({
+      language: 'nl',
+      translations: { fy: { hello: 'Goeie' } },
+      plugins: [TextPlugin],
+      languageMatcher: frisianFirst,
+    });
+
+    await player.ready();
+
+    expect(player.t('hello')).toBe('Goeie');
+    expect(player.t(TextPlugin, 'bye')).toBe('Oant sjen');
+  });
+
+  it('retryPolicy injection — a failed playlist request is retried', async () => {
+    const fetch = failingTwice();
+    const player = buildPlayer({
+      playlist: 'https://media.test/list.json',
+      fetch,
+      retryPolicy: { '5xx': { attempts: 2, baseMs: 0 } },
+    });
+
+    await player.ready();
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(player.queue().map((item) => item.id)).toEqual(['one']);
+  });
+
+  it('retryPolicy — the exact code wins over the range, and no policy means one try', async () => {
+    const exact = failingTwice();
+    const none = failingTwice();
+    const list = 'https://media.test/list.json';
+
+    await buildPlayer({
+      playlist: list,
+      fetch: exact,
+      retryPolicy: {
+        'core:network/server-error': { attempts: 0 },
+        '5xx': { attempts: 2, baseMs: 0 },
+      },
+    }).ready();
+
+    await buildPlayer({ playlist: list, fetch: none }).ready();
+
+    expect(exact).toHaveBeenCalledTimes(1);
+    expect(none).toHaveBeenCalledTimes(1);
+  });
+
+  it('elementFactory injection — plugin elements are made by it', async () => {
+    const made: string[] = [];
+    const player = buildPlayer({
+      plugins: [DomPlugin],
+      elementFactory: {
+        create: <K extends keyof HTMLElementTagNameMap>(type: K) => {
+          made.push(type);
+
+          return document.createElement(type);
+        },
+        createSvg: () => {
+          made.push('svg');
+
+          return document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        },
+      },
+    });
+
+    await player.ready();
+
+    expect(made).toEqual(['span', 'button', 'svg', 'div', 'style']);
+  });
+
+  it('displayRangeProbe injection — device() answers from it', async () => {
+    const player = buildPlayer({ displayRangeProbe: { matches: () => true } });
+
+    await player.ready();
+
+    expect(player.device().hdrDisplay).toBe(true);
   });
 });

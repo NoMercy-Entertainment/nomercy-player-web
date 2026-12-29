@@ -19,6 +19,9 @@ import type {
   PreventedReason,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AudioBackendKind, IAudioBackend } from './adapters/audio-backend/IAudioBackend';
+import type { ISimilarityEngine, SimilarityQueryOptions } from './adapters/similarity-engine';
+
+export type { AudioBackendKind } from './adapters/audio-backend/IAudioBackend';
 
 /**
  * Default music playlist item shape. Consumers extend with their own
@@ -50,7 +53,7 @@ export interface MusicPlaylistItem extends BasePlaylistItem {
   duration?: number | string;
 }
 
-export type { AudioBackendKind } from './adapters/audio-backend/IAudioBackend';
+export type { ISimilarityEngine, SimilarityQueryOptions } from './adapters/similarity-engine';
 
 /** Re-exported from kit — canonical definition lives in nomercy-player-core. */
 export {
@@ -143,6 +146,8 @@ export interface IMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   /** The clock `CrossfadeOptions.at` is read on, in seconds. */
   audioClock(): number;
   isTransitioning(): boolean;
+  /** Items like the current one, from `similarityEngine`; empty without an engine or a current item. */
+  similar(options?: SimilarityQueryOptions): Promise<T[]>;
 
   /** Swap the transition strategy (crossfade / gapless / cut) at runtime. */
   setTransitionStrategy(strategy: ITransitionStrategy): void;
@@ -177,6 +182,8 @@ export interface MusicPlayerConfig<T extends BasePlaylistItem = MusicPlaylistIte
    * factories can branch on it (or ignore it and return a single impl).
    */
   backendFactory?: AudioBackendFactory;
+  /** Answers `player.similar()`, e.g. from your recommendation endpoint. */
+  similarityEngine?: ISimilarityEngine<T>;
   /** Default crossfade applied to every `crossfadeTo` unless overridden per-call. */
   crossfadeDefaults?: { duration: number; curve?: CrossfadeCurve };
   /** Initial playlist — items inline, or a URL fetched and parsed at setup. */

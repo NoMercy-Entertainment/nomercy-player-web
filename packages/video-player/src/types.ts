@@ -17,6 +17,7 @@ import type {
   CurrentQualitySelection,
   CurrentSubtitleSelection,
   IPlayer,
+  ISubtitleRenderer,
   AudioTrack as KitAudioTrack,
   Chapter as KitChapter,
   SubtitleTrack as KitSubtitleTrack,
@@ -27,6 +28,9 @@ import type {
   SubtitleStyle,
   VolumeState,
 } from '@nomercy-entertainment/nomercy-player-core';
+import type { IChapterSource } from './adapters/chapter-source/IChapterSource';
+import type { ISubtitleStyleStore } from './adapters/subtitle-style-store/ISubtitleStyleStore';
+import type { IThumbnailSource } from './adapters/thumbnail-source/IThumbnailSource';
 import type { IVideoBackend, LiveSyncOptions, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
 import type { LegacyTrackEntry } from './player/normalize-item';
 
@@ -486,6 +490,14 @@ export interface VideoPlayerConfig<T extends BasePlaylistItem = VideoPlaylistIte
    * can branch on it.
    */
   backendFactory?: VideoBackendFactory;
+  /** Build the DOM for a subtitle cue yourself, e.g. to support more tags than italic, bold and underline. */
+  subtitleRenderer?: ISubtitleRenderer;
+  /** Supply chapters yourself, e.g. from your own API; replaces inline chapters and the VTT sidecar. */
+  chapterSource?: () => IChapterSource;
+  /** Supply scrub preview frames yourself when they are not a VTT sprite sheet. */
+  thumbnailSource?: () => IThumbnailSource;
+  /** Keep the viewer's subtitle style across sessions; without it the style lasts until dispose. */
+  subtitleStyleStore?: ISubtitleStyleStore;
   /** How a live stream stays near the live edge: target latency, catch-up speed and forward buffer. Applies to live only. */
   liveSync?: LiveSyncOptions;
   /** Use hls.js over the element's native HLS when supported, so audio and quality lists fill. Default `false`. */

@@ -12,7 +12,7 @@ import type {
   LevelSwitchedData,
 } from 'hls.js';
 
-import type { StreamRegistry } from './registry';
+import type { IStreamRegistry } from './IStreamRegistry';
 
 /**
  * Events an `IStreamSource` can emit. Subscribe via `source.on(event, fn)`.
@@ -164,7 +164,7 @@ export interface StreamFactoryOptions {
   headers?: Record<string, string>;
   /** Capability hints from the device. */
   capabilities?: StreamCapabilities;
-  registry?: StreamRegistry;
+  registry?: IStreamRegistry;
 }
 
 /**

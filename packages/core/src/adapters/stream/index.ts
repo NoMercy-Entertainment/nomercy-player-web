@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 export { hlsFactory } from './hls';
-export type { IStreamRegistry } from './IStreamRegistry';
+export type { IPlayerStreamRegistry, IStreamRegistry } from './IStreamRegistry';
 
 export type {
   IStreamFactory,

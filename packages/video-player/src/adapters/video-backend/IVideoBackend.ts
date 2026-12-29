@@ -11,6 +11,7 @@ import type {
   AuthHeaderProvider,
   BackendLoaderState,
   BackendState,
+  DisplayRangeProbe,
   HdrOnSdrFallback,
   HostState,
   IStreamSource,
@@ -243,6 +244,9 @@ export interface IVideoBackend {
    * here once, at backend construction; unset means the backend's own default.
    */
   setHdrOnSdrFallback?(fallback: HdrOnSdrFallback): void;
+
+  /** Who answers whether the screen shows HDR; pushed once after construction. */
+  setDisplayRangeProbe?(probe: DisplayRangeProbe): void;
 
   /** How a live stream stays near the live edge. `NMVideoPlayer` pushes `options.liveSync` here before the first load; backends with no live catch-up omit it. */
   setLiveSync?(options: LiveSyncOptions): void;

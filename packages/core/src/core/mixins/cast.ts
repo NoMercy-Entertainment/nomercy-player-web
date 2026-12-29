@@ -6,8 +6,10 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { IElementFactory } from '../../adapters/element-factory/IElementFactory';
 import type { CastConfig, CastTarget } from '../../types';
 import type { Internals } from '../state';
+import { domElementFactory, elementsFor } from '../../adapters/element-factory/dom';
 import { browserPolicyError } from '../../errors';
 
 import { CastState as _CastStateEnum } from '../../types';
@@ -114,7 +116,7 @@ function _isRemotePlaybackAvailable(): boolean {
  * Concurrent calls share one in-flight promise (`_castLoadPromise`) so two
  * near-simultaneous `transferTo('cast')` clicks don't double-inject.
  */
-function _ensureCastLoaded(cfg: CastConfig | undefined): Promise<void> {
+function _ensureCastLoaded(cfg: CastConfig | undefined, elements: IElementFactory = domElementFactory): Promise<void> {
   if (_isCastAvailable())
     return Promise.resolve();
 
@@ -169,7 +171,7 @@ function _ensureCastLoaded(cfg: CastConfig | undefined): Promise<void> {
     // we still hold the callback so the SDK reports back to us, not them.
     if (document.querySelector('script[src*="cast_sender.js"]')) return;
 
-    const script = document.createElement('script');
+    const script = elements.create('script');
 
     script.src = scriptUrl;
     script.async = true;
@@ -298,7 +300,7 @@ export const castMethods = {
             );
           }
 
-          await _ensureCastLoaded(cfg);
+          await _ensureCastLoaded(cfg, elementsFor(this.options));
         }
 
         setState(_CastStateEnum.CONNECTING);

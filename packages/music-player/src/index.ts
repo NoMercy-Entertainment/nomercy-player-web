@@ -25,6 +25,7 @@ import type {
   MusicEventMap,
   MusicPlayerConfig,
   MusicPlaylistItem,
+  SimilarityQueryOptions,
 } from './types';
 import {
   bridgeBackendPlayState,
@@ -54,9 +55,11 @@ export type {
   CrossfadeCurve,
   CrossfadeOptions,
   IMusicPlayer,
+  ISimilarityEngine,
   MusicEventMap,
   MusicPlayerConfig,
   MusicPlaylistItem,
+  SimilarityQueryOptions,
   TimeState,
 } from './types';
 
@@ -152,6 +155,15 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   /** Test-only: clear the registry. Not part of the public API. */
   static _resetRegistry(): void {
     _instances.clear();
+  }
+
+  async similar(options?: SimilarityQueryOptions): Promise<T[]> {
+    const seed = (this as IMusicPlayer<T>).item();
+    const engine = this.options?.similarityEngine;
+
+    return seed && engine
+      ? engine.findSimilar(seed, options)
+      : [];
   }
 
   // ── Backend ──

@@ -8,6 +8,7 @@
 
 import type {
   BaseEventMap,
+  BasePlayerConfig,
   BasePlaylistItem,
   CastConfig,
   IPlayer,
@@ -15,6 +16,7 @@ import type {
   WithCurrentItem,
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
+import { elementsFor } from '../../adapters/element-factory/dom';
 import { castReceiverAppId, ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
@@ -665,7 +667,7 @@ export class CastSenderPlugin<
           return false;
 
         try {
-          await ensureCastSdkLoaded(this.playerCastConfig());
+          await ensureCastSdkLoaded(this.playerCastConfig(), elementsFor(this.playerSetup()));
         } catch {
           this.emit('unsupported', { reason: 'cast-sdk-load-failed' });
 
@@ -679,8 +681,12 @@ export class CastSenderPlugin<
     return this.sdkReady;
   }
 
+  private playerSetup(): BasePlayerConfig | undefined {
+    return (this.player as unknown as { options?: BasePlayerConfig }).options; // `options` is on the composed player, not on IPlayer.
+  }
+
   private playerCastConfig(): CastConfig | undefined {
-    return (this.player as unknown as { options?: { cast?: CastConfig } }).options?.cast; // `options` is on the composed player, not on IPlayer.
+    return this.playerSetup()?.cast;
   }
 
   private watchContext(): boolean {

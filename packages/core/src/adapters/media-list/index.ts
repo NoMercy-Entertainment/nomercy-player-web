@@ -7,4 +7,10 @@
 // -----------------------------------------------------------------------------
 
 export { MediaList } from './default';
-export type { IMediaList, MediaListEvent } from './IMediaList';
+
+export type {
+  IMediaList,
+  IPlayerMediaList,
+  MediaListEvent,
+  MediaListEventMap,
+} from './IMediaList';

@@ -7,4 +7,12 @@
 // -----------------------------------------------------------------------------
 
 export { EventEmitter } from './default';
-export type { IEventBus } from './IEventBus';
+
+export type {
+  EventHandler,
+  FirehoseHandler,
+  IEventBus,
+  IPlayerEventBus,
+} from './IEventBus';
+
+export { MapEventBus } from './map';

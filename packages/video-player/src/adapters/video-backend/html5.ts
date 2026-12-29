@@ -9,6 +9,7 @@
 import type {
   AnsweredVariant,
   AudioTrack,
+  DisplayRangeProbe,
   HdrOnSdrFallback,
   HostState,
   IStreamSource,
@@ -341,6 +342,7 @@ export class Html5VideoBackend
    * `hdrDecision`'s own default (`'play'`) applies at read time.
    */
   private _hdrOnSdrFallback: HdrOnSdrFallback | undefined;
+  private _displayRangeProbe: DisplayRangeProbe | undefined;
   /**
    * Observer on the media element, so the ceiling follows a window drag, a
    * fullscreen toggle and an orientation change. The facade's own observer
@@ -2473,6 +2475,12 @@ export class Html5VideoBackend
     this._hdrOnSdrFallback = fallback;
   }
 
+  setDisplayRangeProbe(probe: DisplayRangeProbe): void {
+    this._displayRangeProbe = probe;
+    this._displayHdr = detectDisplayHdr(probe);
+    this._onDisplayHdrChange(this._displayHdr);
+  }
+
   /**
    * Wire a combined-query matchMedia listener once. The comma joins the two
    * queries as an OR at the CSS level, so one listener catches a change in
@@ -2485,11 +2493,11 @@ export class Html5VideoBackend
 
     const mql = window.matchMedia('(video-dynamic-range: high), (dynamic-range: high)');
 
-    this._displayHdr = detectDisplayHdr();
+    this._displayHdr = detectDisplayHdr(this._displayRangeProbe);
     this._hdrMql = mql;
 
     const listener = (): void => {
-      this._onDisplayHdrChange(detectDisplayHdr());
+      this._onDisplayHdrChange(detectDisplayHdr(this._displayRangeProbe));
     };
 
     this._hdrMqlListener = listener;

@@ -31,12 +31,14 @@ import type {
   SidecarTrack,
 } from './sidecar-util';
 import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
+import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
 import { stateError } from '../../errors';
 import { AudioTrackState, QualityState } from '../../types';
 
 import { appendAuthTokenParam } from '../append-auth-token-param';
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
 import { fillChapterGaps } from '../chapters/fill-gaps';
 
 import { CueTracker } from '../cues/tracker';
@@ -79,6 +81,9 @@ export interface MediaTracksState {
   /** Monotonic counter bumped on each `_resolveAndEmitChapters` call. Stale chapter fetches bail when epoch differs. */
   _chapterEpoch?: number;
 
+  /** Set from `chapterSource`; replaces both inline chapters and the VTT sidecar fetch. */
+  _chapterLoader?: (item: BasePlaylistItem) => Promise<Chapter[]>;
+
   /** Active sidecar VTT subtitle context. One per player. Torn down on track change or item change. */
   _sidecarSubtitle?: SidecarSubtitleContext;
 
@@ -108,6 +113,42 @@ export interface MediaTracksState {
 export { hasTracksField, normalizeLanguage } from './sidecar-util';
 export type { ItemWithDefinedTracks, ItemWithTracks, SidecarTrack } from './sidecar-util';
 
+/** A failing source means no chapters; it never fails the load. */
+async function loadedChapters(loader: (item: BasePlaylistItem) => Promise<Chapter[]>, item: BasePlaylistItem): Promise<Chapter[]> {
+  try {
+    return await loader(item);
+  } catch {
+    return [];
+  }
+}
+
+async function resolveSidecarFiles(self: Internals, tracks: ReadonlyArray<SidecarTrack>): Promise<SidecarTrack[]> {
+  const transformer = self._authConfig?.transformUrl;
+  const base = self._baseUrl;
+
+  return Promise.all(
+    tracks.map(async (sidecarTrack: SidecarTrack): Promise<SidecarTrack> => {
+      if (!sidecarTrack.file)
+        return sidecarTrack;
+
+      const transformed = transformer
+        ? await transformer(sidecarTrack.file)
+        : sidecarTrack.file;
+
+      // baseUrl is a path prefix, as in resolveUrl: new URL(path, base) would drop its path segment.
+      const isAbsolute = /^[a-z][a-z\d+\-.]*:/iu.test(transformed);
+      const file = base && !isAbsolute
+        ? buildResolvedUrl(sidecarTrack.file, joinPrefix(base, transformed)).href
+        : buildResolvedUrl(sidecarTrack.file, transformed, base).href;
+
+      return {
+        ...sidecarTrack,
+        file,
+      };
+    }),
+  );
+}
+
 /**
  * Fetch a sidecar VTT chapter file and convert its cues into the kit's
  * `Chapter[]` shape. Network or parse failures resolve to an empty list —
@@ -126,9 +167,7 @@ async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...(self.options?.fetch !== undefined
-        ? { fetch: self.options.fetch }
-        : {}),
+      ...transportOptions(self.options),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -284,9 +323,7 @@ async function _startSidecarSubtitle(
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...(self.options?.fetch !== undefined
-        ? { fetch: self.options.fetch }
-        : {}),
+      ...transportOptions(self.options),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -631,7 +668,7 @@ async function _startNativeSubtitle(self: Internals, track: {
 
   const native: NonNullable<Internals['_nativeSubtitle']> = {
     element,
-    track: document.createElement('track'),
+    track: elementsFor(self.options).create('track'),
     abort: new AbortController(),
     onListenersChanged: (_data: { name: string; count: number }): void => {},
   };
@@ -668,9 +705,7 @@ async function _startNativeSubtitle(self: Internals, track: {
           ...(self._authConfig !== undefined
             ? { auth: self._authConfig }
             : {}),
-          ...(self.options?.fetch !== undefined
-            ? { fetch: self.options.fetch }
-            : {}),
+          ...transportOptions(self.options),
           liveAuth: () => self._authConfig,
           signal: native.abort.signal,
           responseType: 'text',
@@ -819,38 +854,29 @@ export const mediaTracksMethods = {
    * inlining the markers.
    */
   async resolveItemTrackUrls<T extends BasePlaylistItem>(this: Internals, item: T): Promise<T> {
-    if (!hasTracksField(item))
-      return item;
+    const loader = this._chapterLoader;
 
-    const transformer = this._authConfig?.transformUrl;
-    const base = this._baseUrl;
+    if (!hasTracksField(item)) {
+      return loader
+        ? {
+            ...item,
+            chapters: await loadedChapters(loader, item),
+          }
+        : item;
+    }
 
-    const resolved = await Promise.all(
-      item.tracks.map(async (sidecarTrack: SidecarTrack): Promise<SidecarTrack> => {
-        if (!sidecarTrack.file)
-          return sidecarTrack;
-
-        const transformed = transformer
-          ? await transformer(sidecarTrack.file)
-          : sidecarTrack.file;
-
-        // baseUrl is a path prefix, as in resolveUrl: new URL(path, base) would drop its path segment.
-        const isAbsolute = /^[a-z][a-z\d+\-.]*:/iu.test(transformed);
-        const file = base && !isAbsolute
-          ? buildResolvedUrl(sidecarTrack.file, joinPrefix(base, transformed)).href
-          : buildResolvedUrl(sidecarTrack.file, transformed, base).href;
-
-        return {
-          ...sidecarTrack,
-          file,
-        };
-      }),
-    );
-
+    const resolved = await resolveSidecarFiles(this, item.tracks);
     const withTracks: T & ItemWithTracks = {
       ...item,
       tracks: resolved,
     };
+
+    if (loader) {
+      return {
+        ...withTracks,
+        chapters: await loadedChapters(loader, withTracks),
+      };
+    }
 
     const existingChapters = withTracks.chapters;
 
@@ -894,7 +920,7 @@ export const mediaTracksMethods = {
 
     const item = foundItem as ItemWithTracks;
 
-    if (Array.isArray(item.chapters) && item.chapters.length > 0) {
+    if (!this._chapterLoader && Array.isArray(item.chapters) && item.chapters.length > 0) {
       this._applyChapterGapFill(itemId, item.chapters, { alwaysEmit: true });
 
       return;
@@ -904,9 +930,9 @@ export const mediaTracksMethods = {
 
     if (!isLatest()) return;
 
-    const chapters = resolved.chapters;
+    const chapters = resolved.chapters ?? [];
 
-    if (!Array.isArray(chapters) || chapters.length === 0) return;
+    if (!this._chapterLoader && chapters.length === 0) return;
 
     // Re-read the item fresh rather than writing back the snapshot this
     // function started with — another writer (e.g. `addSubtitleTrack`)
@@ -922,6 +948,9 @@ export const mediaTracksMethods = {
       ...latestItem,
       ...(resolved.tracks !== undefined
         ? { tracks: resolved.tracks }
+        : {}),
+      ...(this._chapterLoader
+        ? { chapters }
         : {}),
     };
 
