@@ -288,6 +288,16 @@ describe('StubPlayer time', () => {
     expect(data.remaining).toBe(75);
   });
 
+  it('reset restores the default step after setup and a live change', () => {
+    const player = new StubPlayer().setup({ seekStep: 15 });
+
+    expect(player.seekStep()).toBe(15);
+    player.seekStep(20);
+    expect(player.seekStep()).toBe(20);
+    player.reset();
+    expect(player.seekStep()).toBe(10);
+  });
+
   it('playbackRates() returns standard rate list', () => {
     expect(new StubPlayer().playbackRates()).toEqual([0.5, 0.75, 1, 1.25, 1.5, 2]);
   });

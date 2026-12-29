@@ -55,12 +55,12 @@
 import type { Translations } from '@nomercy-entertainment/nomercy-player-core';
 import type { NMVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
 
-import { Plugin, SKIP_SECONDS, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
+import { Plugin, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
 
 export interface TouchZonesOptions {
   /** Milliseconds between taps that still counts as a double-tap. Default 300. */
   doubleTapThreshold?: number;
-  /** Seconds to seek on double-tap. Default `SKIP_SECONDS`, 10. */
+  /** Override the player seek step for double taps. */
   seekSeconds?: number;
   /**
    * When true, single-click/tap on the center zone never toggles playback.
@@ -407,11 +407,6 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     }
 
     const textEl = document.createElement('span');
-    const seconds = this.opts?.seekSeconds ?? SKIP_SECONDS;
-
-    textEl.textContent = side === 'left'
-      ? this.t('seek.back', { seconds: String(seconds) })
-      : this.t('seek.forward', { seconds: String(seconds) });
 
     el.appendChild(svg);
     el.appendChild(textEl);
@@ -485,7 +480,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     // via touchstart. Double-tap seeks regardless of state.
     const handler = this.doubleTap(
       () => {
-        const seconds = this.opts?.seekSeconds ?? SKIP_SECONDS;
+        const seconds = this.opts?.seekSeconds;
 
         void this.player.rewind?.(seconds);
 
@@ -493,7 +488,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
           this.leftIndicator = this.createSeekIndicator('left');
         }
 
-        this.showSeekIndicator(this.leftIndicator, seconds, 'back');
+        this.showSeekIndicator(this.leftIndicator, seconds ?? this.player.seekStep(), 'back');
       },
       () => {
         if (this.wasControlsVisibleAtTapStart()) {
@@ -510,7 +505,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
 
     const handler = this.doubleTap(
       () => {
-        const seconds = this.opts?.seekSeconds ?? SKIP_SECONDS;
+        const seconds = this.opts?.seekSeconds;
 
         void this.player.forward?.(seconds);
 
@@ -518,7 +513,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
           this.rightIndicator = this.createSeekIndicator('right');
         }
 
-        this.showSeekIndicator(this.rightIndicator, seconds, 'forward');
+        this.showSeekIndicator(this.rightIndicator, seconds ?? this.player.seekStep(), 'forward');
       },
       () => {
         if (this.wasControlsVisibleAtTapStart()) {

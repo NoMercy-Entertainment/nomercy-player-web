@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- `rewind()` and `forward()` without a number move 10 seconds. The published 2.16.1 moved 5. Arrow keys, media keys and a system skip without a distance follow. Pass `rewind(5)` to keep 5.
+- Plain skips use `seekStep` (10 seconds, previously 5 in 2.16.1). Set it in setup or call `player.seekStep(15)` during playback. Read it with `player.seekStep()` or listen for `seekStep` changes. Explicit distances still win.
 - `SKIP_SECONDS` (10) and `CROSSFADE_SECONDS` (3) are exported.
 - Use `player.errorText(error)` to explain playback problems in the viewer’s language.
 - A refused offer keeps the format name when it is known.

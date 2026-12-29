@@ -36,6 +36,7 @@ import { SetupState } from '../../types';
 import { authFetch } from '../auth-fetch';
 import { transportOptions } from '../auth-fetch/transport';
 import { adoptReplacements } from '../replaceable';
+import { validSeekStep } from '../seekStep';
 import { wireActivityTracking } from './activity';
 import { applyPendingSelection } from './queue';
 import { ensureStreamRegistry } from './stream-registration';
@@ -378,6 +379,10 @@ function _guardSetup(self: Internals): void {
 /** Snapshot the config onto `self.options`. */
 function _normalizeOptions(self: Internals, config: BasePlayerConfig): void {
   self.options = { ...config };
+
+  if (!validSeekStep(config.seekStep)) {
+    delete self.options.seekStep;
+  }
 }
 
 /**

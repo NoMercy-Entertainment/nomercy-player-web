@@ -488,10 +488,6 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
 
   beforeEach(async () => {
     player = makeRealPlayer();
-    // Stub transport methods up-front so key dispatches never reach the real
-    // transport layer — avoids "player disposed" unhandled rejections.
-    (player as unknown as Record<string, unknown>)['rewind'] = vi.fn().mockResolvedValue(undefined);
-    (player as unknown as Record<string, unknown>)['forward'] = vi.fn().mockResolvedValue(undefined);
     (player as unknown as Record<string, unknown>)['volumeUp'] = vi.fn();
     (player as unknown as Record<string, unknown>)['volumeDown'] = vi.fn();
     player.addPlugin(TvKeyHandlerPlugin);
@@ -509,28 +505,19 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
     expect(TvKeyHandlerPlugin.id).toBe('tv-key-handler');
   });
 
-  it('ArrowLeft triggers player.rewind() with default 10 s', () => {
-    const rewind = (player as unknown as Record<string, unknown>)['rewind'] as ReturnType<typeof vi.fn>;
+  it.each([
+    { key: 'ArrowLeft', seconds: -10 },
+    { key: 'ArrowRight', seconds: 10 },
+  ])('$key requests the default TV step', ({ key, seconds }) => {
+    const jumps: number[] = [];
 
-    document.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'ArrowLeft',
-      bubbles: true,
-      cancelable: true,
-    }));
+    player.on('beforeSeek', (event) => {
+      jumps.push(event.data.time);
+      event.preventDefault();
+    });
 
-    expect(rewind).toHaveBeenCalledWith(10);
-  });
-
-  it('ArrowRight triggers player.forward() with default 10 s', () => {
-    const forward = (player as unknown as Record<string, unknown>)['forward'] as ReturnType<typeof vi.fn>;
-
-    document.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'ArrowRight',
-      bubbles: true,
-      cancelable: true,
-    }));
-
-    expect(forward).toHaveBeenCalledWith(10);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    expect(jumps).toEqual([seconds]);
   });
 
   it('MediaRecord emits plugin:tv-key-handler:bookmark with current time', () => {

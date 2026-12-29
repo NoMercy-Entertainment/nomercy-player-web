@@ -48,8 +48,10 @@ import { EventEmitter } from '../adapters/event-bus/default';
 import { browserPlatform } from '../adapters/platform/browser';
 import { isUnsafeTranslationKey } from '../adapters/translator/translator';
 import { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
+import { SKIP_SECONDS } from '../core/playback-methods';
 import { reportText } from '../core/playback-report';
 import { buildResolvedUrl, joinPrefix } from '../core/resolved-url';
+import { validSeekStep } from '../core/seekStep';
 import { errorText } from '../errors/errorText';
 import {
   AudioTrackState,
@@ -599,7 +601,27 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
 
   // ── Lifecycle ──
 
-  setup(_config: Record<string, unknown>): this {
+  private _seekStep = SKIP_SECONDS;
+
+  seekStep(): number;
+  seekStep(seconds: number): void;
+  seekStep(seconds?: number): number | void {
+    if (seconds === undefined)
+      return this._seekStep;
+
+    if (validSeekStep(seconds) && seconds !== this._seekStep) {
+      this._seekStep = seconds;
+      this.emit('seekStep', { seconds });
+    }
+  }
+
+  setup(config: Record<string, unknown>): this {
+    const seconds = config['seekStep'];
+
+    if (validSeekStep(seconds)) {
+      this._seekStep = seconds;
+    }
+
     return this;
   }
 
@@ -1102,6 +1124,7 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
     this._time = 0;
     this._duration = 0;
     this._playbackRate = 1;
+    this._seekStep = SKIP_SECONDS;
     this._queue = [];
     this._backlog = [];
     this._repeatState = RepeatState.OFF;

@@ -384,6 +384,7 @@ export interface MixinSurface {
   // transportMethods (see mixins/transport.ts)
   _seekingTransition(doSeek: () => void): void;
   _seekBackend(seconds: number): void;
+  seekStep(): number;
   play(opts?: ActionOptions): Promise<void>;
   pause(opts?: ActionOptions): Promise<void>;
 

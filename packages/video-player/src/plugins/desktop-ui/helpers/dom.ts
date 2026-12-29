@@ -24,6 +24,7 @@ import type { DesktopUiButtonOptions, DesktopUiOptions } from '../index';
 import type { SliderBarRefs } from './progressBar';
 
 import { addClasses, createButton, createElement } from '@nomercy-entertainment/nomercy-player-core';
+import { modifierSeeks, quickSeeks } from '../../key-handler/seekSteps';
 import { fluentIcons, svgFromIcon } from '../data/icons';
 import { collapseAllTriggers } from './menuControl';
 import { buildSliderBar } from './progressBar';
@@ -497,6 +498,22 @@ export function applyButtonOrder(
 
 // ── Keyboard shortcuts overlay ────────────────────────────────────────────────
 
+export function refreshSeekLabels(
+  overlay: HTMLElement,
+  translate: (key: string, params: Record<string, string>) => string,
+  step: number,
+): void {
+  const params = { seconds: String(step) };
+
+  for (const label of overlay.querySelectorAll<HTMLElement>('[data-seek-label]')) {
+    const key = label.dataset['seekLabel'];
+
+    if (key) {
+      label.textContent = translate(key, params);
+    }
+  }
+}
+
 /**
  * Build the keyboard shortcuts dialog overlay and return it.
  * The caller stores the element reference and uses `listen` so it gets cleaned
@@ -507,6 +524,7 @@ export function buildShortcutsOverlay(
   listen: (target: EventTarget, event: string, fn: (event: Event) => void) => void,
   translate: (key: string, params?: Record<string, string>) => string,
   hideShortcuts: () => void,
+  step: number,
 ): HTMLDivElement {
   const overlay = document.createElement('div');
 
@@ -528,7 +546,7 @@ export function buildShortcutsOverlay(
 
   const sections: ReadonlyArray<ReadonlyArray<{
     title: string;
-    entries: ReadonlyArray<{ keys: ReadonlyArray<string>; label: string }>;
+    entries: ReadonlyArray<{ keys: ReadonlyArray<string>; label: string | { seekKey: string } }>;
   }>> = [
     [
       {
@@ -589,46 +607,24 @@ export function buildShortcutsOverlay(
         entries: [
           {
             keys: ['←'],
-            label: translate('tooltip.seekBack'),
+            label: { seekKey: 'tooltip.seekBack' },
           },
           {
             keys: ['→'],
-            label: translate('tooltip.seekForward'),
+            label: { seekKey: 'tooltip.seekForward' },
           },
-          {
-            keys: ['Shift', '← / →'],
-            label: translate('shortcuts.seek3s'),
-          },
-          {
-            keys: ['Alt', '← / →'],
-            label: translate('shortcuts.seek10s'),
-          },
-          {
-            keys: ['Ctrl', '← / →'],
-            label: translate('shortcuts.seek60s'),
-          },
+          ...modifierSeeks.map(({ modifier, seconds }) => ({
+            keys: [modifier, '← / →'],
+            label: translate('shortcuts.seekBoth', { seconds: String(seconds) }),
+          })),
         ],
       },
       {
         title: translate('shortcuts.group.quickSeek'),
-        entries: [
-          {
-            keys: ['3'],
-            label: translate('shortcuts.seek30s'),
-          },
-          {
-            keys: ['6'],
-            label: translate('shortcuts.seek60sKey'),
-          },
-          {
-            keys: ['9'],
-            label: translate('shortcuts.seek90s'),
-          },
-          {
-            keys: ['1'],
-            label: translate('shortcuts.seek120s'),
-          },
-        ],
+        entries: quickSeeks.map(({ key, seconds }) => ({
+          keys: [key],
+          label: translate('shortcuts.seekAhead', { seconds: String(seconds) }),
+        })),
       },
       {
         title: translate('shortcuts.group.navigation'),
@@ -752,7 +748,12 @@ export function buildShortcutsOverlay(
         const labelEl = document.createElement('span');
 
         labelEl.className = 'keybinds-label';
-        labelEl.textContent = entry.label;
+
+        if (typeof entry.label === 'string') {
+          labelEl.textContent = entry.label;
+        } else {
+          labelEl.dataset['seekLabel'] = entry.label.seekKey;
+        }
 
         row.appendChild(keysContainer);
         row.appendChild(labelEl);
@@ -775,6 +776,7 @@ export function buildShortcutsOverlay(
   card.appendChild(hintEl);
 
   overlay.appendChild(card);
+  refreshSeekLabels(overlay, translate, step);
 
   listen(overlay, 'click', (event: Event) => {
     if (event.target === overlay) {

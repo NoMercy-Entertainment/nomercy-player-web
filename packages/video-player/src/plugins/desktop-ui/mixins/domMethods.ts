@@ -27,13 +27,19 @@ import { addClasses } from '@nomercy-entertainment/nomercy-player-core';
 import { TheaterState, VolumeState } from '../../../types';
 
 import { setActivity } from '../helpers/activity';
-import { buildBottomBar, buildCenter, buildShortcutsOverlay } from '../helpers/dom';
+import {
+  buildBottomBar,
+  buildCenter,
+  buildShortcutsOverlay,
+  refreshSeekLabels,
+} from '../helpers/dom';
 import { makeMenuControlState } from '../helpers/menuControl';
 import { buildMenuFrame, renderMainMenuActions } from '../helpers/menus';
 import { formatSeconds } from '../helpers/progressBar';
 import { wireVolumeSlider } from '../helpers/responsive';
 import { wireTooltips } from '../helpers/tooltips';
 import { buildTitleBar } from '../helpers/topBar';
+import { arrowStep } from './shortcutsMethods';
 
 export const domMethods = {
   buildDom(this: DesktopUiInternals): void {
@@ -124,6 +130,7 @@ export const domMethods = {
       this.listen.bind(this),
       this.t.bind(this),
       () => this.hideShortcuts(),
+      arrowStep(this.player),
     );
   },
 
@@ -149,7 +156,7 @@ export const domMethods = {
       chapFwdBtn: this.chapFwdBtn,
     };
 
-    wireTooltips(
+    const refreshTooltips = wireTooltips(
       this.player,
       refs,
       this.sliderRefs,
@@ -160,6 +167,16 @@ export const domMethods = {
       this.t.bind(this),
       () => this.safeCurrentIndex(),
     );
+
+    const refresh = (): void => {
+      if (this.shortcutsOverlay) {
+        refreshSeekLabels(this.shortcutsOverlay, this.t.bind(this), arrowStep(this.player));
+      }
+
+      refreshTooltips();
+    };
+
+    this.on('seekStep', refresh);
   },
 
   applyInitialState(this: DesktopUiInternals): void {
@@ -600,8 +617,17 @@ export const domMethods = {
 
     this.listen(this.prevBtn, 'click', () => { void this.player.previous?.(); });
     this.listen(this.nextBtn, 'click', () => { void this.player.next?.(); });
-    this.listen(this.rewindBtn, 'click', () => { this.player.rewind?.(); });
-    this.listen(this.forwardBtn, 'click', () => { this.player.forward?.(); });
+
+    const rewind = (): void => {
+      void this.player.rewind?.();
+    };
+
+    const forward = (): void => {
+      void this.player.forward?.();
+    };
+
+    this.listen(this.rewindBtn, 'click', rewind);
+    this.listen(this.forwardBtn, 'click', forward);
 
     this.listen(this.chapBackBtn, 'click', () =>
       this.previousChapter());

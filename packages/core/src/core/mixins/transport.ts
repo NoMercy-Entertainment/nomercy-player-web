@@ -11,7 +11,7 @@ import type { ActionOptions, BasePlaylistItem, LoadOptions } from '../../types';
 import type { Internals } from '../state';
 import { makePlayerErrorEvent, PlayerError } from '../../errors';
 import { reportItemFailed } from '../item-failure';
-import { SKIP_SECONDS } from '../playback-methods';
+import { seekStep } from '../seekStep';
 import { PlayState, RepeatState } from '../state';
 import { callerReportedLoads } from './loading';
 import { isSeekValue, seekTarget } from './time';
@@ -265,6 +265,8 @@ async function _loadAndPlay(
 // ──────────────────────────────────────────────────────────────────────────
 
 export const transportMethods = {
+  seekStep,
+
   /**
    * Wrap a synchronous seek with a `seeking` phase round-trip: enter
    * `seeking` while the seek is in flight, return to the prior phase once
@@ -586,23 +588,23 @@ export const transportMethods = {
   },
 
   /**
-   * Seek backwards by `seconds` (default 5). Dispatches `beforeSeek` with
+   * Seek backwards by `seconds` or the current step. Dispatches `beforeSeek` with
    * the negative delta in `time`; preventable via `preventDefault()` (emits
    * `seekPrevented`). Clamps the result to 0 — rewinding past the start
    * lands at the start, not at a negative time.
    */
-  async rewind(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
+  async rewind(this: Internals, seconds = this.seekStep(), opts: ActionOptions = {}): Promise<void> {
     const target = this._internalCurrentTime - seconds;
 
     await _dispatchSeek(this, target, opts, -seconds);
   },
 
   /**
-   * Seek forwards by `seconds` (default 5). Dispatches `beforeSeek` with
+   * Seek forwards by `seconds` or the current step. Dispatches `beforeSeek` with
    * the positive delta in `time`; preventable via `preventDefault()` (emits
    * `seekPrevented`). Clamped to a known duration, as `time()` is.
    */
-  async forward(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
+  async forward(this: Internals, seconds = this.seekStep(), opts: ActionOptions = {}): Promise<void> {
     const target = this._internalCurrentTime + seconds;
 
     await _dispatchSeek(this, target, opts, seconds);

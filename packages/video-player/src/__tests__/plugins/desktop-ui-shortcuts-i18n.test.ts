@@ -20,11 +20,16 @@
  * produces the correct fully-qualified key.
  */
 
+import { PlayState } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
 import { DesktopUiPlugin, desktopUiPlugin } from '../../plugins/desktop-ui';
 import enBundle from '../../plugins/desktop-ui/i18n/en';
+import { KeyHandlerPlugin } from '../../plugins/key-handler';
+import { MediaSessionPlugin } from '../../plugins/media-session';
+import { TouchZonesPlugin } from '../../plugins/touch-zones';
+import { TvKeyHandlerPlugin } from '../../plugins/tv-key-handler';
 
 type ResizeCallback = (entries: Array<{ contentRect: { width: number } }>) => void;
 const MockResizeObserver = vi.fn(function (this: unknown, _cb: ResizeCallback) {
@@ -48,15 +53,8 @@ const SHORTCUTS_FULLY_QUALIFIED_KEYS: ReadonlyArray<string> = [
   'plugin.desktop-ui.shortcuts.volumeUp',
   'plugin.desktop-ui.shortcuts.volumeDown',
   'plugin.desktop-ui.shortcuts.mute',
-  'plugin.desktop-ui.shortcuts.seekBack5',
-  'plugin.desktop-ui.shortcuts.seekForward5',
-  'plugin.desktop-ui.shortcuts.seek3s',
-  'plugin.desktop-ui.shortcuts.seek10s',
-  'plugin.desktop-ui.shortcuts.seek60s',
-  'plugin.desktop-ui.shortcuts.seek30s',
-  'plugin.desktop-ui.shortcuts.seek60sKey',
-  'plugin.desktop-ui.shortcuts.seek90s',
-  'plugin.desktop-ui.shortcuts.seek120s',
+  'plugin.desktop-ui.shortcuts.seekBoth',
+  'plugin.desktop-ui.shortcuts.seekAhead',
   'plugin.desktop-ui.shortcuts.next',
   'plugin.desktop-ui.shortcuts.previous',
   'plugin.desktop-ui.shortcuts.nextChapter',
@@ -86,6 +84,267 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
     vi.unstubAllGlobals();
+  });
+
+  it('every desktop language takes seconds for all four jump labels', () => {
+    const bundles = import.meta.glob<Record<string, string>>(
+      ['../../plugins/desktop-ui/i18n/*.ts', '!**/token-bundle.ts'],
+      { eager: true, import: 'default' },
+    );
+    const keys = [
+      'tooltip.seekBack',
+      'tooltip.seekForward',
+      'shortcuts.seekBoth',
+      'shortcuts.seekAhead',
+    ];
+    const missing = Object.entries(bundles).flatMap(([path, bundle]) =>
+      keys.filter((key) => !bundle[`plugin.desktop-ui.${key}`]?.includes('{seconds}'))
+        .map((key) => `${path} ${key}`));
+
+    expect(Object.keys(bundles)).toHaveLength(79);
+    expect(missing).toEqual([]);
+  });
+
+  const seekButtons = { buttons: { seekBack: true, seekForward: true } };
+  const selectors = ['#seek-back', '#seek-forward'];
+
+  it('buttons and plain arrows request the configured five-second jump', async () => {
+    const player = new NMVideoPlayer('test').setup({ seekStep: 5 });
+    const jumps: number[] = [];
+
+    player.addPlugin(KeyHandlerPlugin, { cooldownMs: 0 });
+    await player.time(60);
+    await player.addPlugin(desktopUiPlugin, seekButtons).ready();
+
+    player.on('beforeSeek', (event) => {
+      jumps.push(event.data.time);
+      event.preventDefault();
+    });
+
+    for (const selector of selectors) {
+      document.querySelector(selector)?.dispatchEvent(new MouseEvent('click'));
+    }
+
+    for (const key of ['ArrowLeft', 'ArrowRight']) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    }
+
+    expect(jumps).toEqual([-5, 5, -5, 5]);
+  });
+
+  it('reads the current step when the viewer opens help', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    player.addPlugin(KeyHandlerPlugin);
+    await player.addPlugin(desktopUiPlugin).ready();
+    player.seekStep(15);
+
+    player.container.dispatchEvent(new KeyboardEvent('keydown', {
+      key: '?',
+      shiftKey: true,
+      bubbles: true,
+    }));
+
+    const labels = document.querySelectorAll('.keybinds-dialog-visible .keybinds-label');
+    const texts = Array.from(labels, (label) => label.textContent);
+
+    expect(texts).toContain('Seek back 15 s');
+    expect(texts).toContain('Seek forward 15 s');
+
+    player.seekStep(20);
+    expect(Array.from(labels, (label) => label.textContent)).toContain('Seek forward 20 s');
+  });
+
+  function press(key: string): void {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  }
+
+  function doubleTap(column: string): void {
+    const zones = document.querySelectorAll<HTMLElement>('.nm-touch-box');
+    const zone = Array.from(zones).find((box) => box.style.gridColumnStart === column);
+
+    zone?.click();
+    vi.advanceTimersByTime(50);
+    zone?.click();
+  }
+
+  function lockScreen() {
+    const handlers = new Map<MediaSessionAction, MediaSessionActionHandler>();
+
+    vi.stubGlobal('navigator', {
+      mediaSession: {
+        setActionHandler(action: MediaSessionAction, handler: MediaSessionActionHandler | null) {
+          if (handler) {
+            handlers.set(action, handler);
+          }
+        },
+      },
+    });
+
+    return handlers;
+  }
+
+  describe.each([
+    { options: { seekStep: 15 }, seconds: 15 },
+    { options: {}, seconds: 20 },
+  ])('skip controls at $seconds seconds', ({ options, seconds }) => {
+    async function start(player: NMVideoPlayer) {
+      const jumps: number[] = [];
+
+      await player.ready();
+      player.backend();
+      player.container.querySelector('video')?.setAttribute('src', 'film.mp4');
+      await player.play();
+      expect(player.playState()).toBe(PlayState.PLAYING);
+
+      if (options.seekStep === undefined) {
+        expect(player.seekStep()).toBe(10);
+        player.seekStep(seconds);
+      }
+
+      player.on('beforeSeek', (event) => {
+        jumps.push(event.data.time);
+        event.preventDefault();
+      });
+
+      return jumps;
+    }
+
+    it('uses the player step for desktop buttons, arrows and media keys', async () => {
+      const player = new NMVideoPlayer('test').setup(options);
+
+      await player.time(60);
+      player.addPlugin(KeyHandlerPlugin, { cooldownMs: 0 });
+      player.addPlugin(desktopUiPlugin, seekButtons);
+      const jumps = await start(player);
+
+      for (const selector of selectors) {
+        document.querySelector(selector)?.dispatchEvent(new MouseEvent('click'));
+      }
+
+      for (const key of ['ArrowLeft', 'ArrowRight', 'MediaRewind', 'MediaFastForward']) {
+        press(key);
+      }
+
+      expect(jumps).toEqual([-seconds, seconds, -seconds, seconds, -seconds, seconds]);
+    });
+
+    it('honors touch and TV overrides while the button keeps the player step', async () => {
+      const player = new NMVideoPlayer('test').setup(options);
+      const tvOptions = { cooldownMs: 0, arrowSeekSeconds: 7 };
+
+      player.addPlugin(TvKeyHandlerPlugin, tvOptions);
+      player.addPlugin(TouchZonesPlugin, { seekSeconds: 6 });
+      player.addPlugin(desktopUiPlugin, seekButtons);
+      const jumps = await start(player);
+
+      press('ArrowRight');
+      vi.useFakeTimers();
+
+      try {
+        doubleTap('1');
+        const button = document.querySelector('#seek-forward');
+
+        button?.dispatchEvent(new MouseEvent('mouseenter'));
+        vi.advanceTimersByTime(500);
+        const tooltip = button?.querySelector('.tooltip-visible');
+
+        expect(tooltip?.textContent).toBe(`Seek forward ${seconds} s`);
+        player.seekStep(25);
+        expect(tooltip?.textContent).toBe('Seek forward 25 s');
+        expect(jumps).toEqual([7, -6]);
+        const labels = document.querySelectorAll('.keybinds-label');
+
+        expect(Array.from(labels, (label) => label.textContent)).toContain('Seek forward 7 s');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('uses the player step for TV arrows', async () => {
+      const player = new NMVideoPlayer('test').setup(options);
+
+      player.addPlugin(TvKeyHandlerPlugin, { cooldownMs: 0 });
+      const jumps = await start(player);
+
+      press('ArrowLeft');
+      press('ArrowRight');
+      expect(jumps).toEqual([-seconds, seconds]);
+    });
+
+    it('double taps seek and display the same step', async () => {
+      const player = new NMVideoPlayer('test').setup(options);
+
+      player.addPlugin(TouchZonesPlugin);
+      const jumps = await start(player);
+
+      vi.useFakeTimers();
+
+      try {
+        doubleTap('1');
+        doubleTap('3');
+        expect(jumps).toEqual([-seconds, seconds]);
+        expect(document.querySelector('.nm-seek-indicator--left')?.textContent).toBe(`-${seconds}s`);
+        expect(document.querySelector('.nm-seek-indicator--right')?.textContent).toBe(`+${seconds}s`);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('lock screen respects an explicit offset and otherwise uses the step', async () => {
+      const player = new NMVideoPlayer('test').setup(options);
+      const handlers = lockScreen();
+
+      player.addPlugin(MediaSessionPlugin);
+      const jumps = await start(player);
+
+      handlers.get('seekbackward')?.({ action: 'seekbackward' });
+      handlers.get('seekforward')?.({ action: 'seekforward' });
+      handlers.get('seekforward')?.({ action: 'seekforward', seekOffset: 4 });
+      expect(jumps).toEqual([-seconds, seconds, 4]);
+    });
+  });
+
+  it.each([
+    { options: { seekStep: 5 }, seconds: 5 },
+    { options: {}, seconds: 10 },
+  ])('shows $seconds seconds on hover and in help alongside fixed jumps', async ({ options, seconds }) => {
+    const player = new NMVideoPlayer('test').setup(options);
+
+    await player.addPlugin(desktopUiPlugin, seekButtons).ready();
+
+    const directions = [`Seek back ${seconds} s`, `Seek forward ${seconds} s`];
+    const tooltips = [];
+
+    vi.useFakeTimers();
+
+    try {
+      for (const selector of selectors) {
+        const button = document.querySelector(selector);
+
+        button?.dispatchEvent(new MouseEvent('mouseenter'));
+        vi.advanceTimersByTime(500);
+        tooltips.push(button?.querySelector('.tooltip-visible')?.textContent);
+        button?.dispatchEvent(new MouseEvent('mouseleave'));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const labels = Array.from(document.querySelectorAll('.keybinds-label'), (label) => label.textContent);
+
+    expect(tooltips).toEqual(directions);
+
+    expect(labels.filter((label) => label?.startsWith('Seek '))).toEqual([
+      ...directions,
+      'Seek ±3 seconds',
+      'Seek ±10 seconds',
+      'Seek ±60 seconds',
+      'Seek +30 seconds',
+      'Seek +60 seconds',
+      'Seek +90 seconds',
+      'Seek +120 seconds',
+    ]);
   });
 
   it('en locale bundle covers every fully-qualified shortcuts key the overlay uses', () => {

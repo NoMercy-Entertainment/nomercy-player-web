@@ -16,6 +16,7 @@ import { KeyHandlerPlugin as BaseKeyHandler } from '@nomercy-entertainment/nomer
 
 import { DesktopUiPlugin } from '../desktop-ui';
 import { formatSeconds as fmtTime } from '../desktop-ui/helpers/progressBar';
+import { modifierSeeks, quickSeeks } from './seekSteps';
 
 function hasDisplayMessage<T extends VideoPlaylistItem>(videoPlayer: NMVideoPlayer<T>): videoPlayer is NMVideoPlayer<T> & { displayMessage: (text: string, ms?: number) => void } {
   return typeof (videoPlayer as unknown as { displayMessage?: unknown } /* duck-type check: DesktopUiPlugin mixes displayMessage onto the player; not on the public interface */).displayMessage === 'function';
@@ -165,45 +166,23 @@ export class KeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     this.bind('b', () => { void this.player.cycleAudioTracks?.(); });
   }
 
-  /** VLC-style modifier seeks: shift = ±3s, alt = ±10s, ctrl = ±60s. */
   protected addModifierSeekKeys(): void {
-    const seek = (delta: number): void => {
-      if (delta > 0) {
-        void this.player.forward?.(delta);
-      } else {
-        void this.player.rewind?.(Math.abs(delta));
-      }
-    };
+    for (const { modifier, seconds } of modifierSeeks) {
+      const prefix = modifier.toLowerCase();
 
-    this.bind('shift+ArrowLeft', () =>
-      seek(-3));
-
-    this.bind('shift+ArrowRight', () =>
-      seek(3));
-
-    this.bind('alt+ArrowLeft', () =>
-      seek(-10));
-
-    this.bind('alt+ArrowRight', () =>
-      seek(10));
-
-    this.bind('ctrl+ArrowLeft', () =>
-      seek(-60));
-
-    this.bind('ctrl+ArrowRight', () =>
-      seek(60));
+      this.bind(`${prefix}+ArrowLeft`, () => { void this.player.rewind?.(seconds); });
+      this.bind(`${prefix}+ArrowRight`, () => { void this.player.forward?.(seconds); });
+    }
   }
 
   /** Numeric quick-skip keys (1/3/6/9) and TV remote color buttons (F0–F3). */
   protected addQuickSkipKeys(): void {
-    this.bind('1', () => { void this.player.forward?.(120); });
-    this.bind('3', () => { void this.player.forward?.(30); });
-    this.bind('6', () => { void this.player.forward?.(60); });
-    this.bind('9', () => { void this.player.forward?.(90); });
-    this.bind('ColorF0Red', () => { void this.player.forward?.(30); });
-    this.bind('ColorF1Green', () => { void this.player.forward?.(60); });
-    this.bind('ColorF2Yellow', () => { void this.player.forward?.(90); });
-    this.bind('ColorF3Blue', () => { void this.player.forward?.(120); });
+    for (const { key, remote, seconds } of quickSeeks) {
+      const jump = (): void => { void this.player.forward?.(seconds); };
+
+      this.bind(key, jump);
+      this.bind(remote, jump);
+    }
   }
 
   protected addNextPrevKeys(): void {

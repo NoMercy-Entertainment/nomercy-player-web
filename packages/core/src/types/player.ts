@@ -681,10 +681,15 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
   /** Toggle between play and pause. */
   togglePlayback(opts?: ActionOptions): Promise<void>;
 
-  /** Seek backward by `seconds` (default `SKIP_SECONDS`, 10). */
+  /** Read the relative seek distance in seconds. */
+  seekStep(): number;
+  /** Ignore nonpositive or nonfinite distances. Emit seekStep only on change. */
+  seekStep(seconds: number): void;
+
+  /** Seek backward by the given distance or the current seek step. */
   rewind(seconds?: number, opts?: ActionOptions): Promise<void>;
 
-  /** Seek forward by `seconds` (default `SKIP_SECONDS`, 10). */
+  /** Seek forward by the given distance or the current seek step. */
   forward(seconds?: number, opts?: ActionOptions): Promise<void>;
 
   /** Seek to time 0 and play. */
