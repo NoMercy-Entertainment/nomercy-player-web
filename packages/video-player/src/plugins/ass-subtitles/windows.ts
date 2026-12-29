@@ -169,7 +169,9 @@ export class SubtitleWindows {
 
 	private async feed(part: WindowPart, { position, jump }: Request): Promise<void> {
 		const { lines } = this.ports;
-		const added = part.events.map((event) => ({
+		// The engine refuses a whole batch for one line that lasts under 1 ms.
+		const drawn = part.events.filter((event) => event.duration_ms >= 1);
+		const added = drawn.map((event) => ({
 			number: event.number,
 			startMs: event.start_ms,
 			durationMs: event.duration_ms,

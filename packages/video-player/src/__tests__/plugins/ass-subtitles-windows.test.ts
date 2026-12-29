@@ -84,6 +84,21 @@ function entry([number, start, duration]: [number, number, number]) {
 	} as const satisfies Event;
 }
 
+describe('a line the engine would refuse', () => {
+	it('is left out, so that the rest of its window is drawn', async () => {
+		const { feed, held } = server({ 0: answer(0, 60_000, false, [
+			[0, 1_000, 2_000],
+			[1, 2_000, 0],
+			[2, 3_000, 0.5],
+			[3, 4_000, 1],
+		]) });
+
+		await feed.start(0);
+
+		expect(held.numbers()).toEqual([0, 3]);
+	});
+});
+
 function server(windows: Record<number, object>, head: object = header) {
 	const asked: (number | 'header')[] = [];
 	const held = new Held();
