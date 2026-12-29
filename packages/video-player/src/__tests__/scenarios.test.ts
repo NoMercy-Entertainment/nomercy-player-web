@@ -29,6 +29,8 @@ const KNOWN_BUGS: Record<string, string[]> = {
 		'error should be {"code":"core:auth/forbidden","reason":"access_denied","part":"server"}, got [{"code":"manifestLoadError","reason":"access_denied","part":"server"}]',
 		'playing should be false, is true',
 	],
+	// video-backend/html5.ts:222 and :2493: the code is the raw hls.js word and the part is dropped.
+	'sound_decoder/broken-sound': ['error should be {"code":"core:media/decode-fatal-all","reason":"measured_decode_error","part":"sound_decoder"}, got [{"code":"bufferAppendError","reason":"measured_decode_error","part":"undefined"}]'],
 	// core/src/core/mixins/transport.ts:250: queue() loads nothing, and play() then says 'playing'.
 	'lifecycle/play-after-new-queue': ['event {"name":"playing"} did not come in order; "playing" came with []'],
 };

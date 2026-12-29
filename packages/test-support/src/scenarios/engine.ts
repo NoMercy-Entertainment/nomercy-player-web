@@ -1,10 +1,25 @@
 /** What a scenario's engine does, said to the real player through the faked browser and hls.js. */
 import type { Step, Value } from './format';
 
+import items from '../../../core/scenarios/player/items.json';
 import FakeHls from '../hls.js';
 import { fakeElements } from './media-element';
 
 const PIECE_SECONDS = 6;
+/** What every subtitle file of a scenario item says. */
+const WORDS = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nThese are the words.\n';
+const HDR_LEVELS = [
+	{ height: 1080, width: 1920, bitrate: 5_000_000, attrs: { 'VIDEO-RANGE': 'PQ' } },
+	{ height: 2160, width: 3840, bitrate: 15_000_000, attrs: { 'VIDEO-RANGE': 'PQ' } },
+];
+
+/** A server that has the subtitle files and nothing else, so no scenario reaches the network. */
+function subtitleServer(): typeof fetch {
+	return (input) =>
+		Promise.resolve(String(input instanceof Request ? input.url : input).endsWith('.vtt')
+			? new Response(WORDS)
+			: new Response('', { status: 404 }));
+}
 
 export interface FakeEngine {
 	/** Every address the player asked for, in order. */
@@ -33,11 +48,20 @@ function hlsFailure({ what, status }: Step, seconds: number): Record<string, Val
 				...network,
 				details: 'levelEmptyError',
 			};
+		case 'picture':
+		case 'sound':
+			return {
+				fatal: true,
+				type: FakeHls.ErrorTypes['MEDIA_ERROR'],
+				details: 'bufferAppendError',
+				sourceBufferName: what === 'sound' ? 'audio' : 'video',
+			};
 		case 'piece':
 			return {
 				...network,
 				details: 'fragLoadError',
-				response: { code: status },
+				// No status is a lost connection: the server gave no answer at all.
+				response: status === undefined ? undefined : { code: status },
 				frag: {
 					sn: piece,
 					type: 'main',
@@ -75,8 +99,16 @@ export function fakeEngine(
 			elements.ready(loading));
 	});
 
+	const realFetch = globalThis.fetch;
+
+	globalThis.fetch = subtitleServer();
+
 	FakeHls.onLoadSource = (hls, url) => {
 		stream = hls;
+
+		if (items.find((item) => item.url === url)?.range === 'hdr') {
+			hls.levels = HDR_LEVELS;
+		}
 
 		ask(url, () => {
 			hls.fire(FakeHls.Events['MANIFEST_PARSED'], { levels: hls.levels });
@@ -91,6 +123,13 @@ export function fakeEngine(
 	FakeHls.onDetach = (media) => media.load();
 
 	function fail(step: Step, playing: HTMLMediaElement): void {
+		// A plain file has no stream engine; the element itself says that it cannot decode.
+		if (!stream && (step.what === 'picture' || step.what === 'sound')) {
+			elements.break(playing, step.what === 'sound' ? 'audio' : 'video');
+
+			return;
+		}
+
 		if (!stream)
 			throw new TypeError('This item is no stream, so it cannot fail like one');
 
@@ -129,6 +168,7 @@ export function fakeEngine(
 			}
 		},
 		remove() {
+			globalThis.fetch = realFetch;
 			elements.remove();
 			FakeHls.onLoadSource = undefined;
 			FakeHls.onDetach = undefined;

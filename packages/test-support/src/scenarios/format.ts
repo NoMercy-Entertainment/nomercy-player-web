@@ -1,7 +1,7 @@
 /** A scenario as the shared files hold it. `scenario.schema.json` in the contract repo checks the files. */
 export interface Step {
 	call?: string;
-	value?: number | boolean;
+	value?: number | boolean | string;
 	items?: string[];
 	refuse?: string;
 	engine?: string;
@@ -73,4 +73,14 @@ export interface ScenarioItem {
 	title: string;
 	url: string;
 	chapters?: Chapter[];
+	/** `hdr`: every quality of the stream has high dynamic range. */
+	range?: string;
+	subtitles?: SubtitleFile[];
+}
+
+export interface SubtitleFile {
+	url: string;
+	language: string;
+	label: string;
+	type: string;
 }

@@ -53,6 +53,13 @@ async function settle(): Promise<void> {
 	}
 }
 
+/** Real time: the player's own waits are what the step is about. */
+function wait(seconds: number): Promise<void> {
+	return new Promise((resolve) => {
+		setTimeout(resolve, seconds * 1000);
+	});
+}
+
 function fits(expected: ExpectedEvent, told: Told): boolean {
 	const { data } = told;
 	const wanted = Object.entries(expected.with ?? {});
@@ -226,6 +233,13 @@ export async function runScenario(
 		}
 
 		for (const step of scenario.steps) {
+			if (step.wait_seconds) {
+				await wait(step.wait_seconds);
+				await settle();
+
+				continue;
+			}
+
 			// Not awaited: a play on a source that fails may answer only after the next step.
 			void Promise.resolve(takeStep(player, engine, step)).catch(() => undefined);
 			await settle();

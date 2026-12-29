@@ -33,6 +33,9 @@ export interface Playable {
 	};
 	item: () => { id?: string | number } | undefined;
 	playState: () => string;
+	transferTo: (target: 'cast') => Value;
+	/** Only the video player has subtitles. */
+	subtitle?: (index: number) => Value;
 	volumeState: () => string;
 }
 
@@ -66,6 +69,9 @@ export function scenarioSteps(
 			volume: ({ value }) => player.volume(Number(value)),
 			playbackRate: ({ value }) => player.playbackRate(Number(value)),
 			queue: (_step, given) => player.queue(given),
+			// `cast` is the only other screen a scenario names so far.
+			transferTo: () => player.transferTo('cast'),
+			subtitle: ({ value }) => player.subtitle?.(Number(value)),
 		},
 		async open(given) {
 			player.setup({});

@@ -1,7 +1,18 @@
 /** The media element of a real browser as a player sees it: play waits for data, load stops it. */
 const LENGTH_SECONDS = 100;
 const READY_EVENTS = ['loadedmetadata', 'durationchange', 'loadeddata', 'canplay'] as const;
-const FAKED = ['src', 'duration', 'currentTime', 'paused', 'ended', 'play', 'pause', 'load'] as const;
+const FAKED = [
+	'src',
+	'duration',
+	'currentTime',
+	'paused',
+	'ended',
+	'error',
+	'play',
+	'pause',
+	'load',
+] as const;
+const DECODE_FAILED = 3;
 
 interface Waiting {
 	resolve: () => void;
@@ -14,6 +25,7 @@ interface Media {
 	isReady: boolean;
 	isEnded: boolean;
 	waiting: Waiting[];
+	failure: MediaError | null;
 }
 
 export interface FakeElements {
@@ -23,6 +35,8 @@ export interface FakeElements {
 	empty: (element: HTMLMediaElement) => void;
 	moveTo: (element: HTMLMediaElement, seconds: number) => void;
 	end: (element: HTMLMediaElement) => void;
+	/** The element cannot decode what it got and stops. */
+	break: (element: HTMLMediaElement, kind: 'audio' | 'video') => void;
 	remove: () => void;
 }
 
@@ -33,6 +47,7 @@ function stopped(): Media {
 		isReady: false,
 		isEnded: false,
 		waiting: [],
+		failure: null,
 	};
 }
 
@@ -153,6 +168,12 @@ export function fakeElements(onLoad: (element: HTMLMediaElement) => void) {
 				return mediaOf(this).isEnded;
 			},
 		},
+		error: {
+			configurable: true,
+			get(this: HTMLMediaElement) {
+				return mediaOf(this).failure;
+			},
+		},
 		play: {
 			configurable: true,
 			writable: true,
@@ -199,6 +220,22 @@ export function fakeElements(onLoad: (element: HTMLMediaElement) => void) {
 			interrupt(media);
 			element.dispatchEvent(new Event('pause'));
 			element.dispatchEvent(new Event('ended'));
+		},
+		break(element, kind) {
+			const media = mediaOf(element);
+
+			// A browser names the stream it could not decode in its message.
+			media.failure = {
+				code: DECODE_FAILED,
+				message: `The ${kind} data cannot be decoded`,
+				MEDIA_ERR_ABORTED: 1,
+				MEDIA_ERR_NETWORK: 2,
+				MEDIA_ERR_DECODE: DECODE_FAILED,
+				MEDIA_ERR_SRC_NOT_SUPPORTED: 4,
+			};
+
+			interrupt(media);
+			element.dispatchEvent(new Event('error'));
 		},
 		remove() {
 			for (const name of FAKED) {
