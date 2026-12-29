@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [2.17.0] — 2026-12-29
+
+An app that changes nothing keeps playing `url`, as before.
+
+### Added
+
+- `capabilities()` tells what this device plays, and `judge(source)` why one source plays or not. Every answer has a reason.
+- An item can have an `offer` with all its sources. The player takes the best one and goes on with the next when one stops.
+- `sourceRequester` in the setup has a target of an offer made.
+- The events `source:chosen`, `source:refused` and `source:switched` tell what plays and why.
+- `fileId` in an offer names the file of a source, and the source events tell it.
+- `PlayerError` has a `reason`. `reasonTextKey()` gives the text for it. The texts are in the player in English and Dutch; other languages show English.
+- When nothing in an offer plays, the error `core:media/nothing-left` names why: the refusal of the server, or else that of the device.
+- `videoCodecOrder` in the setup chooses the order of the video codecs.
+- When the screen, the sound output or the load changes, the player judges the offer again. `deviceMoveIntervalMs` is the least time between two moves to a better source, 30 seconds by default.
+- With a `storage`, the player remembers which versions failed on this device, per screen and per sound output.
+- The metric `presentedFrames` counts the frames that were shown.
+
+### Changed
+
+- The metric `droppedFrames` counts per item and starts at zero for a new one.
+
+### Fixed
+
+- The picture size for automatic quality follows the box around the video, not the picture in it.
+
 ## [2.16.1] — 2026-12-27
 
 ### Added

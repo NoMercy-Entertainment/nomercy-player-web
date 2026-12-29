@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.13.0] — 2026-12-29
+
+### Added
+
+- An item can have an `offer`, and `capabilities()` and `judge()` work as in the video player.
+- When the sound output changes, a source that no longer plays gives way at the same second. A better one starts with the next song.
+
 ## [2.12.11] — 2026-12-28
 
 ### Fixed

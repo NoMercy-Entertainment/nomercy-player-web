@@ -1,5 +1,22 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [2.17.0] — 2026-12-29
+
+### Added
+
+- Playback starts with the best variant that this device plays, and `startBitrateLimit` keeps that start small while the connection is not measured.
+- An item can have an `offer`: the player takes the best source for this device, and goes on with the next one at the same place when it stops.
+- After a second decode error the player goes on with another version.
+- While the processor is busy, the player takes a lighter version.
+- `replaceSidecarTracks()` replaces the subtitles, chapters, previews and fonts when another file of the same film plays. The event `previews` tells that the preview images changed.
+- The DRM plugin tells when the cable or screen refuses protected video: `core:drm/output-not-protected`.
+
+### Fixed
+
+- A subtitle that the player chose by itself is no longer saved as the pick of the viewer.
+- Automatic quality and the codec stay when the screen changes.
+- A level that the viewer picked and that does not load gives automatic quality again.
+
 ## [2.16.4] — 2026-12-28
 
 ### Fixed
