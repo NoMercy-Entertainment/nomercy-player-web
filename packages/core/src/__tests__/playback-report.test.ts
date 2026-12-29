@@ -224,6 +224,34 @@ describe('playbackReport()', () => {
     expect(told).not.toMatch(/example\.com|abc123|zz9/);
   });
 
+  it('says where a failure was, which server answer it was, and how often it came', async () => {
+    const player = makePlayer();
+    const again = () => new PlayerError({
+      code: 'core:network/server-error',
+      scope: { kind: 'network' },
+      message: 'HTTP 500',
+      context: { traceId: '00-abc-01' },
+    });
+
+    for (const error of [again(), again(), again()]) {
+      player.emit('error', makePlayerErrorEvent(error, 'error', error.scope));
+    }
+
+    const first = await player.playbackReport();
+    const second = await player.playbackReport();
+
+    expect(first.failed).toHaveLength(1);
+
+    expect(first.failed[0]).toMatchObject({
+      where: { kind: 'network' },
+      traceId: '00-abc-01',
+      count: 3,
+    });
+
+    expect(first.asText()).toContain('3 times');
+    expect(second.failed[0]?.count).toBe(0);
+  });
+
   it('gives the verdicts of the offer by source id', async () => {
     const player = makePlayer();
 

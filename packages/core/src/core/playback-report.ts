@@ -139,6 +139,18 @@ export class ReportLog {
   readonly lies: PlatformLie[] = [];
   chosen: SourceChosen | undefined;
   private _playing: Pick<SourceChosen, 'id' | 'verdicts'> | undefined;
+  private _lastFailure: PlayerError | undefined;
+
+  /** The failures for a report; counting starts again after it. */
+  takeFailed(): PlayerErrorEvent[] {
+    const told = this.failed.map((event) => ({ ...event }));
+
+    for (const event of this.failed) {
+      event.count = 0;
+    }
+
+    return told;
+  }
 
   note(name: string, data: unknown): void {
     const lower = name.toLowerCase();
@@ -165,15 +177,24 @@ export class ReportLog {
 
   /** A failed item and its error are one failure, told two times. */
   private _failed(error: PlayerError, data: object): void {
-    const last = this.failed.at(-1)?.error;
+    if (error === this._lastFailure) return;
 
-    if (last?.code === error.code && last.message === scrub(error.message)) return;
-
+    this._lastFailure = error;
     const event = 'severity' in data
       ? data as PlayerErrorEvent
       : makePlayerErrorEvent(error, error.severity, error.scope);
+    const last = this.failed.at(-1);
 
-    keep(this.failed, safeFailure(event), KEPT_FAILURES);
+    if (last?.error.code === error.code && last.error.message === scrub(error.message)) {
+      last.count = (last.count ?? 0) + 1;
+
+      return;
+    }
+
+    keep(this.failed, {
+      ...safeFailure(event),
+      count: 1,
+    }, KEPT_FAILURES);
   }
 
   /** Refused while it played: the system had said it would play. */
@@ -271,12 +292,16 @@ function capabilityLines(capabilities: PlaybackCapabilities): string[] {
   ];
 }
 
-function failureLine({ error }: PlayerErrorEvent): string {
+function failureLine({ error, count }: PlayerErrorEvent): string {
   const facts = Object.entries(error.context ?? {})
     .map(([key, value]) => `${key}=${String(value)}`)
     .join(', ');
 
-  return [error.code, error.reason, error.message, facts].filter(Boolean).join(' | ');
+  const often = count !== undefined && count > 1
+    ? `${count} times`
+    : '';
+
+  return [error.code, error.reason, error.message, facts, often].filter(Boolean).join(' | ');
 }
 
 function offeredLines(offered: PlayerReport['offered']): string[] {
