@@ -370,18 +370,8 @@ describe('token encapsulation — adversarial surface walk', () => {
 
   // ── Serialisation ────────────────────────────────────────────────────────
 
-  it('JSON.stringify(player) does not contain the sentinel', () => {
-    let serialized: string;
-
-    try {
-      serialized = JSON.stringify(player);
-    } catch {
-      // A circular-reference error means no complete serialisation occurred —
-      // the sentinel was not written to the output string.
-      return;
-    }
-
-    expect(serialized).not.toContain(SENTINEL);
+  it('JSON.stringify(player) throws on the object cycle and writes no token', () => {
+    expect(() => JSON.stringify(player)).toThrow('circular');
   });
 
   it('JSON.stringify(player.auth()) does not contain the sentinel', () => {
@@ -425,6 +415,8 @@ describe('token encapsulation — adversarial surface walk', () => {
       payloads.push(data));
 
     player.auth({ bearerToken: SENTINEL, credentials: 'omit' });
+
+    expect(payloads).toHaveLength(1);
 
     for (const payload of payloads) {
       expect(JSON.stringify(payload ?? {})).not.toContain(SENTINEL);
