@@ -58,15 +58,17 @@ describe('every reason code has a text a viewer can read', () => {
     expect(text).toBe('The video is 10-bit. This device plays up to 8-bit.');
   });
 
-  it('in English for a viewer whose language has no reason texts', async () => {
+  it('in the language of the viewer', async () => {
     const player = await playerIn('de');
 
-    expect([
-      player.t('core.network.timeout'),
-      player.t(reasonTextKey('line_too_slow')),
-    ]).toEqual([
-      'Verbindungszeitüberschreitung. Erneut versuchen…',
-      'Your connection is too slow for this version.',
-    ]);
+    expect(player.t(reasonTextKey('line_too_slow')))
+      .toBe('Ihre Verbindung ist für diese Version zu langsam.');
+  });
+
+  it('in English for a viewer whose language the player does not have', async () => {
+    const player = await playerIn('tlh');
+
+    expect(player.t(reasonTextKey('line_too_slow')))
+      .toBe('Your connection is too slow for this version.');
   });
 });
