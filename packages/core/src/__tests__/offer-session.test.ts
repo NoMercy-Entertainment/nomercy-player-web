@@ -21,6 +21,7 @@ import { HostState } from '../adapters/quality/host-state';
 import { OfferSession } from '../adapters/quality/offer-session';
 import { SourceJudge } from '../adapters/quality/source-judge';
 import { answerOffer } from '../adapters/quality/source-ranking';
+import { REQUEST_TIMEOUT_MS } from '../adapters/quality/target-requests';
 
 const BOX = {
   widthPx: 1920,
@@ -188,6 +189,24 @@ describe('the walk through an offer', () => {
     await walk.next();
 
     expect(walk.because).toBe('server_busy');
+  });
+
+  const silent: Array<[string, SourceRequester]> = [
+    ['fails', async () => Promise.reject(new Error('offline'))],
+    ['stays silent', () => new Promise<never>(() => {})],
+  ];
+
+  it.each(silent)('says that the request got no answer when it %s', async (_how, requester) => {
+    vi.useFakeTimers();
+    const walk = session(offerOf([HEVC], [FIRST]), requester);
+
+    await walk.next();
+    walk.fail(HEVC.id, 'measured_decode_error', 5);
+    const next = walk.next();
+
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+
+    expect([await next, walk.because]).toEqual([undefined, 'system_no_answer']);
   });
 
   it('names a busy server over the original that the device refuses', async () => {

@@ -473,9 +473,13 @@ export class OfferSession {
     id: string,
     refusal: { refused: ReasonCode; offer?: SourceOffer } | undefined,
   ): void {
+    const reason = refusal
+      ? refusal.refused
+      : 'system_no_answer';
+
     // A stale offer is asked for again, so it is no "no".
-    if (refusal && refusal.refused !== 'offer_stale') {
-      this._serverReason = refusal.refused;
+    if (reason !== 'offer_stale') {
+      this._serverReason = reason;
     }
 
     const offer = refusal?.offer;
