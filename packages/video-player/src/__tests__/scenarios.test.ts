@@ -43,6 +43,8 @@ const KNOWN_BUGS: Record<string, string[]> = {
 	'queue/starts-at-saved-place': ['seconds should be 25, is 0'],
 	// core/src/core/mixins/media-tracks.ts:336 swallows a subtitle file that does not load.
 	'subtitles/missing-file-is-told': ['event {"name":"warning"} did not come in order; "warning" came with []'],
+	// Nothing on web says a file that holds no cues is broken.
+	'subtitles/broken-file-is-told': ['event {"name":"warning"} did not come in order; "warning" came with []'],
 	// core/src/core/mixins/media-tracks.ts:1178: the track that is already on is fetched again.
 	'subtitles/words-fetched-once': [
 		'should have asked [https://media.example.com/words.vtt signed in], ' +

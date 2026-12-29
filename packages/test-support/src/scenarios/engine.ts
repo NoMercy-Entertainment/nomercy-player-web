@@ -8,6 +8,8 @@ import { fakeElements } from './media-element';
 const PIECE_SECONDS = 6;
 /** What every subtitle file of a scenario item says. */
 const WORDS = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nThese are the words.\n';
+const BROKEN_WORDS = '<html><body>Something went wrong.</body></html>';
+const LATE_MS = 5000;
 const HDR_LEVELS = [
 	{
 		height: 1080,
@@ -45,9 +47,15 @@ function subtitleServer(asked: Asked[]): typeof fetch {
 		if (served === 'never')
 			return new Promise(() => {});
 
-		return Promise.resolve(request.url.endsWith('.vtt') && served !== 'missing'
-			? new Response(WORDS)
-			: new Response('', { status: 404 }));
+		const answer = request.url.endsWith('.vtt') && served !== 'missing'
+			? new Response(served === 'broken'
+				? BROKEN_WORDS
+				: WORDS)
+			: new Response('', { status: 404 });
+
+		return served === 'late'
+			? new Promise((resolve) => setTimeout(resolve, LATE_MS, answer))
+			: Promise.resolve(answer);
 	};
 }
 
