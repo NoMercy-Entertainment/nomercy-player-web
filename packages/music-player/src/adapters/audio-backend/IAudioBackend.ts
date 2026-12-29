@@ -50,6 +50,8 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   pause: Event;
   ended: Event;
   timeupdate: Event;
+  /** The browser learned the length, or changed it. */
+  durationchange: Event;
   waiting: Event;
   stalled: Event;
   ratechange: Event;

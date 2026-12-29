@@ -251,6 +251,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   declare private _checkItemEndingSoon: (currentTime: number, duration: number) => void;
   /** @internal */
   declare private _timeStateAt: (position: number) => KitTimeState;
+  declare private _syncDuration: (seconds: number) => void;
   /** @internal */
   declare private _mediaIsStale: (() => boolean) | undefined;
   /** @internal */
@@ -901,6 +902,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       const currentTime = instance.currentTime();
       const duration = instance.duration();
 
+      this._syncDuration(duration);
+
       // The payload is core's full TimeState snapshot, built from the
       // backend's fresh position — the internal slot syncs FROM this event.
       this.emit('time', this._timeStateAt(currentTime));
@@ -915,7 +918,17 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     on('loadedmetadata', (data?: { duration: number }) => {
       if (!data) return;
 
-      this.emit('duration', { duration: data.duration });
+      // A stream says Infinity until its length is known; that is no length.
+      if (Number.isFinite(data.duration) && data.duration > 0) {
+        this.emit('duration', { duration: data.duration });
+      }
+    });
+
+    // A title that does not play yet has no time tick to carry its length.
+    on('durationchange', () => {
+      if (this._mediaIsStale?.()) return;
+
+      this._syncDuration(instance.duration());
     });
 
     on('subtitleTracks', () => {

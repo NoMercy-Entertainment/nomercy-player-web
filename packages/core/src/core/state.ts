@@ -376,6 +376,7 @@ export interface MixinSurface {
   buffered(): number;
   timeData(): TimeState;
   _timeStateAt(position: number): TimeState;
+  _syncDuration(seconds: number): void;
   seekByPercentage(pct: number, opts?: ActionOptions): void;
 
   // queueMethods (see mixins/queue.ts)

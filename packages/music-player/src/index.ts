@@ -94,6 +94,7 @@ interface WireInternals {
   _transitionPhase: (next: PlayerPhase) => void;
   _checkItemEndingSoon: (currentTime: number, duration: number) => void;
   _timeStateAt: (position: number) => KitTimeState;
+  _syncDuration: (seconds: number) => void;
   _mediaIsStale: (() => boolean) | undefined;
   _dispatchBefore: <TData>(beforeEvent: string, data: TData) => Promise<BeforeDispatchOutcome<TData>>;
 }
@@ -247,7 +248,6 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   }
 
   private _firstFrameEmitted = false;
-  private _announcedDuration = 0;
 
   private _makeTimeupdateHandler(instance: IAudioBackend): () => void {
     return () => {
@@ -270,16 +270,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // backend's fresh position — the internal slot syncs FROM this event.
       this.emit('time', (this as unknown as WireInternals)._timeStateAt(currentTime));
 
-      // A streamed track has no length at `loadedmetadata` — the element
-      // reports Infinity/NaN until enough of the container has arrived.
-      // Nothing re-reads it afterwards, so without this the player is
-      // stuck on a zero duration for the whole track: no seekbar, and
-      // every duration-gated policy (ending-soon, preload, crossfade)
-      // stays switched off.
-      if (safeD > 0 && safeD !== this._announcedDuration) {
-        this._announcedDuration = safeD;
-        this.emit('duration', { duration: safeD });
-      }
+      // A streamed track has no length at `loadedmetadata`; without this it has no seekbar.
+      (this as unknown as WireInternals)._syncDuration(safeD);
 
       // Core fires `itemEndingSoon` when the threshold is crossed.
       // `_checkItemEndingSoon` is idempotent — it latches internally.
@@ -362,7 +354,6 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       },
       onReset: () => {
         this._firstFrameEmitted = false;
-        this._announcedDuration = 0;
       },
     });
 
@@ -418,6 +409,16 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     this._makePlayStateHandlers(source);
     source.on('timeupdate', this._makeTimeupdateHandler(instance));
     source.on('loadedmetadata', this._makeLoadedMetadataHandler(instance));
+
+    // A track that does not play yet has no time tick to carry its length.
+    const wire = this as unknown as WireInternals; // The core mixins are not in the class type.
+
+    source.on('durationchange', () => {
+      if (wire._mediaIsStale?.()) return;
+
+      wire._syncDuration(instance.duration());
+    });
+
     this._wireAutomaticCrossfade();
   }
 

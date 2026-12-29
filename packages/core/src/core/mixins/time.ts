@@ -148,6 +148,14 @@ export const timeMethods = {
     return this._resolveBackend()?.seekable?.() ?? _emptyTimeRanges();
   },
 
+  /** A streamed title has no length when it opens, and its first one can still change. */
+  _syncDuration(this: Internals, seconds: number): void {
+    if (Number.isFinite(seconds) && seconds > 0 && seconds !== this._internalDuration) {
+      this._internalDuration = seconds;
+      this.emit('duration', { duration: seconds });
+    }
+  },
+
   /**
    * Build a `TimeState` snapshot for an explicit position. The per-library
    * `timeupdate` bridges construct the `time` event payload through this —
