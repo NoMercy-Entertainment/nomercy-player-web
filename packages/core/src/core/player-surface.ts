@@ -32,9 +32,7 @@ import type {
   PlaybackCapabilities,
   PlaybackMetrics,
   PlayerExperimental,
-  PlayerPhase,
   PlayerReport,
-  PlayState,
   Plugin,
   PluginCtorWithId,
   QualityLevel,
@@ -45,23 +43,21 @@ import type {
   SetupState,
   ShuffleState,
   SourceVersion,
-  TimeState,
   Translations,
   UrlCategory,
   Verdicts,
   VisibilityState,
-  VolumeState,
 } from '../index';
+import type { PlaybackMethods } from './playback-methods';
 
 /** Type-only view of what `playerCoreMethods` composes onto a player; a per-library class merges it with an interface of its own name. */
-export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem> {
+export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem> extends PlaybackMethods {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
 
   ready: () => Promise<void>;
   dispose: () => Promise<void>;
   setupState: () => SetupState;
-  phase: () => PlayerPhase;
   dispatching: () => ReadonlyArray<string>;
   platform: () => IPlatform;
 
@@ -95,47 +91,9 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   unregisterCueParser: (id: string) => void;
   resolveCueParser: (url: string) => ICueParser | undefined;
 
-  play: (opts?: ActionOptions) => Promise<void>;
-  pause: (opts?: ActionOptions) => Promise<void>;
-  stop: (opts?: ActionOptions) => Promise<void>;
-  togglePlayback: (opts?: ActionOptions) => Promise<void>;
   next: (opts?: LoadOptions) => Promise<void>;
   previous: (opts?: LoadOptions) => Promise<void>;
-  rewind: (seconds?: number, opts?: ActionOptions) => Promise<void>;
-  forward: (seconds?: number, opts?: ActionOptions) => Promise<void>;
-  restart: (opts?: ActionOptions) => Promise<void>;
   registerTitleTokens: (tokens: Record<string, string>) => void;
-
-  time: {
-    (): number;
-    (seconds: number, opts?: ActionOptions): Promise<void>;
-  };
-
-  duration: () => number;
-  buffered: () => number;
-  bufferedRanges: () => TimeRanges;
-  seekable: () => TimeRanges;
-  timeData: () => TimeState;
-  /** Seek to a position expressed as a percentage (0–100) of total duration. */
-  seekByPercentage: (pct: number, opts?: ActionOptions) => void;
-
-  playbackRate: {
-    (): number;
-    (rate: number): Promise<void>;
-  };
-
-  playbackRates: () => number[];
-
-  volume: {
-    (): number;
-    (level: number): Promise<void>;
-  };
-
-  mute: () => Promise<void>;
-  unmute: () => Promise<void>;
-  toggleMute: () => void;
-  volumeUp: (step?: number) => void;
-  volumeDown: (step?: number) => void;
 
   bumpActivity: () => void;
   activityTracking: {
@@ -143,8 +101,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
     (enabled: boolean): void;
   };
 
-  playState: () => PlayState;
-  volumeState: () => VolumeState;
   repeatState: {
     (): RepeatState;
     (state: RepeatState): Promise<void>;
