@@ -9,14 +9,26 @@ const PIECE_SECONDS = 6;
 /** What every subtitle file of a scenario item says. */
 const WORDS = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nThese are the words.\n';
 const HDR_LEVELS = [
-	{ height: 1080, width: 1920, bitrate: 5_000_000, attrs: { 'VIDEO-RANGE': 'PQ' } },
-	{ height: 2160, width: 3840, bitrate: 15_000_000, attrs: { 'VIDEO-RANGE': 'PQ' } },
+	{
+		height: 1080,
+		width: 1920,
+		bitrate: 5_000_000,
+		attrs: { 'VIDEO-RANGE': 'PQ' },
+	},
+	{
+		height: 2160,
+		width: 3840,
+		bitrate: 15_000_000,
+		attrs: { 'VIDEO-RANGE': 'PQ' },
+	},
 ];
 
 /** A server that has the subtitle files and nothing else, so no scenario reaches the network. */
 function subtitleServer(): typeof fetch {
 	return (input) =>
-		Promise.resolve(String(input instanceof Request ? input.url : input).endsWith('.vtt')
+		Promise.resolve(String(input instanceof Request
+			? input.url
+			: input).endsWith('.vtt')
 			? new Response(WORDS)
 			: new Response('', { status: 404 }));
 }
@@ -54,14 +66,18 @@ function hlsFailure({ what, status }: Step, seconds: number): Record<string, Val
 				fatal: true,
 				type: FakeHls.ErrorTypes['MEDIA_ERROR'],
 				details: 'bufferAppendError',
-				sourceBufferName: what === 'sound' ? 'audio' : 'video',
+				sourceBufferName: what === 'sound'
+					? 'audio'
+					: 'video',
 			};
 		case 'piece':
 			return {
 				...network,
 				details: 'fragLoadError',
 				// No status is a lost connection: the server gave no answer at all.
-				response: status === undefined ? undefined : { code: status },
+				response: status === undefined
+					? undefined
+					: { code: status },
 				frag: {
 					sn: piece,
 					type: 'main',
@@ -125,7 +141,9 @@ export function fakeEngine(
 	function fail(step: Step, playing: HTMLMediaElement): void {
 		// A plain file has no stream engine; the element itself says that it cannot decode.
 		if (!stream && (step.what === 'picture' || step.what === 'sound')) {
-			elements.break(playing, step.what === 'sound' ? 'audio' : 'video');
+			elements.break(playing, step.what === 'sound'
+				? 'audio'
+				: 'video');
 
 			return;
 		}

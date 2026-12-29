@@ -5,9 +5,6 @@
   "private": true,
   "description": "Test helpers shared by the player packages. Never published.",
   "license": "Apache-2.0",
-  "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
-  },
   "exports": {
     "./cast-sender": "./src/cast-sender.ts",
     "./handshake/cases.json": "./src/handshake/cases.json",
@@ -19,5 +16,8 @@
     "./variant-ranking.json": "./src/variant-ranking.json",
     "./web-audio": "./src/web-audio.ts",
     "./web-audio-recording": "./src/web-audio-recording.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
   }
 }

@@ -63,7 +63,7 @@ for (const name of names) {
 const locked = JSON.stringify({
 	players,
 	files,
-}, null, '\t');
+}, null, 2);
 
 writeFileSync(lock, `${locked}\n`);
 process.stdout.write(`video ${players.video}, music ${players.music} scenarios\n`);

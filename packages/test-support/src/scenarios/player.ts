@@ -5,14 +5,14 @@ import type { ScenarioPlayer } from './runner';
 /** The public methods a scenario calls; both players have them. */
 export interface Playable {
 	setup: (config: Record<string, never>) => Value;
-	ready: () => Promise<Value>;
+	ready: () => Promise<void>;
 	dispose: () => Value;
 	play: () => Value;
 	pause: () => Value;
 	stop: () => Value;
 	next: () => Value;
 	previous: () => Value;
-	nextChapter: () => Value;
+	nextChapter: () => void;
 	mute: () => Value;
 	unmute: () => Value;
 	time: {
@@ -39,6 +39,11 @@ export interface Playable {
 	volumeState: () => string;
 }
 
+/** A player types what `all` carries as anything; an event never carries more than a value. */
+export function isValue(data: unknown): data is Value {
+	return typeof data !== 'symbol' && typeof data !== 'bigint';
+}
+
 let mounts = 0;
 
 /** A new element in the page for one player to live in. */
@@ -62,7 +67,7 @@ export function scenarioSteps(
 			stop: () => player.stop(),
 			next: () => player.next(),
 			previous: () => player.previous(),
-			nextChapter: () => player.nextChapter(),
+			nextChapter: () => void player.nextChapter(),
 			mute: () => player.mute(),
 			unmute: () => player.unmute(),
 			time: ({ value }) => player.time(Number(value)),

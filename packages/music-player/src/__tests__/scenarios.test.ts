@@ -2,7 +2,7 @@
 import type { ScenarioFile } from '@nomercy-entertainment/test-support/scenarios/format';
 import type { ScenarioPlayer } from '@nomercy-entertainment/test-support/scenarios/runner';
 
-import { mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
+import { isValue, mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
 import { runScenario } from '@nomercy-entertainment/test-support/scenarios/runner';
 import { describe, expect, it } from 'vitest';
 
@@ -33,7 +33,10 @@ function musicPlayer() {
 	return {
 		...scenarioSteps(player, container),
 		on: (event, listener) => void player.on(event, listener),
-		onAll: (listener) => void player.on('all', listener),
+		onAll: (listener) => void player.on('all', (name, data) =>
+			listener(name, isValue(data)
+				? data
+				: undefined)),
 		element: () => player.backend().mediaElement(),
 	} as const satisfies ScenarioPlayer;
 }
