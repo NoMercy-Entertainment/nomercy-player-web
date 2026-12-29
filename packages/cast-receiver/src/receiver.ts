@@ -1,12 +1,16 @@
 import type { BurnInOptions } from './burnIn';
 import type { FeedEntry } from './feed';
 import type { CastMedia, NowPlaying } from './media';
+import type { CastCredentials } from './protocol';
 import { BurnInGuard } from './burnIn';
 import { dominantColor } from './color';
 import { activeEntry, parseFeedMessage } from './feed';
 import { applyEntry, mediaKind, nowPlaying } from './media';
 import { NowPlayingView } from './nowPlayingView';
-import { parseScreenMessage, SCREEN_NAMESPACE } from './protocol';
+import { parseCredentials, parseScreenMessage, SCREEN_NAMESPACE } from './protocol';
+
+/** How long the app's sign-in may take before the load is refused. */
+const SIGN_IN_MS = 30_000;
 
 type Handler = (event: any) => any;
 
@@ -43,6 +47,15 @@ export interface ReceiverOptions {
   burnIn?: BurnInOptions | false;
   /** Picks an accent from a cover URL (`null` when it cannot). Default: a small canvas sample. */
   pickColor?: (url: string) => Promise<string | null>;
+  /** Signs the app in; `load` is absent for a renewal. `false`, a throw or 30 s of silence refuses the load. */
+  signIn?: (credentials: CastCredentials, load?: unknown) => boolean | Promise<boolean>;
+}
+
+export interface Receiver {
+  /** Asks the senders for new sign-in data, for when the app's server refuses the one it has. */
+  requestCredentials: () => void;
+  /** Tells every sender that loading or playing failed. */
+  reportError: (reason: string, code?: number) => void;
 }
 
 interface QueueItem {
@@ -50,8 +63,28 @@ interface QueueItem {
   media?: CastMedia;
 }
 
+/** `false` when the app refuses, throws or does not answer in time. */
+async function signedIn(
+  signIn: NonNullable<ReceiverOptions['signIn']>,
+  credentials: CastCredentials,
+  load?: unknown,
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<boolean>((done) => {
+    timer = setTimeout(done, SIGN_IN_MS, false);
+  });
+
+  try {
+    return await Promise.race([Promise.resolve(signIn(credentials, load)), late]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Wires the receiver to CAF and starts the context. `root` holds the `<cast-media-player>` element. */
-export function startReceiver(cast: CastLike, root: HTMLElement, options: ReceiverOptions = {}): void {
+export function startReceiver(cast: CastLike, root: HTMLElement, options: ReceiverOptions = {}): Receiver {
   const { framework } = cast;
   const context = framework.CastReceiverContext.getInstance();
   const playerManager = context.getPlayerManager();
@@ -154,7 +187,7 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     } catch { /* no sender connected: drop. */ }
   };
 
-  playerManager.setMessageInterceptor(framework.messages.MessageType.LOAD, (request) => {
+  const load = (request: any): any => {
     try {
       const previous = current;
 
@@ -177,6 +210,22 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     }
 
     return request;
+  };
+
+  playerManager.setMessageInterceptor(framework.messages.MessageType.LOAD, (request) => {
+    const credentials = parseCredentials(request);
+
+    if (credentials === null || !options.signIn)
+      return load(request);
+
+    return signedIn(options.signIn, credentials, request).then((ok) => {
+      if (ok)
+        return load(request);
+
+      reportError('sign-in-failed');
+
+      return null;
+    });
   });
 
   playerManager.setMessageInterceptor(framework.messages.MessageType.QUEUE_UPDATE, (request) => {
@@ -229,6 +278,19 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   });
 
   context.addCustomMessageListener(SCREEN_NAMESPACE, (event) => {
+    // Sign-in comes first: a receiver without a display needs it too.
+    const credentials = event.data?.type === 'credentials'
+      ? parseCredentials(event.data)
+      : null;
+
+    if (credentials !== null) {
+      if (options.signIn) {
+        void signedIn(options.signIn, credentials);
+      }
+
+      return;
+    }
+
     if (!hasDisplay) return;
 
     const on = parseScreenMessage(event.data);
@@ -259,4 +321,13 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   startOptions.customNamespaces = { [SCREEN_NAMESPACE]: framework.system.MessageType.JSON };
   render();
   context.start(startOptions);
+
+  return {
+    requestCredentials: () => {
+      try {
+        context.sendCustomMessage(SCREEN_NAMESPACE, undefined, { type: 'credentials' });
+      } catch { /* no sender connected: drop. */ }
+    },
+    reportError,
+  };
 }

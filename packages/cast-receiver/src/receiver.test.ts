@@ -19,6 +19,7 @@ type Handler = (data: any) => any;
 interface MockCast {
   cast: CastLike;
   load: (media: Record<string, unknown>) => void;
+  request: (request: Record<string, unknown>) => Promise<unknown>;
   queueUpdate: (items: unknown[]) => void;
   time: (seconds: number) => void;
   message: (namespace: string, data: unknown) => void;
@@ -83,6 +84,7 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
   return {
     cast,
     load: (media) => void interceptors.get('LOAD')?.({ media }),
+    request: async (request) => interceptors.get('LOAD')?.(request),
     queueUpdate: (items) => void interceptors.get('QUEUE_UPDATE')?.({ items }),
     time: (seconds) => void listeners.get('TIME_UPDATE')?.({ currentMediaTime: seconds }),
     message: (namespace, data) => void custom.get(namespace)?.({ data }),
@@ -850,5 +852,81 @@ describe('cast receiver errors', () => {
     });
 
     expect(mock.sent.map((entry) => entry.message)).toEqual([recorded.messages[3]!.data]);
+  });
+});
+
+describe('cast receiver sign-in', () => {
+  const signInData = {
+    credentials: 'first-sign-in',
+    credentialsType: 'bearer',
+  };
+
+  function root(): HTMLElement {
+    const element = document.createElement('div');
+
+    element.innerHTML = '<cast-media-player></cast-media-player>';
+
+    return element;
+  }
+
+  it('cast-behavior 3: loads after the app signed in with the data of the load', async () => {
+    const mock = mockCast();
+    const signIn = vi.fn(() => true);
+
+    startReceiver(mock.cast, root(), { signIn });
+
+    const request = {
+      media: track,
+      ...signInData,
+    };
+
+    await expect(mock.request(request)).resolves.toBe(request);
+    expect(signIn).toHaveBeenCalledWith(signInData, request);
+    expect(mock.sent).toEqual([]);
+  });
+
+  it('cast-behavior 3: refuses a load and says sign-in-failed when the app cannot sign in', async () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root(), { signIn: () => Promise.reject(new Error('server said no')) });
+
+    await expect(mock.request({
+      media: track,
+      ...signInData,
+    })).resolves.toBeNull();
+
+    expect(mock.sent.map((entry) => entry.message)).toEqual([{
+      type: 'error',
+      reason: 'sign-in-failed',
+    }]);
+  });
+
+  it('cast-behavior 3: asks the senders for credentials and signs in with the answer, with no display too', () => {
+    const mock = mockCast({ DISPLAY_SUPPORTED: false });
+    const signIn = vi.fn(() => true);
+    const receiver = startReceiver(mock.cast, root(), { signIn });
+
+    receiver.requestCredentials();
+
+    expect(mock.sent.map((entry) => entry.message)).toEqual([{ type: 'credentials' }]);
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'credentials',
+      ...signInData,
+    });
+
+    expect(signIn).toHaveBeenCalledWith(signInData, undefined);
+  });
+
+  it('cast-behavior 3: tells an error the app reports', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root()).reportError('not-allowed', 403);
+
+    expect(mock.sent.map((entry) => entry.message)).toEqual([{
+      type: 'error',
+      reason: 'not-allowed',
+      code: 403,
+    }]);
   });
 });

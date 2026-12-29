@@ -78,6 +78,18 @@ Pass `brand` to the cast-sender plugin. It travels in `customData.brand` on ever
 
 A load or play failure on the receiver goes back to the sender as `{ "type": "error", "reason": "MEDIA_SRC_NOT_SUPPORTED", "code": 311 }` (`code` is CAF's detailed error code when it has one). The cast-sender plugin emits `cast:error` with `{ error, reason }`.
 
+## Sign-in
+
+```ts
+const receiver = startReceiver(cast, root, {
+  signIn: ({ credentials }) => api.signIn(credentials),
+});
+
+receiver.requestCredentials();
+```
+
+`signIn(credentials, load)` runs for a load that carries sign-in data and for each renewal. A `false`, a throw or 30 seconds of silence refuses the load with `sign-in-failed`. `requestCredentials()` asks the senders for new data. `reportError(reason, code)` tells them about a failure of your own.
+
 ## Protocol
 
 Standard Cast messages (LOAD, play, pause, seek, volume, stop, `QUEUE_UPDATE`) are handled by CAF. One custom namespace is added:
@@ -89,6 +101,8 @@ Standard Cast messages (LOAD, play, pause, seek, volume, stop, `QUEUE_UPDATE`) a
 | same | `{ "type": "feed", "entries": [...] }` | timed metadata, see above |
 | same | `{ "type": "live", "entry": {...} }` | show one entry now |
 | same, receiver to sender | `{ "type": "error", "reason": "...", "code": 311 }` | a load or play failure |
+| same, receiver to sender | `{ "type": "credentials" }` | asks for new sign-in data |
+| same | `{ "type": "credentials", "credentials": "...", "credentialsType": "..." }` | the sender's answer |
 
 The sender's `CAST_RECEIVER_NAMESPACE` (core, `plugins/cast-sender`) and this package's `SCREEN_NAMESPACE` are the same string. A video item always uses the full-screen player, whatever the screen flag says. An item is audio when its content type starts with `audio/` or its metadata type is a music track. Anything else goes to CAF's player.
 
