@@ -3,7 +3,7 @@ import type { ScenarioFile } from '@nomercy-entertainment/test-support/scenarios
 import type { ScenarioPlayer } from '@nomercy-entertainment/test-support/scenarios/runner';
 
 import { isValue, mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
-import { runScenario } from '@nomercy-entertainment/test-support/scenarios/runner';
+import { FAKE_ENGINE, runScenario, runsWith } from '@nomercy-entertainment/test-support/scenarios/runner';
 import { describe, expect, it } from 'vitest';
 
 import lock from '../../../core/scenarios/player.lock.json';
@@ -21,7 +21,27 @@ const scenarios = Object.values(files)
 	.filter((scenario) => scenario.players.includes('video'));
 
 /** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
-const KNOWN_BUGS: Record<string, string[]> = {};
+const KNOWN_BUGS: Record<string, string[]> = {
+	// core/src/core/mixins/media-tracks.ts:1634 goes back a chapter up to 10 s in, not 1 s.
+	'controls/previous-chapter-window': [
+		'event {"name":"seek","with":{"time":30}} did not come in order; "seek" came with [{"time":0}, {"time":0}]',
+	],
+	// core/src/core/mixins/time.ts:73 limits a seek below 0 and not past the end.
+	'controls/seek-stays-inside': [
+		'event {"name":"seek","with":{"time":100}} did not come in order; "seek" came with [{"time":150}, {"time":0}]',
+	],
+	// core/src/adapters/media-list/default.ts:276 removeAt tells no "item" for a new current item.
+	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
+	// core/src/adapters/media-list/default.ts:55 set tells no "item" for the first item.
+	'queue/first-item-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
+	// core/src/core/mixins/queue.ts:386 plays after a load that beforeLoad refused.
+	'queue/load-refused': [
+		'"playing" came and should not',
+		'playing should be false, is true',
+	],
+	// video-player/src/index.ts:1657 plays a picked item with no startAt, so no resume.
+	'queue/starts-at-saved-place': ['seconds should be 25, is 0'],
+};
 
 function videoPlayer() {
 	const container = mount('video');
@@ -52,7 +72,13 @@ describe('the shared scenarios on the video player', () => {
 		expect(ids).toEqual(expect.arrayContaining(known));
 	});
 
-	it.each(cases)('%s', async (id, scenario) => {
+	it('leaves to a real engine what a fake one cannot judge', () => {
+		const left = scenarios.filter((scenario) => !runsWith(scenario, FAKE_ENGINE));
+
+		expect(left.map(({ id }) => id)).toEqual(['screen/hdr-only-on-a-plain-screen']);
+	});
+
+	it.each(cases.filter(([, scenario]) => runsWith(scenario, FAKE_ENGINE)))('%s', async (id, scenario) => {
 		const wrongs = await runScenario(scenario, videoPlayer);
 
 		expect(wrongs.filter((wrong) => !wrong.startsWith('told: '))).toEqual(KNOWN_BUGS[id] ?? []);

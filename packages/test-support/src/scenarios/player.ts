@@ -91,6 +91,13 @@ export function isValue(data: unknown): data is Value {
 	return typeof data !== 'symbol' && typeof data !== 'bigint';
 }
 
+/** A page with another screen to hand to, so only a refusal can stop a hand-over. */
+const OTHER_SCREEN = {
+	framework: {
+		CastContext: { getInstance: () => ({ requestSession: () => Promise.resolve() }) },
+	},
+};
+
 let mounts = 0;
 
 /** A new element in the page for one player to live in. */
@@ -135,10 +142,11 @@ export function scenarioSteps(
 			queueAppend: (_step, given) => player.queueAppend(given),
 			queueInsert: ({ value }, given) => player.queueInsert(firstOf(given), Number(value)),
 			queueRemove: ({ value }) => player.queueRemove(String(value)),
-			repeat: ({ value }) => player.repeatState(repeatMode(value)),
+			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
 			dispose: () => player.dispose(),
 		},
 		async open(given, early) {
+			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
 			player.setup({});
 			player.queue(given);
 			early();
@@ -156,9 +164,11 @@ export function scenarioSteps(
 			chapters: player.chapters().length,
 			subtitle: selectedSubtitle(player),
 			fields: { ...player.item() },
+			waiting: container.classList.contains('buffering'),
 		}),
 		async dispose() {
 			await player.dispose();
+			Reflect.deleteProperty(globalThis, 'cast');
 			container.remove();
 			// What a viewer picked in one scenario is not there in the next.
 			localStorage.clear();

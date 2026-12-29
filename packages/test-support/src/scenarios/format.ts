@@ -41,6 +41,7 @@ export interface State {
 	chapters?: number;
 	/** Cues in the last subtitle cue event. */
 	cues?: number;
+	waiting?: boolean;
 	/** Label of the selected subtitle track, or `off`. */
 	subtitle?: string;
 	/** Only the named fields of the current item are compared. */

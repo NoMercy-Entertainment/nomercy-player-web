@@ -109,6 +109,23 @@ function failureOf({ data }: Told): Failure | undefined {
 	};
 }
 
+function wordsOf(cue: Value): string {
+	return isRecord(cue)
+		? String(cue['plainText'])
+		: '';
+}
+
+/** What an expectation can name in an event: a cue is read by its words. */
+function heardData(name: string, data: Value): Value {
+	if (name !== 'subtitleCue' || !isRecord(data) || !Array.isArray(data['cues']))
+		return data;
+
+	return {
+		...data,
+		words: data['cues'].map(wordsOf).join(' '),
+	};
+}
+
 /** A failed item is told with `itemFailed`; a fatal failure with `error` as well. */
 const FAILURE_EVENTS = {
 	error: ['error', 'itemFailed'],
@@ -228,6 +245,13 @@ function decidesTheFirstItem({ engine, what }: Step): boolean {
 	return engine === 'ready' || what === 'playlist' || what === 'empty_playlist';
 }
 
+/** The fake engine has none of the abilities a scenario can ask for. */
+export const FAKE_ENGINE: ReadonlySet<string> = new Set();
+
+export function runsWith({ needs = [] }: Scenario, abilities: ReadonlySet<string>): boolean {
+	return needs.every((need) => abilities.has(need));
+}
+
 /** Every way in which the player did not keep the promise; an empty list is a pass. */
 export async function runScenario(
 	scenario: Scenario,
@@ -247,7 +271,7 @@ export async function runScenario(
 			if (isStepping || ['itemFailed', 'error', 'warning'].includes(name)) {
 				told.push({
 					name,
-					data,
+					data: heardData(name, data),
 				});
 			}
 		});

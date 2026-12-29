@@ -160,6 +160,18 @@ export function fakeEngine(
 	return {
 		opened,
 		tell(step) {
+			// Data can still come in after the player let go of its element.
+			if (step.engine === 'ready') {
+				isHeld = false;
+
+				// In the order they were asked, so an older item's data can come late.
+				for (const arrive of held.splice(0)) {
+					arrive();
+				}
+
+				return;
+			}
+
 			const playing = element();
 
 			if (!playing)
@@ -168,15 +180,6 @@ export function fakeEngine(
 			const said = String(step.engine);
 
 			switch (step.engine) {
-				case 'ready':
-					isHeld = false;
-
-					// In the order they were asked, so an older item's data can come late.
-					for (const arrive of held.splice(0)) {
-						arrive();
-					}
-
-					break;
 				case 'time':
 					elements.moveTo(playing, step.seconds ?? 0);
 					break;
