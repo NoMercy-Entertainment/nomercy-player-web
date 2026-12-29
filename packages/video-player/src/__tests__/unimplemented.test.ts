@@ -244,18 +244,26 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       expect(videoPlayer.theater()).toBe('off');
     });
 
-    it('cycleSubtitles no-ops when track list is empty (subtitles() throws)', async () => {
+    it('cycleSubtitles no-ops when the track list is empty', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.cycleSubtitles()).not.toThrow();
+      const picks: unknown[] = [];
+
+      videoPlayer.on('beforeSubtitle', event => picks.push(event));
+      videoPlayer.cycleSubtitles();
+      expect(picks).toEqual([]);
     });
 
-    it('cycleAudioTracks no-ops when track list is empty (audioTracks() throws)', async () => {
+    it('cycleAudioTracks no-ops when the track list is empty', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.cycleAudioTracks()).not.toThrow();
+      const picks: unknown[] = [];
+
+      videoPlayer.on('beforeAudioTrack', event => picks.push(event));
+      videoPlayer.cycleAudioTracks();
+      expect(picks).toEqual([]);
     });
 
     it('cycleAspectRatio cycles uniform → fill → exactfit → none → uniform and emits aspectRatio', async () => {
@@ -282,11 +290,16 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       expect(videoPlayer.subtitles()).toEqual([]);
     });
 
-    it('subtitle on a fresh player is a no-op (backend has setSubtitleTrack but no tracks loaded)', async () => {
+    it('subtitle(null) on a fresh player announces off and selects nothing', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.subtitle(null)).not.toThrow();
+      const picks: unknown[] = [];
+
+      videoPlayer.on('subtitle', event => picks.push(event.track));
+      await videoPlayer.subtitle(null);
+      expect(picks).toEqual([null]);
+      expect(videoPlayer.subtitle()).toBeNull();
     });
 
     it('audioTracks returns [] when no source has been loaded', async () => {
@@ -296,11 +309,16 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       expect(videoPlayer.audioTracks()).toEqual([]);
     });
 
-    it('audioTrack on a fresh player is a no-op (no tracks loaded)', async () => {
+    it('audioTrack(0) with no tracks loaded announces the pick and selects nothing', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.audioTrack(0)).not.toThrow();
+      const picks: unknown[] = [];
+
+      videoPlayer.on('audioTrack', event => picks.push(event.id));
+      await videoPlayer.audioTrack(0);
+      expect(picks).toEqual([0]);
+      expect(videoPlayer.audioTrack()).toBeNull();
     });
 
     it('qualityLevels returns [] when no HLS source loaded', async () => {
@@ -310,11 +328,12 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       expect(videoPlayer.qualityLevels()).toEqual([]);
     });
 
-    it('quality on a fresh player is a no-op (no hls instance)', async () => {
+    it('quality() stays auto when a level is picked with no hls instance', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.quality('auto')).not.toThrow();
+      videoPlayer.quality(0);
+      expect(videoPlayer.quality()).toBe('auto');
     });
 
     it('chapters returns [] (chapter pipeline not wired yet)', async () => {
@@ -328,21 +347,33 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.seekToChapter(0)).not.toThrow();
+      const moves: unknown[] = [];
+
+      videoPlayer.on('chapter', event => moves.push(event));
+      videoPlayer.seekToChapter(0);
+      expect(moves).toEqual([]);
     });
 
     it('nextChapter is a no-op when chapters() is empty', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.nextChapter()).not.toThrow();
+      const moves: unknown[] = [];
+
+      videoPlayer.on('chapter', event => moves.push(event));
+      videoPlayer.nextChapter();
+      expect(moves).toEqual([]);
     });
 
     it('previousChapter is a no-op when chapters() is empty', async () => {
       const videoPlayer = player();
 
       await videoPlayer.ready();
-      expect(() => videoPlayer.previousChapter()).not.toThrow();
+      const moves: unknown[] = [];
+
+      videoPlayer.on('chapter', event => moves.push(event));
+      videoPlayer.previousChapter();
+      expect(moves).toEqual([]);
     });
   });
 
