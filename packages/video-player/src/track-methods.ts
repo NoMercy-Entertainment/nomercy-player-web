@@ -45,6 +45,12 @@ export interface VideoTrackMethods {
   setDescriptionTrack: (id: string | null) => Promise<void>;
 }
 
+type Given<Module> = Module extends unknown ? keyof Module : never;
+type NoneMissing<Missing extends never> = Missing;
+
+/** A method that no composed module gives is named in a compile error here. */
+export type VideoTrackMethodsProof = NoneMissing<Exclude<keyof VideoTrackMethods, Given<(typeof playerCoreMethods)[number]>>>;
+
 /** Subtitle and description tracks of the video player. The player class writes these itself. */
 export interface VideoTrackCommands {
   /** Select the next subtitle track, through off. */
@@ -55,13 +61,7 @@ export interface VideoTrackCommands {
   replaceSidecarTracks: (input: SidecarTracksInput) => Promise<void>;
 }
 
-type Given<Module> = Module extends unknown ? keyof Module : never;
-type NoneMissing<Missing extends never> = Missing;
-
-/** A method that no composed module gives is named in a compile error here. */
-export type VideoTrackMethodsProof = NoneMissing<Exclude<keyof VideoTrackMethods, Given<(typeof playerCoreMethods)[number]>>>;
-
-type Fits<Player extends VideoTrackCommands> = Player;
+type VideoTrackCommandsFits<Player extends VideoTrackCommands> = Player;
 
 /** A method the player class stops having, or has in another shape, is named in a compile error here. */
-export type VideoTrackCommandsProof = Fits<NMVideoPlayer>;
+export type VideoTrackCommandsProof = VideoTrackCommandsFits<NMVideoPlayer>;
