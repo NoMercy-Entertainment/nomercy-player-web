@@ -1,0 +1,326 @@
+// -----------------------------------------------------------------------------
+//  Copyright (c) NoMercy Entertainment
+//
+//  Licensed under the Apache License, Version 2.0. See LICENSE for details.
+//
+//  SPDX-License-Identifier: Apache-2.0
+// -----------------------------------------------------------------------------
+
+/**
+ * The subtitle, audio track and speed of a cast: what the player picks goes to
+ * the television, and what the television picks shows at the player.
+ */
+
+import type { CurrentAudioTrackSelection, CurrentSubtitleSelection } from '../../types';
+import { castStatus } from './errors';
+
+/** The Cast media channel; the browser SDK has no call of its own for the speed. */
+export const CAST_MEDIA_NAMESPACE = 'urn:x-cast:com.google.cast.media';
+
+/** How long the television may take to report a speed it was asked for. */
+const RATE_ANSWER_MS = 5000;
+
+interface TvTrack {
+  trackId: number;
+  type: string;
+  language?: null | string;
+  name?: null | string;
+}
+
+/** The slice of `chrome.cast.media.Media` the choices read and write. */
+export interface CastChoiceMedia {
+  mediaSessionId?: number;
+  media?: { tracks?: null | TvTrack[] };
+  activeTrackIds?: null | number[];
+  playbackRate?: number;
+  editTracksInfo?: (request: unknown, done: () => void, failed: (error: unknown) => void) => void;
+  addUpdateListener?: (listener: (alive: boolean) => void) => void;
+  removeUpdateListener?: (listener: (alive: boolean) => void) => void;
+}
+
+interface LocalTrack {
+  language?: string;
+  label: string;
+}
+
+interface ChoicePlayer {
+  subtitle: {
+    (): CurrentSubtitleSelection | null;
+    (index: number | null): Promise<void>;
+  };
+  subtitles: () => ReadonlyArray<LocalTrack>;
+  audioTrack: {
+    (): CurrentAudioTrackSelection | null;
+    (index: number): Promise<void>;
+  };
+  audioTracks: () => ReadonlyArray<LocalTrack>;
+  playbackRate: {
+    (): number;
+    (rate: number): Promise<void>;
+  };
+}
+
+export interface CastChoicesHost {
+  player: () => ChoicePlayer;
+  media: () => CastChoiceMedia | null;
+  editRequest: (trackIds: number[]) => unknown;
+  send: (namespace: string, message: unknown) => Promise<unknown> | void;
+  refused: (reason: string) => void;
+  wait: (done: () => void, ms: number) => void;
+}
+
+export type CastChoice = 'subtitle' | 'audio' | 'rate';
+
+interface Picked {
+  subtitle?: number | null;
+  audio?: number | null;
+  rate?: number | null;
+}
+
+const TRACK_TYPES = {
+  subtitle: 'TEXT',
+  audio: 'AUDIO',
+} as const;
+
+function language(track: { language?: null | string } | undefined): string {
+  return (track?.language ?? '').toLowerCase().split('-')[0] ?? '';
+}
+
+/** The position in `to` of the track `from[index]`: by language, then by name, then by order. */
+function matching(from: ReadonlyArray<LocalTrack>, to: ReadonlyArray<LocalTrack>, index: number): number {
+  const wanted = from[index];
+
+  if (!wanted)
+    return -1;
+
+  const sameLanguage = to.map((track, at) => ({
+    track,
+    at,
+  })).filter((entry) => language(entry.track) === language(wanted));
+  const named = sameLanguage.find((entry) => entry.track.label === wanted.label);
+  const nth = from.slice(0, index).filter((track) => language(track) === language(wanted)).length;
+
+  return (named ?? sameLanguage[nth])?.at ?? -1;
+}
+
+export class CastChoices {
+  private watched: CastChoiceMedia | null = null;
+  /** What the television last said, in the player's own positions. */
+  private reported: Picked = {};
+  /** What it was last asked or said, so nothing is sent back to where it came from. */
+  private wanted: Picked = {};
+  private requestId = 0;
+  /** A resumed session is followed: its choices are taken, the player's are not sent. */
+  private adopt = false;
+
+  constructor(private readonly host: CastChoicesHost) {}
+
+  /** A new session or load: the next report is the first. */
+  reset(adopt: boolean = false): void {
+    this.watched?.removeUpdateListener?.(this.read);
+    this.watched = null;
+    this.reported = {};
+    this.wanted = {};
+    this.adopt = adopt;
+  }
+
+  watch(): void {
+    const media = this.host.media();
+
+    if (!media || media === this.watched) return;
+
+    this.watched?.removeUpdateListener?.(this.read);
+    this.watched = media;
+    this.reported = {};
+    this.wanted = {};
+    media.addUpdateListener?.(this.read);
+    this.read();
+  }
+
+  /** The player picked a subtitle, an audio track or a speed. */
+  chose(choice: CastChoice): void {
+    const value = this.local(choice);
+
+    // Before the television's first report there is nothing to compare with; that report sends it.
+    if (this.reported[choice] === undefined || value === undefined || value === this.wanted[choice]) return;
+
+    this.ask(choice, value);
+  }
+
+  private local(choice: CastChoice): number | null | undefined {
+    const player = this.host.player();
+
+    if (choice === 'rate')
+      return player.playbackRate();
+
+    if (choice === 'subtitle')
+      return player.subtitle()?.index ?? null;
+
+    return player.audioTrack()?.index;
+  }
+
+  private tvTracks(choice: 'subtitle' | 'audio'): Array<LocalTrack & { id: number }> {
+    return (this.watched?.media?.tracks ?? [])
+      .filter((track) => track.type === TRACK_TYPES[choice])
+      .map((track) => ({
+        id: track.trackId,
+        language: track.language ?? '',
+        label: track.name ?? '',
+      }));
+  }
+
+  private localTracks(choice: 'subtitle' | 'audio'): ReadonlyArray<LocalTrack> {
+    return choice === 'subtitle'
+      ? this.host.player().subtitles()
+      : this.host.player().audioTracks();
+  }
+
+  private tvChoice(choice: 'subtitle' | 'audio'): number | null | undefined {
+    if (!this.watched?.media?.tracks?.length)
+      return undefined;
+
+    const tracks = this.tvTracks(choice);
+    const active = tracks.findIndex((track) => this.watched?.activeTrackIds?.includes(track.id));
+
+    if (active < 0) {
+      return choice === 'subtitle'
+        ? null
+        : undefined;
+    }
+
+    const found = matching(tracks, this.localTracks(choice), active);
+
+    return found < 0
+      ? undefined
+      : found;
+  }
+
+  private readonly read = (): void => {
+    this.take('subtitle', this.tvChoice('subtitle'));
+    this.take('audio', this.tvChoice('audio'));
+    this.take('rate', this.watched?.playbackRate);
+  };
+
+  private take(choice: CastChoice, value: number | null | undefined): void {
+    const before = this.reported[choice];
+
+    if (value === undefined || value === before) return;
+
+    this.reported[choice] = value;
+
+    if (before === undefined && !this.adopt) {
+      const mine = this.local(choice);
+
+      this.wanted[choice] = value;
+
+      if (mine !== undefined && mine !== value) {
+        this.ask(choice, mine);
+      }
+
+      return;
+    }
+
+    this.wanted[choice] = value;
+    this.apply(choice, value);
+  }
+
+  private apply(choice: CastChoice, value: number | null): void {
+    const player = this.host.player();
+
+    if (value === this.local(choice)) return;
+
+    if (choice === 'subtitle') {
+      void player.subtitle(value);
+    } else if (value !== null) {
+      void (choice === 'audio'
+        ? player.audioTrack(value)
+        : player.playbackRate(value));
+    }
+  }
+
+  /** The television keeps what it had, and the player goes back to it. */
+  private keep(choice: CastChoice, reason: string): void {
+    const value = this.reported[choice];
+
+    this.host.refused(reason);
+
+    if (value === undefined) return;
+
+    this.wanted[choice] = value;
+    this.apply(choice, value);
+  }
+
+  private ask(choice: CastChoice, value: number | null): void {
+    this.wanted[choice] = value;
+
+    if (choice === 'rate') {
+      this.askRate(value ?? 1);
+    } else {
+      this.askTracks(choice);
+    }
+  }
+
+  private askTracks(changed: 'subtitle' | 'audio'): void {
+    const ids: number[] = [];
+
+    for (const choice of ['subtitle', 'audio'] as const) {
+      const value = this.wanted[choice];
+
+      if (value === null) continue;
+
+      const tracks = this.tvTracks(choice);
+      const found = value === undefined
+        ? undefined
+        : tracks[matching(this.localTracks(choice), tracks, value)];
+
+      if (found) {
+        ids.push(found.id);
+
+        continue;
+      }
+
+      if (choice === changed) {
+        this.keep(changed, 'cast-tracks-failed-no-track');
+
+        return;
+      }
+
+      // Nothing picked here: the television keeps the track it has.
+      ids.push(...tracks.filter((track) => this.watched?.activeTrackIds?.includes(track.id)).map((track) => track.id));
+    }
+
+    const refuse = (error: unknown): void => {
+      this.keep(changed, `cast-tracks-failed-${castStatus(error)}`);
+    };
+
+    if (!this.watched?.editTracksInfo) {
+      refuse(null);
+
+      return;
+    }
+
+    this.watched.editTracksInfo(this.host.editRequest(ids), () => {}, refuse);
+  }
+
+  private askRate(rate: number): void {
+    const media = this.watched;
+
+    const fail = (error: unknown): void => {
+      this.keep('rate', `cast-rate-failed-${castStatus(error)}`);
+    };
+
+    void Promise.resolve(this.host.send(CAST_MEDIA_NAMESPACE, {
+      type: 'SET_PLAYBACK_RATE',
+      playbackRate: rate,
+      mediaSessionId: media?.mediaSessionId,
+      requestId: ++this.requestId,
+    })).catch(fail);
+
+    // The channel gives no answer of its own: the status is the answer.
+    this.host.wait(() => {
+      if (media === this.watched && this.wanted.rate === rate && this.reported.rate !== rate) {
+        this.keep('rate', 'cast-rate-failed-no-answer');
+      }
+    }, RATE_ANSWER_MS);
+  }
+}
