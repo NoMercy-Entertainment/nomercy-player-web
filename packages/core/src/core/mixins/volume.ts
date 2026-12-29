@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { Internals } from '../state';
+import { VOLUME_STEP } from '../playback-methods';
 import { VolumeState } from '../state';
 
 /**
@@ -176,7 +177,7 @@ export const volumeMethods = {
    * `volume()` — still dispatches `beforeVolume`. Fire-and-forget for the
    * same reason as `toggleMute()`.
    */
-  volumeUp(this: Internals, step = 5): void {
+  volumeUp(this: Internals, step: number = VOLUME_STEP): void {
     void this.volume(this._internalVolume + step);
   },
   /**
@@ -184,7 +185,7 @@ export const volumeMethods = {
    * `volume()` — still dispatches `beforeVolume`. Fire-and-forget for the
    * same reason as `toggleMute()`.
    */
-  volumeDown(this: Internals, step = 5): void {
+  volumeDown(this: Internals, step: number = VOLUME_STEP): void {
     void this.volume(this._internalVolume - step);
   },
 } as const;

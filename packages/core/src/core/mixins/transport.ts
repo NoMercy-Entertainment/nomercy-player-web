@@ -11,6 +11,7 @@ import type { ActionOptions, BasePlaylistItem, LoadOptions } from '../../types';
 import type { Internals } from '../state';
 import { makePlayerErrorEvent, PlayerError } from '../../errors';
 import { reportItemFailed } from '../item-failure';
+import { SKIP_SECONDS } from '../playback-methods';
 import { PlayState, RepeatState } from '../state';
 import { callerReportedLoads } from './loading';
 
@@ -588,7 +589,7 @@ export const transportMethods = {
    * `seekPrevented`). Clamps the result to 0 — rewinding past the start
    * lands at the start, not at a negative time.
    */
-  async rewind(this: Internals, seconds = 5, opts: ActionOptions = {}): Promise<void> {
+  async rewind(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
     this._assertReady();
     const target = Math.max(0, this._internalCurrentTime - seconds);
 
@@ -601,7 +602,7 @@ export const transportMethods = {
    * `seekPrevented`). No upper clamp — backends that don't support seeking
    * past `duration` will snap to the end on their own.
    */
-  async forward(this: Internals, seconds = 5, opts: ActionOptions = {}): Promise<void> {
+  async forward(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
     this._assertReady();
     const target = this._internalCurrentTime + seconds;
 
