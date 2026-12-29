@@ -18,7 +18,6 @@ const PART_OF_REASON = new Map<ReasonCode, ErrorPart>([
   ['source_corrupt', 'container'],
   ['source_protected', 'container'],
   ['engine_failed', 'engine'],
-  ['measured_decode_error', 'video_decoder'],
 ]);
 
 /** Where the reason sits, when the reason alone says so. */

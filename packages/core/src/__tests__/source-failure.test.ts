@@ -121,6 +121,14 @@ describe('failureRefusal', () => {
     });
   });
 
+  it('takes the part that the engine named, also over one in doubt', () => {
+    expect(failureRefusal({ ...STOPPED, part: 'sound_decoder' }, SOURCE, { video_decoder: NO_ANSWER }))
+      .toMatchObject({
+        part: 'sound_decoder',
+        verdict: { reason: 'measured_decode_error' },
+      });
+  });
+
   it('explains no silence with the picture', () => {
     expect(failureRefusal(SILENT, SOURCE, { video_decoder: NO_CODEC })).toMatchObject({
       part: 'sound_output',
