@@ -79,6 +79,9 @@ test.describe('Render: capability gates — data-content-hidden attributes', () 
     await loadFixture(page);
     await setupSingleItem(page);
 
+    // The disabled prev button proves the gating ran; only then is hidden its answer.
+    await expect(page.locator('[id="previous"]')).toHaveAttribute('disabled', 'true');
+
     // btn.hidden = true sets the HTML hidden attribute.
     await expect(page.locator('[id="subtitles"]')).toHaveAttribute('hidden', '');
   });
@@ -175,6 +178,13 @@ test.describe('Render: transport gates — disabled attributes', () => {
     await page.evaluate(async () => {
       await (window as any).player.pause().catch(() => {});
     });
+
+    // Start from a disabled button, so "loses disabled" has something to lose.
+    await page.evaluate(() => {
+      (window as any).player.time?.(0);
+    });
+
+    await expect(page.locator('[id="seek-back"]')).toHaveAttribute('disabled', 'true');
 
     // Seek to 1 s — refreshTransportEnablement re-fires on the time event.
     await page.evaluate(() => {
