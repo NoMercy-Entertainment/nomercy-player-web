@@ -213,7 +213,11 @@ export type {
 export {
   adaptationVariants,
   BANDWIDTH_SHARE_TO_MOVE_UP,
+  BANDWIDTH_SHARE_TO_STAY,
+  bandwidthShareToMoveUp,
+  bandwidthShareToStay,
   betterVariants,
+  bufferToKeep,
   DEFAULT_START_BITRATE_LIMIT,
   isSameCodec,
   isSameFamily,

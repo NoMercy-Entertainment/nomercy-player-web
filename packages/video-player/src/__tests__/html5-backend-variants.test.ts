@@ -26,17 +26,31 @@ interface FakeLevel {
   frameRate: number;
   attrs: { CODECS: string; 'VIDEO-RANGE': string };
   loadError: number;
-  details?: { averagetargetduration: number };
+  details?: {
+    averagetargetduration: number;
+    live?: boolean;
+    fragments?: { start: number }[];
+  };
 }
 
 interface FakeConfig {
+  abrBandWidthFactor: number;
+  abrBandWidthUpFactor?: number;
+  abrEwmaFastVoD?: number;
+  abrEwmaSlowVoD?: number;
   autoStartLoad?: boolean;
   startLevel?: number;
   startPosition?: number;
-  abrController?: new (hls: FakeHls) => { nextAutoLevel: number };
+  abrController?: new (hls: FakeHls) => {
+    nextAutoLevel: number;
+    onFragBuffered: (event: string, data: BufferedPiece) => void;
+  };
 }
 
 interface FakeHls {
+  mainForwardBufferInfo?: { len: number; end: number };
+  flushes: object[];
+  bufferingEnabled: boolean;
   config: FakeConfig;
   levels: FakeLevel[];
   startLevel: number;
@@ -67,7 +81,22 @@ interface DecodeError {
   sourceBufferName?: 'video' | 'audio' | 'audiovideo' | undefined;
 }
 
-type HlsEventData = { level: number } | DecodeError;
+interface BufferedPiece {
+  frag: {
+    type: string;
+    sn: number;
+    level: number;
+    duration: number;
+    stats: {
+      aborted: boolean;
+      loaded: number;
+      loading: { first: number; end: number };
+    };
+  };
+  part: null;
+}
+
+type HlsEventData = { level: number } | DecodeError | BufferedPiece;
 
 type HlsListener = (event: string, data?: HlsEventData) => void;
 
@@ -82,7 +111,23 @@ vi.mock('hls.js', () => {
       this.hls = hls;
     }
 
+    onFragBuffered(): void {}
+
     get nextAutoLevel(): number {
+      if (this.picked < 0 && this.hls.mainForwardBufferInfo) {
+        const { hls } = this;
+
+        return hls.levels.reduce((best, level, index) => {
+          const factor = index > hls.loadLevel
+            ? hls.config.abrBandWidthUpFactor ?? 0.7
+            : hls.config.abrBandWidthFactor;
+
+          return level.bitrate <= hls.bandwidthEstimate * factor
+            ? index
+            : best;
+        }, 0);
+      }
+
       return this.picked;
     }
 
@@ -104,6 +149,7 @@ vi.mock('hls.js', () => {
       ERROR: 'error',
       FRAG_LOADED: 'fragLoaded',
       FRAG_BUFFERED: 'fragBuffered',
+      BUFFER_FLUSHING: 'bufferFlushing',
       LEVEL_SWITCHING: 'levelSwitching',
       LEVEL_SWITCHED: 'levelSwitched',
       FRAG_CHANGED: 'fragChanged',
@@ -114,6 +160,15 @@ vi.mock('hls.js', () => {
     };
 
     levels: FakeLevel[] = [];
+    media = {
+      currentTime: 3,
+      playbackRate: 1,
+      seeking: false,
+    };
+
+    audioTrack = -1;
+    bufferingEnabled = true;
+    flushes: object[] = [];
     audioTracks = [];
     subtitleTracks = [];
     startLevel = -1;
@@ -132,6 +187,13 @@ vi.mock('hls.js', () => {
     constructor(readonly config: FakeConfig) {
       created.push(this);
     }
+
+    trigger(event: string, data: object): void {
+      this.flushes.push({ event, data });
+    }
+
+    pauseBuffering(): void { this.bufferingEnabled = false; }
+    resumeBuffering(): void { this.bufferingEnabled = true; }
 
     on(event: string, listener: HlsListener): void {
       this._listeners.push([event, listener]);
@@ -508,6 +570,212 @@ describe('Html5VideoBackend follows the screen in a browser that answers nothing
     turnScreen(true);
 
     expect([hls.nextLevel, hls.loadLevel]).toEqual([-1, EVERY_RANGE.indexOf('av1-1080')]);
+  });
+});
+
+describe('automatic upgrades after a main piece is buffered', () => {
+  async function steadyLine() {
+    const hls = await load(['h264-360', 'h264-1080']);
+    const [lower, higher] = hls.levels;
+
+    if (!lower || !higher)
+      throw new Error('Expected two levels');
+
+    lower.bitrate = 1_200_000;
+    lower.height = 540;
+
+    lower.details = {
+      averagetargetduration: 3.2,
+      live: false,
+      fragments: [0, 1, 2, 3, 4, 5, 6].map((index) => ({ start: index * 3.2 })),
+    };
+
+    higher.bitrate = 2_390_000;
+    higher.height = 720;
+    higher.details = lower.details;
+    await parseManifest(hls);
+    hls.bandwidthEstimate = 3_280_000;
+    hls.currentLevel = 0;
+    hls.loadLevel = 0;
+    hls.mainForwardBufferInfo = { len: 16.2, end: 19.2 };
+    const Controller = hls.config.abrController;
+
+    if (!Controller)
+      throw new Error('Missing family controller');
+
+    return { hls, controller: new Controller(hls) };
+  }
+
+  const piece = {
+    frag: {
+      type: 'main',
+      sn: 5,
+      level: 0,
+      duration: 3.2,
+      stats: {
+        aborted: false,
+        loaded: 480_000,
+        loading: { first: 100, end: 1271 },
+      },
+    },
+    part: null,
+  } as const satisfies BufferedPiece;
+
+  const high = {
+    ...piece,
+    frag: {
+      ...piece.frag,
+      level: 1,
+      stats: {
+        aborted: false,
+        loaded: 956_000,
+        loading: { first: 100, end: 4682 },
+      },
+    },
+  } as const satisfies BufferedPiece;
+
+  it('holds 720p through a short dip but releases it before spending the reserve', async () => {
+    const { hls, controller } = await steadyLine();
+
+    hls.loadLevel = 1;
+    hls.bandwidthEstimate = 2_100_000;
+    hls.ttfbEstimate = 100;
+    hls.mainForwardBufferInfo = { len: 8, end: 11 };
+    controller.onFragBuffered('fragBuffered', high);
+
+    expect(controller.nextAutoLevel).toBe(1);
+    expect(hls.config.abrBandWidthFactor).toBe(0.95);
+    hls.mainForwardBufferInfo = { len: 7.6, end: 10.6 };
+    expect(controller.nextAutoLevel).toBe(0);
+  });
+
+  it('does not delay a real drop when the average still looks safe', async () => {
+    const { hls, controller } = await steadyLine();
+
+    hls.loadLevel = 1;
+    hls.bandwidthEstimate = 2_100_000;
+    hls.mainForwardBufferInfo = { len: 8, end: 11 };
+    const stats = { ...high.frag.stats, loading: { first: 100, end: 9427 } };
+
+    controller.onFragBuffered('fragBuffered', { ...high, frag: { ...high.frag, stats } });
+
+    expect(controller.nextAutoLevel).toBe(0);
+  });
+
+  it('reopens the step only after reaching it and buffering a lower piece', async () => {
+    const { hls, controller } = await steadyLine();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+
+    controller.onFragBuffered('fragBuffered', piece);
+    await Promise.resolve();
+    clock.mockReturnValue(30_000);
+    controller.onFragBuffered('fragBuffered', piece);
+    expect(hls.flushes).toHaveLength(1);
+    hls.loadLevel = 1;
+    controller.onFragBuffered('fragBuffered', high);
+    hls.loadLevel = 0;
+    controller.onFragBuffered('fragBuffered', piece);
+    expect(hls.flushes).toHaveLength(2);
+  });
+
+  it('limits ten minutes of repeated climbs to one replacement per 24 seconds', async () => {
+    const { hls, controller } = await steadyLine();
+    const clock = vi.spyOn(performance, 'now');
+    const times: number[] = [];
+
+    for (let second = 0; second < 600; second += 4) {
+      clock.mockReturnValue(second * 1000);
+      hls.loadLevel = 1;
+      hls.mainForwardBufferInfo = { len: 5, end: 8 };
+      hls.bandwidthEstimate = 2_490_000;
+      controller.onFragBuffered('fragBuffered', high);
+      hls.loadLevel = controller.nextAutoLevel;
+      hls.mainForwardBufferInfo = { len: 16.2, end: 19.2 };
+      hls.bandwidthEstimate = 2_800_000;
+      controller.onFragBuffered('fragBuffered', piece);
+      await Promise.resolve();
+
+      if (hls.flushes.length > times.length) {
+        times.push(second);
+      }
+    }
+
+    const expected = Array.from({ length: 25 }, (_value, index) =>
+      index * 24);
+
+    expect(times).toEqual(expected);
+  });
+
+  it('lets hls.js choose 720p on the steady line only with enough buffer', async () => {
+    const { hls, controller } = await steadyLine();
+
+    expect(controller.nextAutoLevel).toBe(1);
+    hls.mainForwardBufferInfo = { len: 2, end: 5 };
+    expect(controller.nextAutoLevel).toBe(0);
+    expect([hls.config.abrEwmaFastVoD, hls.config.abrEwmaSlowVoD]).toEqual([3, 4]);
+  });
+
+  it('replaces only the tail, once, and leaves automatic loading on', async () => {
+    const { hls, controller } = await steadyLine();
+
+    controller.onFragBuffered('fragBuffered', piece);
+    await Promise.resolve();
+    controller.onFragBuffered('fragBuffered', piece);
+
+    expect(hls.flushes).toEqual([{
+      event: 'bufferFlushing',
+      data: {
+        startOffset: 3 * 3.2,
+        endOffset: 19.2,
+        type: null,
+      },
+    }]);
+
+    expect([hls.bufferingEnabled, hls.nextLevel, hls.nextAutoLevel]).toEqual([true, -1, 1]);
+  });
+
+  it.each([{ saveData: true }, { metered: true }, { type: 'cellular' }])(
+    'keeps downloaded pieces with %o',
+    async (connection) => {
+      const { hls, controller } = await steadyLine();
+
+      vi.stubGlobal('navigator', { connection });
+      controller.onFragBuffered('fragBuffered', piece);
+
+      expect(hls.flushes).toEqual([]);
+    },
+  );
+
+  it('leaves manual quality and alternate audio events alone', async () => {
+    const { hls, controller } = await steadyLine();
+
+    controller.onFragBuffered('fragBuffered', {
+      ...piece,
+      frag: { ...piece.frag, type: 'audio' },
+    });
+
+    hls.autoLevelEnabled = false;
+    controller.onFragBuffered('fragBuffered', piece);
+
+    expect(hls.flushes).toEqual([]);
+  });
+
+  it('honors a saved pick even before the automatic flag updates', async () => {
+    const { hls, controller } = await steadyLine();
+
+    backend.setQuality(0);
+    controller.onFragBuffered('fragBuffered', piece);
+
+    expect(hls.flushes).toEqual([]);
+  });
+
+  it('never discards for a level above the cap', async () => {
+    const { hls, controller } = await steadyLine();
+
+    hls.autoLevelCapping = 0;
+    controller.onFragBuffered('fragBuffered', piece);
+
+    expect(hls.flushes).toEqual([]);
   });
 });
 

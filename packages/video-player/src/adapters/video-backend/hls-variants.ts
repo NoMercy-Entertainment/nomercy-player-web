@@ -17,12 +17,16 @@ import type {
   VariantPane,
   VideoVariant,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { AbrController } from 'hls.js';
+import type Hls from 'hls.js';
+import type { AbrController, Events, FragBufferedData } from 'hls.js';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import {
   adaptationVariants,
-  BANDWIDTH_SHARE_TO_MOVE_UP,
+  BANDWIDTH_SHARE_TO_STAY,
+  bandwidthShareToMoveUp,
+  bandwidthShareToStay,
   betterVariants,
+  bufferToKeep,
   failureRefusal,
   HostState,
   isSameCodec,
@@ -41,10 +45,14 @@ import {
 const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
 const SOUND_CODEC = /^(?:mp4a|ac-[34]|ec-3|opus|flac|dts)/i;
 
-/** The share of the measured line a level may take: hls.js gets it, and our line verdict uses it. */
-export const BANDWIDTH_SHARE_TO_STAY = 0.95;
-
 const NO_ANSWER = { verdicts: {} } as const satisfies JudgedVerdicts;
+
+const REPLACEMENT_INTERVAL_MS = 24_000;
+
+interface Replacement {
+  time: number;
+  state: 'requested' | 'reached' | 'dropped';
+}
 
 interface HlsLevelHealth {
   loadError?: number;
@@ -76,6 +84,7 @@ export interface LevelFailure extends Pick<SourceRefused, 'part' | 'verdict'> {
 
 /** The part of hls.js that chooses levels. */
 export interface HlsLevelChoice {
+  mainForwardBufferInfo?: { len: number } | null;
   levels: HlsLevel[];
   /**
    * Level being loaded right now, known earlier than `currentLevel`. Setting it to -1
@@ -256,6 +265,7 @@ export class HlsVariants {
   private readonly _answers = new WeakMap<HlsLevel, JudgedVerdicts>();
   /** Levels of this source that stopped here; none is tried twice. */
   private readonly _failed = new Set<number>();
+  private readonly _replaced = new Map<number, Replacement>();
   private _chosen: AnsweredVariant[] = [];
   private _isChosenForHdr = false;
   /** The family was chosen without a measured connection, so one move to a better one is open. */
@@ -306,6 +316,7 @@ export class HlsVariants {
     this._mayMoveUp = false;
     this._hasNewList = false;
     this._failed.clear();
+    this._replaced.clear();
   }
 
   /** `playing` stopped here: the part that is the reason, and whether another level is left. */
@@ -412,9 +423,10 @@ export class HlsVariants {
     if (!isOpen || !current || !bandwidth) return;
 
     const ranked = this._ranked(this._openVariants(hls.levels), pane);
-    const better = betterVariants(ranked, current, bandwidth);
+    const seconds = hls.mainForwardBufferInfo?.len ?? 0;
+    const better = betterVariants(ranked, current, bandwidth, seconds);
     const [best] = better;
-    const next = fittingVariant(better, bandwidth * BANDWIDTH_SHARE_TO_MOVE_UP);
+    const next = fittingVariant(better, bandwidth * bandwidthShareToMoveUp(seconds));
 
     if (!best || !next) return;
 
@@ -422,6 +434,84 @@ export class HlsVariants {
     this._chosen = better;
     this._limitTo(hls, best);
     hls.nextAutoLevel = next.index;
+  }
+
+  private _canReplace(hls: Hls, current: number, next: number): boolean {
+    const level = hls.levels[next];
+    const from = hls.levels[current];
+
+    if (!level || !from)
+      return false;
+
+    if (hls.autoLevelCapping >= 0 && next > hls.autoLevelCapping)
+      return false;
+
+    if (this._failed.has(next) || this.isRefused(level))
+      return false;
+
+    if (level.loadError || level.fragmentError)
+      return false;
+
+    return isSameFamily(toVideoVariant(from, current), toVideoVariant(level, next));
+  }
+
+  /** Count completed pieces. Repeated requests alone cannot reopen a step. */
+  bufferedHeight(height: number): void {
+    if (!height) return;
+
+    for (const [target, replacement] of this._replaced) {
+      if (height >= target) {
+        replacement.state = 'reached';
+      } else if (replacement.state === 'reached') {
+        replacement.state = 'dropped';
+      }
+    }
+  }
+
+  /** Only replace a tail in the same family after a real drop and a cooldown. */
+  replacementRange(hls: Hls, piece: FragBufferedData['frag'], next: number) {
+    const { media, levels, mainForwardBufferInfo: buffer } = hls;
+    const target = levels[next];
+    const details = levels[piece.level]?.details;
+
+    if (!media || media.seeking) return;
+
+    if (!buffer || !details || details.live) return;
+
+    if (!target || !this._canReplace(hls, piece.level, next)) return;
+
+    const rate = Math.max(1, Math.abs(media.playbackRate));
+    const time = performance.now();
+    const last = this._replaced.get(target.height);
+    const blocked = last && (last.state !== 'dropped' || time - last.time < REPLACEMENT_INTERVAL_MS);
+    const keep = bufferToKeep({
+      levels,
+      current: piece.level,
+      next,
+      bandwidth: measuredBandwidth(hls),
+      seconds: buffer.len / rate,
+      duration: piece.duration,
+      wait: (hls.ttfbEstimate || 0) / 1000,
+      metered: isMetered(),
+      replaced: Boolean(blocked),
+    });
+
+    if (keep === undefined) return;
+
+    const earliest = media.currentTime + keep * rate;
+    const boundary = details.fragments.find(({ start }) => start >= earliest);
+
+    if (!boundary || boundary.start + piece.duration > buffer.end) return;
+
+    this._replaced.set(target.height, {
+      time,
+      state: 'requested',
+    });
+
+    return {
+      startOffset: boundary.start,
+      endOffset: buffer.end,
+    };
   }
 
   /** The level to start on; `undefined` leaves it to hls.js, when every level is open. */
@@ -553,22 +643,126 @@ export class HlsVariants {
   }
 }
 
+function isMetered(): boolean {
+  const connection = Reflect.get(navigator, 'connection');
+
+  if (!connection || typeof connection !== 'object')
+    return false;
+
+  return Reflect.get(connection, 'saveData') === true ||
+    Reflect.get(connection, 'metered') === true ||
+    Reflect.get(connection, 'type') === 'cellular';
+}
+
 /** Wraps the level choice of hls.js, which falls back to index 0 even when that is refused. */
 export function createFamilyAbrController(
   Base: typeof AbrController,
   variants: HlsVariants,
+  flushing: Events.BUFFER_FLUSHING,
+  active: (instance: HlsLevelChoice) => boolean,
 ): typeof AbrController {
   return class FamilyAbrController extends Base {
-    override get nextAutoLevel(): number {
-      const level = super.nextAutoLevel;
+    private _lastPiece?: FragBufferedData['frag'];
 
-      return level < 0
-        ? level
-        : variants.allowedLevel(level, this.hls.levels, this.hls.bandwidthEstimate);
+    private _stayFactor(seconds: number): number {
+      const { hls, _lastPiece: piece } = this;
+      const level = hls.levels[hls.loadLevel];
+
+      if (!piece || piece.level !== hls.loadLevel)
+        return BANDWIDTH_SHARE_TO_STAY;
+
+      if (level?.details?.live !== false || !hls.autoLevelEnabled)
+        return BANDWIDTH_SHARE_TO_STAY;
+
+      const { loading, loaded } = piece.stats;
+      const elapsed = loading.end - loading.first;
+
+      return bandwidthShareToStay({
+        seconds,
+        duration: level.details.averagetargetduration || piece.duration,
+        wait: (hls.ttfbEstimate || 0) / 1000,
+        bitrate: level.maxBitrate ?? level.bitrate,
+        bandwidth: measuredBandwidth(hls),
+        latest: elapsed > 0
+          ? loaded * 8000 / elapsed
+          : undefined,
+      });
+    }
+
+    override get nextAutoLevel(): number {
+      if (!this.hls)
+        return -1;
+
+      const { config, mainForwardBufferInfo } = this.hls;
+      const original = config.abrBandWidthUpFactor;
+      const stay = config.abrBandWidthFactor;
+      const rate = Math.max(1, Math.abs(this.hls.media?.playbackRate ?? 1));
+      const seconds = measuredBandwidth(this.hls) && mainForwardBufferInfo
+        ? mainForwardBufferInfo.len / rate
+        : 0;
+
+      // The emergency abort check and manual switches also read this factor.
+      try {
+        config.abrBandWidthUpFactor = bandwidthShareToMoveUp(seconds);
+        config.abrBandWidthFactor = this._stayFactor(seconds);
+        const level = super.nextAutoLevel;
+
+        return level < 0
+          ? level
+          : variants.allowedLevel(level, this.hls.levels, this.hls.bandwidthEstimate);
+      } finally {
+        config.abrBandWidthUpFactor = original;
+        config.abrBandWidthFactor = stay;
+      }
     }
 
     override set nextAutoLevel(level: number) {
       super.nextAutoLevel = level;
+    }
+
+    protected override onFragBuffered(event: Events.FRAG_BUFFERED, data: FragBufferedData): void {
+      super.onFragBuffered(event, data);
+      const { hls } = this;
+      const { frag, part } = data;
+
+      if (part || frag.type !== 'main') return;
+
+      if (frag.sn === 'initSegment' || frag.bitrateTest) return;
+
+      if (frag.stats.aborted || !hls.bufferingEnabled) return;
+
+      if (!active(hls) || hls.loadLevel !== frag.level) return;
+
+      if (!hls.autoLevelEnabled || hls.levels.length < 2) return;
+
+      this._lastPiece = frag;
+      variants.bufferedHeight(hls.levels[frag.level]?.height ?? 0);
+      const next = this.nextAutoLevel;
+
+      if (next <= frag.level) return;
+
+      const range = variants.replacementRange(hls, frag, next);
+
+      if (!range) return;
+
+      // The stream controller ticks on this same event. Skip that tick so it cannot
+      // start another request at the old end before the removal takes effect.
+      hls.pauseBuffering();
+
+      queueMicrotask(() => {
+        if (hls.media) {
+          hls.resumeBuffering();
+        }
+      });
+
+      hls.nextAutoLevel = next;
+
+      hls.trigger(flushing, {
+        ...range,
+        type: hls.audioTracks[hls.audioTrack]?.url
+          ? 'video'
+          : null,
+      });
     }
   };
 }
