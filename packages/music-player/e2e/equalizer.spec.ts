@@ -41,8 +41,6 @@ async function mountAndPlay(page: import('@playwright/test').Page): Promise<void
     });
 
     await backend.play();
-    // Let the buffer fill before taking measurements.
-    await new Promise<void>((r) => setTimeout(r, 300));
   });
 }
 

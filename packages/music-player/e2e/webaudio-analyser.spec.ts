@@ -102,13 +102,15 @@ test.describe('webaudio-analyser (WebAudioBackend + AudioGraphPlugin)', () => {
 
       await backend.play();
 
-      // Let the buffer fill — wait 300 ms of real playback.
-      await new Promise<void>((r) => setTimeout(r, 300));
-
       const analyser = graph.analyserSource();
       const buf = new Uint8Array(analyser.frequencyBinCount);
+      const deadline = performance.now() + 5_000;
 
-      analyser.getByteFrequencyData(buf);
+      // Wait for the first real samples to reach the analyser.
+      do {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        analyser.getByteFrequencyData(buf);
+      } while (!buf.some(Boolean) && performance.now() < deadline);
 
       // Find peak bin.
       let maxBin = 0;
@@ -149,9 +151,8 @@ test.describe('webaudio-analyser (WebAudioBackend + AudioGraphPlugin)', () => {
   });
 
   test('SpectrumPlugin.bandEnergy(400, 480) is non-zero during 440 Hz playback', async ({ page }) => {
-    const energy = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       const player = (window as any).playerWA;
-      const SpectrumPlugin = (window as any).SpectrumPlugin;
       const backend = player.backend();
 
       await new Promise<void>((resolve, reject) => {
@@ -162,14 +163,11 @@ test.describe('webaudio-analyser (WebAudioBackend + AudioGraphPlugin)', () => {
       });
 
       await backend.play();
-      await new Promise<void>((r) => setTimeout(r, 300));
-
-      const spectrum = player.getPlugin(SpectrumPlugin);
-
-      return spectrum?.bandEnergy(400, 480) ?? -1;
     });
 
     // trackA.mp3 is a 440 Hz tone — energy in [400, 480] Hz must be significant.
-    expect(energy).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => (window as any).playerWA
+      .getPlugin((window as any).SpectrumPlugin)
+      ?.bandEnergy(400, 480) ?? -1)).toBeGreaterThan(0);
   });
 });

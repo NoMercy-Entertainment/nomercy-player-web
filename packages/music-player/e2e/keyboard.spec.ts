@@ -153,10 +153,8 @@ test.describe('keyboard (KeyHandlerPlugin default bindings)', () => {
     const volBefore = await page.evaluate(() => (window as any).playerBasic.volume());
 
     await page.keyboard.press('ArrowUp');
-    await page.waitForTimeout(100);
-    const volAfter = await page.evaluate(() => (window as any).playerBasic.volume());
 
-    expect(volAfter).toBeGreaterThan(volBefore);
+    await expect.poll(() => page.evaluate(() => (window as any).playerBasic.volume())).toBeGreaterThan(volBefore);
   });
 
   test('ArrowDown decreases volume', async ({ page }) => {
@@ -164,10 +162,8 @@ test.describe('keyboard (KeyHandlerPlugin default bindings)', () => {
     const volBefore = await page.evaluate(() => (window as any).playerBasic.volume());
 
     await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(100);
-    const volAfter = await page.evaluate(() => (window as any).playerBasic.volume());
 
-    expect(volAfter).toBeLessThan(volBefore);
+    await expect.poll(() => page.evaluate(() => (window as any).playerBasic.volume())).toBeLessThan(volBefore);
   });
 
   test('m toggles mute on', async ({ page }) => {
@@ -178,10 +174,8 @@ test.describe('keyboard (KeyHandlerPlugin default bindings)', () => {
     expect(mutedBefore).toBe(false);
 
     await page.keyboard.press('m');
-    await page.waitForTimeout(100);
-    const mutedAfter = await page.evaluate(() => (window as any).playerBasic.volumeState() === 'muted');
 
-    expect(mutedAfter).toBe(true);
+    await expect.poll(() => page.evaluate(() => (window as any).playerBasic.volumeState())).toBe('muted');
   });
 
   test('m toggles mute off when already muted', async ({ page }) => {
@@ -192,9 +186,7 @@ test.describe('keyboard (KeyHandlerPlugin default bindings)', () => {
     expect(mutedBefore).toBe(true);
 
     await page.keyboard.press('m');
-    await page.waitForTimeout(100);
-    const mutedAfter = await page.evaluate(() => (window as any).playerBasic.volumeState() === 'muted');
 
-    expect(mutedAfter).toBe(false);
+    await expect.poll(() => page.evaluate(() => (window as any).playerBasic.volumeState())).not.toBe('muted');
   });
 });

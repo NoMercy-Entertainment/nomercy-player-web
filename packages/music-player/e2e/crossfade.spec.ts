@@ -139,18 +139,6 @@ test.describe('crossfade (NMMusicPlayer.crossfadeTo)', () => {
 
       await backend.play();
 
-      // Wait for AudioContext to be running (autoplay policy resume).
-      await new Promise<void>((r) => setTimeout(r, 500));
-
-      const ctx = player.audioContext();
-
-      if (!ctx || ctx.state !== 'running') {
-        return {
-          skipped: true,
-          reason: `AudioContext state: ${ctx?.state ?? 'null'}`,
-        };
-      }
-
       function readBandEnergy(analyser: AnalyserNode, loHz: number, hiHz: number): number {
         const buf = new Uint8Array(analyser.frequencyBinCount);
 
@@ -171,9 +159,14 @@ test.describe('crossfade (NMMusicPlayer.crossfadeTo)', () => {
       // The 3 s tone opens the player's own window at once, and crossfadeTo() ignores
       // a stacked call. Drop that one, or nothing below runs the call under test.
       player.cancelCrossfade();
-      await new Promise<void>((r) => setTimeout(r, 200));
+      let energyBefore440 = 0;
+      const deadline = performance.now() + 5_000;
 
-      const energyBefore440 = readBandEnergy(graph.analyserSource(), 400, 480);
+      // Wait for the outgoing tone to reach the analyser at full level (about 190 of 255).
+      while (energyBefore440 < 150 && performance.now() < deadline) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        energyBefore440 = readBandEnergy(graph.analyserSource(), 400, 480);
+      }
 
       // The graph analyser taps the outgoing source before its gain, so it never
       // hears the incoming element. Read the outgoing tone scaled by its live
@@ -198,26 +191,15 @@ test.describe('crossfade (NMMusicPlayer.crossfadeTo)', () => {
       await crossfadePromise;
 
       return {
-        skipped: false,
         energyBefore440,
         bestOverlap,
       };
     });
 
-    if ((result as { skipped: true; reason: string }).skipped) {
-      test.skip(true, `Skipped: ${(result as { skipped: true; reason: string }).reason}`);
-
-      return;
-    }
-
-    const { energyBefore440, bestOverlap } = result as {
-      skipped: false;
-      energyBefore440: number;
-      bestOverlap: number;
-    };
+    const { energyBefore440, bestOverlap } = result;
 
     // Before crossfade: 440 Hz tone must be present (primary active).
-    expect(energyBefore440).toBeGreaterThan(0);
+    expect(energyBefore440).toBeGreaterThan(100);
 
     // Both tones loud at the same instant: the one thing a cut cannot produce.
     expect(bestOverlap).toBeGreaterThan(energyBefore440 * 0.4);
