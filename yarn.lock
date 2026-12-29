@@ -594,10 +594,10 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@nomercy-entertainment/nomercy-libass@npm:0.18.0":
-  version: 0.18.0
-  resolution: "@nomercy-entertainment/nomercy-libass@npm:0.18.0"
-  checksum: 10c0/5a2e4c0ae5927fb9b56cea5bdf7755eede41c7f52bd53cfd0e154afdce89fee76deea841acb1c854dbde58be38109d7d9568695cb76b2dd33bd3ca58b057d8aa
+"@nomercy-entertainment/nomercy-libass@npm:0.20.0":
+  version: 0.20.0
+  resolution: "@nomercy-entertainment/nomercy-libass@npm:0.20.0"
+  checksum: 10c0/40c21327a982e5bcf424cc90eb1f5974832265e12eba1826a2a2623ae00cb9e3499ca8798905392b145d1e9e8c76ede3c40a550f859a8e7281ed0b22b8c31f67
   languageName: node
   linkType: hard
 
@@ -624,12 +624,12 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/nomercy-video-player@workspace:packages/video-player"
   dependencies:
-    "@nomercy-entertainment/nomercy-libass": "npm:0.18.0"
+    "@nomercy-entertainment/nomercy-libass": "npm:0.20.0"
     "@nomercy-entertainment/nomercy-player-core": "workspace:*"
     "@nomercy-entertainment/test-support": "workspace:*"
     hls.js: "npm:^1.7.4"
   peerDependencies:
-    "@nomercy-entertainment/nomercy-libass": 0.18.0
+    "@nomercy-entertainment/nomercy-libass": 0.20.0
   peerDependenciesMeta:
     "@nomercy-entertainment/nomercy-libass":
       optional: true

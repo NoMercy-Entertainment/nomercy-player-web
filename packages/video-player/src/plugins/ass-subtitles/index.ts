@@ -23,7 +23,7 @@ export interface AssSubtitlesEvents {
 export class AssSubtitlesPlugin
 	extends Plugin<NMVideoPlayer, AssSubtitlesOptions, AssSubtitlesEvents> {
 	static override readonly id = 'ass-subtitles';
-	static override readonly version = '0.18.0';
+	static override readonly version = '0.20.0';
 	static override readonly description = 'ASS and SSA subtitle overlay';
 
 	private stopped = false;
