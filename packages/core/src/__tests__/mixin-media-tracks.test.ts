@@ -567,6 +567,53 @@ describe('subtitle() — setter paths', () => {
     }
   });
 
+  it('fetches a file once while its track stays on, and again after it did not load', async () => {
+    const player = setupPlayer();
+    const item: BasePlaylistItem & { subtitles: SubtitleTrack[] } = {
+      id: 'item-1',
+      title: 'Test',
+      url: '/test.mp4',
+      subtitles: [
+        {
+          id: 'eng',
+          language: 'eng',
+          kind: 'subtitles',
+          label: 'English (Full)',
+          url: '/eng.vtt',
+        },
+      ],
+    };
+
+    player.queue([item] as never);
+    player.item(item as never);
+
+    let status = 404;
+    const fetchSpy = vi.fn().mockImplementation(async () => new Response('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n', {
+      status,
+      headers: { 'content-type': 'text/vtt' },
+    }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      await player.subtitle(0);
+      await settle();
+      const failed = fetchSpy.mock.calls.length;
+
+      status = 200;
+      await player.subtitle(0);
+      await settle();
+      expect(fetchSpy.mock.calls.length).toBe(failed + 1);
+
+      await player.subtitle(0);
+      await settle();
+      expect(fetchSpy.mock.calls.length).toBe(failed + 1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('drops a slow sidecar fetch that was superseded by subtitle(null)', async () => {
     const player = setupPlayer();
     const item: BasePlaylistItem & { subtitles: SubtitleTrack[] } = {
