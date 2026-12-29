@@ -74,9 +74,13 @@ export function windowedTrack(track: WindowedTrack): SubtitleWindows {
 
 	return new SubtitleWindows({
 		read: (fromMs) => {
+			// A handed-over address can already carry a query, such as a token.
+			const joint = track.windows.includes('?')
+				? '&'
+				: '?';
 			const address = fromMs === undefined
 				? track.windows
-				: `${track.windows}?from=${fromMs}`;
+				: `${track.windows}${joint}from=${fromMs}`;
 
 			return track.read(address, signal);
 		},

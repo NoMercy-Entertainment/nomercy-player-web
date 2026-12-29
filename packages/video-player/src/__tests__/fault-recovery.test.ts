@@ -112,6 +112,28 @@ describe('faults of a stream', () => {
     expect(openAgain).not.toHaveBeenCalled();
   });
 
+  it('opens again where a piece lands far before its place in the playlist', () => {
+    const { recovery, openAgain } = setup();
+    const listed = [9, 10, 11].map((sn) => ({ sn, cc: 0 }));
+
+    recovery.placed({
+      sn: 9,
+      playlistOffset: 18,
+      startDTS: 18.02,
+    });
+
+    recovery.placed({
+      sn: 10,
+      playlistOffset: 20,
+      startDTS: 8,
+    });
+
+    recovery.listed(listed);
+
+    expect(openAgain).toHaveBeenCalledTimes(1);
+    expect(listed.map((piece) => piece.cc)).toEqual([0, 1, 1]);
+  });
+
   it('loads the main playlist again, and ends with a reason after the last try', async () => {
     const { recovery, hls, ends } = setup(true);
 

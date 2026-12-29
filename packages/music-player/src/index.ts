@@ -675,7 +675,16 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   async _loadNextSlot(item: T): Promise<void> {
     if (!item.url || this._isTransitioning || !this.backend().supportsCrossfade()) return;
 
-    await this._fillSecondary(item.url, this._crossfadeGeneration);
+    try {
+      await this._fillSecondary(item.url, this._crossfadeGeneration);
+    } catch (error) {
+      this.emit('preloadError', {
+        item,
+        error,
+      });
+
+      throw error;
+    }
   }
 
   /** The clock `CrossfadeOptions.at` is read on, in seconds. */

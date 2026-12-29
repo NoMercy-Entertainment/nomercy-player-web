@@ -7,8 +7,9 @@
 // -----------------------------------------------------------------------------
 
 import type { OutputNames } from '../adapters/quality/output-names';
+import type { MeasuredResult } from '../adapters/quality/source-judge';
 import type { SourceVersion, VideoFacts } from '../adapters/quality/source-offer';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MeasuredMemory } from '../adapters/quality/measured-memory';
 import { MemoryStorageBackend } from '../adapters/storage';
 
@@ -51,6 +52,30 @@ const STUTTER = {
   atSeconds: 8,
 } as const;
 
+const STORAGE_KEY = 'nm-measured-sources-4';
+const DAY = 24 * 60 * 60 * 1_000;
+
+function fileNamed(name: string): SourceVersion {
+  return {
+    ...FILM,
+    id: name,
+    url: `https://example.com/${name}.m3u8`,
+  };
+}
+
+const OTHER = fileNamed('other');
+const FRESH = fileNamed('fresh');
+
+/** Two files of one shape, both wrong from the start: what a later session hears of. */
+async function failTwice(memory: MeasuredMemory, result: MeasuredResult): Promise<void> {
+  for (const source of [FILM, OTHER]) {
+    await memory.add(source, {
+      ...result,
+      isFromStart: true,
+    });
+  }
+}
+
 function filmWith(video: VideoFacts): SourceVersion {
   return {
     ...FILM,
@@ -59,16 +84,125 @@ function filmWith(video: VideoFacts): SourceVersion {
 }
 
 describe('MeasuredMemory', () => {
-  it('finds the result for another file with exactly the same values', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('finds the result for another file once two files showed it', async () => {
+    const memory = new MeasuredMemory();
+
+    await failTwice(memory, STOPPED);
+
+    expect(memory.find(FRESH)).toEqual({ picture: STOPPED });
+  });
+
+  it('holds one failure for that file only, under any token', async () => {
+    const memory = new MeasuredMemory();
+
+    await memory.add(FILM, {
+      ...STOPPED,
+      isFromStart: true,
+    });
+
+    expect([
+      memory.find({
+        ...FILM,
+        url: `${FILM.url}?token=made-up`,
+      }),
+      memory.find(OTHER),
+    ]).toEqual([{ picture: STOPPED }, {}]);
+  });
+
+  it('counts the same file once', async () => {
+    const memory = new MeasuredMemory();
+    const failed = {
+      ...STOPPED,
+      isFromStart: true,
+    };
+
+    await memory.add(FILM, failed);
+    await memory.add(FILM, failed);
+
+    expect(memory.find(FRESH)).toEqual({});
+  });
+
+  it('tells no other file of a failure that was not there from the start', async () => {
     const memory = new MeasuredMemory();
 
     await memory.add(FILM, STOPPED);
+    await memory.add(OTHER, STOPPED);
 
-    expect(memory.find({
-      ...FILM,
-      id: 'other-film',
-      url: 'https://example.com/other.m3u8',
-    })).toEqual({ picture: STOPPED });
+    expect([memory.find(FILM), memory.find(FRESH)]).toEqual([{ picture: STOPPED }, {}]);
+  });
+
+  it('keeps no stutter of a moment in which the device was short of something', async () => {
+    const memory = new MeasuredMemory({
+      restrictions: () => [{
+        reason: 'device_hot',
+        property: 'temperature',
+        source: 0,
+        device: 1,
+      }],
+    });
+
+    await failTwice(memory, STUTTER);
+
+    expect(memory.find(FRESH)).toEqual({});
+  });
+
+  it('asks again after seven days, or after the time the app set', async () => {
+    vi.useFakeTimers();
+    const usual = new MeasuredMemory();
+    const short = new MeasuredMemory({ askAgainAfter: 60 });
+
+    await failTwice(usual, STOPPED);
+    await failTwice(short, STOPPED);
+    vi.advanceTimersByTime(2 * 60 * 1_000);
+    const afterMinutes = [usual.find(FRESH), short.find(FRESH)];
+
+    vi.advanceTimersByTime(7 * DAY);
+
+    expect([afterMinutes, usual.find(FRESH)]).toEqual([[{ picture: STOPPED }, {}], {}]);
+  });
+
+  it('believes as many files as the app asks for', async () => {
+    const memory = new MeasuredMemory({ filesToBelieve: 1 });
+
+    await memory.add(FILM, {
+      ...STOPPED,
+      isFromStart: true,
+    });
+
+    expect(memory.find(FRESH)).toEqual({ picture: STOPPED });
+  });
+
+  it('forgets a picture and its sound when a file of that shape plays', async () => {
+    const storage = new MemoryStorageBackend();
+    const memory = new MeasuredMemory({ storage });
+
+    await failTwice(memory, STOPPED);
+    await failTwice(memory, SILENT);
+
+    await memory.add(FRESH, {
+      reason: 'measured_smooth',
+      atSeconds: 4,
+      parts: ['picture', 'sound'],
+    });
+
+    const later = new MeasuredMemory({ storage });
+
+    await later.ready();
+
+    expect([memory.find(FRESH), later.find(FRESH)]).toEqual([{}, {}]);
+  });
+
+  it('removes what the earlier rule had stored', async () => {
+    const storage = new MemoryStorageBackend();
+
+    storage.set('nm-measured-sources', '{}');
+    await new MeasuredMemory({ storage }).ready();
+
+    expect(storage.get('nm-measured-sources') ?? null).toBeNull();
   });
 
   it.each<[string, Partial<SourceVersion>]>([
@@ -277,10 +411,10 @@ describe('MeasuredMemory', () => {
       playerVersion,
     });
 
-    await before.add(FILM, STOPPED);
+    await failTwice(before, STOPPED);
     await after.ready();
 
-    expect(after.find(FILM)).toEqual(expected);
+    expect(after.find(FRESH)).toEqual(expected);
   });
 
   it('keeps a picture failure with the screen, and a sound failure with the output', async () => {
@@ -327,35 +461,42 @@ describe('MeasuredMemory', () => {
     const before = new MeasuredMemory({ storage });
     const withoutScreen = '["picture","hls_fmp4","H265",3840,2160,24,10,"hdr10",null,"420",false]';
 
-    await before.add(FILM, SILENT);
-    const stored = storage.get('nm-measured-sources') ?? '';
+    await failTwice(before, SILENT);
+    const stored = storage.get(STORAGE_KEY) ?? '';
+    const seen = {
+      ...STOPPED,
+      files: {
+        a: Date.now(),
+        b: Date.now(),
+      },
+    };
 
-    storage.set('nm-measured-sources', stored.replace(
+    storage.set(STORAGE_KEY, stored.replace(
       '"results":{',
-      `"results":{${JSON.stringify(withoutScreen)}:${JSON.stringify(STOPPED)},`,
+      `"results":{${JSON.stringify(withoutScreen)}:${JSON.stringify(seen)},`,
     ));
 
     const after = new MeasuredMemory({ storage });
 
     await after.ready();
 
-    expect(after.find(FILM)).toEqual({ sound: SILENT });
+    expect(after.find(FRESH)).toEqual({ sound: SILENT });
   });
 
   it('starts empty when the storage holds a reason that is never remembered', async () => {
     const storage = new MemoryStorageBackend();
     const before = new MeasuredMemory({ storage });
 
-    await before.add(FILM, STOPPED);
+    await failTwice(before, STOPPED);
 
-    const stored = storage.get('nm-measured-sources') ?? '';
+    const stored = storage.get(STORAGE_KEY) ?? '';
 
-    storage.set('nm-measured-sources', stored.replace('measured_decode_error', 'line_too_slow'));
+    storage.set(STORAGE_KEY, stored.replace('measured_decode_error', 'line_too_slow'));
 
     const after = new MeasuredMemory({ storage });
 
     await after.ready();
 
-    expect([stored.includes(STOPPED.reason), after.find(FILM)]).toEqual([true, {}]);
+    expect([stored.includes(STOPPED.reason), after.find(FRESH)]).toEqual([true, {}]);
   });
 });

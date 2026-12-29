@@ -47,6 +47,8 @@ export interface SourcePlace {
   id?: string;
   /** The backend looked at the failure first, and the element had paused by then. */
   wasPlaying?: boolean;
+  /** Wrong from the first second of the source; only that is kept for later sessions. */
+  isFromStart?: boolean;
 }
 
 export interface SourceMeasured {
@@ -136,7 +138,13 @@ export class OfferedItem {
   }
 
   /** The source that plays cannot go on. */
-  async stopped(cause: unknown, { atSeconds, id, wasPlaying }: SourcePlace = {}): Promise<void> {
+  async stopped(cause: unknown, place: SourcePlace = {}): Promise<void> {
+    const {
+      atSeconds,
+      id,
+      wasPlaying,
+      isFromStart,
+    } = place;
     const source = this._current;
 
     if (!source || this.viewer) return;
@@ -147,7 +155,6 @@ export class OfferedItem {
     viewer.isPlaying ||= wasPlaying === true;
     this.viewer = viewer;
     this._session.wantedSeconds = this._pendingSeek?.seconds ?? stoppedAt;
-
     const reason = await reasonOfCause(this._player, cause, source.url);
 
     if (this._isLeft) return;
@@ -164,6 +171,9 @@ export class OfferedItem {
       ...(id === undefined
         ? {}
         : { id }),
+      ...(isFromStart === undefined
+        ? {}
+        : { isFromStart }),
     }, namedPart(cause));
 
     await this._goOn(viewer);
@@ -527,7 +537,11 @@ export class OfferedItem {
       case 'measured_dropped_frames':
         return this._session.stutter(id, result);
       case 'measured_no_sound':
-        return this._session.fail(id, result.reason, result.atSeconds);
+        return this._session.fail(id, result.reason, result.atSeconds, undefined, result.isFromStart);
+      case 'measured_smooth':
+        void this._session.played(id, result);
+
+        return undefined;
       default:
         return undefined;
     }
@@ -537,7 +551,8 @@ export class OfferedItem {
     return source.versions.find((version) => version.id === id)?.id ?? source.id;
   }
 
-  private _refuse(source: OpenSource, reason: ReasonCode, { atSeconds, id }: SourcePlace, part?: Part): void {
+  private _refuse(source: OpenSource, reason: ReasonCode, place: SourcePlace, part?: Part): void {
+    const { atSeconds, id, isFromStart } = place;
     const failedId = this._versionOf(source, id);
 
     // A backend that cannot name the version cannot be kept from it either.
@@ -545,7 +560,7 @@ export class OfferedItem {
       this._session.close(source.url);
     }
 
-    const verdict = this._session.fail(failedId, reason, atSeconds ?? 0, part);
+    const verdict = this._session.fail(failedId, reason, atSeconds ?? 0, part, isFromStart);
 
     this._playing.failed(failedId, verdict);
     this._session.release(source);

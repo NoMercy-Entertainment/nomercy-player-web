@@ -18,7 +18,10 @@ export class HostState {
   private readonly _load = new ProcessorLoad(() => this._tell());
 
   constructor(options: MeasuredMemoryOptions = {}) {
-    this.memory = new MeasuredMemory(options);
+    this.memory = new MeasuredMemory({
+      restrictions: () => this._load.restrictions(),
+      ...options,
+    });
   }
 
   /** The hooks through which every judge of the player hears about it. */

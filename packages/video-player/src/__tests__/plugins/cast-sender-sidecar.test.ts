@@ -62,7 +62,7 @@ function tick(): Promise<void> {
   return new Promise<void>((done) => setTimeout(done, 0));
 }
 
-async function casting(chosen: number | null): Promise<{
+async function casting(chosen: number | null, item: VideoPlaylistItem = ITEM): Promise<{
   player: NMVideoPlayer;
   errors: Array<{ code?: string; reason?: string }>;
   load: SentLoad;
@@ -77,8 +77,8 @@ async function casting(chosen: number | null): Promise<{
   player.setup({ backendFactory: () => makeLocalBackend() } as never);
   player.addPlugin(CastSenderPlugin);
   await player.ready();
-  player.queue([ITEM]);
-  await player.load(ITEM);
+  player.queue([item]);
+  await player.load(item);
   await player.play();
   await player.subtitle(chosen);
 
@@ -145,6 +145,28 @@ describe('cast-behavior 19: subtitle files go with the load', () => {
     });
 
     expect(load.activeTrackIds).toBeUndefined();
+  });
+
+  it('keeps where the server gives a file in time windows', async () => {
+    const windows = 'https://example.test/subs/nl/windows';
+    const file = 'https://example.test/subs/nl.ass';
+    const typed = await casting(1, {
+      ...ITEM,
+      subtitles: [ITEM.subtitles![0]!, { ...ITEM.subtitles![1]!, windows }],
+    });
+    const wire = await casting(0, {
+      id: 2,
+      url: ITEM.url,
+      title: 'Another movie',
+      tracks: [{
+        kind: 'subtitles',
+        file,
+        windows,
+      }],
+    } as unknown as VideoPlaylistItem);
+
+    expect(typed.load.media.customData).toMatchObject({ subtitles: [{ url: file, windows }] });
+    expect(wire.load.media.customData).toMatchObject({ subtitles: [{ url: file, windows }] });
   });
 
   it('cast-behavior 19: a television that cannot draw the kind says so', async () => {

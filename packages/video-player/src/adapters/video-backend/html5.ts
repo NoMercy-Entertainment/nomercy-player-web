@@ -122,6 +122,7 @@ interface StoppedPlace {
   atSeconds?: number;
   level?: number;
   wasPlaying?: boolean;
+  isFromStart?: boolean;
 }
 
 interface NetworkFailure {
@@ -255,6 +256,8 @@ export class Html5VideoBackend
   private _state: BackendState = 'idle';
   private _hadError = false;
   private _ended = false;
+  /** This source has been on screen, so what fails now was not wrong from its start. */
+  private _hasPlayed = false;
   /**
    * Listener attached to the active `TextTrack` so we can detach on track
    * switch / dispose without rebuilding the rest of the listeners map.
@@ -419,6 +422,7 @@ export class Html5VideoBackend
     this._variants.setOffered(this._offered);
 
     this._sampler.forget();
+    this._hasPlayed = false;
 
     return this._open(url, opts);
   }
@@ -461,7 +465,7 @@ export class Html5VideoBackend
     this._destroyHls();
 
     if (!this._switch) {
-      this._variants.reset();
+      this._variants.reset(url);
       this._sourceEvents.reset();
     }
 
@@ -757,7 +761,11 @@ export class Html5VideoBackend
     });
 
     // hls.js adds its bandwidth sample on this event, before this listener runs.
-    hlsInstance.on(Hls.Events.FRAG_BUFFERED, () => {
+    hlsInstance.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+      if (data?.frag?.type === 'main') {
+        this._recovery.placed(data.frag);
+      }
+
       this._variants.moveUp(hlsInstance, this._screen());
     });
 
@@ -1876,8 +1884,10 @@ export class Html5VideoBackend
       this.emit('ended', event);
     });
 
-    track('playing', () =>
-      this._sampler.start());
+    track('playing', () => {
+      this._hasPlayed = true;
+      this._sampler.start();
+    });
 
     track('play', () =>
       this._recovery.watch());
@@ -2297,6 +2307,10 @@ export class Html5VideoBackend
   private _onMeasured(result: MeasuredResult): void {
     switch (result.reason) {
       case 'measured_smooth':
+        if (!this._tellMeasured(result)) {
+          this._variants.remember(this._playingVariant(), result);
+        }
+
         return;
       case 'measured_dropped_frames':
         this._tellMeasured(result);
@@ -2345,7 +2359,9 @@ export class Html5VideoBackend
       },
       message: 'No version of this source plays here.',
       reason,
-    }));
+    }), failure.isFromStart === undefined
+      ? {}
+      : { isFromStart: failure.isFromStart });
   }
 
   /** Lets automatic quality choose again. A level the viewer picked stays. */
@@ -2368,7 +2384,10 @@ export class Html5VideoBackend
     const url = this.currentUrl;
     const playing = this._playingVariant();
     const { hasNext, ...refusal } =
-      this._variants.fail(playing, this.hls?.levels ?? [], failure);
+      this._variants.fail(playing, this.hls?.levels ?? [], {
+        isFromStart: !this._hasPlayed,
+        ...failure,
+      });
     const { verdict } = refusal;
 
     this.emit('source:refused', {
@@ -2411,7 +2430,12 @@ export class Html5VideoBackend
   /** The source ends here: the player hears it once, whatever fails after it. */
   private _stop(
     cause: unknown,
-    { atSeconds = this.currentTime(), level = this.currentLevel(), wasPlaying }: StoppedPlace = {},
+    {
+      atSeconds = this.currentTime(),
+      level = this.currentLevel(),
+      wasPlaying,
+      isFromStart = !this._hasPlayed,
+    }: StoppedPlace = {},
   ): void {
     if (!this._isOpen || this._isStopped) return;
 
@@ -2423,6 +2447,7 @@ export class Html5VideoBackend
     this.emit('source:stopped', {
       cause,
       atSeconds,
+      isFromStart,
       ...(id === undefined
         ? {}
         : { id }),

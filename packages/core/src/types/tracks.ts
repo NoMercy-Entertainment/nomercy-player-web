@@ -89,6 +89,8 @@ export interface SubtitleTrack {
   kind?: 'subtitles' | 'captions' | 'descriptions';
   /** URL of the subtitle resource. */
   url: string;
+  /** Where the server gives this file in time windows. Without it the whole file loads. */
+  windows?: string;
   /** `true` when this track is the manifest's default selection. */
   default?: boolean;
   /**

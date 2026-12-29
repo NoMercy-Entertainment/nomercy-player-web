@@ -883,6 +883,77 @@ describe('cast receiver errors', () => {
     await expect(mock.request(subtitled as never)).resolves.toBe(subtitled);
     expect(mock.sent).toEqual([]);
   });
+
+  const song = (number: number, token = 'first'): Record<string, unknown> => ({
+    ...track,
+    contentId: `https://media.example.com/a/${number}.mp3?token=${token}`,
+    metadata: {
+      ...track.metadata,
+      title: `Song ${number}`,
+    },
+  });
+
+  const listOfSongs = (startIndex: number): Record<string, unknown> => ({
+    queueData: {
+      items: [{ media: song(1) }, { media: song(2) }, { media: song(3) }],
+      startIndex,
+    },
+  });
+
+  function queueReceiver(): { mock: MockCast; screen: HTMLElement } {
+    const mock = mockCast();
+    const screen = freshRoot();
+
+    startReceiver(mock.cast, screen, { screen: true });
+
+    return {
+      mock,
+      screen,
+    };
+  }
+
+  it('cast-behavior 20: shows the item a load with only a queue starts at', async () => {
+    const { mock, screen } = queueReceiver();
+
+    await mock.request(listOfSongs(1));
+
+    expect(text(screen, 'title')).toBe('Song 2');
+  });
+
+  it('cast-behavior 20: a load of an item of the queue keeps the queue and moves in it', async () => {
+    const { mock } = queueReceiver();
+
+    await mock.request(listOfSongs(0));
+    const again = await mock.request({
+      media: song(3),
+      activeTrackIds: [2],
+    }) as { queueData?: { items: Array<{ media: unknown; activeTrackIds?: number[] }>; startIndex: number } };
+
+    expect(again.queueData?.startIndex).toBe(2);
+    expect(again.queueData?.items.map((item) => item.media)).toEqual([song(1), song(2), song(3)]);
+    expect(again.queueData?.items[2]?.activeTrackIds).toEqual([2]);
+  });
+
+  it('cast-behavior 20: a renewed address of a queued item takes its place', async () => {
+    const { mock } = queueReceiver();
+
+    await mock.request(listOfSongs(0));
+    const again = await mock.request({ media: song(2, 'second') }) as { queueData?: { items: Array<{ media: unknown }>; startIndex: number } };
+
+    expect(again.queueData?.startIndex).toBe(1);
+    expect(again.queueData?.items.map((item) => item.media)).toEqual([song(1), song(2, 'second'), song(3)]);
+  });
+
+  it('cast-behavior 20: a load of another item is a queue of one', async () => {
+    const { mock } = queueReceiver();
+
+    await mock.request(listOfSongs(0));
+    const other = await mock.request({ media: track });
+    const old = await mock.request({ media: song(2) });
+
+    expect(other).toEqual({ media: track });
+    expect(old).toEqual({ media: song(2) });
+  });
 });
 
 describe('cast receiver sign-in', () => {

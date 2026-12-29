@@ -256,6 +256,23 @@ describe.each(['webaudio', 'audio-element'] as const)('load into the next slot o
     expect(sounding()).toEqual(['/b.mp3']);
   });
 
+  it('tells that the next track could not be fetched ahead', async () => {
+    const failed: unknown[] = [];
+    const warned: string[] = [];
+
+    player.on('preloadError', (data) =>
+      failed.push(data.item));
+
+    player.on('warning', (data) =>
+      warned.push(data.error.code));
+
+    brokenFile = '/b.mp3';
+    await expect(player.load(track('b'), { slot: 'next' })).rejects.toBeDefined();
+
+    expect(failed).toMatchObject([{ id: 'b' }]);
+    expect(warned).toContain('core:media/preload-failed');
+  });
+
   it('a stop releases the prepared track', async () => {
     await player.load(track('b'), { slot: 'next' });
     expect(attachedElements()).toBe(2);

@@ -25,6 +25,7 @@ export type SourceFailure = (
 ) & {
   /** The part the engine named. A decoder that stopped has no other proof of the part. */
   part?: Part;
+  isFromStart?: boolean;
 };
 
 interface FailureParts {

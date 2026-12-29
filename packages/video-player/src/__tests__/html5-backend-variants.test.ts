@@ -204,10 +204,16 @@ let screenIsHdr: boolean;
 let flipScreen: () => void;
 let refused: string[];
 
-async function load(names: ReadonlyArray<string>, startTime = 0): Promise<FakeHls> {
+const MASTER_FILE = 'https://example.invalid/master.m3u8';
+
+async function load(
+  names: ReadonlyArray<string>,
+  startTime = 0,
+  url = MASTER_FILE,
+): Promise<FakeHls> {
   const instance = created.length;
 
-  void backend.load('https://example.invalid/master.m3u8', { startTime });
+  void backend.load(url, { startTime });
   const hls = await vi.waitUntil(() => created[instance]);
 
   hls.levels = levelsFor(names);
@@ -220,8 +226,8 @@ async function parseManifest(hls: FakeHls): Promise<void> {
   await vi.waitUntil(() => hls.loadedFrom.length > 0);
 }
 
-async function start(names: ReadonlyArray<string>): Promise<FakeHls> {
-  const hls = await load(names);
+async function start(names: ReadonlyArray<string>, url = MASTER_FILE): Promise<FakeHls> {
+  const hls = await load(names, 0, url);
 
   await parseManifest(hls);
 
@@ -880,10 +886,19 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
     const FAILED_AT = 312;
     const CODECS = ['hevc-1080', 'h264-1080'] as const satisfies string[];
 
-    async function playUntilDecodeError(names: ReadonlyArray<string>): Promise<FakeHls> {
-      const hls = await start(names);
+    async function playUntilDecodeError(
+      names: ReadonlyArray<string>,
+      url?: string,
+      hasPlayed = false,
+    ): Promise<FakeHls> {
+      const hls = await start(names, url);
 
       backend.mediaElement().dispatchEvent(new Event('loadedmetadata'));
+
+      if (hasPlayed) {
+        backend.mediaElement().dispatchEvent(new Event('playing'));
+      }
+
       hls.bandwidthEstimate = FAST;
       hls.currentLevel = 0;
       play(hls, 0);
@@ -980,13 +995,33 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
       expect([before, backend.currentTime(), next.loadedFrom]).toEqual([FAILED_AT, 900, [900]]);
     });
 
-    it('skips the values that failed for the next item too', async () => {
+    it('does not try the failed values again for that file, but does for another one', async () => {
       const failing = await playUntilDecodeError(CODECS);
 
       failing.fire('error', DECODE_ERROR);
       await reopened(CODECS);
+      const same = (await start(CODECS)).startLevel;
+      const other = (await start(CODECS, 'https://example.invalid/other.m3u8')).startLevel;
 
-      expect((await start(CODECS)).startLevel).toBe(1);
+      expect([same, other]).toEqual([1, 0]);
+    });
+
+    it.each([
+      ['from the start', false, 1],
+      ['after it had played', true, 0],
+    ])('tells every file of values two files lost %s', async (_name, hasPlayed, level) => {
+      for (const url of ['https://example.invalid/a.m3u8', 'https://example.invalid/b.m3u8']) {
+        const instances = created.length;
+        const failing = await playUntilDecodeError(CODECS, url, hasPlayed);
+
+        failing.fire('error', DECODE_ERROR);
+        const next = await vi.waitUntil(() => created[instances + 1]);
+
+        next.levels = levelsFor(CODECS);
+        await parseManifest(next);
+      }
+
+      expect((await start(CODECS, 'https://example.invalid/c.m3u8')).startLevel).toBe(level);
     });
 
     it('gives one error when no other version is left', async () => {

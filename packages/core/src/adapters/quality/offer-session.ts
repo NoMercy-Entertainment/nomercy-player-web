@@ -252,13 +252,19 @@ export class OfferSession {
   }
 
   /** `id` does not play here. Gives the verdict, unless the reason is a fault of the file. */
-  fail(id: string, reason: ReasonCode, atSeconds: number, named?: Part): Verdict | undefined {
+  fail(
+    id: string,
+    reason: ReasonCode,
+    atSeconds: number,
+    named?: Part,
+    isFromStart?: boolean,
+  ): Verdict | undefined {
     const source = this._playedSource(id);
 
     this._failed.add(id);
     this.firstReason ??= reason;
 
-    const refusal = source && this._refusalOf(source, reason, atSeconds, named);
+    const refusal = source && this._refusalOf(source, reason, atSeconds, named, isFromStart);
 
     if (!refusal)
       return undefined;
@@ -286,6 +292,15 @@ export class OfferSession {
     });
 
     return verdict;
+  }
+
+  /** `id` came out well, so what was held against its format does not hold. */
+  async played(id: string, result: MeasuredResult): Promise<void> {
+    const source = this._playedSource(id);
+
+    if (source && !isRequestable(source)) {
+      await this._options.memory.add(source, result);
+    }
   }
 
   /** `id` stays open: a source that stutters is better than none. */
@@ -397,6 +412,7 @@ export class OfferSession {
     reason: ReasonCode,
     atSeconds: number,
     part: Part | undefined,
+    isFromStart?: boolean,
   ): Pick<SourceRefused, 'part' | 'verdict'> | undefined {
     if (reason === 'screen_hdcp_missing')
       return HDCP_REFUSAL;
@@ -420,6 +436,9 @@ export class OfferSession {
       this._remember(source, {
         reason,
         atSeconds,
+        ...(isFromStart === undefined
+          ? {}
+          : { isFromStart }),
       }, measuredPartOf(refusal.part));
     }
 
