@@ -88,7 +88,9 @@ describe('DrmPlugin — lifecycle in jsdom (no EME)', () => {
     player.addPlugin(drmPlugin, { keySystem: 'com.widevine.alpha', licenseUrl: 'https://x/license' });
     await player.ready();
 
-    expect(() => player.removePlugin(DrmPlugin)).not.toThrow();
+    player.removePlugin(DrmPlugin);
+
+    expect(player.getPlugin(DrmPlugin)).toBeUndefined();
   });
 
   it('item event without drm field does not emit key:error', async () => {
@@ -157,7 +159,7 @@ describe('DrmPlugin — tryHandshake with mocked EME', () => {
     });
 
     // Let the async handshake run
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(handshakeCalls).toContain('com.widevine.alpha');
   });
@@ -188,7 +190,7 @@ describe('DrmPlugin — tryHandshake with mocked EME', () => {
       },
     });
 
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(errors.length).toBeGreaterThan(0);
     const err = errors[0] as { error: Error; sessionId: string };
@@ -267,13 +269,10 @@ describe('DrmPlugin — fetchLicense transformers', () => {
       fetch: async () => new ArrayBuffer(8),
     });
 
-    const result = await inst.fetchLicense(new ArrayBuffer(4)).catch(() => null);
+    const result = await inst.fetchLicense(new ArrayBuffer(4));
 
     expect(transformCalled).toBe(true);
-
-    if (result !== null) {
-      expect(result).toBe(finalResponse);
-    }
+    expect(result).toBe(finalResponse);
   });
 });
 
@@ -323,7 +322,7 @@ describe('DrmPlugin — FairPlay handshake config', () => {
       },
     });
 
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     // The FairPlay branch uses 'skd' initDataType
     const config = configsCapture[0]?.[0];
@@ -425,7 +424,7 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
   const loadDrmItem = async (player: NMVideoPlayer<any>): Promise<void> => {
     tellItem(player, PROTECTED_ITEM);
 
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await new Promise<void>((resolve) => setImmediate(resolve));
   };
 
   it('creates MediaKeys and binds them to the video element', async () => {
@@ -444,14 +443,14 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     const initData = new Uint8Array([1, 2, 3]).buffer;
 
     video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(keys.createSession).toHaveBeenCalledTimes(1);
     expect(session.generateRequest).toHaveBeenCalledWith('cenc', initData);
 
     const challenge = new Uint8Array([7]).buffer;
 
     session.dispatchEvent(Object.assign(new Event('message'), { message: challenge, messageType: 'license-request' }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(fetchLicense).toHaveBeenCalledWith(challenge);
     expect(session.update).toHaveBeenCalledWith(new Uint8Array([9, 9]).buffer);
   });
@@ -595,9 +594,9 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     await loadDrmItem(player);
 
     video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData: new ArrayBuffer(1) }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     session.dispatchEvent(Object.assign(new Event('message'), { message: new ArrayBuffer(1), messageType: 'license-request' }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    await new Promise<void>((resolve) => setImmediate(resolve));
 
     expect(errors.map((payload) => payload.error.message)).toContain('update rejected');
   });
