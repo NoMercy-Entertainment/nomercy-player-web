@@ -30,7 +30,7 @@ interface RecordedMessage {
 
 const RECORDED = readFileSync(resolve(__dirname, '../../../../core/scenarios/cast-messages.json'), 'utf8')
   .replaceAll('\r\n', '\n');
-const RECORDED_SHA256 = 'e2756859d20cb37a07cb77ad76db7a6ad3983758a43f8e05f348a4053f87f1bc';
+const RECORDED_SHA256 = 'a7008f09a8474849559eda72910a387fc619752ae4c34b80e71f731efda45f09';
 
 interface RecordedChoices {
   status: {
