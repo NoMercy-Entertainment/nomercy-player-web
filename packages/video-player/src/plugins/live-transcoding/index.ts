@@ -10,6 +10,7 @@ import type { IRealtimeChannel } from '@nomercy-entertainment/nomercy-player-cor
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
+import { isValidStartTime } from '../../player/start-selection';
 
 /** Options for the video {@link LiveTranscodingPlugin}. */
 export interface LiveTranscodingOptions {
@@ -102,7 +103,10 @@ export class LiveTranscodingPlugin<T extends VideoPlaylistItem = VideoPlaylistIt
       this.currentJobId = String((item as { id?: unknown }).id ?? '');
       // The dispatcher ignores a listener's return value, so the gate only
       // holds through event.delay(). waitFor() is bounded by seekTimeoutMs.
-      const resumeAt = (item as { progress?: { time?: number } }).progress?.time ?? 0;
+      const savedTime = (item as { progress?: { time?: number } }).progress?.time;
+      const resumeAt = isValidStartTime(savedTime)
+        ? savedTime
+        : 0;
 
       event.delay(this.waitFor(resumeAt + (this.opts?.resumeAheadSeconds ?? 1)));
     });

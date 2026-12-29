@@ -384,7 +384,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     this.player.emit('activity', { active: false });
   }
 
-  private createSeekIndicator(parent: HTMLElement, side: 'left' | 'right'): SeekIndicatorState {
+  private createSeekIndicator(side: 'left' | 'right'): SeekIndicatorState {
     const el = document.createElement('div');
 
     el.className = `nm-seek-indicator nm-seek-indicator--${side}`;
@@ -415,7 +415,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
 
     el.appendChild(svg);
     el.appendChild(textEl);
-    parent.appendChild(el);
+    this.root.appendChild(el);
 
     return {
       el,
@@ -490,7 +490,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
         void this.player.rewind?.(seconds);
 
         if (this.leftIndicator === null) {
-          this.leftIndicator = this.createSeekIndicator(el, 'left');
+          this.leftIndicator = this.createSeekIndicator('left');
         }
 
         this.showSeekIndicator(this.leftIndicator, seconds, 'back');
@@ -515,7 +515,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
         void this.player.forward?.(seconds);
 
         if (this.rightIndicator === null) {
-          this.rightIndicator = this.createSeekIndicator(el, 'right');
+          this.rightIndicator = this.createSeekIndicator('right');
         }
 
         this.showSeekIndicator(this.rightIndicator, seconds, 'forward');

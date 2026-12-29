@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { SubtitleCueChange } from '@nomercy-entertainment/nomercy-player-core';
+import { browserPlatform, MemoryStorageBackend } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../index';
 import { desktopUiPlugin } from '../plugins/desktop-ui';
@@ -108,6 +109,55 @@ describe('replaceable video parts', () => {
 
     expect(load).toHaveBeenCalled();
     expect(unload).toHaveBeenCalled();
+  });
+
+  it('loads plain chapters without browser-only constructors or navigator', async () => {
+    vi.stubGlobal('ChapterInformation', undefined);
+    vi.stubGlobal('ResizeObserver', undefined);
+    vi.stubGlobal('navigator', undefined);
+
+    const chapters = [{
+      index: 0,
+      start: 0,
+      end: 10,
+      title: 'Opening',
+    }];
+    const player = new NMVideoPlayer('parts').setup({
+      platform: {
+        ...browserPlatform,
+        network: { ...browserPlatform.network, subscribe: () => () => {} },
+      },
+    });
+
+    await player.ready();
+    const backend = player.backend();
+
+    player.queue([{
+      id: 'film',
+      url: '/film.mp4',
+      chapters,
+    }]);
+
+    player.item(0);
+
+    await vi.waitFor(() => expect(player.chapters()).toEqual(chapters));
+    expect(Object.getPrototypeOf(player.chapters()[0])).toBe(Object.prototype);
+    expect(backend.mediaElement()).toBe(player.videoElement);
+    await player.dispose();
+  });
+
+  it('writes the time display preference to the supplied storage', async () => {
+    const storage = new MemoryStorageBackend();
+    const key = 'nmplayer-desktop-ui-showRemaining';
+    const previousDefault = localStorage.getItem(key);
+    const player = new NMVideoPlayer('parts').setup({ storage });
+
+    await player.addPlugin(desktopUiPlugin).ready();
+    player.container.querySelector<HTMLElement>('.remaining-time')?.click();
+
+    expect(await storage.getJSON(key)).toBe(false);
+    expect(localStorage.getItem(key)).toBe(previousDefault);
+    await player.dispose();
   });
 
   it('paints scrub previews from the given thumbnailSource', async () => {

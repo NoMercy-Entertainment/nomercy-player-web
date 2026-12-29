@@ -20,11 +20,17 @@ export interface StartSelection {
   resumeTime?: number;
 }
 
+export function isValidStartTime(seconds: number | undefined): seconds is number {
+  return typeof seconds === 'number' && seconds >= 0 && seconds <= Number.MAX_SAFE_INTEGER;
+}
+
 /** Seconds `item` should start at from its saved progress; absent when new or finished. */
 export function resumeTimeOf(item: VideoPlaylistItem): number | undefined {
   const saved = item.progress;
 
-  return saved && saved.percentage <= 90
+  const canResume = saved && saved.percentage <= 90 && isValidStartTime(saved.time);
+
+  return canResume
     ? saved.time || undefined
     : undefined;
 }

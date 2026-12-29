@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
 import { desktopUiPlugin } from '../../plugins/desktop-ui';
+import { fluentIcons } from '../../plugins/desktop-ui/data/icons';
 
 type Listener = (active: boolean) => void;
 
@@ -29,6 +30,7 @@ function buildPlatform(): {
   let listener: Listener | undefined;
   let release: (() => void) | undefined;
   let unsubscribed = false;
+  let pipActive = false;
 
   const platform: IPlatform = {
     wakeLock: {
@@ -60,6 +62,13 @@ function buildPlatform(): {
         return () => { unsubscribed = true; };
       },
     },
+    pip: {
+      enter: async () => { pipActive = true; },
+      exit: async () => { pipActive = false; },
+      isActive: () => pipActive,
+      isSupported: () => true,
+      subscribe: () => () => {},
+    },
   };
 
   return {
@@ -80,6 +89,7 @@ describe('DesktopUiPlugin — fullscreen button follows the browser', () => {
     container.id = 'test';
     container.className = 'nomercyplayer';
     document.body.appendChild(container);
+    Object.defineProperty(document, 'pictureInPictureEnabled', { value: true, configurable: true });
 
     vi.stubGlobal('ResizeObserver', vi.fn(function () {
       return {
@@ -93,10 +103,11 @@ describe('DesktopUiPlugin — fullscreen button follows the browser', () => {
   afterEach(() => {
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
+    Reflect.deleteProperty(document, 'pictureInPictureEnabled');
     vi.unstubAllGlobals();
   });
 
-  it('shows the exit icon after fullscreen(true) once the browser has switched', async () => {
+  it('shows the exit icon after automatic fullscreen and exits on one press', async () => {
     const fake = buildPlatform();
     const player = new NMVideoPlayer('test').setup({ platform: fake.platform });
 
@@ -108,7 +119,12 @@ describe('DesktopUiPlugin — fullscreen button follows the browser', () => {
     fake.finishEnter();
 
     expect(player.fullscreen()).toBe('on');
-    expect(fsIcon()).not.toBe(enterIcon);
+    const button = document.querySelector<HTMLButtonElement>('#fullscreen');
+
+    expect(button?.querySelector('.icon-normal')?.getAttribute('d')).toBe(fluentIcons.exitFullscreen.normal);
+    button?.click();
+    await vi.waitFor(() => expect(player.fullscreen()).toBe('off'));
+    expect(fsIcon()).toBe(enterIcon);
   });
 
   it('shows the enter icon again when the browser leaves fullscreen on its own', async () => {
@@ -134,5 +150,24 @@ describe('DesktopUiPlugin — fullscreen button follows the browser', () => {
     await player.dispose();
 
     expect(fake.unsubscribed()).toBe(true);
+  });
+
+  it.each(['theater', 'pip'] as const)('leaves %s and restores its icon on the second press', async (mode) => {
+    const fake = buildPlatform();
+    const player = new NMVideoPlayer('test').setup({ platform: fake.platform });
+
+    await player.addPlugin(desktopUiPlugin, { buttons: { theater: true, pip: true } }).ready();
+    const button = document.querySelector<HTMLButtonElement>(`#${mode}`);
+    const icon = button?.querySelector('.btn-icon');
+    const inactiveIcon = icon?.innerHTML;
+
+    expect(button?.hidden).toBe(false);
+    button?.click();
+    expect(player[mode]()).toBe('on');
+    expect(icon?.innerHTML).not.toBe(inactiveIcon);
+
+    button?.click();
+    expect(player[mode]()).toBe('off');
+    expect(icon?.innerHTML).toBe(inactiveIcon);
   });
 });

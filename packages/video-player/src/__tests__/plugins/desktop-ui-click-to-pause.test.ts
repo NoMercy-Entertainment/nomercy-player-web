@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
 import { DesktopUiPlugin } from '../../plugins/desktop-ui';
+import { touchZonesPlugin } from '../../plugins/touch-zones';
 
 type ResizeCallback = (entries: Array<{ contentRect: { width: number } }>) => void;
 const MockResizeObserver = vi.fn(function (this: unknown, _cb: ResizeCallback) {
@@ -50,6 +51,8 @@ describe('DesktopUiPlugin — click to pause', () => {
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
     delete (globalThis as unknown as Record<string, unknown>)['ResizeObserver'];
+    vi.restoreAllMocks();
+    vi.useRealTimers();
   });
 
   it('a click on the video toggles playback by default', async () => {
@@ -95,5 +98,25 @@ describe('DesktopUiPlugin — click to pause', () => {
     clickTheVideo();
 
     expect(toggleSpy).not.toHaveBeenCalled();
+  });
+
+  it('uses the touch zone grid as the only tap surface when both plugins are active', async () => {
+    vi.useFakeTimers();
+    const player = new NMVideoPlayer('test').setup({});
+
+    player.addPlugin(DesktopUiPlugin);
+    player.addPlugin(touchZonesPlugin);
+    await player.ready();
+    const toggle = vi.spyOn(player, 'togglePlayback').mockResolvedValue(undefined);
+
+    clickTheVideo();
+    const boxes = player.container.querySelectorAll<HTMLElement>('.nm-touch-box');
+    const center = Array.from(boxes).find((box) => box.style.gridColumnStart === '2');
+
+    center?.click();
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(player.container.querySelectorAll('.nm-touch-zones-root')).toHaveLength(1);
+    expect(toggle).toHaveBeenCalledTimes(1);
   });
 });

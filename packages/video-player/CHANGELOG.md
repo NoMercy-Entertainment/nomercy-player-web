@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- Mobile seek indicators are centered vertically on the video.
+- When touch zones are enabled, only their grid handles taps on the video surface.
+- Invalid resume and start positions are ignored.
+- The seek bar waits for a timeline before seeking.
+- The seek bar shows newly buffered video while playback is paused.
+- A server outage during playback keeps its network retry window without a decoder error cutting it short.
+- Native live streams with no finite duration show Live and draw seek progress across the available window.
+- The DRM plugin reports an empty license through its key error event before passing it to the browser.
 - An episode menu that you open before the list has arrived now opens at the season that is playing once the list is there.
 - A picture that stands while nothing more is asked of the server no longer stays silent. After a few seconds you get the warning `core:media/stalled`, and after 45 seconds the source ends with that code and the reason `source_corrupt`. This also holds in the last half second of a title.
 - A stream piece that leaves a hole in the buffer opens the stream once more at your place, so a piece without a keyframe no longer stops the picture. A slow line does not open it again.
