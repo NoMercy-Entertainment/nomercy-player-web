@@ -1,0 +1,210 @@
+/**
+ * A broken server, line or file ends with its true reason, or plays on.
+ */
+
+import type { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { HlsFaultRecovery } from '../adapters/video-backend/hls-fault-recovery';
+import { isCutOffMp4 } from '../adapters/video-backend/plain-file-fault';
+
+interface Escalation {
+  code: string;
+  reason: string;
+}
+
+function setup(isLoading = false) {
+  const hls = { loadSource: vi.fn(), startLoad: vi.fn() };
+  const element = {
+    paused: false,
+    ended: false,
+    currentTime: 4,
+    duration: 60,
+  };
+  const ends: Escalation[] = [];
+  const warnings: PlayerError[] = [];
+  const renewSignIn = vi.fn(async () => {});
+  const recovery = new HlsFaultRecovery({
+    element: () => element,
+    hls: () => hls,
+    url: () => 'https://example.invalid/master.m3u8',
+    isLoading: () => isLoading,
+    escalate: (code, reason) => { ends.push({ code, reason }); },
+    warn: (error) => { warnings.push(error); },
+  });
+
+  recovery.configure({
+    renewSignIn,
+    fetch: async () => { throw new Error('no line'); },
+  });
+
+  recovery.watch();
+
+  return {
+    recovery,
+    hls,
+    element,
+    ends,
+    warnings,
+    renewSignIn,
+  };
+}
+
+function playlistFailure(status: number, details = 'manifestLoadError') {
+  return {
+    fatal: true,
+    type: 'networkError',
+    details,
+    response: { code: status },
+  };
+}
+
+function pieceFailure(status: number, sn: number | string) {
+  return {
+    fatal: true,
+    type: 'networkError',
+    details: 'fragLoadError',
+    response: { code: status },
+    frag: {
+      sn,
+      type: 'main',
+      gap: false,
+    },
+  };
+}
+
+describe('faults of a stream', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('loads the main playlist again, and ends with a reason after the last try', async () => {
+    const { recovery, hls, ends } = setup(true);
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      expect(recovery.takes(playlistFailure(0))).toBe(true);
+      await vi.advanceTimersByTimeAsync(20_000);
+    }
+
+    expect(hls.loadSource).toHaveBeenCalledTimes(5);
+    expect(hls.startLoad).not.toHaveBeenCalled();
+    expect(ends[0]).toEqual({ code: 'manifestLoadError', reason: 'network_unreachable' });
+  });
+
+  it('loads a media playlist again with startLoad', async () => {
+    const { recovery, hls } = setup(true);
+
+    recovery.takes(playlistFailure(0, 'levelLoadError'));
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(hls.startLoad).toHaveBeenCalledOnce();
+  });
+
+  it('ends a 403 playlist at once with access_denied', () => {
+    const { recovery, ends } = setup(true);
+
+    expect(recovery.takes(playlistFailure(403))).toBe(true);
+    expect(ends).toEqual([{ code: 'manifestLoadError', reason: 'access_denied' }]);
+  });
+
+  it('ends an empty playlist', () => {
+    const { recovery, ends } = setup();
+
+    expect(recovery.takes({
+      fatal: false,
+      type: 'networkError',
+      details: 'levelEmptyError',
+    })).toBe(true);
+
+    expect(ends[0]!.reason).toBe('source_corrupt');
+  });
+
+  it('skips one missing piece with a warning, and ends after three', () => {
+    const { recovery, ends, warnings } = setup();
+    const first = pieceFailure(404, 2);
+
+    expect(recovery.takes(first)).toBe(true);
+    expect(first.frag.gap).toBe(true);
+    expect(warnings[0]!.reason).toBe('source_missing');
+    expect(ends).toHaveLength(0);
+
+    recovery.takes(pieceFailure(404, 3));
+    recovery.takes(pieceFailure(404, 4));
+
+    expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+  });
+
+  it('ends a missing init piece at once', () => {
+    const { recovery, ends } = setup();
+
+    recovery.takes(pieceFailure(404, 'initSegment'));
+
+    expect(ends[0]!.reason).toBe('source_missing');
+  });
+
+  it('asks for a new sign-in on a 401 halfway, and ends within 45 s', async () => {
+    const { recovery, ends, renewSignIn } = setup();
+
+    expect(recovery.takes(pieceFailure(401, 2))).toBe(true);
+    await vi.advanceTimersByTimeAsync(46_000);
+
+    expect(renewSignIn).toHaveBeenCalledOnce();
+    expect(ends).toEqual([{ code: 'core:auth/unauthenticated', reason: 'access_denied' }]);
+  });
+
+  it('ends a piece that never answers within 60 s', async () => {
+    const { recovery, ends } = setup();
+
+    recovery.track(new EventTarget());
+    await vi.advanceTimersByTimeAsync(50_000);
+
+    expect(ends[0]!.reason).toBe('network_unreachable');
+  });
+
+  it('waits more than two minutes for a line that is away', async () => {
+    const { ends } = setup();
+
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(ends).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ends[0]!.reason).toBe('network_unreachable');
+  });
+
+  it('says once that a slow line is too slow, and keeps going', async () => {
+    const { recovery, ends, warnings } = setup();
+    const request = new EventTarget();
+
+    recovery.track(request);
+
+    for (let second = 0; second < 90; second++) {
+      request.dispatchEvent(new Event('progress'));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+
+    expect(warnings.map(({ reason }) => reason)).toEqual(['line_too_slow']);
+    expect(ends).toHaveLength(0);
+  });
+});
+
+function box(type: string, size: number, length = size): Uint8Array {
+  const bytes = new Uint8Array(length);
+
+  new DataView(bytes.buffer).setUint32(0, size);
+  bytes.set([...type].map((char) => char.charCodeAt(0)), 4);
+
+  return bytes;
+}
+
+describe('a plain file', () => {
+  const answer = (total: number, head: Uint8Array) => async () => new Response(head.slice(), {
+    status: 206,
+    headers: { 'Content-Range': `bytes 0-${head.length - 1}/${total}` },
+  });
+
+  it('is cut off when a box runs past the end of the file', async () => {
+    const head = new Uint8Array([...box('ftyp', 16), ...box('mdat', 5_000, 16)]);
+
+    await expect(isCutOffMp4('https://example.invalid/a.mp4', answer(100, head))).resolves.toBe(true);
+    await expect(isCutOffMp4('https://example.invalid/a.mp4', answer(5_016, head))).resolves.toBe(false);
+  });
+});

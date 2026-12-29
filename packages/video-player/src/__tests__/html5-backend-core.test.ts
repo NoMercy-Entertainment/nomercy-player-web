@@ -1764,7 +1764,7 @@ describe('setAuthHeaderProvider()', () => {
 
     const config = _hlsRegistry.lastConfig!;
     const xhrSetup = config['xhrSetup'] as (xhr: XMLHttpRequest) => void;
-    const mockXhr = { setRequestHeader: vi.fn() } as unknown as XMLHttpRequest;
+    const mockXhr = { setRequestHeader: vi.fn(), addEventListener: vi.fn() } as unknown as XMLHttpRequest;
 
     xhrSetup(mockXhr);
     expect(mockXhr.setRequestHeader).toHaveBeenCalledWith('Authorization', 'Bearer test-token');
@@ -1784,7 +1784,7 @@ describe('setAuthHeaderProvider()', () => {
 
     const config = _hlsRegistry.lastConfig!;
     const xhrSetup = config['xhrSetup'] as (xhr: XMLHttpRequest) => void;
-    const mockXhr = { setRequestHeader: vi.fn() } as unknown as XMLHttpRequest;
+    const mockXhr = { setRequestHeader: vi.fn(), addEventListener: vi.fn() } as unknown as XMLHttpRequest;
 
     xhrSetup(mockXhr);
     expect(mockXhr.setRequestHeader).not.toHaveBeenCalled();
