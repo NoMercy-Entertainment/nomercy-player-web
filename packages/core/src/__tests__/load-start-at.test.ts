@@ -103,6 +103,22 @@ describe('startAt → backend startTime hint', () => {
     expect(spy.loadCalls[1]!.hints).toBeUndefined();
   });
 
+  it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])(
+    'loads the item from the beginning when startAt is %s',
+    async (startAt) => {
+      const player = makePlayer('start-at-invalid').setup({});
+
+      await player.ready();
+      player.queue([{ id: 1, url: 'http://example.test/e1.mp4' }]);
+      const backend = stubBackend(player, { canStartAt: true });
+
+      await player.load(player.queue()[0]!, { startAt });
+
+      expect(backend.loadCalls).toEqual([{ url: 'http://example.test/e1.mp4' }]);
+      expect(backend.seekCalls).toEqual([]);
+    },
+  );
+
   it('skips the post-load seek when the backend declares canStartAt', async () => {
     const player = makePlayer('start-at-native').setup({});
 

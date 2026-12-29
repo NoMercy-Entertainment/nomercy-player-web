@@ -14,7 +14,7 @@ import { reportItemFailed } from '../item-failure';
 import { SKIP_SECONDS } from '../playback-methods';
 import { PlayState, RepeatState } from '../state';
 import { callerReportedLoads } from './loading';
-import { seekTarget } from './time';
+import { isSeekValue, seekTarget } from './time';
 
 /**
  * The transport mixin's slice of player state — composed into `PlayerCoreState`.
@@ -23,27 +23,18 @@ export interface TransportState {
   _playState: PlayState;
 }
 
-/**
- * Shared seek scaffolding for `rewind` / `forward` / `restart`. Each of them
- * does the same five-step dance — dispatch `beforeSeek`, bail on prevention,
- * round-trip through the `seeking` phase, mutate `_internalCurrentTime`,
- * forward to the backend, emit `seeked` — only the target time differs.
- *
- * `beforeSeekTime` is what the `beforeSeek` payload carries. Today
- * `rewind`/`forward` send the *delta* (e.g. `-5` / `+5`); `restart` sends the
- * absolute `0`. Defaults to `targetTime` so callers seeking to an absolute
- * position don't have to spell the same number twice.
- *
- * Returns whether the seek actually happened (a `beforeSeek` listener can
- * prevent it). Callers chasing with side effects (`restart` plays after)
- * gate on `proceeded`.
- */
+/** Relative seeks offer the delta in beforeSeek. A listener can replace it with an absolute time. */
 async function _dispatchSeek(
   self: Internals,
   targetTime: number,
   opts: ActionOptions,
   beforeSeekTime: number = targetTime,
-): Promise<{ proceeded: boolean }> {
+): Promise<boolean> {
+  if (!isSeekValue(targetTime) || !isSeekValue(beforeSeekTime))
+    return false;
+
+  self._assertReady();
+
   const result = await self._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
     time: beforeSeekTime,
     ...(opts.source !== undefined
@@ -57,13 +48,18 @@ async function _dispatchSeek(
       cause: result.cause,
     });
 
-    return { proceeded: false };
+    return false;
   }
 
   // A listener that changed data.time chose an absolute target, as in time().
-  const finalTime = seekTarget(self, result.data.time === beforeSeekTime
+  const requestedTime = result.data.time === beforeSeekTime
     ? targetTime
-    : result.data.time);
+    : result.data.time;
+
+  if (!isSeekValue(requestedTime))
+    return false;
+
+  const finalTime = seekTarget(self, requestedTime);
 
   self._seekingTransition(() => {
     self._internalCurrentTime = finalTime;
@@ -77,7 +73,7 @@ async function _dispatchSeek(
   self._seekBackend(finalTime);
   self.emit('seeked', { time: finalTime });
 
-  return { proceeded: true };
+  return true;
 }
 
 function _httpStatusOf(err: unknown): number {
@@ -596,8 +592,7 @@ export const transportMethods = {
    * lands at the start, not at a negative time.
    */
   async rewind(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
-    this._assertReady();
-    const target = Math.max(0, this._internalCurrentTime - seconds);
+    const target = this._internalCurrentTime - seconds;
 
     await _dispatchSeek(this, target, opts, -seconds);
   },
@@ -608,7 +603,6 @@ export const transportMethods = {
    * `seekPrevented`). Clamped to a known duration, as `time()` is.
    */
   async forward(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
-    this._assertReady();
     const target = this._internalCurrentTime + seconds;
 
     await _dispatchSeek(this, target, opts, seconds);
@@ -621,8 +615,7 @@ export const transportMethods = {
    * is an atomic intent, not a seek-then-play sequence.
    */
   async restart(this: Internals, opts: ActionOptions = {}): Promise<void> {
-    this._assertReady();
-    const { proceeded } = await _dispatchSeek(this, 0, opts);
+    const proceeded = await _dispatchSeek(this, 0, opts);
 
     if (proceeded) {
       await this.play(opts);

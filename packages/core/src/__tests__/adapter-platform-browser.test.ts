@@ -276,6 +276,48 @@ describe('browserPlatform.network without navigator', () => {
     expect(net.downlinkMbps()).toBeUndefined();
     expect(net.rttMs()).toBeUndefined();
   });
+
+  it('reports no network changes when a window has no navigator', () => {
+    const onNetworkChange = vi.fn();
+
+    vi.stubGlobal('navigator', undefined);
+    const unsubscribe = browserPlatform.network.subscribe(onNetworkChange);
+
+    window.dispatchEvent(new Event('offline'));
+    unsubscribe();
+
+    expect(onNetworkChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('browserPlatform without a document', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubGlobal('window', undefined);
+    vi.stubGlobal('document', undefined);
+    vi.stubGlobal('navigator', undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('imports core with network details unknown', async () => {
+    const { browserPlatform: platform } = await import('../index');
+
+    expect(platform.network.type()).toBe('unknown');
+  });
+
+  it.each(['fullscreen', 'pip'] as const)(
+    'reports %s inactive without a document',
+    (controller) => {
+      expect(browserPlatform[controller]?.isActive()).toBe(false);
+    },
+  );
+
+  it.each(['fullscreen', 'pip'] as const)('can exit %s without a document', async (controller) => {
+    await expect(browserPlatform[controller]?.exit()).resolves.toBeUndefined();
+  });
 });
 
 describe('browserPlatform.visibility', () => {

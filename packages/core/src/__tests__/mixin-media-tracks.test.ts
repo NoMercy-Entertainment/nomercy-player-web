@@ -1093,10 +1093,41 @@ describe('audioTracks() / audioTrack()', () => {
     expect(player.audioTracks()).toHaveLength(0);
   });
 
-  it('audioTrack() returns null when no selection', () => {
+  it('audioTrack() returns null when no tracks are known', () => {
     const player = setupPlayer();
 
     expect(player.audioTrack()).toBeNull();
+  });
+
+  it('reports the default audio track as soon as the list is known, without a pick', () => {
+    const player = setupPlayer();
+    const tracks: AudioTrack[] = [];
+    const backend = makeBackendWithTracks({ audioTracks: tracks });
+    const onPick = vi.fn();
+    const onPickState = vi.fn();
+    const defaultTrack: AudioTrack = {
+      id: 'a1',
+      language: 'nl',
+      label: 'Dutch',
+      default: true,
+    };
+
+    Object.assign(player, { backend: () => backend });
+    player.on('audioTrack', onPick);
+    player.on('audioTrackState', onPickState);
+
+    expect(player.audioTrack()).toBeNull();
+
+    tracks.push({
+      id: 'a0',
+      language: 'en',
+      label: 'English',
+    }, defaultTrack);
+
+    expect(player.audioTrack()).toEqual({ index: 1, track: defaultTrack });
+    expect(backend.setAudioTrackCalls).toEqual([]);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onPickState).not.toHaveBeenCalled();
   });
 
   it('audioTrack(idx) sets index, calls backend setAudioTrack, emits audioTrack + audioTrackState', async () => {
@@ -1509,6 +1540,24 @@ describe('chapters() / chapter navigation', () => {
     player.seekToChapter(99);
 
     expect(chapterEvents).toHaveLength(0);
+  });
+
+  it('ignores a chapter with an invalid start time', () => {
+    const player = setupWithChapters([{
+      index: 0,
+      start: Number.MAX_VALUE,
+      end: 60,
+      title: 'Opening',
+    }], 30);
+    const chapterEvents: Array<{ index: number; title: string }> = [];
+
+    player.on('chapter', (event) =>
+      chapterEvents.push(event));
+
+    player.seekToChapter(0);
+
+    expect(chapterEvents).toEqual([]);
+    expect(player.time).not.toHaveBeenCalled();
   });
 
   it('nextChapter() no-ops when chapter list is empty', () => {
