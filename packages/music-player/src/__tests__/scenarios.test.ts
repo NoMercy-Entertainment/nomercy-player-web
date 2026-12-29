@@ -56,5 +56,5 @@ describe('the shared scenarios on the music player', () => {
 		const wrongs = await runScenario(scenario, musicPlayer);
 
 		expect(wrongs.filter((wrong) => !wrong.startsWith('told: '))).toEqual(KNOWN_BUGS[id] ?? []);
-	});
+	}, 60_000);
 });

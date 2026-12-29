@@ -18,6 +18,7 @@ const SETTLE_TURNS = 10;
 
 type Listener = (data: Value) => void;
 type Told = { name: string; data: Value };
+type Reached = ReturnType<ScenarioPlayer['state']> & { cues: number };
 
 /** What a runner needs of a player; both players have it. */
 export interface ScenarioPlayer {
@@ -25,8 +26,9 @@ export interface ScenarioPlayer {
 	onAll: (listener: (name: string, data: Value) => void) => void;
 	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Value>>;
 	element: () => HTMLMediaElement | undefined;
-	open: (given: ScenarioItem[]) => Promise<void>;
-	state: () => Required<State>;
+	open: (given: ScenarioItem[], early: () => void) => Promise<void>;
+	/** `cues` is counted by the runner from the cue events. */
+	state: () => Required<Omit<State, 'cues' | 'fields'>> & { fields: object };
 	dispose: () => Promise<void>;
 }
 
@@ -134,12 +136,32 @@ function wrongFailure(
 		: [`${name} should be ${JSON.stringify(expected)}, got ${JSON.stringify(found)}`];
 }
 
-function wrongValues(expected: State, state: Required<State>): string[] {
-	const now = new Map(Object.entries(state));
+/** How many cues the player last said are showing. */
+function cuesShowing(told: readonly Told[]): number {
+	const last = told.findLast(({ name }) => name === 'subtitleCue')?.data;
+	const cues = isRecord(last)
+		? last['cues']
+		: undefined;
 
-	return Object.entries(expected)
-		.filter(([key, value]) => JSON.stringify(now.get(key)) !== JSON.stringify(value))
-		.map(([key, value]) => `${key} should be ${JSON.stringify(value)}, is ${JSON.stringify(now.get(key))}`);
+	return Array.isArray(cues)
+		? cues.length
+		: 0;
+}
+
+function different(key: string, value: Value, now: Value): string[] {
+	return JSON.stringify(now) === JSON.stringify(value)
+		? []
+		: [`${key} should be ${JSON.stringify(value)}, is ${JSON.stringify(now)}`];
+}
+
+function wrongValues(expected: State, state: Reached): string[] {
+	const now = new Map<string, Value>(Object.entries(state));
+	const fields = new Map<string, Value>(Object.entries(state.fields));
+
+	return Object.entries(expected).flatMap(([key, value]) => key === 'fields' && isRecord(value)
+		? Object.entries(value).flatMap(([field, wanted]) =>
+			different(`fields.${field}`, wanted, fields.get(field)))
+		: different(key, value, now.get(key)));
 }
 
 function wrongOpened(expected: readonly string[] | undefined, opened: readonly string[]): string[] {
@@ -164,7 +186,7 @@ function cameAndShouldNot(never: readonly string[], told: readonly Told[]): stri
 function wrongs(
 	then: Outcome,
 	told: readonly Told[],
-	state: Required<State>,
+	state: Reached,
 	opened: readonly string[],
 ): string[] {
 	return missingEvent(then.events, told).concat(
@@ -215,8 +237,10 @@ export async function runScenario(
 	const engine = fakeEngine(player.element, scenario.steps.some(decidesTheFirstItem));
 	const told: Told[] = [];
 
+	const early = scenario.steps.filter((step) => step.before_ready);
+
 	try {
-		let isStepping = false;
+		let isStepping = early.length > 0;
 
 		// A viewer sees a failure or a warning of the opening too; the rest starts at the first step.
 		player.onAll((name, data) => {
@@ -228,7 +252,11 @@ export async function runScenario(
 			}
 		});
 
-		await player.open(itemsOf(scenario.queue));
+		await player.open(itemsOf(scenario.queue), () => {
+			for (const step of early) {
+				void Promise.resolve(takeStep(player, engine, step)).catch(() => undefined);
+			}
+		});
 		await settle();
 		isStepping = true;
 
@@ -240,7 +268,7 @@ export async function runScenario(
 				}));
 		}
 
-		for (const step of scenario.steps) {
+		for (const step of scenario.steps.filter((step) => !step.before_ready)) {
 			if (step.wait_seconds) {
 				await wait(step.wait_seconds);
 				await settle();
@@ -253,7 +281,15 @@ export async function runScenario(
 			await settle();
 		}
 
-		return wrongs(scenario.then, told, player.state(), engine.opened);
+		return wrongs(
+			scenario.then,
+			told,
+			{
+				...player.state(),
+				cues: cuesShowing(told),
+			},
+			engine.opened,
+		);
 	} finally {
 		await player.dispose();
 		engine.remove();
