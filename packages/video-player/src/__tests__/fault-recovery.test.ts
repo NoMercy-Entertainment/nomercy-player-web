@@ -421,6 +421,30 @@ describe('faults of a stream', () => {
       expect(ends).toEqual([{ code: 'core:media/stalled', reason: 'source_corrupt' }]);
     });
 
+    it.each([404, 410])('is told and ends after a %i that nothing follows', async (status) => {
+      const { recovery, ends, warnings } = setup();
+
+      answered(recovery, status);
+      await vi.advanceTimersByTimeAsync(8_000);
+
+      expect(warnings.map(({ code }) => code)).toEqual(['core:media/stalled']);
+
+      await vi.advanceTimersByTimeAsync(40_000);
+
+      expect(ends).toEqual([{ code: 'core:media/stalled', reason: 'source_corrupt' }]);
+    });
+
+    it('waits while a refused piece is still being asked for', async () => {
+      const { recovery, ends } = setup();
+
+      for (let round = 0; round < 8; round++) {
+        answered(recovery, 404);
+        await vi.advanceTimersByTimeAsync(15_000);
+      }
+
+      expect(ends).toHaveLength(0);
+    });
+
     it('keeps the time of a line after a refused request', async () => {
       const { recovery, ends, warnings } = setup();
 

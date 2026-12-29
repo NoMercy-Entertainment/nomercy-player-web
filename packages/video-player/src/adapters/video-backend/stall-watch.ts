@@ -42,6 +42,7 @@ export class StallWatch {
   private _timer: ReturnType<typeof setInterval> | undefined;
   private _lastByteAt = 0;
   private _lastFailureAt = 0;
+  private _lastAskedAt = 0;
   private _quietSince: number | undefined;
   private _lastSeconds = -1;
   private _slowSeconds = 0;
@@ -53,6 +54,7 @@ export class StallWatch {
   /** Follows one request, so that its bytes are seen. */
   track(request: EventTarget): void {
     this._open.add(request);
+    this._lastAskedAt = Date.now();
 
     // Only bytes count: a new try, or the progress event of a failed one, says nothing of the line.
     request.addEventListener('progress', (event) => {
@@ -61,8 +63,15 @@ export class StallWatch {
       }
     });
 
-    // A refused request fires `load`, not `error`.
-    request.addEventListener('load', () => { this._isAnswered = !('status' in request) || Number(request.status) < 400; });
+    // A refused request fires `load`, not `error`. A missing file is an answer that stays.
+    request.addEventListener('load', () => {
+      const status = 'status' in request
+        ? Number(request.status)
+        : 200;
+
+      this._isAnswered = status < 400 || status === 404 || status === 410;
+    });
+
     request.addEventListener('abort', () => { this._isAnswered = false; });
     request.addEventListener('timeout', () => { this._isAnswered = false; });
 
@@ -130,7 +139,8 @@ export class StallWatch {
     this._countSlow(now);
 
     if (!this._host.isLoading() && this._open.size === 0 && this._isAnswered) {
-      this._tickStanding(now - Math.max(this._quietSince, this._lastByteAt));
+      // A request just made means someone still works on it.
+      this._tickStanding(now - Math.max(this._quietSince, this._lastByteAt, this._lastAskedAt));
 
       return;
     }
