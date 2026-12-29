@@ -540,7 +540,7 @@ describe('cast-behavior 28: the sender loses its network', () => {
     sdk.context('sessionstatechanged', { sessionState: 'SESSION_SUSPENDED' });
     await vi.advanceTimersByTimeAsync(5000);
     sdk.context('sessionstatechanged', { sessionState: 'SESSION_RESUMED' });
-    await settle();
+    await vi.advanceTimersByTimeAsync(5000);
 
     expect(sdk.loads).toHaveLength(1);
     expect(plugin.isConnected()).toBe(true);
