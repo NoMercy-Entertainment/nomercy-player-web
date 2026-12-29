@@ -1,5 +1,10 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [Unreleased]
+
+### Changed
+- `playSegment()` no longer needs `onEnd`. Without it the segment ends with `'advance'`, as on the native apps.
+
 ## [2.17.0] — 2026-12-29
 
 ### Added

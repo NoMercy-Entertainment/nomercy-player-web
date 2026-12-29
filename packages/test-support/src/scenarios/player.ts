@@ -65,6 +65,10 @@ export interface Playable<Item> {
 		(index: number): Done;
 	};
 	audioTracks?: () => ReadonlyArray<{ language?: string }>;
+	/** Only the music player crossfades. */
+	crossfadeTo?: (item: Item) => Done;
+	/** Only the video player plays a segment. */
+	playSegment?: (window: { startSec: number; endSec: number }) => void;
 }
 
 /** The language of the sound track that is on, or `off`. */
@@ -162,6 +166,12 @@ export function scenarioSteps<Item>(
 			queueRemove: ({ value }) => player.queueRemove(String(value)),
 			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
 			dispose: () => player.dispose(),
+			crossfadeTo: (_step, given) => player.crossfadeTo?.(one(given)),
+			playSegment: ({ value }) =>
+				player.playSegment?.({
+					startSec: 0,
+					endSec: Number(value),
+				}),
 		},
 		async open(given, early, { signedIn }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);

@@ -309,10 +309,12 @@ export async function runScenario(
 		isStepping = true;
 
 		for (const { name } of scenario.then.events.filter((event) => event.name.startsWith('before'))) {
-			player.on(name, (data) =>
+			player.on(name, (event) =>
 				told.push({
 					name,
-					data,
+					data: isRecord(event)
+						? event['data']
+						: event,
 				}));
 		}
 

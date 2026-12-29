@@ -518,10 +518,12 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       from: T | null;
       to: T;
       duration: number;
+      readonly durationSeconds: number;
     }>('beforeCrossfade', {
       from: fromItem,
       to: item,
       duration: durationMs,
+      durationSeconds: durationMs / 1000,
     });
 
     if (result.prevented) {
@@ -563,6 +565,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       from: result.data.from,
       to: targetItem,
       duration: targetDurationMs,
+      durationSeconds: targetDurationMs / 1000,
     });
 
     try {

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- `beforeCrossfade` and `crossfadeStart` carry `durationSeconds`, the same unit as on the native apps. `duration` stays in milliseconds.
+
 ## [2.13.0] — 2026-12-29
 
 ### Added

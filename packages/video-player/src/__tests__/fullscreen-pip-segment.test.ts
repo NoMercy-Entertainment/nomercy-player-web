@@ -444,6 +444,34 @@ describe('NMVideoPlayer — playSegment / clearSegment', () => {
     expect(boundaries.length).toBe(1);
   });
 
+  it('playSegment without onEnd tells the boundary as advance', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.ready();
+
+    (player as unknown as Record<string, unknown>)['time'] = vi.fn().mockResolvedValue(undefined);
+
+    const boundaries: unknown[] = [];
+
+    player.on('segmentBoundary', (segmentBoundaryPayload) =>
+      boundaries.push(segmentBoundaryPayload));
+
+    player.playSegment({
+      startSec: 0,
+      endSec: 30,
+    });
+
+    const emitter = player as unknown as { emit: (event: string, data: unknown) => void };
+
+    emitter.emit('time', { time: 31 });
+
+    expect(boundaries).toEqual([{
+      startSec: 0,
+      endSec: 30,
+      onEnd: 'advance',
+    }]);
+  });
+
   it('playSegment onEnd=hold pauses once across ticks past endSec', async () => {
     const player = new NMVideoPlayer('test').setup({});
 
