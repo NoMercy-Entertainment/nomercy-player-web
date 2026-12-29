@@ -77,7 +77,7 @@ export interface AuthConfig {
   mediaAuthorization?: (url: string) => string | undefined;
 
   /**
-   * Set this. Then `bearerToken` goes to these origins only, and the player's own fetches also to that of `baseUrl`.
+   * Set this. Then `bearerToken` goes to these origins and that of `baseUrl` only.
    * Not set: own fetches send it everywhere, media requests nowhere. `mediaAuthorization` replaces this for media.
    */
   mediaOrigins?: string | readonly string[] | (() => string | readonly string[] | undefined);

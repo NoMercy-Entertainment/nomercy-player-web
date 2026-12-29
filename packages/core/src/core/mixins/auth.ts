@@ -117,7 +117,7 @@ export const authMethods = {
     if (cfg?.mediaAuthorization)
       return cfg.mediaAuthorization(url);
 
-    return authorizeMediaOrigin(cfg, url);
+    return authorizeMediaOrigin(cfg, url, this._baseUrl ?? this.options?.baseUrl);
   },
 
   /**

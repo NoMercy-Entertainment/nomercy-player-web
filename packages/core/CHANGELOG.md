@@ -4,7 +4,7 @@
 
 ### Security
 
-- With `auth.mediaOrigins` set, the player's own fetches (subtitles, chapters, previews, playlists, plugin fetches) now send the bearer token only to those origins and the origin of `baseUrl`. Before, the list counted for media requests only. A 401 from another origin no longer calls `refreshOnUnauthenticated`. Without `mediaOrigins` nothing changes; we advise setting it. If your subtitles, images or other files come from a second host of yours, list it too. `auth.headers` and per-call headers are unchanged.
+- With `auth.mediaOrigins` set, the player's own fetches (subtitles, chapters, previews, playlists, plugin fetches) now send the bearer token only to those origins and the origin of `baseUrl`. Before, the list counted for media requests only, and those now include the origin of `baseUrl` too. A 401 from another origin no longer calls `refreshOnUnauthenticated`. Without `mediaOrigins` nothing changes; we advise setting it. If your subtitles, images or other files come from a second host of yours, list it too. `auth.headers` and per-call headers are unchanged.
 
 ### Fixed
 

@@ -59,7 +59,7 @@ export function mayCarryToken(cfg: AuthConfig | undefined, url: string, baseUrl?
 }
 
 // An async token yields nothing because media headers are resolved synchronously.
-export function authorizeMediaOrigin(cfg: AuthConfig | undefined, url: string): string | undefined {
+export function authorizeMediaOrigin(cfg: AuthConfig | undefined, url: string, baseUrl?: string): string | undefined {
   if (!cfg || cfg.mediaOrigins === undefined || cfg.bearerToken === undefined)
     return undefined;
 
@@ -70,7 +70,7 @@ export function authorizeMediaOrigin(cfg: AuthConfig | undefined, url: string): 
   if (typeof token !== 'string' || token === '')
     return undefined;
 
-  if (!isListedOrigin(cfg, url))
+  if (!isListedOrigin(cfg, url, baseUrl))
     return undefined;
 
   return `Bearer ${token}`;
