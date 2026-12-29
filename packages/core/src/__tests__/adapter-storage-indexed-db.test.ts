@@ -366,11 +366,7 @@ describe('IndexedDBBackend (unsupported — no indexedDB)', () => {
   it('uses error code core:policy/indexedDBUnsupported', async () => {
     const backend = new IndexedDBBackend();
 
-    try {
-      await backend.get('k');
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/indexedDBUnsupported');
-    }
+    await expect(backend.get('k')).rejects.toMatchObject({ code: 'core:policy/indexedDBUnsupported' });
   });
 
   it('dbPromise is reset after rejection so next call retries', async () => {

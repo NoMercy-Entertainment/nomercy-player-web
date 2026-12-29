@@ -221,11 +221,7 @@ describe('HlsStreamSource', () => {
       const source = new HlsStreamSource('https://x/stream.m3u8');
       const el = makeNonNativeElement();
 
-      try {
-        await source.attach(el);
-      } catch (err) {
-        expect((err as MediaFormatError).code).toBe('core:media/hls-unsupported');
-      }
+      await expect(source.attach(el)).rejects.toMatchObject({ code: 'core:media/hls-unsupported' });
     });
 
     it('detach() resets state to idle', async () => {
