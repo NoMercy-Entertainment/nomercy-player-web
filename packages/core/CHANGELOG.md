@@ -3,6 +3,10 @@
 ## [Unreleased]
 
 - Plain skips use `seekStep` (10 seconds, previously 5 in 2.16.1). Set it in setup or call `player.seekStep(15)` during playback. Read it with `player.seekStep()` or listen for `seekStep` changes. Explicit distances still win.
+- Stop keeps an opening title silent when it finishes loading.
+- Disposing a player cancels pending playback and clears the playing state.
+- Pause keeps a title paused when it finishes opening.
+- Playing again immediately after Stop starts the title once.
 - `SKIP_SECONDS` (10) and `CROSSFADE_SECONDS` (3) are exported.
 - Use `player.errorText(error)` to explain playback problems in the viewer’s language.
 - A refused offer keeps the format name when it is known.

@@ -149,6 +149,7 @@ async function _sourceOfOpenLoad(
 // Loads the queue's current or first item into an empty engine, which never settles
 // a play(). An item without a url is the app's to load.
 async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
+  const holds = self._holds;
   const backend = self._resolveBackend() as { hasSource?: () => boolean } | undefined;
 
   if (self._offered?.viewer)
@@ -173,6 +174,9 @@ async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
       // The load told the failure with `itemFailed`.
       return false;
     }
+
+    if (self._holds !== holds)
+      return false;
 
     if (backend?.hasSource?.() !== false)
       return true;
@@ -200,6 +204,7 @@ async function _loadAndPlay(
   data: LoadOptions,
   skipMissing = false,
 ): Promise<void> {
+  const holds = self._holds;
   const loadOpts: LoadOptions = {
     ...(data.source !== undefined
       ? { source: data.source }
@@ -246,6 +251,8 @@ async function _loadAndPlay(
       current = following;
     }
   }
+
+  if (self._holds !== holds) return;
 
   if (self._refusedLoadEpoch !== undefined && self._refusedLoadEpoch === self._loadEpoch) return;
 
@@ -304,6 +311,8 @@ export const transportMethods = {
     this._assertReady();
     const result = await this._dispatchBefore<ActionOptions>('beforePlay', { ...opts });
 
+    if (this._phase === 'disposing' || this._phase === 'disposed') return;
+
     if (result.prevented) {
       this.emit('playPrevented', {
         reason: result.reason ?? 'listener-prevented',
@@ -313,7 +322,12 @@ export const transportMethods = {
       return;
     }
 
+    // A stop issued immediately before this play commits during the dispatch above.
+    const holds = this._holds;
+
     if (!await _hasSomethingToPlay(this)) return;
+
+    if (this._holds !== holds) return;
 
     const priorPhase = this._phase;
     const loadEpoch = this._loadEpoch;
@@ -340,9 +354,14 @@ export const transportMethods = {
     try {
       await this._resolveBackend()?.play?.();
     } catch (cause) {
-      // A load started since: this refusal belongs to the old file and must not
-      // pause or reset the state of the new one.
-      if (this._loadEpoch !== loadEpoch) {
+      // Interrupting a pending media play rejects it. Other refusals still reach the caller.
+      const held = this._holds !== holds;
+      const interrupted = cause instanceof DOMException && cause.name === 'AbortError';
+
+      if (held && (interrupted || this._disposeAsked)) return;
+
+      // A later command owns the state even when the old play genuinely failed.
+      if (held || this._loadEpoch !== loadEpoch) {
         this.emit('playPrevented', {
           reason: 'backend-refused',
           cause,

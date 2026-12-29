@@ -60,6 +60,8 @@ function subtitleServer(asked: Asked[]): typeof fetch {
 }
 
 export interface FakeEngine {
+	metadata: (element: HTMLMediaElement) => void;
+	streaming: () => boolean;
 	/** Every address the engine was asked to open, in order. */
 	readonly opened: string[];
 	/** Every request the player sent to a server, in order. */
@@ -198,6 +200,8 @@ export function fakeEngine(
 	}
 
 	return {
+		metadata: elements.metadata,
+		streaming: () => stream !== undefined,
 		opened,
 		asked,
 		tell(step) {

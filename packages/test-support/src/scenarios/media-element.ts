@@ -29,6 +29,7 @@ interface Media {
 }
 
 export interface FakeElements {
+	metadata: (element: HTMLMediaElement) => void;
 	/** The data of the item arrived. */
 	ready: (element: HTMLMediaElement) => void;
 	/** The element got a new source and has no data of it yet. */
@@ -52,6 +53,9 @@ function stopped(): Media {
 }
 
 function start(element: HTMLMediaElement, media: Media): void {
+	// Data and a play request can both schedule a start for the same pending promise.
+	if (!media.waiting.length) return;
+
 	element.dispatchEvent(new Event('playing'));
 
 	for (const { resolve } of media.waiting.splice(0)) {
@@ -71,6 +75,7 @@ function interrupt(media: Media): void {
 export function fakeElements(onLoad: (element: HTMLMediaElement) => void) {
 	const real = Object.getOwnPropertyDescriptors(HTMLMediaElement.prototype);
 	const all = new WeakMap<HTMLMediaElement, Media>();
+	const metadataSent = new WeakSet<HTMLMediaElement>();
 
 	function mediaOf(element: HTMLMediaElement): Media {
 		const known = all.get(element) ?? stopped();
@@ -117,6 +122,7 @@ export function fakeElements(onLoad: (element: HTMLMediaElement) => void) {
 		const media = mediaOf(this);
 
 		interrupt(media);
+		metadataSent.delete(this);
 		Object.assign(media, stopped());
 
 		if (this.src) {
@@ -192,12 +198,18 @@ export function fakeElements(onLoad: (element: HTMLMediaElement) => void) {
 	});
 
 	return {
+		metadata(element) {
+			metadataSent.add(element);
+			element.dispatchEvent(new Event('loadedmetadata'));
+		},
 		ready(element) {
 			const media = mediaOf(element);
 
 			media.isReady = true;
 
 			for (const name of READY_EVENTS) {
+				if (name === 'loadedmetadata' && metadataSent.delete(element)) continue;
+
 				element.dispatchEvent(new Event(name));
 			}
 

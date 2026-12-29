@@ -6,6 +6,8 @@ import type { ActionOptions } from '@nomercy-entertainment/nomercy-player-core';
 import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
 
+export { openingCases, runOpening } from './opening';
+
 /** The public methods a scenario calls; both players have them. */
 export interface Playable<Item> {
 	setup: (config: { auth?: { bearerToken: string } }) => void;

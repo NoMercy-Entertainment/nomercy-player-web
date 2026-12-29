@@ -31,6 +31,7 @@ class MockPlayer extends MockPlayerBase {
   declare dispose: () => void;
   declare phase: () => string;
   declare play: (opts?: any) => Promise<void>;
+  declare playState: () => string;
   declare pause: (opts?: any) => Promise<void>;
   declare next: (opts?: any) => Promise<void>;
   declare previous: (opts?: any) => Promise<void>;
@@ -95,6 +96,44 @@ describe('kit core — no auto-advance on ended', () => {
     vi.useRealTimers();
 
     expect(nextSpy).not.toHaveBeenCalled();
+  });
+
+  it('disposal clears the playing state even without a backend pause event', async () => {
+    const player = makePlayer('dispose-playing').setup({});
+
+    await player.ready();
+    await player.play();
+    expect(player.playState()).toBe('playing');
+
+    await player.dispose();
+    expect(player.playState()).not.toBe('playing');
+  });
+
+  it.each(['item', 'next'])('%s honors a pause during its load', async (method) => {
+    const player = makePlayer('pause-opening').setup({});
+    const events: string[] = [];
+
+    await player.ready();
+    player.queue([track('a'), track('b')]);
+
+    player.on('beforePlay', () =>
+      events.push('beforePlay'));
+
+    player.on('pause', () =>
+      events.push('pause'));
+
+    const loading = vi.spyOn(player, 'load').mockImplementation(() => player.pause());
+
+    if (method === 'item') {
+      player.item('b');
+    } else {
+      await player.next();
+    }
+
+    await loading.mock.results[0]?.value;
+    expect(events).toEqual(['pause']);
+    expect(player.playState()).toBe('paused');
+    await player.dispose();
   });
 
   it('next() calls play() exactly once when load() succeeds', async () => {
