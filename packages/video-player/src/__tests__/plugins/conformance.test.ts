@@ -324,7 +324,7 @@ describePlugin(AssSubtitlesPlugin, (ctx) => {
     expect(ctx.plugin.renderer()).toBeNull();
   });
 
-  it('subtitle(null) resolves without throwing', async () => {
+  it('subtitle(null) leaves no track loaded', async () => {
     await ctx.plugin.subtitle(null);
 
     expect(ctx.plugin.subtitle()).toBeNull();
@@ -336,7 +336,7 @@ describePlugin(AssSubtitlesPlugin, (ctx) => {
     expect(Array.isArray(list)).toBe(true);
   });
 
-  it('fonts(urls) setter resolves without throwing', async () => {
+  it('fonts(urls) sets the list the getter returns', async () => {
     await ctx.plugin.fonts(['https://example.test/font.ttf']);
 
     expect(ctx.plugin.fonts()).toEqual(['https://example.test/font.ttf']);
