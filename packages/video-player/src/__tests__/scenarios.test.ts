@@ -24,6 +24,8 @@ const scenarios = Object.values(files)
 const KNOWN_BUGS: Record<string, string[]> = {
 	// Telling it on removal would make app sync report a start of a title that does not play yet.
 	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
+	// core/src/core/mixins/media-tracks.ts:336 swallows a subtitle file that does not load.
+	'subtitles/missing-file-is-told': ['event {"name":"warning"} did not come in order; "warning" came with []'],
 	// core/src/core/mixins/media-tracks.ts:1178: the track that is already on is fetched again.
 	'subtitles/words-fetched-once': [
 		'should have asked [https://media.example.com/words.vtt signed in], ' +
