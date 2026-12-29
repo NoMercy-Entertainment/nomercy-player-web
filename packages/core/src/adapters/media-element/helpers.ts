@@ -382,19 +382,46 @@ export async function primeSecondaryElement(
   el: HTMLAudioElement,
   seekMs?: number,
 ): Promise<void> {
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
     if (el.readyState >= 3) {
       resolve();
 
       return;
     }
 
-    el.addEventListener('canplay', () => resolve(), { once: true });
+    const onReady = (): void => {
+      el.removeEventListener('error', onError);
+      resolve();
+    };
+
+    const onError = (): void => {
+      el.removeEventListener('canplay', onReady);
+      reject(el.error ?? new Error('media element error'));
+    };
+
+    el.addEventListener('canplay', onReady, { once: true });
+    el.addEventListener('error', onError, { once: true });
   });
 
   if (seekMs != null && seekMs > 0) {
     el.currentTime = seekMs / 1000;
   }
+}
+
+/** Settle with `work`, or resolve on abort: a dropped media source sends no event. */
+export function untilAborted(work: Promise<void>, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    work.catch(() => {});
+
+    return Promise.resolve();
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = (): void => resolve();
+
+    signal.addEventListener('abort', onAbort, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 // ─── Capability helpers ───────────────────────────────────────────────────────

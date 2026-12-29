@@ -103,6 +103,7 @@ export abstract class MediaElementBackend<
 
   protected domHandlers: DomBridgeHandler[] = [];
   protected hlsInstance: HlsHandle | undefined;
+  private loadAbort = new AbortController();
   protected loaderRunning: BackendLoaderState = 'running';
   protected disposed: boolean = false;
 
@@ -192,6 +193,24 @@ export abstract class MediaElementBackend<
 
   pause(): void {
     this.element.pause();
+  }
+
+  /** A `load()` takes this first; it aborts when the source is dropped. */
+  protected loadSignal(): AbortSignal {
+    return this.loadAbort.signal;
+  }
+
+  protected abortLoad(): void {
+    this.loadAbort.abort();
+    this.loadAbort = new AbortController();
+  }
+
+  /** `false` when there is nothing to play: `play()` on such an element stays pending. */
+  hasSource(): boolean {
+    const element = this.element;
+
+    return this.hlsInstance !== undefined ||
+      Boolean(element.getAttribute('src') || element.currentSrc || element.srcObject || element.querySelector('source'));
   }
 
   stop(): void {

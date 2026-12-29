@@ -40,6 +40,7 @@ export {
   setMediaKeysOnElement,
   setSinkIdOnElement,
   supportsNativeHls,
+  untilAborted,
   waitForMediaElementMetadata,
 } from './helpers';
 

@@ -325,7 +325,7 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
       expect(positionCalls[0]?.position).toBe(100);
     });
 
-    it('waiting and stalled hold the position at rate 0 and playing counts again at the real rate', async () => {
+    it('waiting and stalled hold the position at a standing rate and playing counts again at the real rate', async () => {
       const mockPlayer = makePlayer('ms-pos-wait').setup({});
       const emit = (mockPlayer as MockPlayer & { emit: (eventName: string, data?: unknown) => void }).emit.bind(mockPlayer);
 
@@ -336,13 +336,13 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
 
       emit('time', { time: 30 });
       emit('waiting');
-      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 0 });
+      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 0.000001 });
 
       emit('playing');
       expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 1.5 });
 
       emit('stalled');
-      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 0 });
+      expect(positionCalls.at(-1)).toMatchObject({ position: 30, playbackRate: 0.000001 });
     });
   });
 

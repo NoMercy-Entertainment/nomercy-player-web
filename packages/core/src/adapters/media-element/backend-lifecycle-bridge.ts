@@ -42,6 +42,8 @@ export interface BackendLifecycleBridgeOptions<TPayload extends MinimalBackendEv
   onPlayEvent?: () => void;
   /** Called on every `playing` backend event (buffering resolved, media rendering). */
   onPlaying: () => void;
+  /** Called on every `waiting` and `stalled` backend event, with its name. */
+  onBuffering?: (event: 'waiting' | 'stalled') => void;
   /** Called once when the backend transitions from playing to not-playing. */
   onPause: () => void;
   /**
@@ -94,6 +96,12 @@ export function bridgeBackendPlayState<TPayload extends MinimalBackendEventPaylo
   backend.on('playing', () => {
     options.onPlaying();
   });
+
+  for (const event of ['waiting', 'stalled'] as const) {
+    backend.on(event, () => {
+      options.onBuffering?.(event);
+    });
+  }
 
   backend.on('pause', () => {
     const guardPassed = options.pauseGuard
