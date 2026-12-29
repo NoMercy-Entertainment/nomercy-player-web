@@ -61,10 +61,6 @@ async function setupSingleItem(page: import('@playwright/test').Page): Promise<v
   });
 
   await page.waitForSelector('.overlay', { timeout: 5_000 });
-
-  // Wait for capability gating to run — it fires on mediaReady / item events.
-  // A short settle is sufficient since the DOM change is synchronous after the event.
-  await page.waitForTimeout(500);
 }
 
 // ── capability gate tests ──────────────────────────────────────────────────────
@@ -76,73 +72,31 @@ test.describe('Render: capability gates — data-content-hidden attributes', () 
 
     // sample.mp4 is a bare progressive MP4 — zero subtitle tracks → subs btn hidden.
     // setContentHidden() sets both data-content-hidden="true" AND btn.hidden = true.
-    const attr = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="subtitles"]');
-
-      return btn?.getAttribute('data-content-hidden') ?? null;
-    });
-
-    // The button may not be in the DOM at all if the fixture doesn't enable it.
-    // Check for existence first; if absent skip gracefully.
-    const exists = await page.evaluate(() => document.querySelector('[id="subtitles"]') !== null);
-
-    expect(exists).toBe(true);
-
-    expect(attr).toBe('true');
+    await expect(page.locator('[id="subtitles"]')).toHaveAttribute('data-content-hidden', 'true');
   });
 
   test('subs button is hidden (HTML hidden attr) when no subtitle tracks', async ({ page }) => {
     await loadFixture(page);
     await setupSingleItem(page);
 
-    const exists = await page.evaluate(() => document.querySelector('[id="subtitles"]') !== null);
-
-    expect(exists).toBe(true);
-
     // btn.hidden = true sets the HTML hidden attribute.
-    const isHidden = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="subtitles"]');
-
-      return btn?.hidden ?? false;
-    });
-
-    expect(isHidden).toBe(true);
+    await expect(page.locator('[id="subtitles"]')).toHaveAttribute('hidden', '');
   });
 
   test('audio button has data-content-hidden="true" when ≤1 audio track', async ({ page }) => {
     await loadFixture(page);
     await setupSingleItem(page);
 
-    const exists = await page.evaluate(() => document.querySelector('[id="audio"]') !== null);
-
-    expect(exists).toBe(true);
-
     // sample.mp4 has exactly one audio track → audioBtn is content-hidden.
-    const attr = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="audio"]');
-
-      return btn?.getAttribute('data-content-hidden') ?? null;
-    });
-
-    expect(attr).toBe('true');
+    await expect(page.locator('[id="audio"]')).toHaveAttribute('data-content-hidden', 'true');
   });
 
   test('quality button has data-content-hidden="true" when <2 quality levels', async ({ page }) => {
     await loadFixture(page);
     await setupSingleItem(page);
 
-    const exists = await page.evaluate(() => document.querySelector('[id="quality"]') !== null);
-
-    expect(exists).toBe(true);
-
     // sample.mp4 is a single-quality progressive MP4 → qualityBtn is content-hidden.
-    const attr = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="quality"]');
-
-      return btn?.getAttribute('data-content-hidden') ?? null;
-    });
-
-    expect(attr).toBe('true');
+    await expect(page.locator('[id="quality"]')).toHaveAttribute('data-content-hidden', 'true');
   });
 });
 
@@ -154,19 +108,8 @@ test.describe('Render: transport gates — disabled attributes', () => {
     await setupSingleItem(page);
 
     // A single-item queue: idx=0, len=1 → onFirst=true → prev is disabled.
-    const disabled = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="previous"]');
-
-      return btn?.hasAttribute('disabled') ?? false;
-    });
-    const ariaDisabled = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="previous"]');
-
-      return btn?.getAttribute('aria-disabled') ?? null;
-    });
-
-    expect(disabled).toBe(true);
-    expect(ariaDisabled).toBe('true');
+    await expect(page.locator('[id="previous"]')).toHaveAttribute('disabled', 'true');
+    await expect(page.locator('[id="previous"]')).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('next button has disabled + aria-disabled when queue has one item', async ({ page }) => {
@@ -174,19 +117,8 @@ test.describe('Render: transport gates — disabled attributes', () => {
     await setupSingleItem(page);
 
     // Single item: idx=0, len=1 → onLast=true → next is disabled.
-    const disabled = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="next"]');
-
-      return btn?.hasAttribute('disabled') ?? false;
-    });
-    const ariaDisabled = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="next"]');
-
-      return btn?.getAttribute('aria-disabled') ?? null;
-    });
-
-    expect(disabled).toBe(true);
-    expect(ariaDisabled).toBe('true');
+    await expect(page.locator('[id="next"]')).toHaveAttribute('disabled', 'true');
+    await expect(page.locator('[id="next"]')).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('rewind button has disabled + aria-disabled at t=0', async ({ page }) => {
@@ -206,23 +138,9 @@ test.describe('Render: transport gates — disabled attributes', () => {
 
     await page.waitForSelector('.overlay', { timeout: 5_000 });
 
-    // Give capability refresh time to run.
-    await page.waitForTimeout(500);
-
     // setDisabled(rewindBtn, t <= 0) → disabled at t=0.
-    const disabled = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="seek-back"]');
-
-      return btn?.hasAttribute('disabled') ?? false;
-    });
-    const ariaDisabled = await page.evaluate(() => {
-      const btn = document.querySelector<HTMLButtonElement>('[id="seek-back"]');
-
-      return btn?.getAttribute('aria-disabled') ?? null;
-    });
-
-    expect(disabled).toBe(true);
-    expect(ariaDisabled).toBe('true');
+    await expect(page.locator('[id="seek-back"]')).toHaveAttribute('disabled', 'true');
+    await expect(page.locator('[id="seek-back"]')).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('rewind button loses disabled after seeking past t=0', async ({ page }) => {
@@ -312,17 +230,10 @@ test.describe('Render: transport gates — disabled attributes', () => {
     });
 
     await page.waitForSelector('.overlay', { timeout: 5_000 });
-    await page.waitForTimeout(500);
 
-    // At index 0: prev is disabled, next is enabled.
-    const prevDisabled = await page.evaluate(() => {
-      return document.querySelector<HTMLButtonElement>('[id="previous"]')?.hasAttribute('disabled') ?? false;
-    });
-    const nextDisabled = await page.evaluate(() => {
-      return document.querySelector<HTMLButtonElement>('[id="next"]')?.hasAttribute('disabled') ?? false;
-    });
-
-    expect(prevDisabled).toBe(true);
-    expect(nextDisabled).toBe(false);
+    // At index 0: prev is disabled, next is enabled. The disabled prev proves
+    // the gating ran, so the enabled next is a real answer.
+    await expect(page.locator('[id="previous"]')).toHaveAttribute('disabled', 'true');
+    await expect(page.locator('[id="next"]')).not.toHaveAttribute('disabled');
   });
 });
