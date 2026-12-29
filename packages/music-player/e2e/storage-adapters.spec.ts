@@ -96,15 +96,22 @@ test.describe('storage-adapters — LocalStorageBackend', () => {
   });
 
   test('remove() deletes the key so get() returns null', async ({ page }) => {
-    await page.evaluate(async () => {
+    const stored = await page.evaluate(async () => {
       const { LocalStorageBackend } = await import(
         '/node_modules/@nomercy-entertainment/nomercy-player-core/dist/adapters/storage/index.js',
       );
       const storage = new LocalStorageBackend();
 
       storage.set('nm_e2e_test_key', 'to-be-removed');
+      const before = storage.get('nm_e2e_test_key');
+
       storage.remove('nm_e2e_test_key');
+
+      return before;
     });
+
+    // Without this, a set() that stores nothing would pass too.
+    expect(stored).toBe('to-be-removed');
 
     const value = await page.evaluate(async () => {
       const { LocalStorageBackend } = await import(
@@ -238,7 +245,7 @@ test.describe('storage-adapters — IndexedDBBackend', () => {
   });
 
   test('remove() deletes the key so get() returns null', async ({ page }) => {
-    await page.evaluate(async ({ db, store }) => {
+    const stored = await page.evaluate(async ({ db, store }) => {
       const { IndexedDBBackend } = await import(
         '/node_modules/@nomercy-entertainment/nomercy-player-core/dist/adapters/storage/index.js',
       );
@@ -248,11 +255,17 @@ test.describe('storage-adapters — IndexedDBBackend', () => {
       });
 
       await storage.set('tmp_key', 'to-be-removed');
+      const before = await storage.get('tmp_key');
+
       await storage.remove('tmp_key');
+
+      return before;
     }, {
       db: DB_NAME,
       store: STORE_NAME,
     });
+
+    expect(stored).toBe('to-be-removed');
 
     const value = await page.evaluate(async ({ db, store }) => {
       const { IndexedDBBackend } = await import(

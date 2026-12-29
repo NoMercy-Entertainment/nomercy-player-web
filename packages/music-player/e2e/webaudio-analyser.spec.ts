@@ -61,7 +61,7 @@ test.describe('webaudio-analyser (WebAudioBackend + AudioGraphPlugin)', () => {
   });
 
   test('AudioContext.state transitions to running on play()', async ({ page }) => {
-    const finalState = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       const player = (window as any).playerWA;
       const backend = player.backend();
 
@@ -73,14 +73,10 @@ test.describe('webaudio-analyser (WebAudioBackend + AudioGraphPlugin)', () => {
       });
 
       await backend.play();
-
-      // AudioContext.resume() is async — give it a tick.
-      await new Promise<void>((r) => setTimeout(r, 100));
-
-      return player.audioContext()?.state ?? 'unavailable';
     });
 
-    expect(finalState).toBe('running');
+    // AudioContext.resume() is async.
+    await expect.poll(() => page.evaluate(() => (window as any).playerWA.audioContext()?.state)).toBe('running');
   });
 
   test('getByteFrequencyData returns non-zero bins during playback of 440 Hz tone', async ({ page }) => {
