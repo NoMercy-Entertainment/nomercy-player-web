@@ -100,8 +100,10 @@ export class CastSenderPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     meta.title = item.title ?? '';
 
     if (isEpisode) {
+      // The series name is the second line too: a receiver that reads no TV show fields still shows it.
       if (item.show !== undefined) {
         meta.seriesTitle = item.show;
+        meta.subtitle = item.show;
       }
 
       if (item.season !== undefined) {
@@ -111,8 +113,6 @@ export class CastSenderPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
       if (item.episode !== undefined) {
         meta.episode = Number(item.episode);
       }
-    } else if (item.show) {
-      meta.subtitle = item.show;
     }
 
     // Same order the rest of the kit reads cover art in: `image` is the

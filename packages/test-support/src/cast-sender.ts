@@ -34,7 +34,13 @@ export interface FakeLoad {
   credentialsType?: string;
 }
 
-type ContextListener = (event: { castState?: string; sessionState?: string }) => void;
+interface ContextEvent {
+  castState?: string;
+  sessionState?: string;
+  errorCode?: string;
+}
+
+type ContextListener = (event: ContextEvent) => void;
 type RemoteListener = (event: { value: unknown }) => void;
 type MessageListener = (namespace: string, message: unknown) => void;
 
@@ -83,7 +89,7 @@ export class FakeCastSession {
   setVolume(level: number): Promise<void> {
     this.sdk.volumes.push(level);
 
-    return Promise.resolve();
+    return this.sdk.answer(this.sdk.volumeAnswer, [], this.sdk.volumeError, () => {});
   }
 
   loadMedia(request: FakeLoad): Promise<void> {
@@ -142,6 +148,8 @@ export class FakeCastSender {
   loadAnswer: FakeAnswer = 'now';
   sessionError: unknown = 'cancel';
   loadError: unknown = 'load_media_failed';
+  volumeAnswer: FakeAnswer = 'now';
+  volumeError: unknown = 'invalid_parameter';
   /** The sender's network is gone: messages fail. */
   offline = false;
 
@@ -211,11 +219,17 @@ export class FakeCastSender {
   }
 
   /** The session ends without the sender asking; the SDK clears the remote player first. */
-  endSession(): void {
+  endSession(errorCode?: string): void {
     this.session = null;
     Object.assign(this.remote, EMPTY_REMOTE);
     this.change('isConnectedChanged');
-    this.context('sessionstatechanged', { sessionState: 'SESSION_ENDED' });
+
+    this.context('sessionstatechanged', errorCode === undefined
+      ? { sessionState: 'SESSION_ENDED' }
+      : {
+          sessionState: 'SESSION_ENDED',
+          errorCode,
+        });
   }
 
   /** The receiver changes something; `change` delivers it (call it again for a duplicate). */
@@ -224,7 +238,7 @@ export class FakeCastSender {
     this.change(event);
   }
 
-  context(event: string, data: { castState?: string; sessionState?: string }): void {
+  context(event: string, data: ContextEvent): void {
     for (const entry of [...this.contextListeners]) {
       if (entry.event === event) {
         entry.listener(data);

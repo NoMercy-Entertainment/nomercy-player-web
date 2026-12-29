@@ -14,6 +14,30 @@ export interface ErrorMessage {
   code?: number;
 }
 
+/** The sign-in data a sender carries for the app. The receiver hands it on and never logs or stores it. */
+export interface CastCredentials {
+  credentials: string;
+  credentialsType?: string;
+}
+
+/** The sign-in data in a load or a `credentials` message, or `null` when it carries none. */
+export function parseCredentials(data: unknown): CastCredentials | null {
+  if (typeof data !== 'object' || data === null)
+    return null;
+
+  const { credentials, credentialsType } = data as { credentials?: unknown; credentialsType?: unknown };
+
+  if (typeof credentials !== 'string')
+    return null;
+
+  return typeof credentialsType === 'string'
+    ? {
+        credentials,
+        credentialsType,
+      }
+    : { credentials };
+}
+
 /** Returns the requested screen state, or `null` when the data is not a screen message. */
 export function parseScreenMessage(data: unknown): boolean | null {
   if (typeof data !== 'object' || data === null)

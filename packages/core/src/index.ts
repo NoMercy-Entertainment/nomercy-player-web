@@ -464,7 +464,12 @@ export type {
   CanvasRenderFn,
 } from './plugins/canvas';
 
-export { castSenderPlugin, CastSenderPlugin } from './plugins/cast-sender';
+export {
+  CastError,
+  CastErrorCodes,
+  castSenderPlugin,
+  CastSenderPlugin,
+} from './plugins/cast-sender';
 
 export type {
   CastMediaInfo,
