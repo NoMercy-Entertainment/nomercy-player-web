@@ -101,7 +101,8 @@ export interface SourceOffer {
 
 /** Why the best existing version does not play as it should. */
 export interface SourceRequestReason {
-  part: Part;
+  /** Left out when nothing proves which part it was. */
+  part?: Part;
   reason: ReasonCode;
   property?: string;
 }

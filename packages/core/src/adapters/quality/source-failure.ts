@@ -23,15 +23,15 @@ export type SourceFailure = (
   Exclude<MeasuredResult, { reason: 'measured_smooth' | 'measured_dropped_frames' }> |
   { reason: 'container_codec_pair_unsupported'; atSeconds: number }
 ) & {
-  /** The part the engine named; without it the usual suspect of the reason. */
+  /** The part the engine named. A decoder that stopped has no other proof of the part. */
   part?: Part;
 };
 
 interface FailureParts {
   /** The parts that can cause this failure, in the order they are looked at. */
   suspects: ReadonlyArray<Part>;
-  /** The part that is named when none of them is in doubt. */
-  usual: Part;
+  /** The part the measurement itself points at; left out when it points at none. */
+  usual: Part | undefined;
 }
 
 const PICTURE_PARTS = ['container', 'video_decoder', 'screen'] as const satisfies Part[];
@@ -39,7 +39,7 @@ const PICTURE_PARTS = ['container', 'video_decoder', 'screen'] as const satisfie
 const PARTS_BEHIND = {
   measured_decode_error: {
     suspects: [...PICTURE_PARTS, 'sound_decoder'],
-    usual: 'video_decoder',
+    usual: undefined,
   },
   measured_black_picture: {
     suspects: PICTURE_PARTS,
@@ -147,19 +147,57 @@ export function failureRefusal(
   source: SourceFacts,
   verdicts: Verdicts,
 ): Pick<SourceRefused, 'part' | 'verdict'> {
-  const { suspects, usual } = PARTS_BEHIND[failure.reason];
-  const inDoubt = suspects.find((part) => verdicts[part]?.answer === 'not_known');
-  const isOnlySound = usual === 'video_decoder' && !source.video;
-  const part = failure.part ?? inDoubt ?? (isOnlySound
-    ? 'sound_decoder'
-    : usual);
+  const { suspects } = PARTS_BEHIND[failure.reason];
+  const part = failure.part ?? measuredSuspect(failure.reason, source, verdicts);
 
   const asked = failure.part
     ? [failure.part]
     : suspects;
 
-  return explanationOf(verdicts, asked) ?? {
-    part,
-    verdict: verdictOf(failure, part, source),
+  return explanationOf(verdicts, asked) ?? (part
+    ? {
+        part,
+        verdict: verdictOf(failure, part, source),
+      }
+    : { verdict: unnamedVerdict(failure, source) });
+}
+
+/** The part a measurement points at when the engine named none. */
+function measuredSuspect(
+  reason: SourceFailure['reason'],
+  { video }: SourceFacts,
+  verdicts: Verdicts,
+): Part | undefined {
+  const { suspects, usual } = PARTS_BEHIND[reason];
+
+  if (usual === undefined)
+    return undefined;
+
+  const inDoubt = suspects.find((part) => verdicts[part]?.answer === 'not_known');
+  const isOnlySound = usual === 'video_decoder' && !video;
+
+  return inDoubt ?? (isOnlySound
+    ? 'sound_decoder'
+    : usual);
+}
+
+/** A decoder stopped and nobody says which: the source as a whole, with no part blamed. */
+function unnamedVerdict(
+  { atSeconds }: SourceFailure,
+  { container, video, sound }: SourceFacts,
+): Verdict {
+  return {
+    answer: 'no',
+    scope: 'combination',
+    reason: 'measured_decode_error',
+    values: {
+      container,
+      picture: video?.codec ?? null,
+      sound: sound[0]?.codec ?? null,
+    },
+    proof: {
+      kind: 'measured',
+      atSeconds,
+    },
   };
 }

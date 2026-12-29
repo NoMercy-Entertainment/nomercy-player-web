@@ -581,12 +581,13 @@ describe('a source that does not come out as it should', () => {
     expect([refusals, failures, created.length]).toMatchObject([
       [{
         id: '0',
-        part: 'video_decoder',
         verdict: { reason: 'measured_decode_error' },
       }],
       ['measured_decode_error'],
       0,
     ]);
+
+    expect(refusals.map((refusal) => refusal.part)).toEqual([undefined]);
   });
 
   it('blames no source when the network brings no data', async () => {
@@ -1007,7 +1008,7 @@ describe('a failure after the first load reaches the app one time, with its reas
   it.each([
     ['Failed to send audio packet for decoding', ['sound_decoder']],
     ['Failed to send video packet for decoding', ['video_decoder']],
-    ['the browser says so', []],
+    ['the browser says so', [undefined]],
   ])('MediaError 3 ends a file that keeps breaking, and names only what "%s" names', async (message, parts) => {
     await open(FILE);
     await failElement(3, message);

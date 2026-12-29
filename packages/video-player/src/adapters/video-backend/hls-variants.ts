@@ -312,7 +312,7 @@ export class HlsVariants {
     });
 
     // A verdict that was there already is asked again next time, so it is not remembered.
-    if (failure.reason !== 'container_codec_pair_unsupported' &&
+    if (refusal.part && failure.reason !== 'container_codec_pair_unsupported' &&
       refusal.verdict.reason === failure.reason) {
       void this._host.memory.add(source, failure, measuredPartOf(refusal.part));
     }
