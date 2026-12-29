@@ -111,6 +111,7 @@ test.describe('PiP — real browser API', () => {
 
     await expect.poll(() => page.evaluate(() =>
       document.pictureInPictureElement === (window as any).player.videoElement)).toBe(supported);
+
     expect(await page.evaluate(() => (window as any).player.pip())).toBe(supported
       ? 'on'
       : 'off');
