@@ -49,7 +49,7 @@ export interface VideoTrackMethods {
 export interface VideoTrackCommands {
   /** Select the next subtitle track, through off. */
   cycleSubtitles: () => void;
-  /** Who chose the subtitle track. */
+  /** Web says whether a subtitle shows; native says who chose the track. */
   subtitleState: () => SubtitleState;
   /** Put the files of another version of the film in place of the old ones. */
   replaceSidecarTracks: (input: SidecarTracksInput) => Promise<void>;
