@@ -29,6 +29,8 @@ const REASON_OF_CODE = new Map<string, ReasonCode>([
   ['core:media/missing-url', 'source_missing'],
   ['core:stream/media-absent', 'source_missing'],
   ['core:stream/server-error', 'server_error'],
+  // Before the `core:network/` rule: a server that says "not now" was reached.
+  ['core:network/rate-limited', 'server_busy'],
 ]);
 
 /** `MediaError.code`. Code 4 is left out: a browser gives it for a missing file too. */
@@ -49,6 +51,8 @@ export function reasonOfStatus(status: number): ReasonCode {
     case 404:
     case 410:
       return 'source_missing';
+    case 429:
+      return 'server_busy';
     default:
       return status >= 500
         ? 'server_error'
@@ -69,8 +73,10 @@ export function reasonOfError(
   if (typeof httpStatus === 'number')
     return reasonOfStatus(httpStatus);
 
-  if (code.startsWith('core:network/'))
+  const known = REASON_OF_CODE.get(code);
+
+  if (known === undefined && code.startsWith('core:network/'))
     return 'network_unreachable';
 
-  return REASON_OF_CODE.get(code) ?? REASON_OF_MEDIA_ERROR.get(mediaErrorCode);
+  return known ?? REASON_OF_MEDIA_ERROR.get(mediaErrorCode);
 }
