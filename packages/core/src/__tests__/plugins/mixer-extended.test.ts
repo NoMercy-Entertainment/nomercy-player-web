@@ -212,7 +212,7 @@ describe('MixerPlugin extended', () => {
       const setTargetSpy = vi.spyOn(gainNode.gain, 'setTargetAtTime');
 
       mixer.gain(6);
-      expect(setTargetSpy).toHaveBeenCalled();
+      expect(setTargetSpy.mock.calls[0]?.[0]).toBeCloseTo(1.995, 3);
       void ctx;
     });
 
@@ -255,7 +255,7 @@ describe('MixerPlugin extended', () => {
       const setTargetSpy = vi.spyOn(pannerNode.pan, 'setTargetAtTime');
 
       mixer.pan(0.5);
-      expect(setTargetSpy).toHaveBeenCalled();
+      expect(setTargetSpy.mock.calls[0]?.[0]).toBe(0.5);
     });
   });
 
@@ -294,8 +294,14 @@ describe('MixerPlugin extended', () => {
       const mockPlayer = makePlayer('mx-14');
       const { mixer, graph } = makeInstrumentedMixer(mockPlayer);
 
+      const nodes = [(mixer as any).gainNode, (mixer as any).pannerNode];
+
       mixer.dispose();
-      expect(graph.removeEffect).toHaveBeenCalledTimes(2);
+
+      const removed = vi.mocked(graph.removeEffect).mock.calls.map((call) => call[0]);
+
+      expect(removed).toHaveLength(2);
+      expect(removed).toEqual(expect.arrayContaining(nodes));
     });
 
     it('clears gainNode and pannerNode references', () => {

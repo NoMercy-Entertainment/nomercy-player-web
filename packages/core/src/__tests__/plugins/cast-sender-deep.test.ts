@@ -754,7 +754,14 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       // Allow the forwardCurrent() async call after connect to settle.
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-      expect(fakeSdk.session.loadMedia).toHaveBeenCalled();
+      expect(fakeSdk.session.loadMedia.mock.calls[0]?.[0]).toMatchObject({
+        mediaInfo: {
+          contentId: 'https://example.com/track.mp3',
+          contentType: 'application/octet-stream',
+          metadata: { title: 'My Track' },
+          streamType: 'BUFFERED',
+        },
+      });
     });
 
     it('carries the item backdrop and themeColor in customData on load', async () => {

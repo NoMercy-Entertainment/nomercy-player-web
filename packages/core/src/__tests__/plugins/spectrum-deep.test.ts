@@ -279,11 +279,16 @@ describe('SpectrumPlugin — deep behavioral coverage', () => {
     });
 
     it('provider errors are swallowed — tick continues', () => {
-      const { plugin, tickFn } = wirePlugin();
+      const { plugin, player, tickFn } = wirePlugin();
+      const frames: Array<{ frame: VisualizationFrame }> = [];
 
+      player.on('plugin:spectrum:frame' as never, (data: { frame: VisualizationFrame }) =>
+        frames.push(data));
       plugin.registerBeatProvider(() => { throw new Error('beat fail'); });
+      plugin.registerBeatProvider(() => ({ beat: true }));
+      tickFn(16, 1);
 
-      expect(() => tickFn(16, 1)).not.toThrow();
+      expect(frames.map((data) => data.frame.beat)).toEqual([true]);
     });
 
     it('first truthy beat wins when multiple providers exist', () => {
