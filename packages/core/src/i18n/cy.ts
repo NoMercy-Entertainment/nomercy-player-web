@@ -149,7 +149,7 @@ export const cyTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Newidiodd y ffeil. Rydym yn gofyn eto.',
   'core.reason.stopped_by_user': 'Wedi stopio.',
   'core.reason.engine_failed': 'Ni allai\'r chwaraewr ddechrau.',
-  'core.reason.unexplained_error': 'Stopiodd y chwarae, ac ni ddywedodd y ddyfais pam.',
+  'core.reason.unexplained_error': 'Rhoddodd y chwaraewr y gorau iddo, ac ni ddywedodd y ddyfais pam.',
   'core.reason.nothing_left': 'Dim fersiwn o hyn yn chwarae yma: {reason}.',
 };
 

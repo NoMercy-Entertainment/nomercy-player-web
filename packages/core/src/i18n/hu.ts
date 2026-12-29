@@ -149,7 +149,7 @@ export const huTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'A fájl megváltozott. Újra kérjük.',
   'core.reason.stopped_by_user': 'Leállítva.',
   'core.reason.engine_failed': 'A lejátszó nem tudott elindulni.',
-  'core.reason.unexplained_error': 'A lejátszás leállt, és az eszköz nem mondta meg, miért.',
+  'core.reason.unexplained_error': 'A lejátszó feladta, és az eszköz nem mondta meg, miért.',
   'core.reason.nothing_left': 'Ennek egyik verziója sem játszható itt: {reason}.',
 };
 

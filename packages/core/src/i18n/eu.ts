@@ -149,7 +149,7 @@ export const euTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fitxategia aldatu da. Berriro galdetuko dugu.',
   'core.reason.stopped_by_user': 'Geldituta.',
   'core.reason.engine_failed': 'Erreproduzitzaileak ezin izan du hasi.',
-  'core.reason.unexplained_error': 'Erreprodukzioa gelditu da, eta gailuak ez du zergatia esan.',
+  'core.reason.unexplained_error': 'Erreproduzitzaileak etsi egin du, eta gailuak ez du zergatia esan.',
   'core.reason.nothing_left': 'Hemen ez da bertsio hau erreproduzitzen: {reason}.',
 };
 

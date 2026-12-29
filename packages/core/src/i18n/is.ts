@@ -138,7 +138,7 @@ export const isTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Skráin breyttist. Við spyrjum aftur.',
   'core.reason.stopped_by_user': 'Stöðvað.',
   'core.reason.engine_failed': 'Spilarinn gat ekki ræst.',
-  'core.reason.unexplained_error': 'Spilunin stöðvaðist, og tækið sagði ekki af hverju.',
+  'core.reason.unexplained_error': 'Spilarinn gafst upp á þessu, og tækið sagði ekki af hverju.',
   'core.reason.nothing_left': 'Engin útgáfa af þessu spilast hér: {reason}.',
 };
 

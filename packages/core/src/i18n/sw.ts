@@ -149,7 +149,7 @@ export const swTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Faili imebadilika. Tunauliza tena.',
   'core.reason.stopped_by_user': 'Imesimamishwa.',
   'core.reason.engine_failed': 'Kicheza hakikuweza kuanza.',
-  'core.reason.unexplained_error': 'Kilisimama, na kifaa hakikusema kwa nini.',
+  'core.reason.unexplained_error': 'Kichezaji kiliiacha, na kifaa hakikusema kwa nini.',
   'core.reason.nothing_left': 'Hakuna toleo la hii linalocheza hapa: {reason}.',
 };
 

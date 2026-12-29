@@ -149,7 +149,7 @@ export const etTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fail on muutunud. Küsime uuesti.',
   'core.reason.stopped_by_user': 'Peatatud.',
   'core.reason.engine_failed': 'Esitajat ei õnnestunud käivitada.',
-  'core.reason.unexplained_error': 'Esitus peatus ja seade ei öelnud, miks.',
+  'core.reason.unexplained_error': 'Pleier loobus sellest ja seade ei öelnud, miks.',
   'core.reason.nothing_left': 'Siin ei esitata ühtegi selle versiooni: {reason}.',
 };
 

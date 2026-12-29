@@ -149,7 +149,7 @@ export const roTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fișierul s-a schimbat. Întrebăm din nou.',
   'core.reason.stopped_by_user': 'Oprit.',
   'core.reason.engine_failed': 'Playerul nu a putut porni.',
-  'core.reason.unexplained_error': 'S-a oprit, iar dispozitivul nu a spus de ce.',
+  'core.reason.unexplained_error': 'Playerul a renunțat, iar dispozitivul nu a spus de ce.',
   'core.reason.nothing_left': 'Nicio versiune a acestuia nu se redă aici: {reason}.',
 };
 

@@ -149,7 +149,7 @@ export const daTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Filen er ændret. Vi spørger igen.',
   'core.reason.stopped_by_user': 'Stoppet.',
   'core.reason.engine_failed': 'Afspilleren kunne ikke starte.',
-  'core.reason.unexplained_error': 'Det stoppede, og enheden sagde ikke hvorfor.',
+  'core.reason.unexplained_error': 'Afspilleren opgav det, og enheden sagde ikke hvorfor.',
   'core.reason.nothing_left': 'Ingen version af dette afspilles her: {reason}.',
 };
 

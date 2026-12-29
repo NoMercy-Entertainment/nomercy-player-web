@@ -149,7 +149,7 @@ export const sqTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Skedari ndryshoi. Pyesim përsëri.',
   'core.reason.stopped_by_user': 'U ndal.',
   'core.reason.engine_failed': 'Luajtësi nuk mundi të nisej.',
-  'core.reason.unexplained_error': 'U ndal, dhe pajisja nuk tha pse.',
+  'core.reason.unexplained_error': 'Luajtësi hoqi dorë prej tij, dhe pajisja nuk tha pse.',
   'core.reason.nothing_left': 'Asnjë version i kësaj nuk luhet këtu: {reason}.',
 };
 

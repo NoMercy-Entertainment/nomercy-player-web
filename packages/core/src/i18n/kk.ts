@@ -138,7 +138,7 @@ export const kkTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файл өзгерді. Қайта сұраймыз.',
   'core.reason.stopped_by_user': 'Тоқтатылды.',
   'core.reason.engine_failed': 'Ойнатқыш іске қосыла алмады.',
-  'core.reason.unexplained_error': 'Ойнату тоқтады, ал құрылғы себебін айтпады.',
+  'core.reason.unexplained_error': 'Ойнатқыш одан бас тартты, ал құрылғы себебін айтпады.',
   'core.reason.nothing_left': 'Бұл мазмұнның ешбір нұсқасы осында ойнамайды: {reason}.',
 };
 

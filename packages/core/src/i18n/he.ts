@@ -149,7 +149,7 @@ export const heTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'הקובץ השתנה. אנחנו שואלים שוב.',
   'core.reason.stopped_by_user': 'נעצר.',
   'core.reason.engine_failed': 'הנגן לא הצליח להתחיל.',
-  'core.reason.unexplained_error': 'ההשמעה נעצרה, והמכשיר לא אמר למה.',
+  'core.reason.unexplained_error': 'הנגן ויתר על זה, והמכשיר לא אמר למה.',
   'core.reason.nothing_left': 'אף גרסה של זה לא מתנגנת כאן: {reason}.',
 };
 

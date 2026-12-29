@@ -138,7 +138,7 @@ export const mnTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файл өөрчлөгдсөн байна. Бид дахин асууна.',
   'core.reason.stopped_by_user': 'Зогсоосон.',
   'core.reason.engine_failed': 'Тоглуулагч эхэлж чадсангүй.',
-  'core.reason.unexplained_error': 'Тоглуулга зогссон, харин төхөөрөмж шалтгааныг хэлээгүй.',
+  'core.reason.unexplained_error': 'Тоглуулагч үүнээс татгалзсан, харин төхөөрөмж шалтгааныг хэлээгүй.',
   'core.reason.nothing_left': 'Энэ контентын ямар ч хувилбар энд тоглохгүй байна: {reason}.',
 };
 

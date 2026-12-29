@@ -149,7 +149,7 @@ export const fiTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Tiedosto on muuttunut. Kysymme uudelleen.',
   'core.reason.stopped_by_user': 'Pysäytetty.',
   'core.reason.engine_failed': 'Soitin ei voinut käynnistyä.',
-  'core.reason.unexplained_error': 'Toisto pysähtyi, eikä laite kertonut syytä.',
+  'core.reason.unexplained_error': 'Soitin luopui siitä, eikä laite kertonut syytä.',
   'core.reason.nothing_left': 'Mikään tämän versio ei toistu täällä: {reason}.',
 };
 

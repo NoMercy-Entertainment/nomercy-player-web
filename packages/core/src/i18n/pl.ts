@@ -149,7 +149,7 @@ export const plTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Plik się zmienił. Pytamy ponownie.',
   'core.reason.stopped_by_user': 'Zatrzymano.',
   'core.reason.engine_failed': 'Odtwarzacz nie mógł się uruchomić.',
-  'core.reason.unexplained_error': 'Zatrzymało się, a urządzenie nie powiedziało dlaczego.',
+  'core.reason.unexplained_error': 'Odtwarzacz z tego zrezygnował, a urządzenie nie powiedziało dlaczego.',
   'core.reason.nothing_left': 'Żadna wersja tego tutaj nie zagra: {reason}.',
 };
 

@@ -149,7 +149,7 @@ export const ptBrTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'O arquivo mudou. Estamos pedindo de novo.',
   'core.reason.stopped_by_user': 'Parado.',
   'core.reason.engine_failed': 'O player não conseguiu iniciar.',
-  'core.reason.unexplained_error': 'Parou, e o dispositivo não disse por quê.',
+  'core.reason.unexplained_error': 'O player desistiu, e o dispositivo não disse por quê.',
   'core.reason.nothing_left': 'Nenhuma versão disto reproduz aqui: {reason}.',
 };
 

@@ -148,7 +148,7 @@ export const yoTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Faili náà ti yí padà. A óò tún béèrè.',
   'core.reason.stopped_by_user': 'Dúró.',
   'core.reason.engine_failed': 'Ẹ̀rọ ìṣiṣẹ́ kò lè bẹ̀rẹ̀.',
-  'core.reason.unexplained_error': 'Ó dúró, ẹrọ kò sì sọ ìdí rẹ̀.',
+  'core.reason.unexplained_error': 'Ẹ̀rọ ìṣeré fi sílẹ̀, ẹrọ kò sì sọ ìdí rẹ̀.',
   'core.reason.nothing_left': 'Kò sí ẹ̀dà kankan ti eléyìí tí ó ń ṣiṣẹ́ níbí: {reason}.',
 };
 

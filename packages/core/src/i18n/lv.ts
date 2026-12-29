@@ -138,7 +138,7 @@ export const lvTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fails ir mainījies. Mēs jautājam vēlreiz.',
   'core.reason.stopped_by_user': 'Apturēts.',
   'core.reason.engine_failed': 'Atskaņotājs nevarēja sākt darbu.',
-  'core.reason.unexplained_error': 'Atskaņošana apstājās, un ierīce nepateica, kāpēc.',
+  'core.reason.unexplained_error': 'Atskaņotājs no tā atteicās, un ierīce nepateica, kāpēc.',
   'core.reason.nothing_left': 'Nevienu šī satura versiju šeit nevar atskaņot: {reason}.',
 };
 

@@ -138,7 +138,7 @@ export const ltTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Failas pasikeitė. Klausiame dar kartą.',
   'core.reason.stopped_by_user': 'Sustabdyta.',
   'core.reason.engine_failed': 'Grotuvas negalėjo paleisti.',
-  'core.reason.unexplained_error': 'Atkūrimas sustojo, o įrenginys nepasakė kodėl.',
+  'core.reason.unexplained_error': 'Leistuvas to atsisakė, o įrenginys nepasakė kodėl.',
   'core.reason.nothing_left': 'Joks šio turinio variantas čia neatkuriamas: {reason}.',
 };
 

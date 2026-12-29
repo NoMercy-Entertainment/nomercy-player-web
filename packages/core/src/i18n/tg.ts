@@ -149,7 +149,7 @@ export const tgTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файл тағйир ёфт. Дубора мепурсем.',
   'core.reason.stopped_by_user': 'Бозистода шуд.',
   'core.reason.engine_failed': 'Плеер оғоз нашуд.',
-  'core.reason.unexplained_error': 'Бозистод, ва дастгоҳ сабабашро нагуфт.',
+  'core.reason.unexplained_error': 'Плеер аз он даст кашид, ва дастгоҳ сабабашро нагуфт.',
   'core.reason.nothing_left': 'Ҳеҷ версияи ин дар ин ҷо пахш намешавад: {reason}.',
 };
 

@@ -149,7 +149,7 @@ export const taTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'கோப்பு மாறிவிட்டது. மீண்டும் கேட்கிறோம்.',
   'core.reason.stopped_by_user': 'நிறுத்தப்பட்டது.',
   'core.reason.engine_failed': 'பிளேயரால் தொடங்க முடியவில்லை.',
-  'core.reason.unexplained_error': 'இது நின்றுவிட்டது, ஏன் என்று சாதனம் சொல்லவில்லை.',
+  'core.reason.unexplained_error': 'இயக்கி இதைக் கைவிட்டது, ஏன் என்று சாதனம் சொல்லவில்லை.',
   'core.reason.nothing_left': 'இதன் எந்தப் பதிப்பும் இங்கே இயங்காது: {reason}.',
 };
 

@@ -149,7 +149,7 @@ export const hrTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Datoteka se promijenila. Ponovno pitamo.',
   'core.reason.stopped_by_user': 'Zaustavljeno.',
   'core.reason.engine_failed': 'Player se nije mogao pokrenuti.',
-  'core.reason.unexplained_error': 'Reprodukcija je stala, a uređaj nije rekao zašto.',
+  'core.reason.unexplained_error': 'Player je odustao od toga, a uređaj nije rekao zašto.',
   'core.reason.nothing_left': 'Nijedna verzija ovoga se ovdje ne reproducira: {reason}.',
 };
 

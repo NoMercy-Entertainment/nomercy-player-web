@@ -137,7 +137,7 @@ export const nnTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fila er endra. Vi spør på nytt.',
   'core.reason.stopped_by_user': 'Stoppa.',
   'core.reason.engine_failed': 'Spelaren kunne ikkje starte.',
-  'core.reason.unexplained_error': 'Avspelinga stoppa, og eininga sa ikkje kvifor.',
+  'core.reason.unexplained_error': 'Spelaren gav det opp, og eininga sa ikkje kvifor.',
   'core.reason.nothing_left': 'Ingen versjon av dette speler her: {reason}.',
 };
 

@@ -148,7 +148,7 @@ export const zuTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Ifayela lishintshile. Siyabuza futhi.',
   'core.reason.stopped_by_user': 'Kumisiwe.',
   'core.reason.engine_failed': 'Umdlali awukwazanga ukuqala.',
-  'core.reason.unexplained_error': 'Ukudlala kumisiwe, futhi idivayisi ayitshelanga ukuthi kungani.',
+  'core.reason.unexplained_error': 'Isidlali sikuyekile, futhi idivayisi ayitshelanga ukuthi kungani.',
   'core.reason.nothing_left': 'Akukho nguqulo yalokhu edlala lapha: {reason}.',
 };
 

@@ -148,7 +148,7 @@ export const urTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'فائل بدل گئی ہے۔ ہم دوبارہ پوچھتے ہیں۔',
   'core.reason.stopped_by_user': 'روک دیا گیا۔',
   'core.reason.engine_failed': 'پلیئر شروع نہیں ہو سکا۔',
-  'core.reason.unexplained_error': 'چلنا رک گیا، اور ڈیوائس نے وجہ نہیں بتائی۔',
+  'core.reason.unexplained_error': 'پلیئر نے اسے چھوڑ دیا، اور ڈیوائس نے وجہ نہیں بتائی۔',
   'core.reason.nothing_left': 'اس کا کوئی ورژن یہاں نہیں چلتا: {reason}۔',
 };
 

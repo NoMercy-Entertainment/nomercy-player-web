@@ -149,7 +149,7 @@ export const frTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Le fichier a changé. Nous redemandons.',
   'core.reason.stopped_by_user': 'Arrêté.',
   'core.reason.engine_failed': 'Le lecteur n\'a pas pu démarrer.',
-  'core.reason.unexplained_error': 'La lecture s\'est arrêtée, et l\'appareil n\'a pas dit pourquoi.',
+  'core.reason.unexplained_error': 'Le lecteur y a renoncé, et l\'appareil n\'a pas dit pourquoi.',
   'core.reason.nothing_left': 'Aucune version de cela ne se lit ici : {reason}.',
 };
 

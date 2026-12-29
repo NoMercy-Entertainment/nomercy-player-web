@@ -148,7 +148,7 @@ export const uzTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fayl o\'zgardi. Biz qaytadan so\'raymiz.',
   'core.reason.stopped_by_user': 'To\'xtatildi.',
   'core.reason.engine_failed': 'Pleyer ishga tushmadi.',
-  'core.reason.unexplained_error': 'Ijro to\'xtadi va qurilma sababini aytmadi.',
+  'core.reason.unexplained_error': 'Pleyer undan voz kechdi va qurilma sababini aytmadi.',
   'core.reason.nothing_left': 'Buning hech bir versiyasi bu yerda ijro etilmaydi: {reason}.',
 };
 

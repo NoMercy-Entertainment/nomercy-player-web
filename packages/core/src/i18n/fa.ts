@@ -149,7 +149,7 @@ export const faTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'فایل تغییر کرده است. دوباره می‌پرسیم.',
   'core.reason.stopped_by_user': 'متوقف شد.',
   'core.reason.engine_failed': 'پخش‌کننده نتوانست شروع شود.',
-  'core.reason.unexplained_error': 'پخش متوقف شد و دستگاه نگفت چرا.',
+  'core.reason.unexplained_error': 'پخش‌کننده از آن دست کشید و دستگاه نگفت چرا.',
   'core.reason.nothing_left': 'هیچ نسخه‌ای از این اینجا پخش نمی‌شود: {reason}.',
 };
 

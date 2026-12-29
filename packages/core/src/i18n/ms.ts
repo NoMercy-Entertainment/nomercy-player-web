@@ -138,7 +138,7 @@ export const msTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Fail telah berubah. Kami tanya lagi.',
   'core.reason.stopped_by_user': 'Dihentikan.',
   'core.reason.engine_failed': 'Pemain tidak dapat dimulakan.',
-  'core.reason.unexplained_error': 'Ia berhenti, dan peranti tidak memberitahu sebabnya.',
+  'core.reason.unexplained_error': 'Pemain berputus asa, dan peranti tidak memberitahu sebabnya.',
   'core.reason.nothing_left': 'Tiada versi kandungan ini dimainkan di sini: {reason}.',
 };
 

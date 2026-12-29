@@ -138,7 +138,7 @@ export const kmTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ឯកសារបានផ្លាស់ប្តូរ។ យើងសួរម្តងទៀត។',
   'core.reason.stopped_by_user': 'បានឈប់។',
   'core.reason.engine_failed': 'កម្មវិធីចាក់មិនអាចចាប់ផ្តើមបានទេ។',
-  'core.reason.unexplained_error': 'វាបានឈប់ ហើយឧបករណ៍មិនបានប្រាប់ថាហេតុអ្វីទេ។',
+  'core.reason.unexplained_error': 'កម្មវិធីចាក់បានបោះបង់វា ហើយឧបករណ៍មិនបានប្រាប់ថាហេតុអ្វីទេ។',
   'core.reason.nothing_left': 'គ្មានកំណែណាមួយនៃរឿងនេះចាក់នៅទីនេះបានទេ: {reason}។',
 };
 

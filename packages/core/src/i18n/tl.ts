@@ -149,7 +149,7 @@ export const tlTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Nagbago ang file. Muli kaming magtatanong.',
   'core.reason.stopped_by_user': 'Itinigil.',
   'core.reason.engine_failed': 'Hindi nakapagsimula ang player.',
-  'core.reason.unexplained_error': 'Huminto ito, at hindi sinabi ng device kung bakit.',
+  'core.reason.unexplained_error': 'Sumuko ang player dito, at hindi sinabi ng device kung bakit.',
   'core.reason.nothing_left': 'Walang bersyon nito ang nagpe-play dito: {reason}.',
 };
 

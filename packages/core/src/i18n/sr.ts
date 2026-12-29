@@ -149,7 +149,7 @@ export const srTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Фајл се променио. Питамо поново.',
   'core.reason.stopped_by_user': 'Заустављено.',
   'core.reason.engine_failed': 'Плејер није могао да се покрене.',
-  'core.reason.unexplained_error': 'Престало је, а уређај није рекао зашто.',
+  'core.reason.unexplained_error': 'Плејер је одустао од тога, а уређај није рекао зашто.',
   'core.reason.nothing_left': 'Ниједна верзија овога овде не пушта се: {reason}.',
 };
 

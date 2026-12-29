@@ -138,7 +138,7 @@ export const koTranslations: Record<string, string> = {
   'core.reason.offer_stale': '파일이 바뀌었습니다. 다시 확인합니다.',
   'core.reason.stopped_by_user': '중지됨.',
   'core.reason.engine_failed': '플레이어를 시작할 수 없었습니다.',
-  'core.reason.unexplained_error': '재생이 멈췄지만 기기가 이유를 알려 주지 않았습니다.',
+  'core.reason.unexplained_error': '플레이어가 재생을 포기했지만 기기가 이유를 알려 주지 않았습니다.',
   'core.reason.nothing_left': '이 콘텐츠의 어떤 버전도 여기서 재생되지 않습니다: {reason}.',
 };
 

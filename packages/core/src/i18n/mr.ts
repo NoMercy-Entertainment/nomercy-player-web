@@ -138,7 +138,7 @@ export const mrTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'फाइल बदलली आहे. आम्ही पुन्हा विचारतो.',
   'core.reason.stopped_by_user': 'थांबवले.',
   'core.reason.engine_failed': 'प्लेयर सुरू होऊ शकला नाही.',
-  'core.reason.unexplained_error': 'प्ले थांबले, आणि उपकरणाने कारण सांगितले नाही.',
+  'core.reason.unexplained_error': 'प्लेयरने ते सोडून दिले, आणि उपकरणाने कारण सांगितले नाही.',
   'core.reason.nothing_left': 'या सामग्रीची कोणतीही आवृत्ती येथे प्ले होत नाही: {reason}.',
 };
 

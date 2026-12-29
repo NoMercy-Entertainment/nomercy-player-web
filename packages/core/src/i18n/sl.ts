@@ -149,7 +149,7 @@ export const slTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Datoteka se je spremenila. Ponovno vprašamo.',
   'core.reason.stopped_by_user': 'Ustavljeno.',
   'core.reason.engine_failed': 'Predvajalnika ni bilo mogoče zagnati.',
-  'core.reason.unexplained_error': 'Ustavilo se je, naprava pa ni povedala zakaj.',
+  'core.reason.unexplained_error': 'Predvajalnik je od tega odstopil, naprava pa ni povedala zakaj.',
   'core.reason.nothing_left': 'Nobena različica tega tukaj ne predvaja: {reason}.',
 };
 
