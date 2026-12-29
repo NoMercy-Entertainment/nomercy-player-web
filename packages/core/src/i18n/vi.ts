@@ -148,7 +148,7 @@ export const viTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Tệp đã thay đổi. Chúng tôi sẽ hỏi lại.',
   'core.reason.stopped_by_user': 'Đã dừng.',
   'core.reason.engine_failed': 'Trình phát không thể khởi động.',
-  'core.reason.unexplained_error': 'Phát đã dừng, và thiết bị không cho biết lý do.',
+  'core.reason.unexplained_error': 'Trình phát đã bỏ cuộc, và thiết bị không cho biết lý do.',
   'core.reason.nothing_left': 'Không có phiên bản nào của nội dung này phát được ở đây: {reason}.',
 };
 

@@ -11,6 +11,7 @@ export { bridgeBackendPlayState } from './backend-lifecycle-bridge';
 export type {
   BackendLifecycleBridgeOptions,
   BackendLifecycleSource,
+  HiddenPauseHost,
 } from './backend-lifecycle-bridge';
 
 export {

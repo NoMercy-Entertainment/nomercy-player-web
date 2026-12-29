@@ -149,7 +149,7 @@ export const bnTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ফাইলটি বদলেছে। আমরা আবার জিজ্ঞাসা করছি।',
   'core.reason.stopped_by_user': 'থামানো হয়েছে।',
   'core.reason.engine_failed': 'প্লেয়ার শুরু করা যায়নি।',
-  'core.reason.unexplained_error': 'চলা থেমে গেছে, এবং ডিভাইস কারণ বলেনি।',
+  'core.reason.unexplained_error': 'প্লেয়ার এটি ছেড়ে দিয়েছে, এবং ডিভাইস কারণ বলেনি।',
   'core.reason.nothing_left': 'এর কোনো সংস্করণ এখানে চলে না: {reason}।',
 };
 

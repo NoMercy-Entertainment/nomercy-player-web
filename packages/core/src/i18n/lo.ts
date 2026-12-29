@@ -138,7 +138,7 @@ export const loTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ໄຟລ໌ມີການປ່ຽນແປງ. ພວກເຮົາຈະຖາມອີກຄັ້ງ.',
   'core.reason.stopped_by_user': 'ຢຸດແລ້ວ.',
   'core.reason.engine_failed': 'ໂປຣແກຣມຫຼິ້ນບໍ່ສາມາດເລີ່ມໄດ້.',
-  'core.reason.unexplained_error': 'ການຫຼິ້ນຢຸດລົງ ແລະ ອຸປະກອນບໍ່ໄດ້ບອກເຫດຜົນ.',
+  'core.reason.unexplained_error': 'ເຄື່ອງຫຼິ້ນໄດ້ຍົກເລີກມັນ ແລະ ອຸປະກອນບໍ່ໄດ້ບອກເຫດຜົນ.',
   'core.reason.nothing_left': 'ບໍ່ມີເວີຊັນໃດຂອງເນື້ອຫານີ້ຫຼິ້ນໄດ້ທີ່ນີ້: {reason}.',
 };
 

@@ -149,7 +149,7 @@ export const caTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'El fitxer ha canviat. Tornem a preguntar.',
   'core.reason.stopped_by_user': 'Aturat.',
   'core.reason.engine_failed': 'El reproductor no s\'ha pogut iniciar.',
-  'core.reason.unexplained_error': 'S\'ha aturat, i el dispositiu no ha dit per què.',
+  'core.reason.unexplained_error': 'El reproductor hi ha renunciat, i el dispositiu no ha dit per què.',
   'core.reason.nothing_left': 'Cap versió d\'això es reprodueix aquí: {reason}.',
 };
 

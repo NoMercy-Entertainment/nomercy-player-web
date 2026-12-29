@@ -149,7 +149,7 @@ export const gaTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Athraíodh an comhad. Iarrfaimid arís é.',
   'core.reason.stopped_by_user': 'Stoptha.',
   'core.reason.engine_failed': 'Níor thosaigh an seinnteoir.',
-  'core.reason.unexplained_error': 'Stop an seinm, agus níor inis an gléas cén fáth.',
+  'core.reason.unexplained_error': 'Thug an seinnteoir suas é, agus níor inis an gléas cén fáth.',
   'core.reason.nothing_left': 'Ní imríonn leagan ar bith de seo anseo: {reason}.',
 };
 

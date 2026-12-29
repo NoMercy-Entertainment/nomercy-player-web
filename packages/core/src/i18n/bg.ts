@@ -149,7 +149,7 @@ export const bgTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файлът се промени. Питаме отново.',
   'core.reason.stopped_by_user': 'Спряно.',
   'core.reason.engine_failed': 'Плейърът не можа да стартира.',
-  'core.reason.unexplained_error': 'Възпроизвеждането спря и устройството не каза защо.',
+  'core.reason.unexplained_error': 'Плейърът се отказа от него и устройството не каза защо.',
   'core.reason.nothing_left': 'Нито една версия на това не се възпроизвежда тук: {reason}.',
 };
 

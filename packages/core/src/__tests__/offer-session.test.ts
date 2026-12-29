@@ -171,6 +171,18 @@ describe('the walk through an offer', () => {
       .toEqual([['v:hevc', 'measured_decode_error', 312]]);
   });
 
+  it('tells a decoder that stopped without a part, and blames no picture', async () => {
+    const walk = session(offerOf([HEVC, H264]));
+
+    await walk.next();
+    walk.fail('v:hevc', 'measured_decode_error', 312);
+    await walk.next();
+
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0]).not.toHaveProperty('part');
+    expect(walk.verdicts()['v:hevc']?.video_decoder?.reason).not.toBe('measured_decode_error');
+  });
+
   it('tells no refusal for a damaged file, and still goes on', async () => {
     const walk = session(offerOf([HEVC, H264]));
 
@@ -301,10 +313,7 @@ describe('the walk through an offer', () => {
         offerId: 'offer-1',
         target: FIRST,
         startSeconds: 40,
-        because: {
-          part: expect.any(String),
-          reason: 'measured_decode_error',
-        },
+        because: { reason: 'measured_decode_error' },
       }],
     ]);
   });

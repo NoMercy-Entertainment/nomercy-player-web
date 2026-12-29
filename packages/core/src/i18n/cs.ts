@@ -149,7 +149,7 @@ export const csTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Soubor se změnil. Zeptáme se znovu.',
   'core.reason.stopped_by_user': 'Zastaveno.',
   'core.reason.engine_failed': 'Přehrávač se nepodařilo spustit.',
-  'core.reason.unexplained_error': 'Přehrávání se zastavilo a zařízení neřeklo proč.',
+  'core.reason.unexplained_error': 'Přehrávač to vzdal a zařízení neřeklo proč.',
   'core.reason.nothing_left': 'Žádná verze tohoto se tu nepřehraje: {reason}.',
 };
 

@@ -143,17 +143,19 @@ describe('failureRefusal', () => {
   });
 
   it.each([
-    ['the sound decoder is in doubt', SOURCE, { sound_decoder: NO_ANSWER }],
-    ['the source has only sound', ONLY_SOUND, {}],
-  ])('names the sound for a decoder that stopped when %s', (_name, source, verdicts) => {
-    expect(failureRefusal(STOPPED, source, verdicts)).toMatchObject({
-      part: 'sound_decoder',
-      verdict: {
-        reason: 'measured_decode_error',
-        values: {
-          codec: 'EAC3',
-          channels: 6,
-        },
+    ['a part is in doubt', SOURCE, { sound_decoder: NO_ANSWER }, 'H265'],
+    ['nothing is in doubt', SOURCE, {}, 'H265'],
+    ['the source has only sound', ONLY_SOUND, {}, null],
+  ])('names no part for a decoder that stopped when %s', (_name, source, verdicts, picture) => {
+    const refusal = failureRefusal(STOPPED, source, verdicts);
+
+    expect(refusal).not.toHaveProperty('part');
+
+    expect(refusal.verdict).toMatchObject({
+      reason: 'measured_decode_error',
+      values: {
+        picture,
+        sound: 'EAC3',
       },
     });
   });

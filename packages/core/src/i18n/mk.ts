@@ -138,7 +138,7 @@ export const mkTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Датотеката се промени. Ќе прашаме повторно.',
   'core.reason.stopped_by_user': 'Запрено.',
   'core.reason.engine_failed': 'Плеерот не можеше да се стартува.',
-  'core.reason.unexplained_error': 'Пуштањето запре, а уредот не кажа зошто.',
+  'core.reason.unexplained_error': 'Плеерот се откажа од тоа, а уредот не кажа зошто.',
   'core.reason.nothing_left': 'Ниедна верзија на ова не се пушта тука: {reason}.',
 };
 

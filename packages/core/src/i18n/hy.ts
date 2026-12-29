@@ -149,7 +149,7 @@ export const hyTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Ֆայլը փոխվել է: Նորից ենք հարցնում:',
   'core.reason.stopped_by_user': 'Կանգնեցված:',
   'core.reason.engine_failed': 'Նվագարկիչը չկարողացավ սկսվել:',
-  'core.reason.unexplained_error': 'Նվագարկումը կանգ առավ, և սարքը չասաց, թե ինչու:',
+  'core.reason.unexplained_error': 'Նվագարկիչը հրաժարվեց դրանից, և սարքը չասաց, թե ինչու:',
   'core.reason.nothing_left': 'Սրա ոչ մի տարբերակ այստեղ չի նվագարկվում: {reason}:',
 };
 

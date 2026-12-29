@@ -138,7 +138,7 @@ export const mlTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ഫയൽ മാറി. ഞങ്ങൾ വീണ്ടും ചോദിക്കുന്നു.',
   'core.reason.stopped_by_user': 'നിർത്തി.',
   'core.reason.engine_failed': 'പ്ലെയറിന് ആരംഭിക്കാൻ കഴിഞ്ഞില്ല.',
-  'core.reason.unexplained_error': 'പ്ലേ നിന്നുപോയി, ഉപകരണം കാരണം പറഞ്ഞില്ല.',
+  'core.reason.unexplained_error': 'പ്ലെയർ അത് ഉപേക്ഷിച്ചു, ഉപകരണം കാരണം പറഞ്ഞില്ല.',
   'core.reason.nothing_left': 'ഈ ഉള്ളടക്കത്തിന്റെ ഒരു പതിപ്പും ഇവിടെ പ്ലേ ചെയ്യില്ല: {reason}.',
 };
 

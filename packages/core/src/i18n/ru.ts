@@ -149,7 +149,7 @@ export const ruTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файл изменился. Запрашиваем снова.',
   'core.reason.stopped_by_user': 'Остановлено.',
   'core.reason.engine_failed': 'Проигрыватель не смог запуститься.',
-  'core.reason.unexplained_error': 'Воспроизведение остановилось, и устройство не сказало почему.',
+  'core.reason.unexplained_error': 'Плеер отказался от этого, и устройство не сказало почему.',
   'core.reason.nothing_left': 'Ни одна версия этого здесь не воспроизводится: {reason}.',
 };
 

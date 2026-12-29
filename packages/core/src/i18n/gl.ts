@@ -149,7 +149,7 @@ export const glTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'O ficheiro cambiou. Volvemos preguntar.',
   'core.reason.stopped_by_user': 'Detido.',
   'core.reason.engine_failed': 'O reprodutor non puido iniciarse.',
-  'core.reason.unexplained_error': 'Detívose a reprodución e o dispositivo non dixo por que.',
+  'core.reason.unexplained_error': 'O reprodutor desistiu e o dispositivo non dixo por que.',
   'core.reason.nothing_left': 'Ningunha versión disto se reproduce aquí: {reason}.',
 };
 

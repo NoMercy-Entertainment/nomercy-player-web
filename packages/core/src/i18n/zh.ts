@@ -148,7 +148,7 @@ export const zhTranslations: Record<string, string> = {
   'core.reason.offer_stale': '文件已更改。我们会重新请求。',
   'core.reason.stopped_by_user': '已停止。',
   'core.reason.engine_failed': '播放器无法启动。',
-  'core.reason.unexplained_error': '播放停止了，设备也没有说明原因。',
+  'core.reason.unexplained_error': '播放器放弃了播放，设备也没有说明原因。',
   'core.reason.nothing_left': '此内容没有任何版本可在此播放：{reason}。',
 };
 

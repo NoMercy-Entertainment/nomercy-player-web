@@ -137,7 +137,7 @@ export const ocTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Lo fichièr a cambiat. Lo tornam demandar.',
   'core.reason.stopped_by_user': 'Arrestat.',
   'core.reason.engine_failed': 'Lo lector a pas pogut se lançar.',
-  'core.reason.unexplained_error': 'La lectura s\'es arrestada, e l\'aparelh a pas dit perqué.',
+  'core.reason.unexplained_error': 'Lo lector a renonciat, e l\'aparelh a pas dit perqué.',
   'core.reason.nothing_left': 'Cap de version d\'aquò se jòga pas aquí: {reason}.',
 };
 

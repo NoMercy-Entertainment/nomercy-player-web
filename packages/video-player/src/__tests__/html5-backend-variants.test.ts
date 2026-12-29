@@ -52,13 +52,22 @@ interface FakeHls {
   fire: (event: string, data?: HlsEventData) => void;
 }
 
+/** hls.js says which buffer refused the data. */
 const DECODE_ERROR = {
   fatal: true,
   type: 'mediaError',
   details: 'bufferAppendError',
+  sourceBufferName: 'video',
 } as const;
 
-type HlsEventData = { level: number } | typeof DECODE_ERROR;
+interface DecodeError {
+  fatal: true;
+  type: 'mediaError';
+  details: 'bufferAppendError';
+  sourceBufferName?: 'video' | 'audio' | 'audiovideo' | undefined;
+}
+
+type HlsEventData = { level: number } | DecodeError;
 
 type HlsListener = (event: string, data?: HlsEventData) => void;
 
@@ -940,6 +949,23 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
         }],
         chosen: 1,
       });
+    });
+
+    it.each([
+      ['the sound buffer refused the data', 'audio', 'sound_decoder'],
+      ['one buffer holds both', 'audiovideo', undefined],
+      ['nothing says which buffer it was', undefined, undefined],
+    ] as const)('names only the part that is proven when %s', async (_name, sourceBufferName, part) => {
+      const failing = await playUntilDecodeError(CODECS);
+
+      failing.fire('error', {
+        ...DECODE_ERROR,
+        sourceBufferName,
+      });
+
+      await reopened(CODECS);
+
+      expect(refusals.map((refusal) => refusal.part)).toEqual([part]);
     });
 
     it('starts at the last seek of the viewer, and never says that it is at zero', async () => {

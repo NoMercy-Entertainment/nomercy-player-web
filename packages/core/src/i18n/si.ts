@@ -149,7 +149,7 @@ export const siTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ගොනුව වෙනස් විය. අපි නැවත ඉල්ලමු.',
   'core.reason.stopped_by_user': 'නතර කරන ලදී.',
   'core.reason.engine_failed': 'වාදකයට ආරම්භ කළ නොහැකි විය.',
-  'core.reason.unexplained_error': 'එය නතර වූ අතර උපාංගය ඇයි කියා කීවේ නැත.',
+  'core.reason.unexplained_error': 'ධාවකය එය අත්හැරිය අතර උපාංගය ඇයි කියා කීවේ නැත.',
   'core.reason.nothing_left': 'මෙහි මෙයින් කිසිම අනුවාදයක් වාදනය නොවේ: {reason}.',
 };
 

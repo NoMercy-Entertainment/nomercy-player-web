@@ -137,7 +137,7 @@ export const neTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'फाइल बदलिएको छ। हामी यसलाई फेरि माग्छौं।',
   'core.reason.stopped_by_user': 'रोकियो।',
   'core.reason.engine_failed': 'प्लेयर सुरु हुन सकेन।',
-  'core.reason.unexplained_error': 'चलाइ बन्द भयो, र उपकरणले कारण बताएन।',
+  'core.reason.unexplained_error': 'प्लेयरले यसलाई छोडिदियो, र उपकरणले कारण बताएन।',
   'core.reason.nothing_left': 'यसको कुनै संस्करण यहाँ चल्दैन: {reason}।',
 };
 

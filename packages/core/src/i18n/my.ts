@@ -138,7 +138,7 @@ export const myTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ဖိုင်ပြောင်းလဲသွားသည်။ ထပ်မေးပါမည်။',
   'core.reason.stopped_by_user': 'ရပ်တန့်ထားသည်။',
   'core.reason.engine_failed': 'ဖွင့်စက်ကို စတင်၍ မရခဲ့ပါ။',
-  'core.reason.unexplained_error': 'ဖွင့်ခြင်း ရပ်သွားသော်လည်း စက်က အကြောင်းမပြခဲ့ပါ။',
+  'core.reason.unexplained_error': 'ဖွင့်စက်က လက်လျှော့လိုက်သော်လည်း စက်က အကြောင်းမပြခဲ့ပါ။',
   'core.reason.nothing_left': 'ဤအကြောင်းအရာ၏ ဗားရှင်းတစ်ခုမျှ ဤနေရာတွင် မဖွင့်နိုင်ပါ: {reason}။',
 };
 

@@ -137,7 +137,7 @@ export const nbTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Filen er endret. Vi ber om den på nytt.',
   'core.reason.stopped_by_user': 'Stoppet.',
   'core.reason.engine_failed': 'Spilleren kunne ikke starte.',
-  'core.reason.unexplained_error': 'Avspillingen stoppet, og enheten sa ikke hvorfor.',
+  'core.reason.unexplained_error': 'Spilleren ga det opp, og enheten sa ikke hvorfor.',
   'core.reason.nothing_left': 'Ingen versjon av dette spiller her: {reason}.',
 };
 

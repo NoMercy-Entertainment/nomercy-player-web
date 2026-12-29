@@ -836,12 +836,13 @@ export class Html5VideoBackend
     isOffered: () => this._offered !== undefined,
     isPlayWanted: () => this._restart.isPlayWanted,
     end: (reason, part, wasPlaying) => {
-      // A refusal names one part, so without the browser's word there is none to tell.
-      if (reason === 'measured_decode_error' && (part === 'sound_decoder' || part === 'video_decoder')) {
+      if (reason === 'measured_decode_error') {
         this._failSource({
           reason,
           atSeconds: this.element.currentTime,
-          part,
+          ...(part === 'sound_decoder' || part === 'video_decoder'
+            ? { part }
+            : {}),
         });
       }
 
@@ -1906,15 +1907,15 @@ export class Html5VideoBackend
       }
 
       // A decode error while loading ends the load; an open source was looked at above.
-      const part = !this.hls && mediaErr?.code === 3
-        ? damagedPartOf(mediaErr.message ?? '')
-        : undefined;
+      if (!this.hls && mediaErr?.code === 3) {
+        const part = damagedPartOf(mediaErr.message ?? '');
 
-      if (part) {
         this._failSource({
           reason: 'measured_decode_error',
           atSeconds: this.element.currentTime,
-          part,
+          ...(part
+            ? { part }
+            : {}),
         });
       }
 
@@ -2159,6 +2160,8 @@ export class Html5VideoBackend
       type: string;
       details: string;
       error?: Error;
+      /** The buffer that refused the data. */
+      sourceBufferName?: string;
     } & NetworkFailure) => {
       if (this._recovery.takes(data)) return;
 
@@ -2197,7 +2200,7 @@ export class Html5VideoBackend
       if (data.type === Hls.ErrorTypes['NETWORK_ERROR']) {
         this._rideOutNetworkError(data);
       } else if (data.type === Hls.ErrorTypes['MEDIA_ERROR']) {
-        this._onMediaError(data.details);
+        this._onMediaError(data.details, data.sourceBufferName);
       } else {
         this._reopen(url, data.details, data.type === Hls.ErrorTypes['KEY_SYSTEM_ERROR']
           ? 'source_protected'
@@ -2360,13 +2363,13 @@ export class Html5VideoBackend
 
     const url = this.currentUrl;
     const playing = this._playingVariant();
-    const { part, verdict, hasNext } =
+    const { hasNext, ...refusal } =
       this._variants.fail(playing, this.hls?.levels ?? [], failure);
+    const { verdict } = refusal;
 
     this.emit('source:refused', {
       id: String(playing.index),
-      part,
-      verdict,
+      ...refusal,
       atSeconds: failure.atSeconds,
     });
 
@@ -2425,7 +2428,7 @@ export class Html5VideoBackend
     });
   }
 
-  private _onMediaError(details: string): void {
+  private _onMediaError(details: string, buffer?: string): void {
     const isSecond = this._mediaRecoveryStartMs > 0 &&
       Date.now() - this._mediaRecoveryStartMs < REPEATED_ERROR_MS;
     const isPairRefused = details === 'bufferIncompatibleCodecsError';
@@ -2443,11 +2446,18 @@ export class Html5VideoBackend
     if (isPairRefused || isSecond) {
       const state = (isSecond && this._beforeRecovery) || this._viewerState();
       const atSeconds = this.element.currentTime || state.seconds;
+      // Only the buffer that refused the data, or the browser's own words, name a part.
+      const part = isPairRefused || buffer === 'audiovideo'
+        ? undefined
+        : damagedPartOf(buffer ?? this.element.error?.message ?? '');
       const reason = this._failSource({
         reason: isPairRefused
           ? 'container_codec_pair_unsupported'
           : 'measured_decode_error',
         atSeconds,
+        ...(part
+          ? { part }
+          : {}),
       }, state);
 
       if (reason) {

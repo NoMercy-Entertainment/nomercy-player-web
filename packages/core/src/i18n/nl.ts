@@ -152,7 +152,7 @@ export const nlTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Het bestand is veranderd. We vragen het opnieuw.',
   'core.reason.stopped_by_user': 'Gestopt.',
   'core.reason.engine_failed': 'De speler kon niet starten.',
-  'core.reason.unexplained_error': 'Het afspelen stopte, en het apparaat zei niet waarom.',
+  'core.reason.unexplained_error': 'De speler gaf het op, en het apparaat zei niet waarom.',
   'core.reason.nothing_left': 'Geen enkele versie hiervan speelt hier: {reason}.',
 };
 

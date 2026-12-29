@@ -103,6 +103,7 @@ export type {
   BackendLifecycleSource,
   BackendLoaderState,
   BackendState,
+  HiddenPauseHost,
   MinimalBackendEventPayload,
 } from './adapters/media-element';
 
@@ -375,6 +376,8 @@ export {
 
 // "en", "eng" and "ger"/"deu" forms of one language compare equal after this.
 export { normalizeLanguage } from './core/mixins/sidecar-util';
+
+export type { PlatformLie, PlayerReport } from './core/playback-report';
 
 // Plugin runtime
 export type { ComposedPlayerMethods } from './core/player-surface';

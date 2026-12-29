@@ -149,7 +149,7 @@ export const teTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ఫైల్ మారింది. మళ్ళీ అడుగుతున్నాం.',
   'core.reason.stopped_by_user': 'ఆపివేయబడింది.',
   'core.reason.engine_failed': 'ప్లేయర్‌ను ప్రారంభించలేకపోయాం.',
-  'core.reason.unexplained_error': 'ఇది ఆగిపోయింది, ఎందుకో పరికరం చెప్పలేదు.',
+  'core.reason.unexplained_error': 'ప్లేయర్ దీన్ని వదిలేసింది, ఎందుకో పరికరం చెప్పలేదు.',
   'core.reason.nothing_left': 'దీని ఏ వెర్షన్ కూడా ఇక్కడ ప్లే అవ్వదు: {reason}.',
 };
 

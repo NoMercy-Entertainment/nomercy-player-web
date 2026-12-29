@@ -148,7 +148,7 @@ export const ukTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файл змінився. Ми запитуємо знову.',
   'core.reason.stopped_by_user': 'Зупинено.',
   'core.reason.engine_failed': 'Програвач не зміг запуститися.',
-  'core.reason.unexplained_error': 'Відтворення зупинилося, і пристрій не сказав чому.',
+  'core.reason.unexplained_error': 'Плеєр відмовився від цього, і пристрій не сказав чому.',
   'core.reason.nothing_left': 'Жодна версія цього тут не відтворюється: {reason}.',
 };
 

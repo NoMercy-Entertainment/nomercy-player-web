@@ -149,7 +149,7 @@ export const esTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'El archivo cambió. Volvemos a preguntar.',
   'core.reason.stopped_by_user': 'Detenido.',
   'core.reason.engine_failed': 'El reproductor no pudo iniciarse.',
-  'core.reason.unexplained_error': 'Se detuvo y el dispositivo no dijo por qué.',
+  'core.reason.unexplained_error': 'El reproductor desistió y el dispositivo no dijo por qué.',
   'core.reason.nothing_left': 'Ninguna versión de esto se reproduce aquí: {reason}.',
 };
 

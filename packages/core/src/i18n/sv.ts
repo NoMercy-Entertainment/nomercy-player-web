@@ -149,7 +149,7 @@ export const svTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Filen har ändrats. Vi frågar igen.',
   'core.reason.stopped_by_user': 'Stoppad.',
   'core.reason.engine_failed': 'Spelaren kunde inte starta.',
-  'core.reason.unexplained_error': 'Det stannade, och enheten sa inte varför.',
+  'core.reason.unexplained_error': 'Spelaren gav upp det, och enheten sa inte varför.',
   'core.reason.nothing_left': 'Ingen version av det här spelas upp här: {reason}.',
 };
 

@@ -870,6 +870,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       onReset: () => { this._firstFrameEmitted = false; },
       pauseGuard: () => !instance.mediaElement().ended,
       resetEvents: ['loadstart', 'emptied'],
+      hidden: {
+        config: this.options,
+        warn: (event) => { this.emit('warning', event); },
+      },
     });
 
     // Bridge backend subtitle cue stream to the player's event

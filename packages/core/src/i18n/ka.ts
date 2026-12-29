@@ -138,7 +138,7 @@ export const kaTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ფაილი შეიცვალა. ვეკითხებით თავიდან.',
   'core.reason.stopped_by_user': 'გაჩერდა.',
   'core.reason.engine_failed': 'დამკვრელმა ვერ დაიწყო.',
-  'core.reason.unexplained_error': 'დაკვრა გაჩერდა, და მოწყობილობამ არ თქვა, რატომ.',
+  'core.reason.unexplained_error': 'ფლეერმა ამაზე ხელი აიღო, და მოწყობილობამ არ თქვა, რატომ.',
   'core.reason.nothing_left': 'ამ კონტენტის არცერთი ვერსია აქ არ უკრავს: {reason}.',
 };
 

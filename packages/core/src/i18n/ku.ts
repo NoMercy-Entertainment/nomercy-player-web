@@ -138,7 +138,7 @@ export const kuTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Pel guherî. Em dîsa dipirsin.',
   'core.reason.stopped_by_user': 'Hate sekinandin.',
   'core.reason.engine_failed': 'Lêdar nikaribû dest pê bike.',
-  'core.reason.unexplained_error': 'Lêdan sekinî, û amûr nebêje çima.',
+  'core.reason.unexplained_error': 'Lêderê dev jê berda, û amûrê negot çima.',
   'core.reason.nothing_left': 'Ji vê naverokê tu guhertoya li vir dilîze tune: {reason}.',
 };
 

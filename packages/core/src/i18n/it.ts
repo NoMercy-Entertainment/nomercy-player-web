@@ -125,7 +125,7 @@ export const itTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Il file è cambiato. Chiediamo di nuovo.',
   'core.reason.stopped_by_user': 'Fermato.',
   'core.reason.engine_failed': 'Il lettore non è riuscito ad avviarsi.',
-  'core.reason.unexplained_error': 'Si è fermato e il dispositivo non ha detto perché.',
+  'core.reason.unexplained_error': 'Il lettore ha rinunciato e il dispositivo non ha detto perché.',
   'core.reason.nothing_left': 'Nessuna versione di questo contenuto si riproduce qui: {reason}.',
 
   // A11y announcements

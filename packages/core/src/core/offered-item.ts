@@ -512,6 +512,11 @@ export class OfferedItem {
     }
   }
 
+  /** One verdict per part of every offered source, by its id. */
+  verdicts(): Record<string, Verdicts> {
+    return this._session.verdicts();
+  }
+
   private _learn(id: string, result: MeasuredResult): Verdict | undefined {
     switch (result.reason) {
       case 'measured_dropped_frames':

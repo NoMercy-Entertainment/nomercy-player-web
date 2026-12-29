@@ -149,7 +149,7 @@ export const arTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'تغيّر الملف. نطلب من جديد.',
   'core.reason.stopped_by_user': 'تم الإيقاف.',
   'core.reason.engine_failed': 'لم يستطع المشغّل البدء.',
-  'core.reason.unexplained_error': 'توقف التشغيل، ولم يذكر الجهاز السبب.',
+  'core.reason.unexplained_error': 'تخلى المشغل عنه، ولم يذكر الجهاز السبب.',
   'core.reason.nothing_left': 'لا توجد نسخة من هذا تعمل هنا: {reason}.',
 };
 

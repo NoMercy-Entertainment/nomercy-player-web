@@ -33,6 +33,7 @@ import type {
   PlaybackMetrics,
   PlayerExperimental,
   PlayerPhase,
+  PlayerReport,
   PlayState,
   Plugin,
   PluginCtorWithId,
@@ -302,6 +303,7 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   };
 
   metrics: () => PlaybackMetrics;
+  playbackReport: () => Promise<PlayerReport>;
   recordMetric: (name: string, value: number) => void;
   now: () => number;
   announce: (text: string, level?: AriaLiveLevel) => void;

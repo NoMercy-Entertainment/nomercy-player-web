@@ -149,7 +149,7 @@ export const thTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ไฟล์เปลี่ยนแปลงแล้ว กำลังขอใหม่',
   'core.reason.stopped_by_user': 'หยุดแล้ว',
   'core.reason.engine_failed': 'เครื่องเล่นเริ่มทำงานไม่ได้',
-  'core.reason.unexplained_error': 'หยุดทำงาน และอุปกรณ์ไม่ได้บอกเหตุผล',
+  'core.reason.unexplained_error': 'โปรแกรมเล่นเลิกพยายามแล้ว และอุปกรณ์ไม่ได้บอกเหตุผล',
   'core.reason.nothing_left': 'ไม่มีเวอร์ชันใดของสิ่งนี้เล่นได้ที่นี่: {reason}',
 };
 

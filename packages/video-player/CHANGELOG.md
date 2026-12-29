@@ -11,9 +11,17 @@
 - While the processor is busy, the player takes a lighter version.
 - `replaceSidecarTracks()` replaces the subtitles, chapters, previews and fonts when another file of the same film plays. The event `previews` tells that the preview images changed.
 - The DRM plugin tells when the cable or screen refuses protected video: `core:drm/output-not-protected`.
+- `recoveryLimits` in the setup says how long the player waits and how much it gets over before it ends with a reason.
+- `source:switched` tells every change of level or version that you did not pick, with `because`.
+- A file the player cannot play ends with its reason and the part that failed, within a known time.
 
 ### Fixed
 
+- A damaged plain file is loaded again a second further on, with a warning. It ends with `measured_decode_error` when that does not help, and no longer jumps to its end as if it played out.
+- A dead line ends with `network_unreachable` after the same time each run. A slow line warns once with `line_too_slow`.
+- A missing piece is tried again and then skipped with a warning. Three in a row end the source.
+- A sign-in that runs out during playback is asked for again before the source ends.
+- A cut-off file ends with `source_corrupt`, and a protected file without keys with `source_protected`.
 - A subtitle that the player chose by itself is no longer saved as the pick of the viewer.
 - Automatic quality and the codec stay when the screen changes.
 - A level that the viewer picked and that does not load gives automatic quality again.

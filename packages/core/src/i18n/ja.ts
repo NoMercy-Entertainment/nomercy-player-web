@@ -138,7 +138,7 @@ export const jaTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ファイルが変更されました。再度確認します。',
   'core.reason.stopped_by_user': '停止しました。',
   'core.reason.engine_failed': 'プレーヤーを開始できませんでした。',
-  'core.reason.unexplained_error': '再生が止まりましたが、デバイスは理由を示しませんでした。',
+  'core.reason.unexplained_error': 'プレーヤーは再生を断念しましたが、デバイスは理由を示しませんでした。',
   'core.reason.nothing_left': 'ここで再生できるバージョンがありません: {reason}。',
 };
 

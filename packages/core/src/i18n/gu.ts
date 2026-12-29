@@ -149,7 +149,7 @@ export const guTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ફાઇલ બદલાઈ ગઈ છે. અમે ફરીથી પૂછીએ છીએ.',
   'core.reason.stopped_by_user': 'બંધ કરાયું.',
   'core.reason.engine_failed': 'પ્લેયર શરૂ થઈ શક્યું નહીં.',
-  'core.reason.unexplained_error': 'ચાલવાનું બંધ થયું, અને ઉપકરણે કારણ જણાવ્યું નહીં.',
+  'core.reason.unexplained_error': 'પ્લેયરે તેને છોડી દીધું, અને ઉપકરણે કારણ જણાવ્યું નહીં.',
   'core.reason.nothing_left': 'અહીં આનું કોઈ વર્ઝન ચાલતું નથી: {reason}.',
 };
 

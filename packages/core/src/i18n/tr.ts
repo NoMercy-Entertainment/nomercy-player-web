@@ -149,7 +149,7 @@ export const trTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Dosya değişti. Yeniden soruyoruz.',
   'core.reason.stopped_by_user': 'Durduruldu.',
   'core.reason.engine_failed': 'Oynatıcı başlatılamadı.',
-  'core.reason.unexplained_error': 'Durdu ve cihaz nedenini söylemedi.',
+  'core.reason.unexplained_error': 'Oynatıcı vazgeçti ve cihaz nedenini söylemedi.',
   'core.reason.nothing_left': 'Bunun hiçbir sürümü burada oynatılmıyor: {reason}.',
 };
 

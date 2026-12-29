@@ -148,7 +148,7 @@ export const zhTwTranslations: Record<string, string> = {
   'core.reason.offer_stale': '檔案已變更。我們會重新請求。',
   'core.reason.stopped_by_user': '已停止。',
   'core.reason.engine_failed': '播放器無法啟動。',
-  'core.reason.unexplained_error': '播放停止了，裝置也沒有說明原因。',
+  'core.reason.unexplained_error': '播放器放棄了播放，裝置也沒有說明原因。',
   'core.reason.nothing_left': '此內容沒有任何版本可在此播放：{reason}。',
 };
 

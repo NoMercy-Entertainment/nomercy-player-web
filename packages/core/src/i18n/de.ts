@@ -149,7 +149,7 @@ export const deTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Die Datei hat sich geändert. Wir fragen erneut nach.',
   'core.reason.stopped_by_user': 'Gestoppt.',
   'core.reason.engine_failed': 'Der Player konnte nicht starten.',
-  'core.reason.unexplained_error': 'Die Wiedergabe ist abgebrochen, und das Gerät hat nicht gesagt, warum.',
+  'core.reason.unexplained_error': 'Der Player hat es aufgegeben, und das Gerät hat nicht gesagt, warum.',
   'core.reason.nothing_left': 'Keine Version davon läuft hier: {reason}.',
 };
 

@@ -149,7 +149,7 @@ export const afTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Die lêer het verander. Ons vra weer.',
   'core.reason.stopped_by_user': 'Gestop.',
   'core.reason.engine_failed': 'Die speler kon nie begin nie.',
-  'core.reason.unexplained_error': 'Dit het gestop, en die toestel het nie gesê hoekom nie.',
+  'core.reason.unexplained_error': 'Die speler het dit laat vaar, en die toestel het nie gesê hoekom nie.',
   'core.reason.nothing_left': 'Geen weergawe hiervan speel hier nie: {reason}.',
 };
 

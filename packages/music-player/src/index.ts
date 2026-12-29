@@ -356,6 +356,10 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       onPlaying: () => { this.emit('playing', undefined); },
       onBuffering: (event) => { this.emit(event, undefined); },
       onPause: () => { this.emit('pause', undefined); },
+      hidden: {
+        config: this.options,
+        warn: (event) => { this.emit('warning', event); },
+      },
       onReset: () => {
         this._firstFrameEmitted = false;
         this._announcedDuration = 0;

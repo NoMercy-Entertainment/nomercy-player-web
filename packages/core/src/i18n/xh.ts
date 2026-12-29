@@ -148,7 +148,7 @@ export const xhTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Ifayile itshintshile. Siyacela kwakhona.',
   'core.reason.stopped_by_user': 'Imisiwe.',
   'core.reason.engine_failed': 'Isicimi-mdlalo asikwazanga ukuqalisa.',
-  'core.reason.unexplained_error': 'Imisile, isixhobo asizange sichaze isizathu.',
+  'core.reason.unexplained_error': 'Isidlali siyiyekile, isixhobo asizange sichaze isizathu.',
   'core.reason.nothing_left': 'Akukho nguqulo yale nto edlalayo apho: {reason}.',
 };
 

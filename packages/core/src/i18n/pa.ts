@@ -137,7 +137,7 @@ export const paTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ਫਾਈਲ ਬਦਲ ਗਈ ਹੈ। ਅਸੀਂ ਇਸਨੂੰ ਫਿਰ ਮੰਗਦੇ ਹਾਂ।',
   'core.reason.stopped_by_user': 'ਰੋਕਿਆ ਗਿਆ।',
   'core.reason.engine_failed': 'ਪਲੇਅਰ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋ ਸਕਿਆ।',
-  'core.reason.unexplained_error': 'ਚਲਾਉਣਾ ਰੁਕ ਗਿਆ, ਅਤੇ ਡਿਵਾਈਸ ਨੇ ਕਾਰਨ ਨਹੀਂ ਦੱਸਿਆ।',
+  'core.reason.unexplained_error': 'ਪਲੇਅਰ ਨੇ ਇਸਨੂੰ ਛੱਡ ਦਿੱਤਾ, ਅਤੇ ਡਿਵਾਈਸ ਨੇ ਕਾਰਨ ਨਹੀਂ ਦੱਸਿਆ।',
   'core.reason.nothing_left': 'ਇਸ ਦਾ ਕੋਈ ਵਰਜਨ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ: {reason}।',
 };
 

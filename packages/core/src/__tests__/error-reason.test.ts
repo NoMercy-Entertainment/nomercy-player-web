@@ -60,6 +60,7 @@ describe('the reason of a player error', () => {
     [404, 'source_missing'],
     [410, 'source_missing'],
     [418, 'unexplained_error'],
+    [429, 'server_busy'],
     [500, 'server_error'],
     [503, 'server_error'],
   ] as const)('HTTP status %i is %s', (status, reason) => {
@@ -72,6 +73,7 @@ describe('the reason of a player error', () => {
     ['core:media/missing-url', 'source_missing'],
     ['core:stream/media-absent', 'source_missing'],
     ['core:stream/server-error', 'server_error'],
+    ['core:network/rate-limited', 'server_busy'],
   ] as const)('code %s is %s', (code, reason) => {
     expect(reasonOf(code)).toBe(reason);
   });

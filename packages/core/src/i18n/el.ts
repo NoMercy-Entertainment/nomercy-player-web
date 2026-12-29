@@ -149,7 +149,7 @@ export const elTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Το αρχείο άλλαξε. Ρωτάμε ξανά.',
   'core.reason.stopped_by_user': 'Σταμάτησε.',
   'core.reason.engine_failed': 'Το πρόγραμμα αναπαραγωγής δεν μπόρεσε να ξεκινήσει.',
-  'core.reason.unexplained_error': 'Σταμάτησε η αναπαραγωγή και η συσκευή δεν είπε γιατί.',
+  'core.reason.unexplained_error': 'Το πρόγραμμα αναπαραγωγής το εγκατέλειψε και η συσκευή δεν είπε γιατί.',
   'core.reason.nothing_left': 'Καμία έκδοση αυτού δεν παίζει εδώ: {reason}.',
 };
 

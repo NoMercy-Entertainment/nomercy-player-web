@@ -149,7 +149,7 @@ export const hiTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'फ़ाइल बदल गई है। हम फिर से पूछते हैं।',
   'core.reason.stopped_by_user': 'रोक दिया गया।',
   'core.reason.engine_failed': 'प्लेयर शुरू नहीं हो सका।',
-  'core.reason.unexplained_error': 'चलना रुक गया, और डिवाइस ने नहीं बताया कि क्यों।',
+  'core.reason.unexplained_error': 'प्लेयर ने इसे छोड़ दिया, और डिवाइस ने नहीं बताया कि क्यों।',
   'core.reason.nothing_left': 'यहाँ इसका कोई संस्करण नहीं चलता: {reason}।',
 };
 

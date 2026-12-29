@@ -67,6 +67,7 @@ import {
   VolumeState,
 } from '../types';
 import { RepeatState, ShuffleState } from './mixins/state-mutators';
+import { ReportLog } from './playback-report';
 
 // ──────────────────────────────────────────────────────────────────────────
 // Re-exported state slices + tokens
@@ -239,6 +240,8 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
 
   /** The item that plays from an offer; `undefined` for an item with only a `url`. */
   _offered?: OfferedItem | undefined;
+  /** What `playbackReport()` tells about the events that passed. */
+  _reportLog: ReportLog;
 
   /**
    * Per-instance title-token registry. Maps a single letter (e.g. `'S'`, `'E'`)
@@ -441,6 +444,7 @@ export interface MixinSurface {
 
   // dispatch helpers exposed by lifecycleMethods
   listenersOf?(event: string): ReadonlyArray<(data: unknown) => void>;
+  _useTap?(tap: (event: string, data: unknown) => void): void;
   pushDispatch?(name: string): void;
   popDispatch?(): string | undefined;
 
@@ -523,6 +527,8 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._qualityState = QualityState.AUTO;
   target._audioTrackState = AudioTrackState.DEFAULT;
   target._platform = undefined;
+  target._reportLog = new ReportLog();
+  target._useTap?.((event, data) => target._reportLog.note(event, data));
   target._policyCleanup = [];
   target._streamRegistry = undefined;
   target._bandwidthEstimator = undefined;

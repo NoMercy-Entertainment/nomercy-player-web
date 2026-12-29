@@ -138,7 +138,7 @@ export const kyTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Файл өзгөрдү. Кайра сурайбыз.',
   'core.reason.stopped_by_user': 'Токтотулду.',
   'core.reason.engine_failed': 'Ойнотуучу баштай алган жок.',
-  'core.reason.unexplained_error': 'Ойнотуу токтоп калды, ал эми түзмөк себебин айткан жок.',
+  'core.reason.unexplained_error': 'Ойноткуч андан баш тартты, ал эми түзмөк себебин айткан жок.',
   'core.reason.nothing_left': 'Бул мазмундун эч бир версиясы бул жерде ойнобойт: {reason}.',
 };
 

@@ -28,7 +28,8 @@ export interface SourceChosen {
 /** A source that gives no picture here, with the first part that refuses it. */
 export interface SourceRefused {
   id: string;
-  part: Part;
+  /** Left out when nothing proves which part it was. */
+  part?: Part;
   verdict: Verdict;
   /** Left out when it was refused before playback. */
   atSeconds?: number;

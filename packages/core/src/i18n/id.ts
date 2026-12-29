@@ -149,7 +149,7 @@ export const idTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'File telah berubah. Kami bertanya lagi.',
   'core.reason.stopped_by_user': 'Dihentikan.',
   'core.reason.engine_failed': 'Pemutar tidak dapat dimulai.',
-  'core.reason.unexplained_error': 'Pemutaran berhenti, dan perangkat tidak menyebutkan alasannya.',
+  'core.reason.unexplained_error': 'Pemutar menyerah, dan perangkat tidak menyebutkan alasannya.',
   'core.reason.nothing_left': 'Tidak ada versi ini yang bisa diputar di sini: {reason}.',
 };
 

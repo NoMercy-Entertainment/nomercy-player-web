@@ -131,6 +131,8 @@ export class OfferSession {
 
   /** The server's "no" to the last target, until a target plays. */
   private _serverReason: ReasonCode | undefined;
+  /** The last failure, when nothing proved its part, so no verdict carries it to a request. */
+  private _unnamedFailure: SourceRequestReason | undefined;
   private _offer: SourceOffer;
   private _judged: ReadonlyArray<JudgedSource> = [];
   private readonly _requests: TargetRequests;
@@ -263,18 +265,23 @@ export class OfferSession {
 
     const { part, verdict } = refusal;
 
-    this._learn(id, {
-      [part]: verdict,
-      // The order looks at the output, whichever part of the sound was in doubt.
-      ...(reason === 'measured_no_sound'
-        ? { sound_output: verdict }
-        : {}),
-    });
+    this._unnamedFailure = part
+      ? undefined
+      : { reason };
+
+    if (part) {
+      this._learn(id, {
+        [part]: verdict,
+        // The order looks at the output, whichever part of the sound was in doubt.
+        ...(reason === 'measured_no_sound'
+          ? { sound_output: verdict }
+          : {}),
+      });
+    }
 
     this._tell({
       id,
-      part,
-      verdict,
+      ...refusal,
       atSeconds,
     });
 
@@ -339,7 +346,7 @@ export class OfferSession {
     if (!isRequestable(best.source))
       return this._version(best, best.source, open);
 
-    const requested = await this._request(best.source, because);
+    const requested = await this._request(best.source, this._unnamedFailure ?? because);
 
     if (this._requests.isLeft) {
       if (requested) {
@@ -408,7 +415,8 @@ export class OfferSession {
     }, source, verdicts);
 
     // A verdict that was there already is asked again next time, so it is not remembered.
-    if (reason !== 'container_codec_pair_unsupported' && refusal.verdict.reason === reason) {
+    // Without a part nothing says what to keep away from, so that is not remembered either.
+    if (refusal.part && reason !== 'container_codec_pair_unsupported' && refusal.verdict.reason === reason) {
       this._remember(source, {
         reason,
         atSeconds,

@@ -142,7 +142,7 @@ export const enTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'The file changed. We ask again.',
   'core.reason.stopped_by_user': 'Stopped.',
   'core.reason.engine_failed': 'The player could not start.',
-  'core.reason.unexplained_error': 'It stopped, and the device did not say why.',
+  'core.reason.unexplained_error': 'The player gave up on it, and the device did not say why.',
   'core.reason.nothing_left': 'No version of this plays here: {reason}.',
 
   // Kit plugin lifecycle (consumer-facing)

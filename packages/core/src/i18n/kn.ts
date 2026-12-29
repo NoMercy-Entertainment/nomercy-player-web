@@ -138,7 +138,7 @@ export const knTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'ಫೈಲ್ ಬದಲಾಗಿದೆ. ನಾವು ಮತ್ತೆ ಕೇಳುತ್ತೇವೆ.',
   'core.reason.stopped_by_user': 'ನಿಲ್ಲಿಸಲಾಗಿದೆ.',
   'core.reason.engine_failed': 'ಪ್ಲೇಯರ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-  'core.reason.unexplained_error': 'ಪ್ಲೇ ನಿಂತುಹೋಯಿತು, ಮತ್ತು ಸಾಧನ ಕಾರಣ ಹೇಳಲಿಲ್ಲ.',
+  'core.reason.unexplained_error': 'ಪ್ಲೇಯರ್ ಅದನ್ನು ಕೈಬಿಟ್ಟಿತು, ಮತ್ತು ಸಾಧನ ಕಾರಣ ಹೇಳಲಿಲ್ಲ.',
   'core.reason.nothing_left': 'ಇಲ್ಲಿ ಈ ವಿಷಯದ ಯಾವ ಆವೃತ್ತಿಯೂ ಪ್ಲೇ ಆಗುವುದಿಲ್ಲ: {reason}.',
 };
 

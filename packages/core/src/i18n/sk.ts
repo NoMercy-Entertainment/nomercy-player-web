@@ -149,7 +149,7 @@ export const skTranslations: Record<string, string> = {
   'core.reason.offer_stale': 'Súbor sa zmenil. Pýtame sa znova.',
   'core.reason.stopped_by_user': 'Zastavené.',
   'core.reason.engine_failed': 'Prehrávač sa nepodarilo spustiť.',
-  'core.reason.unexplained_error': 'Zastavilo sa to a zariadenie nepovedalo prečo.',
+  'core.reason.unexplained_error': 'Prehrávač to vzdal a zariadenie nepovedalo prečo.',
   'core.reason.nothing_left': 'Žiadna verzia tohto tu nehrá: {reason}.',
 };
 
