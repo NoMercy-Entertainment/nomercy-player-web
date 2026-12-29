@@ -44,7 +44,10 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
     error: Error;
     code: string;
   };
-  /** The first media can be loaded. */
+  /**
+   * The item is ready to play. It always comes before `playing`, also when play was asked while the
+   * item loaded.
+   */
   mediaReady: void;
   /** Setup is complete and the player takes commands. */
   ready: void;
@@ -332,7 +335,7 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   'cue:enter': CueEventPayload;
   /** A timed line stopped being active. */
   'cue:exit': CueEventPayload;
-  /** The active subtitle lines changed. */
+  /** The active subtitle lines changed. A change of item sends one with no lines. */
   subtitleCue: SubtitleCueChange;
   /** Active cues of the selected `descriptions` track; never drawn by the subtitle overlay. */
   descriptionCue: SubtitleCueChange;

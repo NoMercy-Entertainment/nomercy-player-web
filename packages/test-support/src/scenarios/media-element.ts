@@ -201,9 +201,12 @@ export function fakeElements(onLoad: (element: HTMLMediaElement) => void) {
 				element.dispatchEvent(new Event(name));
 			}
 
-			if (!media.isPaused) {
-				start(element, media);
-			}
+			// A browser sends `playing` as its own task, after what `canplay` set in motion.
+			setTimeout(() => {
+				if (!media.isPaused && media.isReady) {
+					start(element, media);
+				}
+			}, 0);
 		},
 		empty(element) {
 			mediaOf(element).isReady = false;
