@@ -7,20 +7,16 @@
 // -----------------------------------------------------------------------------
 
 import type {
-  ActionOptions,
   AudioTrack,
   BasePlaylistItem,
   Chapter,
   ComposedPlayerMethods,
   CurrentQualitySelection,
-  CurrentSubtitleSelection,
   HostState,
   IPlayer,
   IStreamSource,
   TimeState as KitTimeState,
-  SidecarSubtitleInput,
   SubtitleCueChange,
-  SubtitleStyle,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { IChapterSource } from './adapters/chapter-source/IChapterSource';
@@ -33,6 +29,7 @@ import type {
 } from './adapters/video-backend/IVideoBackend';
 import type { FrameCount } from './player/frameCounter';
 import type { SubtitleChoice } from './player/track-language-memory';
+import type { VideoTrackCommands, VideoTrackMethods } from './track-methods';
 import type {
   IVideoPlayer,
   SegmentBoundaryPayload,
@@ -196,7 +193,7 @@ function _matchLanguage(candidates: Array<string | undefined>, target: string): 
     : codeMatch;
 }
 
-export interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> extends ComposedPlayerMethods<T> {}
+export interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> extends ComposedPlayerMethods<T>, VideoTrackMethods {}
 
 /**
  * Headless video player. Plugin-driven, event-driven, no UI in core.
@@ -216,7 +213,7 @@ export interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> 
 // eslint-disable-next-line ts/no-unsafe-declaration-merging -- composeMixins sets these members at runtime
 export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   extends EventEmitter<VideoEventMap<T>>
-  implements IPlayer<VideoEventMap<T>>, IVideoPlayer<T> {
+  implements IPlayer<VideoEventMap<T>>, IVideoPlayer<T>, VideoTrackCommands {
   playerId: string = '';
   container!: HTMLElement;
   videoElement: HTMLVideoElement | undefined;
@@ -1406,37 +1403,6 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     return normalizeVideoPlaylistItem(item);
   }
 
-  // ── Tracks / chapters / quality ── composed in via `mediaTracksMethods` mixin.
-  declare subtitles: () => SubtitleTrack[];
-  declare subtitle: {
-    (): CurrentSubtitleSelection | null;
-    (idx: number | null): Promise<void>;
-  };
-
-  /**
-   * Read or write the user's subtitle style. Read returns a copy of
-   * the current `SubtitleStyle`; write merges the patch onto the
-   * current style and emits `subtitleStyle` with the merged result.
-   * Persistence is the responsibility of preference plugins —
-   * `mediaTracksMethods` only owns the in-memory state + event.
-   */
-  declare subtitleStyle: {
-    (): SubtitleStyle;
-    (patch: Partial<SubtitleStyle>): void;
-  };
-
-  /**
-   * Inject a sidecar subtitle track into the currently-playing item at
-   * runtime — no reload required. Idempotent by `url` + normalised
-   * `language`; `default: true` selects it immediately through the same
-   * cancellable `beforeSubtitle` path as `subtitle(idx)`. Composed in via
-   * `mediaTracksMethods` — see that mixin for the full contract.
-   */
-  declare addSubtitleTrack: (track: SidecarSubtitleInput, opts?: ActionOptions) => SubtitleTrack;
-
-  /** Remove a sidecar subtitle track added via `addSubtitleTrack()`, by id. */
-  declare removeSubtitleTrack: (id: string, opts?: ActionOptions) => void;
-
   /** Rejects with `core:media-tracks/no-active-item` when no item is loaded. */
   async replaceSidecarTracks(input: SidecarTracksInput): Promise<void> {
     const item = this.item();
@@ -1448,14 +1414,6 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this.emit('previews', { url: this.item()?.previewSpriteUrl });
     }
   }
-
-  /** Description tracks of the item, selection and cue stream; composed in via `mediaTracksMethods`. */
-  declare descriptionTracks: () => SubtitleTrack[];
-  declare descriptionTrack: () => SubtitleTrack | null;
-  declare setDescriptionTrack: (id: string | null) => Promise<void>;
-
-  /** Composed in via `mediaTracksMethods` — see that mixin for the full contract. */
-  declare cycleAudioTracks: () => void;
 
   /** @internal */
   declare _mediaAuthorization: (url: string) => string | undefined;

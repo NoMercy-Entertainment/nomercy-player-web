@@ -7,18 +7,13 @@
 // -----------------------------------------------------------------------------
 
 import type {
-  ActionOptions,
   AriaLiveLevel,
-  AudioTrack,
-  AudioTrackState,
   AuthConfig,
   BasePlaylistItem,
   BufferState,
   CanPlayResult,
   CastState,
   CastTarget,
-  Chapter,
-  CurrentAudioTrackSelection,
   CurrentQualitySelection,
   DeviceCapabilities,
   ICueParser,
@@ -48,9 +43,11 @@ import type {
 } from '../index';
 import type { PlaybackMethods } from './playback-methods';
 import type { QueueMethods } from './queue-methods';
+import type { TrackMethods } from './track-methods';
 
 /** Type-only view of what `playerCoreMethods` composes onto a player; a per-library class merges it with an interface of its own name. */
-export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem> extends PlaybackMethods, QueueMethods<T> {
+export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem>
+  extends PlaybackMethods, QueueMethods<T>, TrackMethods {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
 
@@ -123,11 +120,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
     (target: number | 'auto'): void;
   };
 
-  audioTrackMode: {
-    (): AudioTrackState;
-    (idx: number): void;
-  };
-
   isTv: () => boolean;
   isMobile: () => boolean;
   isDesktop: () => boolean;
@@ -155,12 +147,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
     (deviceId: string): Promise<void>;
   };
 
-  audioTracks: () => AudioTrack[];
-  audioTrack: {
-    (): CurrentAudioTrackSelection | null;
-    (idx: number): Promise<void>;
-  };
-
   qualityLevels: {
     (): QualityLevel[];
     (opts: { includeUnsupported: true }): QualityLevel[];
@@ -170,16 +156,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
     (): CurrentQualitySelection | 'auto';
     (idx: number | 'auto'): void;
   };
-
-  chapters: () => Chapter[];
-  chapter: {
-    (): Chapter | null;
-    (idx: number): void;
-  };
-
-  seekToChapter: (idx: number, opts?: ActionOptions) => void;
-  nextChapter: (opts?: ActionOptions) => void;
-  previousChapter: (opts?: ActionOptions) => void;
 
   castState: () => CastState;
   transferTo: (target: CastTarget) => Promise<void>;
