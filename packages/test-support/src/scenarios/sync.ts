@@ -79,7 +79,12 @@ if (existsSync(originCases)) {
 	const copy = fileURLToPath(new URL(`${scenarios}media-origins.json`, import.meta.url));
 	const casesLock = fileURLToPath(new URL(`${scenarios}cases.lock.json`, import.meta.url));
 
-	copyFileSync(originCases, copy);
+	// The contract repo indents with tabs, this repo with two spaces.
+	const spaced = readFileSync(originCases, 'utf8')
+		.replaceAll(/^\t+/gm, (tabs) =>
+			'  '.repeat(tabs.length));
+
+	writeFileSync(copy, spaced);
 
 	const hashes = { files: { 'media-origins.json': hashOf(readFileSync(copy, 'utf8')) } };
 
