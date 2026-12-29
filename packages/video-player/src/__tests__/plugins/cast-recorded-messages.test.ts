@@ -30,7 +30,7 @@ interface RecordedMessage {
 
 const RECORDED = readFileSync(resolve(__dirname, '../../../../core/scenarios/cast-messages.json'), 'utf8')
   .replaceAll('\r\n', '\n');
-const RECORDED_SHA256 = '43d62c0e36d42cde0ac605fc649d25e55c27b8dbc7f086e06923a6e76af2add3';
+const RECORDED_SHA256 = '0ae726850f6a84d0e2096fc6521613b88529f2f81f2173cc37453922bce3a06f';
 
 const MOVIE: VideoPlaylistItem = {
   id: 1,
@@ -65,8 +65,18 @@ function tick(): Promise<void> {
   return new Promise<void>((done) => setTimeout(done, 0));
 }
 
-/** A video player plays the movie at 90 seconds, then the user casts it. */
-async function castTheMovie(): Promise<void> {
+const EPISODE: VideoPlaylistItem = {
+  id: 2,
+  url: 'https://example.test/episode.m3u8',
+  title: 'An episode',
+  show: 'A series',
+  season: 1,
+  episode: 2,
+  image: 'https://example.test/still.jpg',
+};
+
+/** A video player plays the item at 90 seconds, then the user casts it. */
+async function cast(item: VideoPlaylistItem): Promise<void> {
   // The connect takes the first answer, the load the second, the renewal the third.
   const signIns = ['first-sign-in', 'first-sign-in', 'second-sign-in'];
   const holder = document.createElement('div');
@@ -89,8 +99,8 @@ async function castTheMovie(): Promise<void> {
 
   player.addPlugin(CastSenderPlugin);
   await player.ready();
-  player.queue([MOVIE]);
-  await player.load(MOVIE);
+  player.queue([item]);
+  await player.load(item);
   await player.play();
   local.time = 90;
   local.fire('timeupdate');
@@ -104,13 +114,21 @@ describe('cast-behavior 42: the recorded cast messages', () => {
       .digest('hex')).toBe(RECORDED_SHA256);
   });
 
+  it('cast-behavior 42: an episode loads with its series, season, episode and subtitle', async () => {
+    await cast(EPISODE);
+
+    const { episode } = JSON.parse(RECORDED) as { episode: { media: unknown } };
+
+    expect((wire(sdk.loads[0]) as { media: unknown }).media).toEqual(episode.media);
+  });
+
   it('cast-behavior 42: the web sender loads the recorded message', async () => {
-    await castTheMovie();
+    await cast(MOVIE);
 
     const { data } = recorded(0);
     const { subtitle, ...metadata } = data.media!.metadata;
 
-    // Known difference: the web video sender never sets `subtitle`.
+    // The recorded movie names its own subtitle; a web item has one only as an episode of a show.
     expect(subtitle).toBe('2026');
 
     expect(wire(sdk.loads[0])).toEqual({
@@ -123,7 +141,7 @@ describe('cast-behavior 42: the recorded cast messages', () => {
   });
 
   it('cast-behavior 42: the web sender answers the recorded sign-in request', async () => {
-    await castTheMovie();
+    await cast(MOVIE);
 
     sdk.session!.receive(CAST_RECEIVER_NAMESPACE, recorded(1).data);
     await tick();
