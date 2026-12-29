@@ -56,6 +56,7 @@ export class PlayingSource {
         : { fileId }),
       because,
       atSeconds,
+      verdicts: source.verdicts,
     });
   }
 }

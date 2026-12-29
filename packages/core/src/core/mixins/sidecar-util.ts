@@ -290,6 +290,8 @@ export interface SidecarTrack {
   language?: string;
   label?: string;
   type?: string;
+  /** Where the server gives a subtitle in time windows. Without it the whole `file` loads. */
+  windows?: string;
 }
 
 export interface ItemWithTracks extends BasePlaylistItem {

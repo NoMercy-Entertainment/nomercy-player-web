@@ -132,6 +132,70 @@ describe('playbackReport()', () => {
     expect(report.asText()).toContain('v1: measured_decode_error at 12 s, it had answered system_says_yes');
   });
 
+  it('gives a lie the verdict of the part that failed, not the first one', async () => {
+    const player = makePlayer();
+
+    player.emit('source:chosen', {
+      ...CHOSEN,
+      verdicts: {
+        container: {
+          ...YES,
+          reason: 'system_says_rough',
+        },
+        video_decoder: YES,
+      },
+    });
+
+    player.emit('source:switched', {
+      from: 'v1',
+      to: 'v2',
+      because: {
+        ...BROKE,
+        reason: 'measured_dropped_frames',
+      },
+      atSeconds: 12,
+    });
+
+    const report = await player.playbackReport();
+
+    expect(report.lies.map((lie) => lie.answered)).toEqual([YES]);
+  });
+
+  it('gives a lie the verdict of the source that played, after a switch too', async () => {
+    const player = makePlayer();
+    const second: Verdict = {
+      ...YES,
+      reason: 'system_says_smooth',
+    };
+
+    player.emit('source:chosen', CHOSEN);
+
+    player.emit('source:switched', {
+      from: 'v1',
+      to: 'v2',
+      because: BROKE,
+      atSeconds: 12,
+      verdicts: { video_decoder: second },
+    });
+
+    player.emit('source:switched', {
+      from: 'v2',
+      to: 'v3',
+      because: {
+        ...BROKE,
+        reason: 'measured_black_picture',
+      },
+      atSeconds: 30,
+    });
+
+    const report = await player.playbackReport();
+
+    expect(report.lies.at(-1)).toMatchObject({
+      sourceId: 'v2',
+      answered: second,
+    });
+  });
+
   it('counts one failure once and names no address or secret', async () => {
     const player = makePlayer();
     const error = failure();
@@ -158,6 +222,34 @@ describe('playbackReport()', () => {
 
     expect(report.asText()).toContain('core:media/decode-error | measured_decode_error | Cannot read (address) ((address)) at /film/index.m3u8 | url=(address), status=403');
     expect(told).not.toMatch(/example\.com|abc123|zz9/);
+  });
+
+  it('says where a failure was, which server answer it was, and how often it came', async () => {
+    const player = makePlayer();
+    const again = () => new PlayerError({
+      code: 'core:network/server-error',
+      scope: { kind: 'network' },
+      message: 'HTTP 500',
+      context: { traceId: '00-abc-01' },
+    });
+
+    for (const error of [again(), again(), again()]) {
+      player.emit('error', makePlayerErrorEvent(error, 'error', error.scope));
+    }
+
+    const first = await player.playbackReport();
+    const second = await player.playbackReport();
+
+    expect(first.failed).toHaveLength(1);
+
+    expect(first.failed[0]).toMatchObject({
+      where: { kind: 'network' },
+      traceId: '00-abc-01',
+      count: 3,
+    });
+
+    expect(first.asText()).toContain('3 times');
+    expect(second.failed[0]?.count).toBe(0);
   });
 
   it('gives the verdicts of the offer by source id', async () => {

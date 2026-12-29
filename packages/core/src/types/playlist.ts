@@ -39,6 +39,8 @@ export interface BasePlaylistItem {
    * at call sites and lets queue items carry their URL without casts.
    */
   url?: string;
+  /** The server still writes this source; a piece that is not there yet is waited for. */
+  madeWhilePlaying?: boolean;
   /** Every source of this item. The player takes the best one for this device, not `url`. */
   offer?: SourceOffer;
 }

@@ -46,6 +46,15 @@ describe('authFetch', () => {
 
   const ctrl = () => new AbortController();
 
+  it('keeps the trace id of a problem answer', async () => {
+    mockFetchResponse(404, '{"title":"Not Found","status":404,"traceId":"00-abc-01"}');
+
+    await expect(authFetch({
+      url: 'https://x/y',
+      signal: ctrl().signal,
+    })).rejects.toMatchObject({ context: { traceId: '00-abc-01' } });
+  });
+
   // ─────────────────────────────────────────────────────────────────────
   // Happy path
   // ─────────────────────────────────────────────────────────────────────

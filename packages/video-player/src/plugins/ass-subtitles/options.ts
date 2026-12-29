@@ -12,6 +12,8 @@ export interface AssSubtitlesOptions {
 	fallbackFont?: string;
 	/** Font downloads at once. Wins over `engine.fontTiming.maxConcurrentDownloads`. */
 	fontFetchConcurrency?: number;
+	/** Largest file still loaded whole when its time windows fail. Default 10 MiB. */
+	wholeFileLimitBytes?: number;
 	/** Ignored. Only the Wasm worker is supported. */
 	legacyWorkerUrl?: string;
 	/** Ignored. The renderer parses the complete track. */
@@ -19,6 +21,8 @@ export interface AssSubtitlesOptions {
 	/** Ignored. Use renderer().stats() instead. */
 	debug?: boolean;
 }
+
+export const DEFAULT_WHOLE_FILE_LIMIT_BYTES = 10 * 1024 * 1024;
 
 export function engineOptions(options: AssSubtitlesOptions) {
 	const {

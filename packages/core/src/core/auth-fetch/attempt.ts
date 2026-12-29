@@ -35,6 +35,21 @@ function timeoutPromise(timeoutMs: number | undefined, signal: AbortSignal): Pro
   });
 }
 
+/** Adds the `traceId` of a problem answer to the context of its error. */
+async function traced<E extends AuthError | NetworkError>(error: E, response: Response): Promise<E> {
+  try {
+    const problem = await response.clone().json() as { traceId?: unknown } | null;
+
+    if (error.context && typeof problem?.traceId === 'string') {
+      error.context['traceId'] = problem.traceId;
+    }
+  } catch {
+    // The answer is not JSON, so it names no trace.
+  }
+
+  return error;
+}
+
 function isTimeout(err: unknown): boolean {
   return err instanceof TimeoutError;
 }
@@ -212,19 +227,19 @@ export async function attemptOnce<T>(ctx: AttemptCtx<T>, attempt: number): Promi
   if (response.status === 403) {
     return {
       kind: 'throw',
-      error: ctx.authErr('core:auth/forbidden', 403, 'forbidden (403) — authenticated but not authorized for this resource'),
+      error: await traced(ctx.authErr('core:auth/forbidden', 403, 'forbidden (403) — authenticated but not authorized for this resource'), response),
     };
   }
 
   if (response.status >= 400 && response.status < 500) {
     return {
       kind: 'throw',
-      error: ctx.netErr(codeFor4xx(response.status), response.status, `HTTP ${response.status}`),
+      error: await traced(ctx.netErr(codeFor4xx(response.status), response.status, `HTTP ${response.status}`), response),
     };
   }
 
   if (response.status >= 500) {
-    ctx.lastError = ctx.netErr(codeFor5xx(response.status), response.status, `HTTP ${response.status}`);
+    ctx.lastError = await traced(ctx.netErr(codeFor5xx(response.status), response.status, `HTTP ${response.status}`), response);
     useRetryPolicy(ctx, response.status);
 
     return {

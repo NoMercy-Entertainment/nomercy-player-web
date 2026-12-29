@@ -111,6 +111,11 @@ export class OfferedItem {
     });
   }
 
+  /** The source that plays was made on request of this player, so it may still be growing. */
+  get isRequested(): boolean {
+    return this._current?.requested !== undefined;
+  }
+
   /** Rejects when nothing of the offer plays here, or when no source can be reached. */
   async open(startSeconds = 0): Promise<void> {
     this._session.wantedSeconds = startSeconds;

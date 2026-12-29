@@ -240,7 +240,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   private declare _phase: string;
   private declare _sourceJudge: SourceJudge;
   private declare _hostState: HostState | undefined;
-  private declare _offered: { viewer?: unknown } | undefined;
+  private declare _offered: { viewer?: unknown; isRequested?: boolean } | undefined;
   private declare _playState: string;
 
   // The methods composed from `playerCoreMethods` are typed by
@@ -702,6 +702,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       retryPolicy: this.options?.retryPolicy,
       fetch: this.options?.fetch,
       renewSignIn: () => this.refreshAuth(),
+      isMadeNow: () => this.item()?.madeWhilePlaying === true || this._offered?.isRequested === true,
     });
 
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);

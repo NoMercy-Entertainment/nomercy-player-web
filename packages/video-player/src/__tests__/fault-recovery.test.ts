@@ -25,7 +25,9 @@ function setup(isLoading = false) {
   const ends: Escalation[] = [];
   const warnings: PlayerError[] = [];
   const renewSignIn = vi.fn(async () => {});
+  const openAgain = vi.fn();
   const recovery = new HlsFaultRecovery({
+    openAgain,
     element: () => element,
     hls: () => hls,
     url: () => 'https://example.invalid/master.m3u8',
@@ -48,6 +50,17 @@ function setup(isLoading = false) {
     ends,
     warnings,
     renewSignIn,
+    openAgain,
+  };
+}
+
+/** A two second piece as hls.js holds it once it has read its timestamps. */
+function readPiece(sn: number, endDTS: number) {
+  return {
+    sn,
+    startDTS: 4,
+    endDTS,
+    tagList: [['INF', '2']],
   };
 }
 
@@ -78,6 +91,26 @@ function pieceFailure(status: number, sn: number | string) {
 describe('faults of a stream', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
+
+  it('opens again, once, with a break at the piece where the timestamps jump', () => {
+    const { recovery, openAgain } = setup();
+    const listed = [1, 2, 3].map((sn) => ({ sn, cc: 0 }));
+
+    recovery.entered(readPiece(2, 106));
+    recovery.entered(readPiece(2, 106));
+    recovery.listed(listed);
+
+    expect(openAgain).toHaveBeenCalledTimes(1);
+    expect(listed.map((piece) => piece.cc)).toEqual([0, 1, 1]);
+  });
+
+  it('leaves a piece of the listed length alone', () => {
+    const { recovery, openAgain } = setup();
+
+    recovery.entered(readPiece(2, 6.04));
+
+    expect(openAgain).not.toHaveBeenCalled();
+  });
 
   it('loads the main playlist again, and ends with a reason after the last try', async () => {
     const { recovery, hls, ends } = setup(true);
@@ -192,6 +225,55 @@ describe('faults of a stream', () => {
 
     expect(warnings).toHaveLength(0);
     expect(ends[0]!.reason).toBe('network_unreachable');
+  });
+
+  describe('a piece of a source that is being made now', () => {
+    function made() {
+      const run = setup();
+
+      run.recovery.configure({ isMadeNow: () => true });
+
+      return run;
+    }
+
+    it('is asked for again and not skipped', async () => {
+      const { recovery, hls, warnings, ends } = made();
+      const failure = pieceFailure(404, 7);
+
+      expect(recovery.takes(failure)).toBe(true);
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(hls.startLoad).toHaveBeenCalledTimes(1);
+      expect(failure.frag.gap).toBe(false);
+      expect([warnings, ends]).toEqual([[], []]);
+    });
+
+    it('is left to hls.js while hls.js still asks', () => {
+      const { recovery } = made();
+
+      expect(recovery.takes({ ...pieceFailure(404, 7), fatal: false })).toBe(false);
+    });
+
+    it('is a lost piece after noLineSeconds', async () => {
+      const { recovery, warnings } = made();
+      const failure = pieceFailure(404, 7);
+
+      recovery.takes(failure);
+      await vi.advanceTimersByTimeAsync(DEFAULT_RECOVERY_LIMITS.noLineSeconds * 1_000);
+      recovery.takes(failure);
+
+      expect(failure.frag.gap).toBe(true);
+      expect(warnings.map((warning) => warning.reason)).toEqual(['source_missing']);
+    });
+
+    it('that is gone for good (410) is lost at once', () => {
+      const { recovery } = made();
+      const failure = pieceFailure(410, 7);
+
+      recovery.takes(failure);
+
+      expect(failure.frag.gap).toBe(true);
+    });
   });
 
   it('ends a missing init piece at once', () => {

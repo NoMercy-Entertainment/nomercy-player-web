@@ -30,7 +30,7 @@ export const reportMethods = {
       refused: [...log.refused],
       switched: [...log.switched],
       lies: [...log.lies],
-      failed: [...log.failed],
+      failed: log.takeFailed(),
       events: [...log.events],
       metrics: metricsMethods.metrics.call(this),
     };

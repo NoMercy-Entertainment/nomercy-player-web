@@ -126,6 +126,12 @@ export interface PlayerErrorEvent {
   severity: Severity;
   scope: ErrorScope;
   timestamp: number;
+  /** The typed place it came from. */
+  where?: ErrorScope;
+  /** How many times the same one came since the last report. */
+  count?: number;
+  /** The id of the server answer, when there was one. */
+  traceId?: string;
 
   markHandled(): void;
   isHandled(): boolean;
@@ -154,12 +160,17 @@ export function makePlayerErrorEvent(
   let handled = false;
   let propagationStopped = false;
   let defaultPrevented = false;
+  const traceId = error.context?.['traceId'];
 
   return {
     error,
     severity,
     scope,
     timestamp,
+    where: scope,
+    ...(typeof traceId === 'string'
+      ? { traceId }
+      : {}),
     markHandled: () => { handled = true; },
     isHandled: () => handled,
     stopImmediatePropagation: () => { propagationStopped = true; },

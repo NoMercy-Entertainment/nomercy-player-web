@@ -1,5 +1,6 @@
 import type { MaskCompositor, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { VideoRect } from '../../types';
+import type { PictureClock } from './playback';
 import { SubtitlePlayback } from './playback';
 
 export interface View {
@@ -17,8 +18,9 @@ export class SubtitleSurface {
 		private readonly engine: TrackRenderer,
 		private readonly overlay: MaskCompositor,
 		failure: (error: Error) => void,
+		clock?: PictureClock,
 	) {
-		this.playback = new SubtitlePlayback(engine, this.overlay, failure);
+		this.playback = new SubtitlePlayback(engine, this.overlay, failure, clock);
 		this.observeDensity();
 	}
 
@@ -66,6 +68,11 @@ export class SubtitleSurface {
 		this.overlay.setSurface(surface);
 
 		return this.playback.watch(video);
+	}
+
+	/** Draws the picture again, which a paused video does not do by itself. */
+	redraw(): void {
+		void this.update(this.player.videoRect());
 	}
 
 	reset(): void {
