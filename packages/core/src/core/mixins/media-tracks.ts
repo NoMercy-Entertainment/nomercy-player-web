@@ -41,6 +41,7 @@ import { appendAuthTokenParam } from '../append-auth-token-param';
 import { authFetch } from '../auth-fetch';
 import { transportOptions } from '../auth-fetch/transport';
 import { fillChapterGaps } from '../chapters/fill-gaps';
+import { CHAPTER_GRACE_SECONDS } from '../chapters/grace';
 
 import { CueTracker } from '../cues/tracker';
 import { buildResolvedUrl, joinPrefix } from '../resolved-url';
@@ -1608,9 +1609,9 @@ export const mediaTracksMethods = {
   },
 
   /**
-   * Seek to the previous chapter. UX rule: if more than 10 seconds into the
-   * current chapter, jumps to that chapter's start instead of the previous
-   * one (the common "restart this chapter" behaviour of media remotes).
+   * Seek to the previous chapter. UX rule: if more than one second
+   * (`CHAPTER_GRACE_SECONDS`) into the current chapter, jumps to that
+   * chapter's start instead of the previous one.
    * No-op when the chapter list is empty or before the first chapter.
    */
   previousChapter(this: Internals, opts?: ActionOptions): void {
@@ -1631,7 +1632,7 @@ export const mediaTracksMethods = {
     if (currentIdx < 0) return;
 
     const intoChapter = currentTime - list[currentIdx]!.start;
-    const targetIdx = (intoChapter > 10 || currentIdx === 0)
+    const targetIdx = (intoChapter > CHAPTER_GRACE_SECONDS || currentIdx === 0)
       ? currentIdx
       : currentIdx - 1;
 

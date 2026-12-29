@@ -22,10 +22,6 @@ const scenarios = Object.values(files)
 
 /** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
 const KNOWN_BUGS: Record<string, string[]> = {
-	// core/src/core/mixins/media-tracks.ts:1634 goes back a chapter up to 10 s in, not 1 s.
-	'controls/previous-chapter-window': [
-		'event {"name":"seek","with":{"time":30}} did not come in order; "seek" came with [{"time":0}, {"time":0}]',
-	],
 	// core/src/core/mixins/time.ts:73 limits a seek below 0 and not past the end.
 	'controls/seek-stays-inside': [
 		'event {"name":"seek","with":{"time":100}} did not come in order; "seek" came with [{"time":150}, {"time":0}]',
