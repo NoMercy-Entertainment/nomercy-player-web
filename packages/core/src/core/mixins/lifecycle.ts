@@ -36,6 +36,7 @@ import { SetupState } from '../../types';
 import { authFetch } from '../auth-fetch';
 import { transportOptions } from '../auth-fetch/transport';
 import { adoptReplacements } from '../replaceable';
+import { PlayState } from '../state';
 import { wireActivityTracking } from './activity';
 import { applyPendingSelection } from './queue';
 import { ensureStreamRegistry } from './stream-registration';
@@ -246,6 +247,10 @@ export const lifecycleMethods = {
 
     const wasReady = this._phase === 'ready';
 
+    // Invalidate pending loads and starts before teardown can settle either promise.
+    this._loadEpoch = (this._loadEpoch ?? 0) + 1;
+    this._holds = (this._holds ?? 0) + 1;
+    this._playState = PlayState.STOPPED;
     this._transitionPhase('disposing');
 
     this._disposeAllPlugins();

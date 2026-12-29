@@ -435,6 +435,7 @@ export const queueMethods = {
     // a reliable "was a newer item() called?" check.
     this._currentEpoch = (this._currentEpoch ?? 0) + 1;
     const navigationEpoch = this._currentEpoch;
+    const holds = this._holds;
 
     this._pickedStartAt = opts?.startAt;
 
@@ -473,6 +474,8 @@ export const queueMethods = {
           : {}),
       }).then(() => {
         if (this._currentEpoch !== navigationEpoch) return;
+
+        if (this._holds !== holds) return;
 
         // Playing now would play the media that was mounted before the refused load.
         if (this._refusedLoadEpoch === this._loadEpoch) return;
