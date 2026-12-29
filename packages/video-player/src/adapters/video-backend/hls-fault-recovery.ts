@@ -219,16 +219,29 @@ export class HlsFaultRecovery {
 
   /** hls.js keeps such a piece as loaded; a new open reads the pieces in one run. */
   private _reopenForEmptyPiece(frag: HlsFailure['frag']): boolean {
-    const end = (frag?.start ?? 0) + (frag?.duration ?? 0);
+    const start = frag?.start ?? 0;
+    const end = start + (frag?.duration ?? 0);
     const piece = `${this._host.url()}:${frag?.sn}`;
 
-    if (end <= this._host.element().currentTime || this._reopenedFor.has(piece))
+    // hls.js reports a full piece too when the buffer already held it.
+    if (end <= this._host.element().currentTime || this._isBuffered((start + end) / 2) || this._reopenedFor.has(piece))
       return false;
 
     this._reopenedFor.add(piece);
     this._host.openAgain();
 
     return true;
+  }
+
+  private _isBuffered(time: number): boolean {
+    const { buffered } = this._host.element();
+
+    for (let index = 0; index < (buffered?.length ?? 0); index++) {
+      if (buffered!.start(index) <= time && time <= buffered!.end(index))
+        return true;
+    }
+
+    return false;
   }
 
   private _absentPiece(failure: HlsFailure, status: number): boolean {
