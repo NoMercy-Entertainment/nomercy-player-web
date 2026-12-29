@@ -81,7 +81,12 @@ import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
 import { damagedPartOf, PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
-import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
+import {
+  definiteFailureCode,
+  hlsErrorCode,
+  SOURCE_OUTAGE_BACKOFF_MS,
+  sourceOutageRetryLimit,
+} from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */
@@ -216,10 +221,18 @@ function humanCodec(raw: string): string {
 }
 
 function hlsFatalError(failure: BackendEventPayload['stream:error']): StreamError {
-  const { details, status, reason } = failure;
+  const {
+    details,
+    status,
+    reason,
+    part,
+  } = failure;
 
   return new StreamError({
-    code: details,
+    code: hlsErrorCode(details, reason, status),
+    ...(part === undefined
+      ? {}
+      : { part }),
     severity: 'error',
     scope: {
       kind: 'stream',
@@ -2127,7 +2140,7 @@ export class Html5VideoBackend
   private _escalateHlsError(
     details: string,
     message: string,
-    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason'>,
+    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason' | 'part'>,
     place?: StoppedPlace,
   ): void {
     const failure = {
@@ -2492,6 +2505,9 @@ export class Html5VideoBackend
       if (reason) {
         this._escalateHlsError(details, `HLS media error unrecoverable: ${details}`, {
           reason,
+          ...(part
+            ? { part }
+            : {}),
         }, { atSeconds });
       }
 
