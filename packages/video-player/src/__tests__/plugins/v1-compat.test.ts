@@ -463,10 +463,12 @@ describe('V1VideoCompatPlugin', () => {
       expect(player.element()).toBe(player.container);
     });
 
-    it('resize() is a safe no-op (reads videoRect, never throws pre-backend)', async () => {
+    it('resize() reads videoRect so subscribers get fresh geometry', async () => {
       const player = await buildCompatPlayer();
+      const rect = vi.spyOn(player, 'videoRect');
 
-      expect(() => player.resize()).not.toThrow();
+      player.resize();
+      expect(rect).toHaveBeenCalledOnce();
     });
 
     it('state() mirrors playState()', async () => {
