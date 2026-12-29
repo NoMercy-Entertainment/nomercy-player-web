@@ -25,6 +25,13 @@ interface FakeLevel {
   height: number;
   frameRate: number;
   attrs: { CODECS: string };
+  details?: {
+    fragments: Array<{
+      start: number;
+      duration: number;
+      url: string;
+    }>;
+  };
   loadError?: number;
   supportedResult?: { decodingInfoResults: Array<{ smooth: boolean }> };
 }
@@ -52,7 +59,9 @@ interface FakeHls {
   audioTrack: number;
   subtitleTrack: number;
   config: { startPosition?: number };
+  liveSyncPosition: number | null;
   loads: number;
+  loadedFrom: Array<number | undefined>;
   fire: (event: string, data?: HlsPayload) => void;
 }
 
@@ -75,9 +84,12 @@ vi.mock('hls.js', () => {
       AUDIO_TRACK_SWITCHED: 'audioTrackSwitched',
       LEVEL_SWITCHING: 'levelSwitching',
       LEVEL_SWITCHED: 'levelSwitched',
+      MEDIA_ATTACHED: 'mediaAttached',
     };
 
     levels: FakeLevel[] = [];
+    liveSyncPosition: number | null = null;
+    loadedFrom: Array<number | undefined> = [];
     audioTracks = [{ name: 'English' }, { name: 'Commentary' }];
     audioTrack = 0;
     subtitleTracks = [
@@ -135,8 +147,9 @@ vi.mock('hls.js', () => {
         .forEach(([, listener]) => listener(event, data));
     }
 
-    startLoad(): void {
+    startLoad(position?: number): void {
       this.loads += 1;
+      this.loadedFrom.push(position);
     }
 
     removeLevel(index: number): void {
@@ -181,6 +194,7 @@ interface Playing {
   shown: number;
   dropped: number;
   soundBytes: number;
+  isPaused: boolean;
 }
 
 let player: NMVideoPlayer;
@@ -195,7 +209,7 @@ let ask: Mock<typeof fetch>;
 
 function describeElement(): void {
   Object.defineProperties(element, {
-    paused: { configurable: true, get: () => false },
+    paused: { configurable: true, get: () => playing.isPaused },
     // Under hls.js the element is empty until the newest instance loads a level.
     readyState: {
       configurable: true,
@@ -441,6 +455,7 @@ beforeEach(async () => {
     shown: 0,
     dropped: 0,
     soundBytes: 0,
+    isPaused: false,
   };
 
   Object.defineProperty(navigator, 'mediaCapabilities', {
@@ -1092,5 +1107,145 @@ describe('a failure after the first load reaches the app one time, with its reas
     ['core:auth/forbidden', 'access_denied'],
   ] as const)('%s is %s', (code, reason) => {
     expect(mediaFormatError(code, 'It failed.').reason).toBe(reason);
+  });
+});
+
+describe('a live stream with one picture that cannot be decoded', () => {
+  const BROKEN_AT = 14.77;
+  const NEXT_FRAGMENT = 16;
+
+  function liveLevel(video: string): FakeLevel {
+    return {
+      ...level(video),
+      details: {
+        fragments: [12, 14, NEXT_FRAGMENT].map((start) => ({
+          start,
+          duration: 2,
+          url: `https://media.example.com/${start}.m4s`,
+        })),
+      },
+    };
+  }
+
+  async function watching(levels = [liveLevel(H264)]): Promise<{ hls: FakeHls; play: Mock }> {
+    const hls = await openPlaylist(levels);
+    const play = vi.spyOn(element, 'play').mockResolvedValue();
+
+    element.dispatchEvent(new Event('play'));
+    playing.seconds = BROKEN_AT;
+    element.dispatchEvent(new Event('timeupdate'));
+
+    return {
+      hls,
+      play,
+    };
+  }
+
+  function resetByHls(hls: FakeHls): void {
+    hls.fire('error', {
+      fatal: false,
+      type: 'mediaError',
+      details: 'mediaSourceRequiresReset',
+    });
+  }
+
+  /** In the order of Chrome: the element errs and pauses by itself, then hls.js resets. */
+  async function breakDecoder(hls: FakeHls): Promise<void> {
+    playing.isPaused = true;
+    await failElement(3);
+    element.dispatchEvent(new Event('pause'));
+    resetByHls(hls);
+  }
+
+  function attachAgain(hls: FakeHls): void {
+    mediaError = null;
+    hls.fire('mediaAttached');
+  }
+
+  it('plays on after a decode error', async () => {
+    const { hls, play } = await watching();
+
+    await breakDecoder(hls);
+    attachAgain(hls);
+
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it('plays on after hls.js reset the MediaSource with no error from the element', async () => {
+    const { hls, play } = await watching();
+
+    resetByHls(hls);
+    playing.isPaused = true;
+    attachAgain(hls);
+
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it('stays paused when the viewer had paused it', async () => {
+    const { hls, play } = await watching();
+
+    backend.pause();
+    await breakDecoder(hls);
+    attachAgain(hls);
+
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('stays paused when the pause came with no decode error', async () => {
+    const { hls, play } = await watching();
+
+    playing.isPaused = true;
+    element.dispatchEvent(new Event('pause'));
+    await breakDecoder(hls);
+    attachAgain(hls);
+
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('goes past the picture when the same place fails again', async () => {
+    const { hls, play } = await watching();
+
+    await breakDecoder(hls);
+    attachAgain(hls);
+    await breakDecoder(hls);
+    attachAgain(hls);
+
+    expect([playing.seconds, hls.loadedFrom.at(-1), play.mock.calls.length, failures])
+      .toEqual([NEXT_FRAGMENT, NEXT_FRAGMENT, 2, []]);
+  });
+
+  it('goes to the live edge when no fragment comes after the picture', async () => {
+    const { hls } = await watching([level(H264)]);
+
+    hls.liveSyncPosition = 40;
+    await breakDecoder(hls);
+    attachAgain(hls);
+    await breakDecoder(hls);
+    attachAgain(hls);
+
+    expect(playing.seconds).toBe(40);
+  });
+
+  it('still ends on a second decode error at another place', async () => {
+    const { hls } = await watching();
+
+    await breakDecoder(hls);
+    attachAgain(hls);
+    playing.seconds = BROKEN_AT + 3;
+    await breakDecoder(hls);
+
+    expect(failures).toEqual(['measured_decode_error']);
+  });
+
+  it('plays the other version after a second decode error, although the browser paused', async () => {
+    const levels = [liveLevel(HEVC), liveLevel(H264)];
+    const { hls, play } = await watching(levels);
+
+    await breakDecoder(hls);
+    await breakDecoder(hls);
+    // The playlist opens again while the error is handled, so it is already here.
+    await parse(await vi.waitUntil(() => created[1]), levels, 1);
+
+    expect(play).toHaveBeenCalled();
   });
 });
