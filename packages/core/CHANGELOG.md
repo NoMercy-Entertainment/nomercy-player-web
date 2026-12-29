@@ -45,6 +45,8 @@ An app that changes nothing keeps playing `url`, as before.
 - A server that answers 429 is told as busy (`server_busy`).
 - A playlist that does not come, or names no pieces, ends with its reason.
 - `play()`, `togglePlayback()` and `restart()` with nothing loaded answer `playPrevented` with the reason `nothing-loaded`.
+- `play()` after a new `queue(items)` loads and plays its first item. It said `playing` and nothing played. An app that loads the item itself keeps working.
+- A load that fails after `play()` no longer says `playing`. You get `pause`.
 - Every load and wait ends when its source is dropped.
 - The picture size for automatic quality follows the box around the video, not the picture in it.
 - When a request to `sourceRequester` gets no answer and nothing else plays, `core:media/nothing-left` names `system_no_answer` as `because`.
