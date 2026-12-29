@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- An episode menu that you open before the list has arrived now opens at the season that is playing once the list is there.
 - A picture that stands while nothing more is asked of the server no longer stays silent. After a few seconds you get the warning `core:media/stalled`, and after 45 seconds the source ends with that code and the reason `source_corrupt`. This also holds in the last half second of a title.
 - A stream piece that leaves a hole in the buffer opens the stream once more at your place, so a piece without a keyframe no longer stops the picture. A slow line does not open it again.
 
