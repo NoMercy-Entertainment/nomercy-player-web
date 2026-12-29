@@ -15,6 +15,7 @@
  * (`_shortcutsVisible`) live on the plugin class.
  */
 
+import type { VideoPlayerConfig } from '../../../types';
 import type { DesktopUiInternals } from '../internals';
 
 export const shortcutsMethods = {
@@ -28,7 +29,7 @@ export const shortcutsMethods = {
 
   /** By id: the key handler imports this plugin, so its classes cannot come in here. */
   hasKeyHandler(this: DesktopUiInternals): boolean {
-    if (this.player.options.disableControls)
+    if ((this.player as { options?: VideoPlayerConfig }).options?.disableControls)
       return false;
 
     return ['key-handler', 'tv-key-handler'].some((id) =>

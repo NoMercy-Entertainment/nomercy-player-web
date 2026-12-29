@@ -138,7 +138,7 @@ interface HlsConstructor {
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: Record<
     'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
-    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED',
+    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED' | 'MEDIA_ATTACHED',
     string
   >;
   ErrorTypes: Record<string, string>;
@@ -168,6 +168,8 @@ interface HlsInstance extends HlsLevelChoice {
   startLoad(startPosition?: number): void;
   stopLoad(): void;
   recoverMediaError(): void;
+  /** Where a live stream plays in step; `null` for a stream that is not live. */
+  liveSyncPosition?: number | null;
   /** The levels after it move up one place. */
   removeLevel(index: number): void;
 }
