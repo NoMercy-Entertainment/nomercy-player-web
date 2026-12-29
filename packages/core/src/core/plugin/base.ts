@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { AddClasses, CreateElement } from '../../adapters/element-factory';
-import type { LifecycleRegistry } from '../../adapters/lifecycle-registry/default';
+import type { ILifecycleRegistry } from '../../adapters/lifecycle-registry/ILifecycleRegistry';
 import type { ILogger } from '../../adapters/logger/ILogger';
 import type { IRealtimeChannel, RealtimeFactoryOptions } from '../../adapters/realtime/IRealtimeChannel';
 import type { IStorage } from '../../adapters/storage/IStorage';
@@ -260,7 +260,7 @@ export class Plugin<
   declare opts: O;
   /** Phantom — type-only carrier for plugin event inference via `PluginEventMap<C>`. */
   declare readonly __events__: E;
-  protected lifecycle!: LifecycleRegistry;
+  protected lifecycle!: ILifecycleRegistry;
 
   /**
    * Instance-level accessor for the plugin's id. Returns the same value as
@@ -289,7 +289,7 @@ export class Plugin<
    * Plugin authors never call this method directly — the player calls it during
    * `registerPlugin()` / `use()`. Override `use()` for setup logic.
    */
-  initialize(player: P, opts: O, lifecycle: LifecycleRegistry): void {
+  initialize(player: P, opts: O, lifecycle: ILifecycleRegistry): void {
     this.player = player;
     this.opts = opts;
     this.lifecycle = lifecycle;

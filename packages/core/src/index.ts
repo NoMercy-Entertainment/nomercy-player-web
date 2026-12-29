@@ -7,8 +7,10 @@
 // -----------------------------------------------------------------------------
 
 export type { ICueParser } from './adapters/cue-parser/ICueParser';
+export type { ICueParserRegistry } from './adapters/cue-parser/ICueParserRegistry';
 export { parseLrc } from './adapters/cue-parser/lrc';
 export type { LrcPayload } from './adapters/cue-parser/lrc';
+
 export { CueParserRegistry } from './adapters/cue-parser/registry';
 
 export {
@@ -44,10 +46,13 @@ export type {
 
 // Primitives
 export { EventEmitter } from './adapters/event-bus/default';
+export type { EventHandler, FirehoseHandler, IPlayerEventBus } from './adapters/event-bus/IEventBus';
+export { MapEventBus } from './adapters/event-bus/map';
 // Language matcher (BCP-47 fallback chain — swap for a custom matching strategy)
 export { bcp47FallbackChain } from './adapters/language-matcher';
 export type { ILanguageMatcher } from './adapters/language-matcher';
 export { LifecycleRegistry } from './adapters/lifecycle-registry/default';
+export type { ILifecycleRegistry } from './adapters/lifecycle-registry/ILifecycleRegistry';
 export { Logger } from './adapters/logger/default';
 export type { ILogger, LoggerOptions } from './adapters/logger/ILogger';
 
@@ -99,6 +104,10 @@ export type {
 export { MediaList } from './adapters/media-list/default';
 export type { MediaListEvent } from './adapters/media-list/default';
 
+export type { IMediaList } from './adapters/media-list/IMediaList';
+
+export type { IPlayerMediaList, MediaListEventMap } from './adapters/media-list/IMediaList';
+
 // Platform bundle (wake-lock, network, visibility, capabilities, fullscreen, pip)
 export { browserPlatform } from './adapters/platform/browser';
 
@@ -114,6 +123,9 @@ export type {
   IWakeLock,
   NetworkType,
 } from './adapters/platform/browser';
+
+export { PluginRegistry } from './adapters/plugin-registry/default';
+export type { IPluginRegistry, PluginRegistryEntry } from './adapters/plugin-registry/IPluginRegistry';
 
 // Preload + transition strategy interfaces and default implementations
 export {
@@ -148,9 +160,13 @@ export { PlaybackWatch } from './adapters/quality/playback-watch';
 export type { PlaybackSample } from './adapters/quality/playback-watch';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
 export { refusalOf, switchReason } from './adapters/quality/source-events';
+
 export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
+
 export { explanationOf, failureRefusal, measuredPartOf } from './adapters/quality/source-failure';
+
 export type { SourceFailure } from './adapters/quality/source-failure';
+
 export { DEFAULT_LOAD_SIZE_LIMIT, measuredVerdict, SourceJudge } from './adapters/quality/source-judge';
 
 export type {
@@ -233,9 +249,9 @@ export {
 } from './adapters/storage';
 
 export type { IStorage } from './adapters/storage';
-
 // Streams (re-exported here too for convenience; subpath imports also work)
 export { HLS_EXT_RE } from './adapters/stream/hls';
+export type { IPlayerStreamRegistry, IStreamRegistry } from './adapters/stream/IStreamRegistry';
 
 export type {
   IStreamFactory,

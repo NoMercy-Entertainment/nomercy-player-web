@@ -27,3 +27,9 @@ export interface IStreamRegistry {
   runInterceptors(url: string, response: Response): Promise<Response>;
   dispose(): void;
 }
+
+/** What the player calls on its stream registry; the `streamRegistry` option takes one. */
+export interface IPlayerStreamRegistry extends IStreamRegistry {
+  /** A source from a factory the developer registered, never from `native` or `hls`. */
+  resolveCustom(opts: StreamFactoryOptions): IStreamSource | undefined;
+}

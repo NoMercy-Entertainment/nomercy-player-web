@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { MediaList } from '../../adapters/media-list/default';
+import type { IPlayerMediaList } from '../../adapters/media-list/IMediaList';
 import type { ActionOptions, BasePlaylistItem, LoadOptions } from '../../types';
 
 import type { Internals } from '../state';
@@ -24,14 +24,14 @@ export interface QueueState<T extends BasePlaylistItem = BasePlaylistItem> {
    * consumer that calls `player.queue()`. The `MediaList` wrapper provides
    * cursor tracking and shuffle-safe iteration.
    */
-  _queueList: MediaList<T>;
+  _queueList: IPlayerMediaList<T>;
 
   /**
    * Items removed from the queue by auto-advance or manual removes.
    * Held so `previous()` can reach back past the queue head. Cleared when
    * the queue is replaced.
    */
-  _backlogList: MediaList<T>;
+  _backlogList: IPlayerMediaList<T>;
 
   /**
    * `true` once the queue event listeners (item-change, end-of-list) have

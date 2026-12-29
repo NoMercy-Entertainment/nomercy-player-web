@@ -17,6 +17,7 @@ import type {
   LoaderResponse,
   LoaderStats,
 } from 'hls.js';
+import type { IStreamRegistry } from './IStreamRegistry';
 import type {
   IStreamFactory,
   IStreamSource,
@@ -26,7 +27,6 @@ import type {
   StreamLevel,
   StreamSourceState,
 } from './IStreamSource';
-import type { StreamRegistry } from './registry';
 import { MediaFormatError, StreamError } from '../../errors';
 
 export const HLS_EXT_RE = /\.m3u8(?:[?#]|$)/iu;
@@ -55,10 +55,10 @@ export class HlsStreamSource implements IStreamSource {
   private _state: StreamSourceState = 'idle';
   private currentLevelIdx = -1;
 
-  constructor(private readonly url: string, private readonly registry?: StreamRegistry) {}
+  constructor(private readonly url: string, private readonly registry?: IStreamRegistry) {}
 
   /** @internal */
-  getRegistry(): StreamRegistry | undefined {
+  getRegistry(): IStreamRegistry | undefined {
     return this.registry;
   }
 
@@ -344,7 +344,7 @@ interface HlsWithDefaultConfig {
  * @param HlsCtor - The resolved hls.js constructor (passed from `attach` after the
  *   dynamic import resolves — never imported at module top-level).
  */
-function makeInterceptingLoader(HlsCtor: typeof import('hls.js').default, registry: StreamRegistry): (new (config: HlsConfig) => Loader<LoaderContext>) | undefined {
+function makeInterceptingLoader(HlsCtor: typeof import('hls.js').default, registry: IStreamRegistry): (new (config: HlsConfig) => Loader<LoaderContext>) | undefined {
   // hls.js exposes DefaultConfig on the class but the public TS types omit it — accessed via local interface.
   const Base = (HlsCtor as unknown as HlsWithDefaultConfig).DefaultConfig?.loader;
 

@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { CueParserRegistry } from '../adapters/cue-parser/registry';
+import type { ICueParserRegistry } from '../adapters/cue-parser/ICueParserRegistry';
 import type { PlayerPhase } from '../types';
 
 /**
@@ -26,7 +26,7 @@ export interface PlayerTestInternals {
   _phase: PlayerPhase;
 
   /** Registered cue parser registry. Tests introspect parser resolution. */
-  _cueParsers: CueParserRegistry;
+  _cueParsers: ICueParserRegistry;
 
   /** Push a dispatching event name onto the stack (simulates a before* dispatch in flight). */
   pushDispatch(name: string): void;

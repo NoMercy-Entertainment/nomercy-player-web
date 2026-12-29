@@ -7,6 +7,8 @@
 // -----------------------------------------------------------------------------
 
 import type { AnyPluginCtor, PluginEventMap } from '../../core/plugin';
+import type { IPlayerEventBus } from './IEventBus';
+import { MapEventBus } from './map';
 
 /**
  * Handler type for string-keyed (untyped) events. Consumers that subscribe to
@@ -68,26 +70,34 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
    */
   declare readonly __eventMap__: E;
 
-  private readonly listeners = new Map<string, Set<AnyHandler>>();
-  /** Firehose listeners — called for EVERY emit with `(event, data)`. Registered via `on('all', fn)`. */
-  private readonly anyListeners = new Set<(event: string, data: unknown) => void>();
+  private bus: IPlayerEventBus = new MapEventBus();
   private readonly onceWrappers = new WeakMap<AnyHandler, Map<string, AnyHandler>>();
   private readonly _lcPending = new Set<string>();
 
-  private _scheduleListenersChanged(name: string, _count: number): void {
+  private _scheduleListenersChanged(name: string): void {
     if (this._lcPending.has(name)) return;
 
     this._lcPending.add(name);
 
     queueMicrotask(() => {
       this._lcPending.delete(name);
-      const current = this.listeners.get(name)?.size ?? 0;
 
       this.emit('listeners-changed', {
         name,
-        count: current,
+        count: this.bus.listenersOf(name).length,
       });
     });
+  }
+
+  /** @internal */
+  _useEventBus(bus: IPlayerEventBus): void {
+    if (bus === this.bus) return;
+
+    if (this.bus instanceof MapEventBus) {
+      this.bus.moveTo(bus);
+    }
+
+    this.bus = bus;
   }
 
   /**
@@ -121,25 +131,12 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
       console.warn(`[nomercy-player] on('${key}', ...) will never fire — '${key}' was renamed to '${renamedTo}'. Update the listener.`);
     }
 
-    if (key === 'all') {
-      this.anyListeners.add(fn as (event: string, data: unknown) => void);
+    const wasEmpty = !this.bus.hasListeners(key);
 
-      return;
-    }
+    this.bus.on(key, fn);
 
-    let set = this.listeners.get(key);
-
-    if (!set) {
-      set = new Set();
-      this.listeners.set(key, set);
-    }
-
-    const wasEmpty = set.size === 0;
-
-    set.add(fn);
-
-    if (wasEmpty && key !== 'listeners-changed') {
-      this._scheduleListenersChanged(key, 1);
+    if (wasEmpty && key !== 'all' && key !== 'listeners-changed') {
+      this._scheduleListenersChanged(key);
     }
   }
 
@@ -206,62 +203,20 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
     if (typeof event === 'function')
       return this.off(`plugin:${event.id}:${fn}`, third);
 
-    if (event === 'all') {
-      if (fn) {
-        const byEvent = this.onceWrappers.get(fn);
-        const wrapper = byEvent?.get('all');
-
-        if (wrapper) {
-          this.anyListeners.delete(wrapper as (event: string, data: unknown) => void);
-          byEvent?.delete('all');
-        } else {
-          this.anyListeners.delete(fn as (event: string, data: unknown) => void);
-        }
-
-        return;
-      }
-
-      this.listeners.clear();
-      this.anyListeners.clear();
-
-      return;
-    }
-
     const key = String(event);
-    const set = this.listeners.get(key);
-
-    if (!set) return;
-
-    if (!fn) {
-      const wasNonEmpty = set.size > 0;
-
-      set.clear();
-      this.listeners.delete(key);
-
-      if (wasNonEmpty && key !== 'listeners-changed') {
-        this._scheduleListenersChanged(key, 0);
-      }
-
-      return;
-    }
-
-    const sizeBefore = set.size;
-    const byEvent = this.onceWrappers.get(fn);
-    const wrapper = byEvent?.get(key);
+    const hadListeners = this.bus.hasListeners(key);
+    const wrapper = fn
+      ? this.onceWrappers.get(fn)?.get(key)
+      : undefined;
 
     if (wrapper) {
-      set.delete(wrapper);
-      byEvent?.delete(key);
-    } else {
-      set.delete(fn);
+      this.onceWrappers.get(fn)?.delete(key);
     }
 
-    if (set.size === 0) {
-      this.listeners.delete(key);
+    this.bus.off(key, wrapper ?? fn);
 
-      if (sizeBefore > 0 && key !== 'listeners-changed') {
-        this._scheduleListenersChanged(key, 0);
-      }
+    if (hadListeners && !this.bus.hasListeners(key) && key !== 'listeners-changed') {
+      this._scheduleListenersChanged(key);
     }
   }
 
@@ -277,41 +232,7 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   emit<K extends keyof E>(_event: K, _data?: E[K]): void;
   emit(_event: string, _data?: unknown): void;
   emit(event: any, data?: any): void {
-    const key = String(event);
-    const set = this.listeners.get(key);
-
-    if ((!set || set.size === 0) && this.anyListeners.size === 0) return;
-
-    const snapshot = set
-      ? Array.from(set)
-      : [];
-
-    for (const fn of snapshot) {
-      try {
-        fn(data);
-      } catch (err) {
-        // One bad listener must not abort the rest of the dispatch chain.
-        // Plugin handlers get routed through plugin:handler-threw; raw
-        // consumer listeners surface here so devs see the throw in dev tools.
-        if (typeof console !== 'undefined' && console.error) {
-          console.error(`[EventEmitter] listener for "${key}" threw:`, err);
-        }
-      }
-    }
-
-    if (this.anyListeners.size > 0) {
-      const anySnapshot = Array.from(this.anyListeners);
-
-      for (const fn of anySnapshot) {
-        try {
-          fn(key, data);
-        } catch (err) {
-          if (typeof console !== 'undefined' && console.error) {
-            console.error(`[EventEmitter] 'all' listener threw on "${key}":`, err);
-          }
-        }
-      }
-    }
+    this.bus.emit(String(event), data);
   }
 
   /**
@@ -323,9 +244,7 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   hasListeners<K extends keyof E>(_event: K): boolean;
   hasListeners(_event: string): boolean;
   hasListeners(event: any): boolean {
-    const set = this.listeners.get(String(event));
-
-    return !!set && set.size > 0;
+    return this.bus.hasListeners(String(event));
   }
 
   /**
@@ -334,13 +253,7 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
    * use → dispose cycles.
    */
   listenerCount(): number {
-    let total = this.anyListeners.size;
-
-    for (const set of this.listeners.values()) {
-      total += set.size;
-    }
-
-    return total;
+    return this.bus.listenerCount();
   }
 
   /**
@@ -357,11 +270,6 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   listenersOf<K extends keyof E>(event: K): ReadonlyArray<(data: E[K]) => void>;
   listenersOf(event: string): ReadonlyArray<AnyHandler>;
   listenersOf(event: any): ReadonlyArray<ImplHandler> {
-    const set = this.listeners.get(String(event));
-
-    if (!set)
-      return [];
-
-    return Array.from(set);
+    return this.bus.listenersOf(String(event));
   }
 }

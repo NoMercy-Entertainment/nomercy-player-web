@@ -22,7 +22,9 @@ import type { BasePlaylistItem, PluginCtorWithId } from '../types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   composeMixins,
+  EventEmitter,
   playerCoreMethods,
+  Plugin,
 } from '../index';
 import { makeFakeLogger } from './helpers/fake-logger';
 import { makeFakePlatform } from './helpers/fake-platform';
@@ -32,6 +34,14 @@ import { makeFakeTransitionStrategy } from './helpers/fake-transition-strategy';
 import { makeFakeTranslator } from './helpers/fake-translator';
 import { makeFakeUrlResolver } from './helpers/fake-url-resolver';
 import { MockPlayerBase } from './helpers/mock-player-base';
+import {
+  RecordingCueParserRegistry,
+  RecordingEventBus,
+  RecordingLifecycleRegistry,
+  RecordingMediaList,
+  RecordingPluginRegistry,
+  RecordingStreamRegistry,
+} from './helpers/recording-registries';
 
 // ── MockPlayer (same minimal shape used in base-player.test.ts) ───────────────
 
@@ -56,6 +66,7 @@ class MockPlayer extends MockPlayerBase {
   declare removeTranslations: (prefix: string, lang?: string) => void;
   declare registerCueParser: (parser: any, prepend?: boolean) => void;
   declare unregisterCueParser: (id: string) => void;
+  declare resolveCueParser: (url: string) => unknown;
   declare resolveUrl: (url: string, category?: string) => Promise<any>;
   declare urlResolver: { (): any; (fn: any): void };
   declare play: (opts?: any) => Promise<void>;
@@ -124,6 +135,8 @@ class MockPlayer extends MockPlayerBase {
   declare baseImageUrl: { (): string | undefined; (url: string): void };
   declare cueParsers: () => any[];
   declare load: (url: string, opts?: any) => Promise<void>;
+  declare registerStream: (factory: any) => void;
+  declare streams: () => ReadonlyArray<string>;
   declare pushDispatch: (name: string) => void;
   declare popDispatch: () => string | undefined;
 }
@@ -131,6 +144,17 @@ class MockPlayer extends MockPlayerBase {
 composeMixins(MockPlayer.prototype, ...playerCoreMethods);
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+class ProbePlugin extends Plugin {
+  static override readonly id = 'probe';
+  static override readonly version = '1.0.0';
+
+  override use(): void {}
+}
+
+function nativeSource(): never {
+  throw new Error('The probe factory never creates a source.');
+}
 
 let divCounter = 0;
 
@@ -266,5 +290,157 @@ describe('adapter-injection', () => {
     player.emit('time', { time: 55 });
 
     expect(fakeStrategy.shouldTransitionCalls).toBeGreaterThanOrEqual(1);
+  });
+
+  it('eventBus injection — the given bus carries events, earlier listeners included', async () => {
+    const bus = new RecordingEventBus();
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+    const heard: string[] = [];
+
+    player.on('early', () =>
+      heard.push('early'));
+
+    player.once('single', () =>
+      heard.push('single'));
+
+    player.setup({ eventBus: () => bus });
+    await player.ready();
+
+    player.emit('early');
+    player.emit('single');
+    player.emit('single');
+
+    expect(heard).toEqual(['early', 'single']);
+    expect(bus.emitted).toContain('early');
+    expect(player).toBeInstanceOf(EventEmitter);
+  });
+
+  it('mediaList injection — queue and backlog are the given lists', async () => {
+    const lists: RecordingMediaList<BasePlaylistItem>[] = [];
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+
+    player.queue([makeItem('early')]);
+
+    player.setup({
+      mediaList: () => {
+        const list = new RecordingMediaList<BasePlaylistItem>();
+
+        lists.push(list);
+
+        return list;
+      },
+    });
+
+    await player.ready();
+
+    const queueEvents: number[] = [];
+
+    player.on('queue', (items: ReadonlyArray<BasePlaylistItem>) =>
+      queueEvents.push(items.length));
+
+    player.queueAppend(makeItem('late'));
+
+    expect(lists).toHaveLength(2);
+    expect(lists[0]?.appended.map((item) => item.id)).toEqual(['late']);
+
+    expect((player.queue() as ReadonlyArray<BasePlaylistItem>).map((item) => item.id))
+      .toEqual(['early', 'late']);
+
+    expect(queueEvents).toEqual([2]);
+  });
+
+  it('cueParserRegistry injection — holds earlier parsers and the built-ins', async () => {
+    const registry = new RecordingCueParserRegistry();
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+
+    player.registerCueParser({
+      id: 'mine',
+      canParse: () => false,
+      parse: () => [],
+    });
+
+    player.setup({ cueParserRegistry: () => registry });
+    await player.ready();
+
+    expect(registry.list()[0]).toBe('mine');
+    expect(registry.list().length).toBeGreaterThan(1);
+    const lateParser = {
+      id: 'late',
+      canParse: (url: string) => url.endsWith('.late'),
+      parse: () => [],
+    };
+
+    player.registerCueParser(lateParser);
+
+    expect(player.resolveCueParser('file.late')).toBe(lateParser);
+    expect(registry.list()[0]).toBe('late');
+  });
+
+  it('streamRegistry injection — holds earlier factories above the built-ins', async () => {
+    const registry = new RecordingStreamRegistry();
+    const divId = `di-test-${++divCounter}`;
+
+    makeDiv(divId);
+
+    const player = new MockPlayer(divId);
+
+    player.registerStream({
+      id: 'mine',
+      canPlay: () => false,
+      create: () => nativeSource(),
+    });
+
+    player.setup({ streamRegistry: () => registry });
+    await player.ready();
+
+    expect(registry.list()).toEqual(['mine', 'hls', 'native']);
+    expect(player.streams()).toEqual(registry.list());
+  });
+
+  it('lifecycleRegistry injection — every plugin gets one and it is disposed', async () => {
+    const made: RecordingLifecycleRegistry[] = [];
+    const player = buildPlayer({
+      plugins: [ProbePlugin],
+      lifecycleRegistry: () => {
+        const registry = new RecordingLifecycleRegistry();
+
+        made.push(registry);
+
+        return registry;
+      },
+    });
+
+    await player.ready();
+    player.removePlugin(ProbePlugin);
+
+    expect(made).toHaveLength(1);
+    expect(made[0]?.disposeCalls).toBe(1);
+  });
+
+  it('pluginRegistry injection — registration, lookup and removal go through it', async () => {
+    const registry = new RecordingPluginRegistry();
+    const player = buildPlayer({ plugins: [ProbePlugin], pluginRegistry: () => registry });
+
+    await player.ready();
+
+    expect(player.getPlugin(ProbePlugin)).toBeInstanceOf(ProbePlugin);
+    expect(player.plugins()).toHaveLength(1);
+
+    player.removePlugin(ProbePlugin);
+
+    expect(registry.added).toEqual(['probe']);
+    expect(registry.removed).toEqual(['probe']);
   });
 });

@@ -7,10 +7,15 @@
 // -----------------------------------------------------------------------------
 
 import type { ICueParser } from '../adapters/cue-parser/ICueParser';
+import type { ICueParserRegistry } from '../adapters/cue-parser/ICueParserRegistry';
+import type { IPlayerEventBus } from '../adapters/event-bus/IEventBus';
 import type { IFetch } from '../adapters/fetch/IFetch';
 import type { IIdGenerator } from '../adapters/id-generator/IIdGenerator';
+import type { ILifecycleRegistry } from '../adapters/lifecycle-registry/ILifecycleRegistry';
 import type { ILogger } from '../adapters/logger/ILogger';
+import type { IPlayerMediaList } from '../adapters/media-list/IMediaList';
 import type { IPlatform } from '../adapters/platform/browser';
+import type { IPluginRegistry } from '../adapters/plugin-registry/IPluginRegistry';
 import type { IPreloadStrategy, ITransitionStrategy } from '../adapters/preload/default';
 import type { VideoCodec } from '../adapters/quality/codec-strings';
 import type { HdrOnSdrFallback } from '../adapters/quality/hdr-policy';
@@ -18,6 +23,7 @@ import type { SourceRequester } from '../adapters/quality/source-offer';
 import type { RealtimeFactory } from '../adapters/realtime/IRealtimeChannel';
 import type { IShuffleStrategy } from '../adapters/shuffle-strategy/IShuffleStrategy';
 import type { IStorage } from '../adapters/storage/IStorage';
+import type { IPlayerStreamRegistry } from '../adapters/stream/IStreamRegistry';
 import type { ITranslator } from '../adapters/translator/translator';
 
 import type { LogLevel } from './log';
@@ -487,6 +493,24 @@ export interface BasePlayerConfig {
    * video). Inject this to implement custom fades, cuts, or creative transitions.
    */
   transitionStrategy?: ITransitionStrategy;
+
+  /** Makes the bus behind `on`, `off` and `emit`. Give one to watch or forward every event. */
+  eventBus?: () => IPlayerEventBus;
+
+  /** Makes the queue and the backlog. Give one to keep them in your own store. */
+  mediaList?: <T extends BasePlaylistItem>() => IPlayerMediaList<T>;
+
+  /** Makes the registry of cue parsers. Give one to change which parser wins a file. */
+  cueParserRegistry?: () => ICueParserRegistry;
+
+  /** Makes the registry of stream factories. Give one to change which factory plays a URL. */
+  streamRegistry?: () => IPlayerStreamRegistry;
+
+  /** Makes each plugin's listener and timer tracker. Give one to trace plugin leaks. */
+  lifecycleRegistry?: () => ILifecycleRegistry;
+
+  /** Makes the store of installed plugins. Give one to see what gets installed. */
+  pluginRegistry?: () => IPluginRegistry;
 
   /**
    * Attach the player instance to `window.player` for console debugging.

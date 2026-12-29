@@ -247,7 +247,7 @@ export const stateMethods = {
     }
 
     // Walk advisories for all enabled plugins.
-    for (const { instance, ctor } of this._plugins) {
+    for (const { instance, ctor } of this._plugins.entries()) {
       if (!instance.enabled()) continue;
 
       const advisories = ctor.advisories;

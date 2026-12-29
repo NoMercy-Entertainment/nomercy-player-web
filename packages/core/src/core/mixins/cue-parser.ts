@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { ICueParser } from '../../adapters/cue-parser/ICueParser';
-import type { CueParserRegistry } from '../../adapters/cue-parser/registry';
+import type { ICueParserRegistry } from '../../adapters/cue-parser/ICueParserRegistry';
 
 import type { Internals } from '../state';
 
@@ -22,7 +22,7 @@ export interface CueParserState {
    * Starts empty in `initPlayerCoreState`; `setup` adds the built-ins at the
    * low-priority end. Register more formats via `player.registerCueParser()`.
    */
-  _cueParsers: CueParserRegistry;
+  _cueParsers: ICueParserRegistry;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
