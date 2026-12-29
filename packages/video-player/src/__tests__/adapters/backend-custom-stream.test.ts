@@ -109,6 +109,7 @@ describe('a consumer-registered stream factory reaching playback', () => {
     await backend.load(MPD);
 
     expect(seen.map((data) => data.duration)).toEqual([5]);
+    expect(backend.state()).toBe('ready');
   });
 
   it('waits for the element\'s own loadedmetadata when the custom source has none yet', async () => {
@@ -129,6 +130,7 @@ describe('a consumer-registered stream factory reaching playback', () => {
     element.dispatchEvent(new Event('loadedmetadata'));
 
     expect(seen.map((data) => data.duration)).toEqual([7]);
+    expect(backend.state()).toBe('ready');
   });
 
   it('destroys the previous source before attaching the next one', async () => {

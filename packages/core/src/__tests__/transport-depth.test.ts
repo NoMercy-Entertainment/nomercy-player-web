@@ -319,6 +319,39 @@ describe('transport-depth (slice 02)', () => {
     expect(stateInsideFatalListener).toBe('error');
   });
 
+  it.each(['pause', 'stop', 'itemFailed', 'fatal', 'dispose'] as const)(
+    'clears buffering after %s',
+    async (action) => {
+      const player = setupPlayer();
+
+      try {
+        await player.ready();
+        await player.play();
+        player.emit('waiting');
+
+        expect(player.container.classList.contains('buffering')).toBe(true);
+
+        if (action === 'fatal') {
+          const error = stateError('core:player/not-ready', 'Playback failed');
+          const event = makePlayerErrorEvent(error, 'fatal', { kind: 'core' });
+
+          player.emit('fatal', event);
+        } else if (action === 'itemFailed') {
+          player.emit('itemFailed', {
+            item: { id: 'film' },
+            error: stateError('core:player/not-ready', 'Playback failed'),
+          });
+        } else {
+          await player[action]();
+        }
+
+        expect(player.container.classList.contains('buffering')).toBe(false);
+      } finally {
+        await player.dispose();
+      }
+    },
+  );
+
   it('non-fatal "error" / "warning" / "info" events leave playState untouched', async () => {
     const player = setupPlayer();
 
