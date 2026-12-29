@@ -325,6 +325,7 @@ describe('NMMusicPlayer facade residue', () => {
       let playingCount = 0;
 
       player.queue([track('a')]);
+
       player.on('playing', () => {
         playingCount++;
       });
