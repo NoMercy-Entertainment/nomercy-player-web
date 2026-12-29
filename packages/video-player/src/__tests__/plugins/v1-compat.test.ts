@@ -129,6 +129,7 @@ describe('V1VideoCompatPlugin', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
   });
@@ -970,10 +971,14 @@ describe('V1VideoCompatPlugin', () => {
       expect(displayed).toEqual(['hello']);
       expect(removed).toEqual([]);
 
+      vi.useFakeTimers();
       player.displayMessage('bye', 20);
       expect(displayed).toEqual(['hello', 'bye']);
-      await new Promise((resolve) => { setTimeout(resolve, 60); });
+      await vi.advanceTimersByTimeAsync(19);
+      expect(removed).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
       expect(removed).toEqual(['bye']);
+      vi.useRealTimers();
     });
 
     it('snakeToCamel and spaceToCamel convert legacy v1 event-name spellings to camelCase', async () => {
