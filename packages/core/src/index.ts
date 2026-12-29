@@ -387,6 +387,7 @@ export type { PlatformLie, PlayerReport } from './core/playback-report';
 // Plugin runtime
 export type { ComposedPlayerMethods } from './core/player-surface';
 
+export type { AnyPlugin } from './core/plugin';
 export { Plugin, PluginThrow } from './core/plugin';
 
 export type {

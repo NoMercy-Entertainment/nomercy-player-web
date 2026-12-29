@@ -112,6 +112,9 @@ function _namespacedStorage(backend: IStorage, prefix: string): IStorage {
  */
 export type AnyPluginCtor = abstract new (...args: never[]) => Plugin<IPlayer<BaseEventMap>, unknown, Record<string, any>>;
 
+/** A plugin of any player, options and events. */
+export type AnyPlugin = Plugin<any, any, any>;
+
 /**
  * Extract the event-map generic from a Plugin class type. Used by `on(Class, ...)`
  * to type the listener payload from the target plugin's `E` generic.

@@ -11,7 +11,13 @@
 // here; the public `src/index.ts` re-exports from here so the kit's external API
 // surface stays identical.
 
-export type { AnyPluginCtor, PlayerEventMap, PluginEventMap } from './base';
+export type {
+  AnyPlugin,
+  AnyPluginCtor,
+  PlayerEventMap,
+  PluginEventMap,
+} from './base';
+
 export { Plugin, PluginThrow } from './base';
 
 export type { BeforeDispatchResult, DispatchBeforeOptions } from './dispatch';

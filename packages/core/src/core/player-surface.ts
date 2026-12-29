@@ -11,37 +11,34 @@ import type {
   AuthConfig,
   BasePlaylistItem,
   BufferState,
-  CastState,
-  CastTarget,
   DeviceCapabilities,
   ICueParser,
-  IPlatform,
   IPlayer,
   IPreloadStrategy,
   IStreamFactory,
   ITransitionStrategy,
   IUrlResolver,
   LoadOptions,
-  NetworkState,
   PlaybackMetrics,
   PlayerExperimental,
   PlayerReport,
-  Plugin,
   PluginCtorWithId,
   ResolvedUrl,
   SetupState,
   Translations,
   UrlCategory,
-  VisibilityState,
 } from '../index';
+import type { CastMethods } from './cast-methods';
 import type { PlaybackMethods } from './playback-methods';
+import type { PluginMethods } from './plugin-methods';
 import type { QualityMethods } from './quality-methods';
 import type { QueueMethods } from './queue-methods';
 import type { TrackMethods } from './track-methods';
+import type { ViewMethods } from './view-methods';
 
 /** Type-only view of what `playerCoreMethods` composes onto a player; a per-library class merges it with an interface of its own name. */
 export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem>
-  extends PlaybackMethods, QueueMethods<T>, TrackMethods, QualityMethods {
+  extends PlaybackMethods, QueueMethods<T>, TrackMethods, QualityMethods, CastMethods, ViewMethods, PluginMethods {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
   /** `startAt` of the last `item()` pick; the setup priming loads that pick again. */
@@ -53,7 +50,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   dispose: () => Promise<void>;
   setupState: () => SetupState;
   dispatching: () => ReadonlyArray<string>;
-  platform: () => IPlatform;
 
   baseUrl: {
     (): string | undefined;
@@ -82,28 +78,10 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
 
   removeTranslations: (prefix: string, lang?: string) => void;
 
-  registerCueParser: (parser: ICueParser, prepend?: boolean) => void;
-  unregisterCueParser: (id: string) => void;
   resolveCueParser: (url: string) => ICueParser | undefined;
 
   registerTitleTokens: (tokens: Record<string, string>) => void;
 
-  bumpActivity: () => void;
-  activityTracking: {
-    (): boolean;
-    (enabled: boolean): void;
-  };
-
-  addPlugin: <P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P), opts?: P['opts']) => this;
-  getPlugin: <P extends object>(PluginClass: PluginCtorWithId & (new () => P)) => P | undefined;
-  getPluginById: <P extends object = object>(id: string) => P | undefined;
-  removePlugin: <P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P)) => void;
-  removePluginById: (id: string) => void;
-  plugins: () => ReadonlyArray<Plugin>;
-  enabledPlugins: () => ReadonlyArray<Plugin>;
-
-  registerStream: (factory: IStreamFactory, prepend?: boolean) => this;
-  unregisterStream: (id: string) => this;
   streams: () => ReadonlyArray<string>;
   getStreamFactory: (id: string) => IStreamFactory | undefined;
 
@@ -111,23 +89,10 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   loadQueue: (url: string, parser?: (raw: string) => T[]) => Promise<void>;
 
   bufferState: () => BufferState;
-  networkState: () => NetworkState;
-  streamState: () => string;
-  visibilityState: () => VisibilityState;
   isTv: () => boolean;
   isMobile: () => boolean;
   isDesktop: () => boolean;
   device: () => DeviceCapabilities;
-
-  audioOutputs: () => Promise<MediaDeviceInfo[]>;
-  selectAudioOutput: () => Promise<MediaDeviceInfo | null>;
-  audioOutput: {
-    (): Promise<string | null>;
-    (deviceId: string): Promise<void>;
-  };
-
-  castState: () => CastState;
-  transferTo: (target: CastTarget) => Promise<void>;
 
   auth: {
     (): Readonly<AuthConfig> | undefined;
