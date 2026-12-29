@@ -176,7 +176,8 @@ export class CastChoices {
   }
 
   private tvChoice(choice: 'subtitle' | 'audio'): number | null | undefined {
-    if (!this.watched?.media?.tracks?.length)
+    // Not said yet; a media with no list at all has no track of this kind.
+    if (!this.watched?.media)
       return undefined;
 
     const tracks = this.tvTracks(choice);
@@ -198,7 +199,8 @@ export class CastChoices {
   private readonly read = (): void => {
     this.take('subtitle', this.tvChoice('subtitle'));
     this.take('audio', this.tvChoice('audio'));
-    this.take('rate', this.watched?.playbackRate);
+    // A paused television may report 0, which is no speed anyone picked.
+    this.take('rate', this.watched?.playbackRate || undefined);
   };
 
   private take(choice: CastChoice, value: number | null | undefined): void {
@@ -213,7 +215,10 @@ export class CastChoices {
 
       this.wanted[choice] = value;
 
-      if (mine !== undefined && mine !== value) {
+      // A single audio track is nothing anyone picked.
+      const picked: boolean = choice !== 'audio' || this.host.player().audioTracks().length > 1;
+
+      if (mine !== undefined && mine !== value && picked) {
         this.ask(choice, mine);
       }
 

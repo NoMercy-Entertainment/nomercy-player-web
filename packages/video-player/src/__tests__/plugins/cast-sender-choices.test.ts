@@ -198,6 +198,23 @@ describe('cast-behavior 19: the existing calls work on the television', () => {
     }]);
   });
 
+  it('cast-behavior 19: a television with no subtitle tracks at all says so, and a paused speed of 0 is not a speed', async () => {
+    const { player, errors } = await casting();
+    const bare = new FakeMediaSession([], []);
+
+    bare.playbackRate = 0;
+    sdk.session!.mediaSession = bare;
+    sdk.report('isMediaLoadedChanged', { isMediaLoaded: true });
+    await tick();
+    await player.subtitle(1);
+    await tick();
+
+    expect(player.subtitle()).toBeNull();
+    expect(player.playbackRate()).toBe(1);
+
+    expect(errors).toMatchObject([{ reason: 'cast-tracks-failed-no-track' }]);
+  });
+
   it('cast-behavior 19: a speed the television never takes keeps the old one and says why', async () => {
     const { player, errors } = await casting();
 
