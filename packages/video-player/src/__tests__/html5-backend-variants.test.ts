@@ -26,6 +26,7 @@ interface FakeLevel {
   frameRate: number;
   attrs: { CODECS: string; 'VIDEO-RANGE': string };
   loadError: number;
+  details?: { averagetargetduration: number };
 }
 
 interface FakeConfig {
@@ -45,6 +46,7 @@ interface FakeHls {
   autoLevelCapping: number;
   autoLevelEnabled: boolean;
   bandwidthEstimate: number;
+  ttfbEstimate?: number;
   loadedFrom: number[];
   currentLevel: number;
   fire: (event: string, data?: HlsEventData) => void;
@@ -114,6 +116,7 @@ vi.mock('hls.js', () => {
     autoLevelEnabled = true;
     bandwidthEstimate = 500_000;
     abrEwmaDefaultEstimate = 500_000;
+    ttfbEstimate?: number;
     loadedFrom: number[] = [];
     private readonly _listeners: Array<[string, HlsListener]> = [];
 
@@ -734,12 +737,61 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
     expect(switches.map(({ from, to }) => [from, to])).toEqual([['2', '0']]);
   });
 
-  it('gives no reason for a smaller level on a line that is fast enough', async () => {
+  it('calls the line too slow where hls.js leaves the level, a little under the share', async () => {
+    const hls = await start(SIZES);
+
+    const bitrates = [400_000, 700_000, 900_000];
+
+    hls.levels.forEach((level, index) => {
+      level.bitrate = bitrates[index] ?? level.bitrate;
+      level.details = { averagetargetduration: 4 };
+    });
+
+    hls.ttfbEstimate = 25;
+    hls.bandwidthEstimate = FAST;
+    play(hls, 1);
+    // 95% of this still holds 700000, but a 4 s piece plus the wait no longer arrives in 4 s.
+    hls.bandwidthEstimate = 737_971;
+    play(hls, 0);
+
+    expect(switches).toMatchObject([{
+      from: '1',
+      to: '0',
+      because: {
+        reason: 'line_too_slow',
+        source: 700,
+        device: 697,
+      },
+    }]);
+  });
+
+  it('tells a smaller level that no reason explains, with what was measured', async () => {
+    backend.mediaElement().currentTime = 8;
     const hls = await playFrom(2, FAST);
 
+    resize(640, 360);
     play(hls, 1);
 
-    expect(switches).toEqual([]);
+    expect(switches).toEqual([{
+      from: '2',
+      to: '1',
+      atSeconds: 8,
+      because: {
+        answer: 'not_known',
+        reason: 'unexplained_error',
+        values: {
+          fromBitrate: hls.levels[2]?.bitrate,
+          toBitrate: hls.levels[1]?.bitrate,
+          line: FAST,
+          boxWidth: 640,
+          boxHeight: 360,
+        },
+        proof: {
+          kind: 'measured',
+          atSeconds: 8,
+        },
+      },
+    }]);
   });
 
   it('does not blame the line when the level failed to load', async () => {
@@ -751,7 +803,8 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
 
     play(hls, 1);
 
-    expect(switches).toEqual([]);
+    expect(switches.map(({ to, because }) => [to, because.reason]))
+      .toEqual([['1', 'unexplained_error']]);
   });
 
   describe('while other work keeps the processor busy', () => {

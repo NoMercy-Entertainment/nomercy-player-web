@@ -19,7 +19,12 @@ import type {
   SourceVersion,
 } from './source-offer';
 import type { JudgedSource, OfferAnswer } from './source-ranking';
-import type { ReasonCode, Verdict, Verdicts } from './verdicts';
+import type {
+  Part,
+  ReasonCode,
+  Verdict,
+  Verdicts,
+} from './verdicts';
 import { refusalOf } from './source-events';
 import {
   explanationOf,
@@ -245,13 +250,13 @@ export class OfferSession {
   }
 
   /** `id` does not play here. Gives the verdict, unless the reason is a fault of the file. */
-  fail(id: string, reason: ReasonCode, atSeconds: number): Verdict | undefined {
+  fail(id: string, reason: ReasonCode, atSeconds: number, named?: Part): Verdict | undefined {
     const source = this._playedSource(id);
 
     this._failed.add(id);
     this.firstReason ??= reason;
 
-    const refusal = source && this._refusalOf(source, reason, atSeconds);
+    const refusal = source && this._refusalOf(source, reason, atSeconds, named);
 
     if (!refusal)
       return undefined;
@@ -384,6 +389,7 @@ export class OfferSession {
     source: SourceVersion | RequestableSource,
     reason: ReasonCode,
     atSeconds: number,
+    part: Part | undefined,
   ): Pick<SourceRefused, 'part' | 'verdict'> | undefined {
     if (reason === 'screen_hdcp_missing')
       return HDCP_REFUSAL;
@@ -396,6 +402,9 @@ export class OfferSession {
     const refusal = failureRefusal({
       reason,
       atSeconds,
+      ...(part === undefined
+        ? {}
+        : { part }),
     }, source, verdicts);
 
     // A verdict that was there already is asked again next time, so it is not remembered.

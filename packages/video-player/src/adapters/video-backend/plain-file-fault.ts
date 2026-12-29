@@ -128,15 +128,21 @@ export async function mp4FactsOf(url: string, ask: IFetch): Promise<Mp4Facts> {
   }
 }
 
-/** Chromium names the stream it could not decode; without a name it is the picture decoder. */
-export function damagedPartOf(message: string): ErrorPart {
-  return /audio/i.test(message)
-    ? 'sound_decoder'
-    : 'video_decoder';
+export type DecoderPart = Extract<ErrorPart, 'sound_decoder' | 'video_decoder'>;
+
+/** Chromium names the stream it could not decode; without a name the part is not known. */
+export function damagedPartOf(message: string): DecoderPart | undefined {
+  if (/audio/i.test(message))
+    return 'sound_decoder';
+
+  return /video/i.test(message)
+    ? 'video_decoder'
+    : undefined;
 }
 
 export interface PlainFileElement {
   currentTime: number;
+  readonly duration: number;
   readonly mediaKeys: unknown;
   load: () => void;
   play: () => Promise<void>;
@@ -151,8 +157,8 @@ export interface PlainFileHost {
   isOffered: () => boolean;
   /** The browser pauses on a decode error, so the element does not tell this. */
   isPlayWanted: () => boolean;
-  end: (reason: ReasonCode, part: ErrorPart, wasPlaying: boolean) => void;
-  warn: (part: ErrorPart) => void;
+  end: (reason: ReasonCode, part: ErrorPart | undefined, wasPlaying: boolean) => void;
+  warn: (part: DecoderPart | undefined) => void;
 }
 
 /** A file the element plays by itself stopped decoding: go past the place, or end with the cause. */
@@ -205,14 +211,17 @@ export class PlainFileFault {
     this._skip(element, at, isPlaying, damagedPartOf(message));
   }
 
-  private _skip(element: PlainFileElement, at: number, isPlaying: boolean, part: ErrorPart): void {
+  private _skip(element: PlainFileElement, at: number, isPlaying: boolean, part: DecoderPart | undefined): void {
     const { damagedSkipSeconds, damagedSkipsInARow } = this._host.limits();
 
     if (at - this._lastPlace > damagedSkipSeconds * damagedSkipsInARow) {
       this._skips = 0;
     }
 
-    if (this._skips >= damagedSkipsInARow) {
+    // A jump past the end would pass for a file that played out.
+    const isPastEnd = at + damagedSkipSeconds * (this._skips + 1) >= element.duration;
+
+    if (isPastEnd || this._skips >= damagedSkipsInARow) {
       this._host.end('measured_decode_error', part, isPlaying);
 
       return;

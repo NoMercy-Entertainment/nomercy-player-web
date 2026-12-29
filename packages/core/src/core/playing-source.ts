@@ -9,6 +9,7 @@
 import type { SourceChosen } from '../adapters/quality/source-events';
 import type { Verdict } from '../adapters/quality/verdicts';
 import type { Internals } from './state';
+import { unexplainedVerdict } from '../adapters/quality/source-events';
 
 /** Tells the app which source of an offer plays, and why it is not the one before. */
 export class PlayingSource {
@@ -30,17 +31,22 @@ export class PlayingSource {
   /** `source` is open now. */
   tell(source: SourceChosen): void {
     const from = this._id;
-    const because = this._because;
+    const known = this._because;
     const { id, fileId, atSeconds } = source;
 
     this._id = id;
     this._because = undefined;
 
-    if (from === undefined || from === id || !because) {
+    if (from === undefined || from === id) {
       this._player.emit('source:chosen', source);
 
       return;
     }
+
+    const because = known ?? unexplainedVerdict(atSeconds, {
+      from,
+      to: id,
+    });
 
     this._player.emit('source:switched', {
       from,

@@ -19,9 +19,13 @@ import { measuredSoundVerdict, measuredVerdict } from './source-judge';
 import { isLoadReason } from './verdicts';
 
 /** What went wrong while a source played, when no verdict explains it. */
-export type SourceFailure =
+export type SourceFailure = (
   Exclude<MeasuredResult, { reason: 'measured_smooth' | 'measured_dropped_frames' }> |
-  { reason: 'container_codec_pair_unsupported'; atSeconds: number };
+  { reason: 'container_codec_pair_unsupported'; atSeconds: number }
+) & {
+  /** The part the engine named; without it the usual suspect of the reason. */
+  part?: Part;
+};
 
 interface FailureParts {
   /** The parts that can cause this failure, in the order they are looked at. */
@@ -146,11 +150,15 @@ export function failureRefusal(
   const { suspects, usual } = PARTS_BEHIND[failure.reason];
   const inDoubt = suspects.find((part) => verdicts[part]?.answer === 'not_known');
   const isOnlySound = usual === 'video_decoder' && !source.video;
-  const part = inDoubt ?? (isOnlySound
+  const part = failure.part ?? inDoubt ?? (isOnlySound
     ? 'sound_decoder'
     : usual);
 
-  return explanationOf(verdicts, suspects) ?? {
+  const asked = failure.part
+    ? [failure.part]
+    : suspects;
+
+  return explanationOf(verdicts, asked) ?? {
     part,
     verdict: verdictOf(failure, part, source),
   };

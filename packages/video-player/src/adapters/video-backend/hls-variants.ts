@@ -41,8 +41,8 @@ import {
 const VIDEO_CODEC = /^(?:avc[1-4]|hvc1|hev1|dvh[1e]|vp0?[89]|av01|dav1)/i;
 const SOUND_CODEC = /^(?:mp4a|ac-[34]|ec-3|opus|flac|dts)/i;
 
-/** The share of the measured connection hls.js uses itself (`abrBandWidthFactor`). */
-const BANDWIDTH_SHARE_TO_STAY = 0.95;
+/** The share of the measured line a level may take: hls.js gets it, and our line verdict uses it. */
+export const BANDWIDTH_SHARE_TO_STAY = 0.95;
 
 const NO_ANSWER = { verdicts: {} } as const satisfies JudgedVerdicts;
 
@@ -61,7 +61,7 @@ export interface HlsLevel extends HlsLevelHealth {
   frameRate?: number;
   name?: string;
   /** Parsed playlist; present once hls.js has loaded this level. */
-  details?: { fragments?: PrefetchFragment[] };
+  details?: { fragments?: PrefetchFragment[]; averagetargetduration?: number };
   /** hls.js skips a level with `smooth: false`, and asks the browser itself without this. */
   supportedResult?: {
     supported: boolean;
@@ -93,6 +93,8 @@ export interface HlsLevelChoice {
   /** Bits per second: measured, or `abrEwmaDefaultEstimate` until then. */
   bandwidthEstimate?: number;
   abrEwmaDefaultEstimate?: number;
+  /** Milliseconds a request waits for its first byte, as measured. */
+  ttfbEstimate?: number;
 }
 
 /** What hls.js measured on this connection; `undefined` while it only has its default. */
@@ -102,6 +104,17 @@ export function measuredBandwidth(hls: HlsLevelChoice): number | undefined {
   return bandwidthEstimate && bandwidthEstimate !== abrEwmaDefaultEstimate
     ? bandwidthEstimate
     : undefined;
+}
+
+/** As hls.js counts with an empty buffer: a piece and its first-byte wait fit its playing time. */
+function usableLine(hls: HlsLevelChoice, bandwidth: number): number {
+  const seconds = hls.levels.find((level) => level.details)?.details?.averagetargetduration;
+  const waitSeconds = (hls.ttfbEstimate || 0) / 1000;
+  const loadShare = seconds
+    ? Math.max(0, 1 - waitSeconds / seconds)
+    : 1;
+
+  return bandwidth * BANDWIDTH_SHARE_TO_STAY * loadShare;
 }
 
 function transferFunctionOf(level: HlsLevel): TransferFunction {
@@ -340,7 +353,7 @@ export class HlsVariants {
 
   /** Every level with its verdicts, against the screen and the connection as they are now. */
   judged(hls: HlsLevelChoice, isHdr: boolean, bandwidth: number | undefined): AnsweredVariant[] {
-    const usable = bandwidth && bandwidth * BANDWIDTH_SHARE_TO_STAY;
+    const usable = bandwidth && usableLine(hls, bandwidth);
 
     return this.answered(hls.levels).map((variant) => judgedNow(variant, isHdr, usable));
   }

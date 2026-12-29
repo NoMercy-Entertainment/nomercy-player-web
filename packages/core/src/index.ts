@@ -168,7 +168,7 @@ export { PlaybackWatch } from './adapters/quality/playback-watch';
 export type { PlaybackSample } from './adapters/quality/playback-watch';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
 
-export { refusalOf, switchReason } from './adapters/quality/source-events';
+export { refusalOf, switchReason, unexplainedVerdict } from './adapters/quality/source-events';
 
 export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
 

@@ -6,7 +6,8 @@ import type { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HlsFaultRecovery } from '../adapters/video-backend/hls-fault-recovery';
-import { mp4FactsOf } from '../adapters/video-backend/plain-file-fault';
+import { mp4FactsOf, PlainFileFault } from '../adapters/video-backend/plain-file-fault';
+import { DEFAULT_RECOVERY_LIMITS } from '../adapters/video-backend/recovery-limits';
 
 interface Escalation {
   code: string;
@@ -230,6 +231,22 @@ describe('faults of a stream', () => {
     expect(ends[0]!.reason).toBe('network_unreachable');
   });
 
+  it('gives a line that is away its full time, also with a new try under way', async () => {
+    const { recovery, ends } = setup();
+    const lost = new EventTarget();
+
+    recovery.track(lost);
+    lost.dispatchEvent(new Event('error'));
+    lost.dispatchEvent(new Event('loadend'));
+    recovery.track(new EventTarget());
+
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(ends).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ends[0]!.reason).toBe('network_unreachable');
+  });
+
   it('says once that a slow line is too slow, and keeps going', async () => {
     const { recovery, ends, warnings } = setup();
     const request = new EventTarget();
@@ -286,5 +303,35 @@ describe('a plain file', () => {
 
     await expect(factsOf(box('ftyp', 16), box('mdat', 300_000), index)).resolves
       .toEqual({ isCutOff: false, isProtected: true });
+  });
+
+  // The order Chromium gives for a file with one key frame: every place decodes the damage again.
+  it('ends before the end of the file when each jump breaks again', async () => {
+    const element = {
+      currentTime: 2.92,
+      duration: 8,
+      mediaKeys: null,
+      load: () => {},
+      play: async () => {},
+    };
+    const places: number[] = [];
+    const ended: unknown[] = [];
+    const fault = new PlainFileFault({
+      element: () => element,
+      url: () => 'https://example.invalid/a.mp4',
+      limits: () => DEFAULT_RECOVERY_LIMITS,
+      fetch: () => async () => new Response(null, { status: 200 }),
+      isOffered: () => false,
+      isPlayWanted: () => true,
+      end: (reason, part) => ended.push([reason, part]),
+      warn: () => places.push(element.currentTime),
+    });
+
+    for (let failure = 0; failure < 3; failure++) {
+      await fault.decodeFailed('Failed to send audio packet for decoding');
+    }
+
+    expect([element.currentTime, ended]).toEqual([5.92, [['measured_decode_error', 'sound_decoder']]]);
+    expect(places).toHaveLength(2);
   });
 });

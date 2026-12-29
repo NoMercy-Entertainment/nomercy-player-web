@@ -11,8 +11,12 @@ import type { OpenSource, SourceMove } from '../adapters/quality/offer-session';
 import type { MeasuredResult } from '../adapters/quality/source-judge';
 import type { SoundFacts, SourceOffer } from '../adapters/quality/source-offer';
 import type { OfferAnswer } from '../adapters/quality/source-ranking';
-import type { ReasonCode, Verdict, Verdicts } from '../adapters/quality/verdicts';
-import type { PlayerError } from '../errors';
+import type {
+  Part,
+  ReasonCode,
+  Verdict,
+  Verdicts,
+} from '../adapters/quality/verdicts';
 import type { BasePlaylistItem } from '../types';
 import type { Internals } from './state';
 import { DEVICE_MOVE_INTERVAL_MS, DeviceWatch } from '../adapters/quality/device-watch';
@@ -20,12 +24,22 @@ import { OfferSession } from '../adapters/quality/offer-session';
 import { panePixels } from '../adapters/quality/size-policy';
 import { answerOffer } from '../adapters/quality/source-ranking';
 import { inTime } from '../adapters/quality/target-requests';
-import { makePlayerErrorEvent, MediaFormatError } from '../errors';
+import { SOURCE_PARTS } from '../adapters/quality/verdicts';
+import { makePlayerErrorEvent, MediaFormatError, PlayerError } from '../errors';
 import { PlayState, QualityState } from '../types';
 import { emitItemFailed, itemError, reasonOfCause } from './item-failure';
 import { normalizeLanguage } from './mixins/sidecar-util';
 import { PlayingSource } from './playing-source';
 import { forgetAudioPick, ViewerChoice } from './viewer-choice';
+
+/** The part the engine named, so a refusal never picks another. */
+function namedPart(cause: unknown): Part | undefined {
+  const part = cause instanceof PlayerError
+    ? cause.part
+    : undefined;
+
+  return SOURCE_PARTS.find((name) => name === part);
+}
 
 /** Where a source stopped; `id` when the backend knows which version it played. */
 export interface SourcePlace {
@@ -145,7 +159,7 @@ export class OfferedItem {
       ...(id === undefined
         ? {}
         : { id }),
-    });
+    }, namedPart(cause));
 
     await this._goOn(viewer);
   }
@@ -459,7 +473,7 @@ export class OfferedItem {
       ...(id === undefined
         ? {}
         : { id }),
-    });
+    }, namedPart(cause));
   }
 
   private _stays(cause: unknown, reason: ReasonCode): boolean {
@@ -513,7 +527,7 @@ export class OfferedItem {
     return source.versions.find((version) => version.id === id)?.id ?? source.id;
   }
 
-  private _refuse(source: OpenSource, reason: ReasonCode, { atSeconds, id }: SourcePlace): void {
+  private _refuse(source: OpenSource, reason: ReasonCode, { atSeconds, id }: SourcePlace, part?: Part): void {
     const failedId = this._versionOf(source, id);
 
     // A backend that cannot name the version cannot be kept from it either.
@@ -521,7 +535,7 @@ export class OfferedItem {
       this._session.close(source.url);
     }
 
-    const verdict = this._session.fail(failedId, reason, atSeconds ?? 0);
+    const verdict = this._session.fail(failedId, reason, atSeconds ?? 0, part);
 
     this._playing.failed(failedId, verdict);
     this._session.release(source);

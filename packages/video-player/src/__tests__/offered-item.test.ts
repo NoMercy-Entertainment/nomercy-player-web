@@ -567,6 +567,25 @@ describe('a change of the device while an offer plays', () => {
     expect(element.src).toBe(HEVC.url);
   });
 
+  it('tells the move to a better version as a switch, never as a new choice', async () => {
+    const because: string[] = [];
+
+    await openBoth();
+
+    player.on('source:switched', (change) =>
+      because.push(change.because.reason));
+
+    await change(true);
+    await wait(30_000);
+
+    await change(false);
+
+    expect([told, because]).toEqual([
+      ['chosen hevc', 'refused hevc', 'switched hevc h264', 'switched h264 hevc'],
+      ['video_codec_missing', 'unexplained_error'],
+    ]);
+  });
+
   it('keeps one move in thirty seconds, but a no does not wait', async () => {
     await openBoth();
     await change(true);
