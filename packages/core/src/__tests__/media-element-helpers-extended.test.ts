@@ -189,11 +189,11 @@ describe('attachDomBridgesTo()', () => {
     };
   }
 
-  it('returns one tracked handler per registration (13 emits + 6 state handlers)', () => {
+  it('returns one tracked handler per registration (14 emits + 6 state handlers)', () => {
     const el = document.createElement('audio');
     const handlers = attachDomBridgesTo(el, () => {}, () => {}, () => BACKEND_STATE.IDLE);
 
-    expect(handlers).toHaveLength(19);
+    expect(handlers).toHaveLength(20);
 
     for (const entry of handlers) {
       expect(typeof entry.event).toBe('string');

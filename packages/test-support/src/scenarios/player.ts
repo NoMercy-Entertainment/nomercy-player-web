@@ -165,10 +165,9 @@ export function scenarioSteps<Item>(
 		},
 		async open(given, early, { signedIn }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
-			const signIn = { auth: { bearerToken: SIGN_IN } };
 
 			player.setup(signedIn
-				? signIn
+				? { auth: { bearerToken: SIGN_IN } }
 				: {});
 
 			player.queue(all(given));

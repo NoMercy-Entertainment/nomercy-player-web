@@ -365,6 +365,120 @@ describe('faults of a stream', () => {
     expect(warnings.map(({ reason }) => reason)).toEqual(['line_too_slow']);
     expect(ends).toHaveLength(0);
   });
+
+  describe('a picture that stands while nothing more is asked', () => {
+    /** One request that brought bytes and ended with `status`. */
+    function answered(recovery: HlsFaultRecovery, status = 200): void {
+      const request = Object.assign(new EventTarget(), { status });
+
+      recovery.track(request);
+      request.dispatchEvent(Object.assign(new Event('progress'), { loaded: 1 }));
+      request.dispatchEvent(new Event('load'));
+      request.dispatchEvent(new Event('loadend'));
+    }
+
+    it.each([
+      ['in the middle', { currentTime: 4.98, duration: 8.1 }],
+      ['at the end of the title, still waiting', {
+        currentTime: 8.02,
+        duration: 8.1,
+        readyState: 2,
+      }],
+    ])('is told and then ends, %s', async (_place, state) => {
+      const { recovery, element, ends, warnings } = setup();
+
+      Object.assign(element, state);
+      answered(recovery);
+      await vi.advanceTimersByTimeAsync(8_000);
+
+      expect(warnings.map(({ code, reason }) => [code, reason])).toEqual([['core:media/stalled', 'source_corrupt']]);
+      expect(ends).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(40_000);
+
+      expect(ends).toEqual([{ code: 'core:media/stalled', reason: 'source_corrupt' }]);
+    });
+
+    it('keeps the time of a line after a refused request', async () => {
+      const { recovery, ends, warnings } = setup();
+
+      answered(recovery, 503);
+      await vi.advanceTimersByTimeAsync(130_000);
+
+      expect([warnings, ends]).toEqual([[], []]);
+    });
+
+    it('says nothing of a picture that stands at its real end', async () => {
+      const { recovery, element, ends, warnings } = setup();
+
+      Object.assign(element, {
+        currentTime: 8,
+        duration: 8.1,
+        readyState: 4,
+      });
+
+      answered(recovery);
+      await vi.advanceTimersByTimeAsync(150_000);
+
+      expect([warnings, ends]).toEqual([[], []]);
+    });
+  });
+
+  describe('a piece that adds nothing to what is buffered', () => {
+    function empty(start: number) {
+      return {
+        fatal: false,
+        type: 'mediaError',
+        details: 'bufferAppendNoProgress',
+        frag: {
+          sn: 3,
+          type: 'main',
+          start,
+          duration: 2,
+        },
+      };
+    }
+
+    it('opens the stream again, once, when it still has to be played', () => {
+      const { recovery, openAgain } = setup();
+
+      recovery.takes(empty(6));
+      recovery.reset();
+      recovery.takes(empty(6));
+
+      expect(openAgain).toHaveBeenCalledTimes(1);
+    });
+
+    it('is left alone when the viewer is past it', () => {
+      const { recovery, openAgain } = setup();
+
+      recovery.takes(empty(0));
+
+      expect(openAgain).not.toHaveBeenCalled();
+    });
+
+    // hls.js also says this for a full piece that was buffered before, on a slow line or a quality switch.
+    it.each([
+      ['all of it', 8],
+      ['all but its last frames', 7.9],
+    ])('is left alone when the buffer holds %s', (_name, end) => {
+      const { recovery, openAgain, element } = setup();
+
+      Object.assign(element, { buffered: { length: 1, start: () => 0, end: () => end } });
+      recovery.takes(empty(6));
+
+      expect(openAgain).not.toHaveBeenCalled();
+    });
+
+    it('opens the stream again when the buffer stops before it', () => {
+      const { recovery, openAgain, element } = setup();
+
+      Object.assign(element, { buffered: { length: 1, start: () => 0, end: () => 6 } });
+      recovery.takes(empty(6));
+
+      expect(openAgain).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 function box(type: string, size: number, length = size): Uint8Array {

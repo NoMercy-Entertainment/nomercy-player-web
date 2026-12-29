@@ -10,6 +10,7 @@ import type { IFetch } from '../../adapters/fetch/IFetch';
 import type { AuthError, NetworkError } from '../../errors';
 import type { AttemptCtx, Outcome, RetryConfig } from './types';
 
+import { mayCarryToken } from '../mixins/media-origins';
 import { decodeBody } from './decode';
 import { useRetryPolicy } from './policy';
 import { buildRequest } from './prepare';
@@ -197,7 +198,10 @@ export async function attemptOnce<T>(ctx: AttemptCtx<T>, attempt: number): Promi
   ctx.lastStatus = response.status;
 
   if (response.status === 401) {
-    if (ctx.refreshesUsed < ctx.maxRefreshes) {
+    // A redirect can end elsewhere; a stranger's 401 says nothing about our token.
+    const isOurs = mayCarryToken(ctx.auth, response.url || ctx.url, ctx.baseUrl);
+
+    if (isOurs && ctx.refreshesUsed < ctx.maxRefreshes) {
       ctx.refreshesUsed += 1;
 
       try {

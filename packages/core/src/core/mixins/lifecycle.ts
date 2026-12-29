@@ -61,7 +61,7 @@ async function _resolvePlaylistUrl(self: Internals, url: string): Promise<void> 
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...transportOptions(self.options),
+      ...transportOptions(self.options, self._baseUrl),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'json',
@@ -1220,7 +1220,7 @@ async function _runPreload(player: Internals, nextItem: BasePlaylistItem, strate
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...transportOptions(player.options),
+        ...transportOptions(player.options, player._baseUrl),
         liveAuth: withoutTransform,
         signal: abort.signal,
         method: asset.mode === 'auto'

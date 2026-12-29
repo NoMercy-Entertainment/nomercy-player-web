@@ -180,12 +180,10 @@ function wrongValues(expected: State, state: Reached): string[] {
 	const now = new Map<string, Value>(Object.entries(state));
 	const fields = new Map<string, Value>(Object.entries(state.fields));
 
-	const wrongFields = (wanted: object): string[] => Object.entries(wanted)
-		.flatMap(([field, value]) => different(`fields.${field}`, value, fields.get(field)));
-
 	return Object.entries(expected).flatMap(([key, value]) =>
 		key === 'fields' && isRecord(value)
-			? wrongFields(value)
+			? Object.entries(value).flatMap(([field, wanted]) =>
+					different(`fields.${field}`, wanted, fields.get(field)))
 			: different(key, value, now.get(key)));
 }
 
@@ -204,11 +202,11 @@ function wrongAsked(expected: readonly Asked[] | undefined, asked: readonly Aske
 	if (!expected)
 		return [];
 
-	const line = ({ address, signedIn }: Asked): string =>
-		signedIn
-			? `${address} signed in`
-			: address;
-	const said = (all: readonly Asked[]): string => all.map(line).join(', ');
+	const said = (all: readonly Asked[]): string => all
+		.map(({ address, signedIn }) => `${address}${signedIn
+			? ' signed in'
+			: ''}`)
+		.join(', ');
 
 	return said(expected) === said(asked)
 		? []

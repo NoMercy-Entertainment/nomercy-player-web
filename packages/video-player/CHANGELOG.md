@@ -1,5 +1,12 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [Unreleased]
+
+### Fixed
+
+- A picture that stands while nothing more is asked of the server no longer stays silent. After a few seconds you get the warning `core:media/stalled`, and after 45 seconds the source ends with that code and the reason `source_corrupt`. This also holds in the last half second of a title.
+- A stream piece that leaves a hole in the buffer opens the stream once more at your place, so a piece without a keyframe no longer stops the picture. A slow line does not open it again.
+
 ## [2.17.0] — 2026-12-29
 
 ### Added
