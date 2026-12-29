@@ -23,6 +23,10 @@ An app that changes nothing keeps playing `url`, as before.
 - `cast.androidReceiverCompatible` opens the app's own Android TV app when the TV has it.
 - `cast.credentials` gives the receiver the app's sign-in data, at each start, at each load and when the receiver asks. The type is `CastCredentials`.
 - `disconnect({ stopReceiver: false })` of the cast sender leaves the TV playing.
+- `PlayerError.part` names what failed: a part of the device, the line, the server or the player. `partOfReason()` and `ERROR_PARTS` go with it. A refusal of a source names a part only when something proves it.
+- `source:switched` tells every change of version that you did not pick, with `because`. When no cause is known, the reason is `unexplained_error` with what was measured.
+- `playbackReport()` gives one report of the playback for support: the device, what was offered, chosen, refused and switched, the failures and the metrics. `asText()` makes it text. It takes addresses and secrets out of the failures.
+- Playback goes on in the background by default (`pauseWhenHidden` is off). When the browser pauses a hidden page anyway, you get the warning `core:policy/pausedWhileHidden`.
 
 ### Changed
 
@@ -31,6 +35,10 @@ An app that changes nothing keeps playing `url`, as before.
 
 ### Fixed
 
+- A server that answers 429 is told as busy (`server_busy`).
+- A playlist that does not come, or names no pieces, ends with its reason.
+- `play()`, `togglePlayback()` and `restart()` with nothing loaded answer `playPrevented` with the reason `nothing-loaded`.
+- Every load and wait ends when its source is dropped.
 - The picture size for automatic quality follows the box around the video, not the picture in it.
 - When a request to `sourceRequester` gets no answer and nothing else plays, `core:media/nothing-left` names `system_no_answer` as `because`.
 - A better version at the same url that becomes possible after the device changed is taken without a new load.
