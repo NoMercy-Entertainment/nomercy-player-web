@@ -49,8 +49,8 @@ function subtitleServer(asked: Asked[]): typeof fetch {
 
 		const answer = request.url.endsWith('.vtt') && served !== 'missing'
 			? new Response(served === 'broken'
-				? BROKEN_WORDS
-				: WORDS)
+					? BROKEN_WORDS
+					: WORDS)
 			: new Response('', { status: 404 });
 
 		return served === 'late'
