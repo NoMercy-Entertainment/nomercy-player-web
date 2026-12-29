@@ -236,13 +236,18 @@ describe('HlsStreamSource', () => {
   });
 
   describe('events', () => {
-    it('on() registers listener; off() removes it cleanly', () => {
+    it('on() registers listener; off() removes it cleanly', async () => {
       const source = new HlsStreamSource('https://x/stream.m3u8');
-      const fn = vi.fn();
+      const kept = vi.fn();
+      const removed = vi.fn();
 
-      source.on('manifest-loaded', fn);
-      source.off('manifest-loaded', fn);
-      expect(fn).not.toHaveBeenCalled();
+      source.on('manifest-loaded', kept);
+      source.on('manifest-loaded', removed);
+      source.off('manifest-loaded', removed);
+      await attachAndFireManifest(source, makeNonNativeElement());
+
+      expect(kept).toHaveBeenCalledTimes(1);
+      expect(removed).not.toHaveBeenCalled();
     });
 
     it('emit swallows listener exceptions and still calls subsequent listeners', async () => {
@@ -478,7 +483,7 @@ describe('HlsStreamSource', () => {
       await expect(loadedP).rejects.toBeDefined();
     });
 
-    it('native path: element-level error fires on-error listeners', () => {
+    it('native path: element-level error fires on-error listeners', async () => {
       const source = new HlsStreamSource('https://x/stream.m3u8');
       const el = makeElement();
 
@@ -504,7 +509,11 @@ describe('HlsStreamSource', () => {
       el.dispatchEvent(new Event('error'));
 
       // The boundElementError listener fires; loadedmetadata never fires → rejection
-      return expect(attachPromise).rejects.toBeDefined();
+      await expect(attachPromise).rejects.toMatchObject({ code: 4 });
+      expect(errorEvents).toEqual([{
+        code: 4,
+        message: 'fake media error',
+      }]);
     });
 
     it('native path: detach clears src', async () => {

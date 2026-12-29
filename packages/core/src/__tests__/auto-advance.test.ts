@@ -72,9 +72,10 @@ describe('kit core — no auto-advance on ended', () => {
 
     const nextSpy = vi.spyOn(player, 'next');
 
+    vi.useFakeTimers();
     player.emit('ended' as any, undefined);
-
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
 
     expect(nextSpy).not.toHaveBeenCalled();
   });
@@ -88,9 +89,10 @@ describe('kit core — no auto-advance on ended', () => {
 
     const nextSpy = vi.spyOn(player, 'next');
 
+    vi.useFakeTimers();
     player.emit('ended' as any, undefined);
-
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
 
     expect(nextSpy).not.toHaveBeenCalled();
   });

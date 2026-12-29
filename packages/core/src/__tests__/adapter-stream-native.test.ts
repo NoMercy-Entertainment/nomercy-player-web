@@ -107,7 +107,11 @@ describe('NativeStreamSource', () => {
 
       el.dispatchEvent(new Event('error'));
 
-      await expect(attachP).rejects.toBeDefined();
+      await expect(attachP).rejects.toMatchObject({ code: 4 });
+      expect(errorEvents).toEqual([{
+        code: 4,
+        message: 'fake media error',
+      }]);
     });
 
     it('resets to idle after detach()', async () => {

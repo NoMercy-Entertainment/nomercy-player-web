@@ -227,7 +227,7 @@ describe('AudioGraphPlugin — defers to backend.outputNode when present', () =>
     expect(mockCtx.createMediaElementSource).toHaveBeenCalledWith(audioEl);
   });
 
-  it('falls back to createMediaElementSource when player has no backend() method', async () => {
+  it('builds its chain on a silent source when player has no backend() method', async () => {
     // Plain player with no backend method — kit-only mock.
     const plainDiv = document.createElement('div');
 
@@ -247,11 +247,10 @@ describe('AudioGraphPlugin — defers to backend.outputNode when present', () =>
 
     plainPlayer.addPlugin(AudioGraphPlugin);
 
-    // No backend → falls back. But also no media element → gets a gain placeholder.
-    // Either way, createMediaElementSource is not called (no element to wrap).
-    // The plugin emits context:ready without throwing.
+    // No backend means no media element to wrap: the source is a silent gain node.
     const plugin = plainPlayer.getPlugin(AudioGraphPlugin);
 
-    expect(plugin).toBeDefined();
+    expect(mockCtx.createMediaElementSource).not.toHaveBeenCalled();
+    expect(plugin?.outputNode()).toBe(mockCtx.createGain.mock.results[0]?.value);
   });
 });

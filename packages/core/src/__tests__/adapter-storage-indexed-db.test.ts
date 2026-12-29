@@ -177,11 +177,11 @@ describe('IndexedDBBackend (happy path — fake indexedDB)', () => {
   });
 
   it('constructor is lazy — instantiation does not touch indexedDB', () => {
-    const backend = new IndexedDBBackend();
+    const open = vi.spyOn(fakeFactory.factory, 'open');
 
-    // If the constructor touched indexedDB we'd see the open mock called;
-    // since the factory is a fresh object with no calls, this passes.
-    expect(backend).toBeDefined();
+    new IndexedDBBackend();
+
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('get() returns null for a missing key', async () => {
