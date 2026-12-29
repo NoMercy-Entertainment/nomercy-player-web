@@ -29,12 +29,15 @@ import {
 import { ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
-import { BrowserPolicyError } from '../../errors';
+import { BrowserPolicyError, PlayerError } from '../../errors';
 import { PlayState } from '../../types';
 import { MediaSessionPlugin } from '../media-session';
 
+import { CastError, CastErrorCodes, castStatus } from './errors';
 import enBundle from './i18n/en';
 import nlBundle from './i18n/nl';
+
+export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
 
 /**
  * Cast sender — Chromecast Web Sender SDK bridge for player ↔ receiver.
@@ -67,7 +70,7 @@ import nlBundle from './i18n/nl';
  * can wire `cast:*` events before the SDK loads.
  */
 
-export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
+export { CastError, CastErrorCodes } from './errors';
 
 /** The custom message namespace of the library's cast receiver (`@nomercy-entertainment/nomercy-cast-receiver`). */
 export const CAST_RECEIVER_NAMESPACE = 'urn:x-cast:entertainment.nomercy.player';
@@ -149,11 +152,15 @@ export interface CastSenderEvents {
   'cast:availability': { available: boolean };
   'cast:connected': { deviceName: string };
   'cast:disconnected': void;
-  /** `reason` is set when the receiver reported the failure (a load or play error on the TV). */
-  'cast:error': { error: Error; reason?: string };
+  /** `code` ({@link CastErrorCodes} or a `core:` code) and `reason` are left out for a failure inside this library. */
+  'cast:error': {
+    error: Error;
+    reason?: string;
+    code?: string;
+  };
   'cast:remote-state': { time: number; state: 'playing' | 'paused' | 'buffering' };
   'cast:media-changed': { contentId: string };
-  unsupported: { reason: string };
+  unsupported: { reason: string; code?: string };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -177,7 +184,11 @@ interface RemotePlayerLike {
   mediaInfo: { contentId?: string } | null;
 }
 
-type CastContextEventHandler = (event: { castState?: string; sessionState?: string }) => void;
+type CastContextEventHandler = (event: {
+  castState?: string;
+  sessionState?: string;
+  errorCode?: string;
+}) => void;
 
 interface RemotePlayerControllerLike {
   addEventListener: (event: string, handler: RemotePlayerEventHandler) => void;
@@ -495,6 +506,7 @@ export class CastSenderPlugin<
     if (!this.connected || !session?.sendMessage) return;
 
     try {
+      // A receiver without this namespace refuses every message; that is not a failure to tell.
       void Promise.resolve(session.sendMessage(namespace, message)).catch(() => {});
     } catch { /* receiver gone: drop. */ }
   }
@@ -522,10 +534,7 @@ export class CastSenderPlugin<
 
       if (type !== 'error' || typeof reason !== 'string') return;
 
-      this.emit('cast:error', {
-        error: new Error(reason),
-        reason,
-      });
+      this.fail('core:media/load-failed', reason);
     };
 
     session?.addMessageListener?.(namespace, onMessage);
@@ -562,9 +571,21 @@ export class CastSenderPlugin<
   }
 
   private reportSignInFailure(): void {
+    this.fail('core:auth/refresh-failed', 'credentials-unavailable', new Error('cast credentials unavailable'));
+  }
+
+  /** Tells one failure. A typed error of this library is handed on as it is. */
+  private fail(code: string, reason: string, failure: unknown = reason): void {
+    const error = failure instanceof PlayerError
+      ? failure
+      : new CastError(code, failure instanceof Error
+          ? failure.message
+          : String(failure), failure);
+
     this.emit('cast:error', {
-      error: new Error('cast credentials unavailable'),
-      reason: 'credentials-unavailable',
+      error,
+      reason,
+      code,
     });
   }
 
@@ -592,7 +613,11 @@ export class CastSenderPlugin<
     const id = (this.constructor as typeof CastSenderPlugin).id;
 
     if (!ctx) {
-      this.emit('unsupported', { reason: 'cast-sdk-missing' });
+      this.emit('unsupported', {
+        reason: 'cast-sdk-missing',
+        code: CastErrorCodes.DISCOVERY_FAILED,
+      });
+
       throw new BrowserPolicyError({
         code: 'core:policy/castUnavailable',
         severity: 'error',
@@ -614,11 +639,11 @@ export class CastSenderPlugin<
     } catch (err) {
       this.connected = false;
 
-      this.emit('cast:error', {
-        error: err instanceof Error
-          ? err
-          : new Error(String(err)),
-      });
+      if (err instanceof BrowserPolicyError && err.code === 'core:policy/castStartTimeout') {
+        this.fail(CastErrorCodes.LAUNCH_TIMEOUT, 'cast-start-timeout', err);
+      } else {
+        this.fail(CastErrorCodes.LAUNCH_FAILED, `cast-start-failed-${castStatus(err)}`, err);
+      }
 
       throw err;
     }
@@ -635,7 +660,10 @@ export class CastSenderPlugin<
     const ctx = this.castContext();
 
     if (!ctx) {
-      this.emit('unsupported', { reason: 'cast-sdk-missing' });
+      this.emit('unsupported', {
+        reason: 'cast-sdk-missing',
+        code: CastErrorCodes.DISCOVERY_FAILED,
+      });
 
       return;
     }
@@ -754,7 +782,10 @@ export class CastSenderPlugin<
         try {
           await ensureCastSdkLoaded(this.playerCastConfig(), elementsFor(this.playerSetup()));
         } catch {
-          this.emit('unsupported', { reason: 'cast-sdk-load-failed' });
+          this.emit('unsupported', {
+            reason: 'cast-sdk-load-failed',
+            code: CastErrorCodes.DISCOVERY_FAILED,
+          });
 
           return false;
         }
@@ -793,7 +824,7 @@ export class CastSenderPlugin<
       });
 
       this.listenContext(ctx, events.SESSION_STATE_CHANGED, (event) => {
-        this.onSessionState(event.sessionState);
+        this.onSessionState(event.sessionState, event.errorCode);
       });
     }
 
@@ -842,12 +873,16 @@ export class CastSenderPlugin<
     this.emit('cast:availability', { available });
   }
 
-  private onSessionState(state: string | undefined): void {
+  private onSessionState(state: string | undefined, errorCode?: string): void {
     const states = this.castFramework()?.SessionState;
 
     if (!states || !state) return;
 
     if (state === states.SESSION_ENDED) {
+      if (errorCode) {
+        this.fail(CastErrorCodes.SESSION_LOST, `cast-session-lost-${errorCode}`);
+      }
+
       if (this.connected) {
         this.handleRemoteDisconnect();
       }
@@ -1394,7 +1429,11 @@ export class CastSenderPlugin<
       item['itemId'] = media.currentItemId;
 
       media.queueUpdateItems(new UpdateRequest([item]), () => {}, (error) => {
-        this.emit('cast:error', { error: new Error(error.description ?? 'Cast queueUpdateItems failed') });
+        this.fail(
+          CastErrorCodes.REFUSED,
+          `cast-update-failed-${castStatus(error)}`,
+          new Error(error.description ?? 'Cast queueUpdateItems failed'),
+        );
       });
     } catch (err) {
       this.emit('cast:error', {
@@ -1478,7 +1517,7 @@ export class CastSenderPlugin<
       this.endReported = false;
 
       await withinCastWait(Promise.resolve(session.loadMedia(request)), () =>
-        new Error('Cast load got no answer'));
+        new CastError(CastErrorCodes.NO_ANSWER, 'Cast load got no answer'));
 
       if (passed()) return;
 
@@ -1491,7 +1530,12 @@ export class CastSenderPlugin<
       if (passed()) return;
 
       this.loading = false;
-      this.emit('cast:error', { error: loadFailure(err, secret) });
+
+      if (err instanceof CastError) {
+        this.fail(err.code, 'cast-load-no-answer', err);
+      } else {
+        this.fail(CastErrorCodes.REFUSED, `cast-load-failed-${castStatus(err, secret)}`, loadFailure(err, secret));
+      }
     }
   }
 
@@ -1581,7 +1625,9 @@ export class CastSenderPlugin<
 
     if (!session?.setVolume) return;
 
-    session.setVolume(Math.max(0, Math.min(1, level / 100))).catch(() => { /* receiver gone — drop. */ });
+    session.setVolume(Math.max(0, Math.min(1, level / 100))).catch((failure: unknown) => {
+      this.fail(CastErrorCodes.REFUSED, `cast-command-failed-${castStatus(failure)}`);
+    });
   }
 
   /** Calls `RemotePlayerController.muteOrUnmute()` only when the receiver's mute state differs from `muted`. */
