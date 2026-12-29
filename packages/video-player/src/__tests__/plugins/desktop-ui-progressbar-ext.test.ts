@@ -302,11 +302,12 @@ describe('updateChapterHover', () => {
     expect(ref.hover.style.transform).toBe('scaleX(0.75)');
   });
 
-  it('handles zero-width span without NaN (uses 0.0001 floor)', () => {
-    // left === right — the span guard (Math.max(0.0001, right - left)) prevents /0
+  it('leaves a zero-width chapter empty when the scrub is on it', () => {
     const ref = makeRef(50, 50);
 
-    expect(() => updateChapterHover([ref], 50)).not.toThrow();
+    updateChapterHover([ref], 50);
+
+    expect(ref.hover.style.transform).toBe('scaleX(0)');
   });
 });
 
