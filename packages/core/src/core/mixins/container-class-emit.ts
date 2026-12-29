@@ -6,10 +6,13 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { PlayerErrorEvent } from '../../errors';
 import type { PlayerPhase } from '../../types';
 import type { Internals } from '../state';
 
 import { EventEmitter } from '../../adapters/event-bus/default';
+import { makePlayerErrorEvent, PlayerError } from '../../errors';
+import { reasonOfStatus } from '../../errors/reason';
 import { redactedPayload } from '../../errors/redaction';
 import { PlayState } from '../state';
 
@@ -241,6 +244,34 @@ function _applyContainerClassRule(container: HTMLElement | undefined, rule: Cont
   }
 }
 
+/** `core:media/preload-failed`: told at this chokepoint, so every `preloadError` carries it. */
+function _preloadFailedWarning(data: unknown): PlayerErrorEvent {
+  const { item, error } = data as {
+    item?: { id?: unknown };
+    error?: unknown;
+  };
+  const cause = error instanceof Error
+    ? error
+    : new Error(String(error));
+  const status = error instanceof PlayerError
+    ? error.context?.['httpStatus']
+    : undefined;
+
+  return makePlayerErrorEvent(new PlayerError({
+    code: 'core:media/preload-failed',
+    severity: 'warning',
+    scope: { kind: 'core' },
+    message: `the next item could not be fetched ahead: ${cause.message}`,
+    context: {
+      id: item?.id,
+      cause: cause.name,
+    },
+    reason: typeof status === 'number'
+      ? reasonOfStatus(status)
+      : 'unexplained_error',
+  }), 'warning', { kind: 'core' });
+}
+
 // ──────────────────────────────────────────────────────────────────────────
 // Mixin: containerClassEmit — wraps `emit` to keep event-driven player state
 // in sync with every dispatch without any additional wiring in caller code:
@@ -284,5 +315,9 @@ export const containerClassEmitMethods = {
     }
 
     EventEmitter.prototype.emit.call(this, event, redactedPayload(String(event), data));
+
+    if (String(event) === 'preloadError') {
+      this.emit('warning', _preloadFailedWarning(data));
+    }
   },
 } as const;

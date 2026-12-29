@@ -93,7 +93,8 @@ describe('sign-in data in error events', () => {
     player.emit('plugin:x:error', { error: `${SIGNED} ${TEXT}`, url: SIGNED });
     player.emit('warning', { error: { message: TEXT, response: { url: SIGNED } } });
 
-    expect(heard).toHaveLength(5);
+    // A preloadError also tells the preload-failed warning, so six for five emits.
+    expect(heard).toHaveLength(6);
 
     for (const told of heard) {
       expect(everything(told)).not.toContain(TOKEN);
