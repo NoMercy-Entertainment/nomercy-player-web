@@ -603,9 +603,7 @@ describe('renderPlaylistPane — flat queue (no seasons)', () => {
 
     const img = pane.querySelector<HTMLImageElement>('.episode-menu-button-image');
 
-    if (img) {
-      expect(img.src).toContain('https://cdn.example.com/images/thumb.webp');
-    }
+    expect(img?.src).toBe('https://cdn.example.com/images/thumb.webp');
   });
 });
 
@@ -844,18 +842,16 @@ describe('renderPlaylistPane — image handling', () => {
       queue: () => [{
         id: 1,
         title: 'Ep',
-        backdrop: 'https://cdn.example.com/thumb.jpg',
+        poster: 'https://cdn.example.com/thumb.jpg',
       }],
       index: () => 0,
     });
 
-    renderPlaylistPane(pane, player, NOOP_LISTEN, () => {});
+    renderPlaylistPane(pane, player, NOOP_LISTEN, () => {}, { imageBaseUrl: 'https://base.example.com' });
 
     const img = pane.querySelector<HTMLImageElement>('.episode-menu-button-image');
 
-    if (img) {
-      expect(img.src).toContain('https://cdn.example.com/thumb.jpg');
-    }
+    expect(img?.src).toBe('https://cdn.example.com/thumb.jpg');
   });
 });
 

@@ -443,8 +443,13 @@ describe('element event bridging', () => {
 
     backend.on('play', (event) =>
       received.push(event));
+    const videoEl = container.querySelector('video') as HTMLVideoElement;
 
+    videoEl.dispatchEvent(new Event('play'));
     backend.dispose();
+    videoEl.dispatchEvent(new Event('play'));
+
+    expect(received).toHaveLength(1);
     container.appendChild(document.createElement('div'));
     backend = new Html5VideoBackend(container);
   });
