@@ -1,7 +1,7 @@
 /** The part of a scenario player that is the same for every player library. */
-import type { ScenarioItem, Step, Value } from './format';
+import type { ScenarioItem, SeekSetting, Step, Value } from './format';
 import type { Done, ScenarioPlayer } from './runner';
-import type { ActionOptions } from '@nomercy-entertainment/nomercy-player-core';
+import type { ActionOptions, IPlayer } from '@nomercy-entertainment/nomercy-player-core';
 
 import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
@@ -9,8 +9,8 @@ import { SIGN_IN } from './engine';
 export { openingCases, runOpening } from './opening';
 
 /** The public methods a scenario calls; both players have them. */
-export interface Playable<Item> {
-	setup: (config: { auth?: { bearerToken: string } }) => void;
+export interface Playable<Item> extends Pick<IPlayer, 'seekStep' | 'rewind' | 'forward'> {
+	setup: (config: SeekSetting & { auth?: { bearerToken: string } }) => void;
 	ready: () => Promise<void>;
 	dispose: () => Done;
 	play: () => Done;
@@ -45,8 +45,6 @@ export interface Playable<Item> {
 	transferTo: (target: 'cast') => Done;
 	volumeState: () => string;
 	restart: () => Done;
-	rewind: () => Done;
-	forward: () => Done;
 	previousChapter: () => void;
 	chapters: () => ReadonlyArray<{ title: string }>;
 	duration: () => number;
@@ -111,6 +109,12 @@ function optionsOf({ source, silent }: Step): ActionOptions {
 	return options;
 }
 
+function distance({ value }: Step) {
+	return typeof value === 'number'
+		? value
+		: undefined;
+}
+
 function repeatMode(value: Step['value']): RepeatState {
 	const mode = Object.values(RepeatState).find((state) => state === value);
 
@@ -172,8 +176,9 @@ export function scenarioSteps<Item>(
 			cycleSubtitles: () => player.cycleSubtitles?.(),
 			audioTrack: ({ value }) => player.audioTrack?.(Number(value)),
 			restart: () => player.restart(),
-			rewind: () => player.rewind(),
-			forward: () => player.forward(),
+			seekStep: ({ value }) => player.seekStep(Number(value)),
+			rewind: (step) => player.rewind(distance(step)),
+			forward: (step) => player.forward(distance(step)),
 			previousChapter: () => void player.previousChapter(),
 			seekToIndex: ({ value }) => player.seekToIndex(Number(value)),
 			item: ({ value }) => player.item(String(value)),
@@ -191,12 +196,12 @@ export function scenarioSteps<Item>(
 					endSec: Number(value),
 				}),
 		},
-		async open(given, early, { signedIn }) {
+		async open(given, early, { signedIn, ...settings }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
 
 			player.setup(signedIn
-				? { auth: { bearerToken: SIGN_IN } }
-				: {});
+				? { ...settings, auth: { bearerToken: SIGN_IN } }
+				: settings);
 
 			player.queue(all(given));
 			early();
@@ -206,6 +211,7 @@ export function scenarioSteps<Item>(
 			playing: player.playState() === 'playing',
 			item: String(player.item()?.id),
 			seconds: player.time(),
+			seekStep: player.seekStep(),
 			volume: player.volume(),
 			muted: player.volumeState() === 'muted',
 			rate: player.playbackRate(),

@@ -1,3 +1,7 @@
+import type { BasePlayerConfig } from '@nomercy-entertainment/nomercy-player-core';
+
+export type SeekSetting = Pick<BasePlayerConfig, 'seekStep'>;
+
 /** A scenario as the shared files hold it. `scenario.schema.json` in the contract repo checks the files. */
 export interface Step {
 	call?: string;
@@ -31,7 +35,7 @@ export interface Failure {
 	part: string;
 }
 
-export interface State {
+export interface State extends SeekSetting {
 	playing?: boolean;
 	item?: string;
 	seconds?: number;
@@ -67,7 +71,7 @@ export interface Outcome {
 	asked?: Asked[];
 }
 
-export interface Setup {
+export interface Setup extends SeekSetting {
 	signedIn?: boolean;
 }
 

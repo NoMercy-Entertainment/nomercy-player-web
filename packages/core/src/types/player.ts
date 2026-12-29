@@ -14,6 +14,7 @@ import type { Verdicts } from '../adapters/quality/verdicts';
 import type { IStreamFactory, IStreamSource } from '../adapters/stream/IStreamSource';
 import type { DispatchTarget } from '../core/dispatch';
 import type { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
+import type { PlaybackMethods } from '../core/playback-methods';
 import type { PlayerReport } from '../core/playback-report';
 
 import type { AnyPluginCtor, Plugin, PluginEventMap } from '../core/plugin';
@@ -265,7 +266,7 @@ export type PlayerConstructorId = string | number;
  * leave it at its default.
  */
 export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
-  extends DispatchTarget {
+  extends DispatchTarget, Pick<PlaybackMethods, 'seekStep'> {
 
   /**
    * Phantom type brand — never assigned or read at runtime.
@@ -680,11 +681,6 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
 
   /** Toggle between play and pause. */
   togglePlayback(opts?: ActionOptions): Promise<void>;
-
-  /** Read the relative seek distance in seconds. */
-  seekStep(): number;
-  /** Ignore nonpositive or nonfinite distances. Emit seekStep only on change. */
-  seekStep(seconds: number): void;
 
   /** Seek backward by the given distance or the current seek step. */
   rewind(seconds?: number, opts?: ActionOptions): Promise<void>;

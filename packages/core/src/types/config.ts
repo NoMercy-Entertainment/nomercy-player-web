@@ -29,6 +29,7 @@ import type { IShuffleStrategy } from '../adapters/shuffle-strategy/IShuffleStra
 import type { IStorage } from '../adapters/storage/IStorage';
 import type { IPlayerStreamRegistry } from '../adapters/stream/IStreamRegistry';
 import type { ITranslator } from '../adapters/translator/translator';
+import type { PlaybackSettings } from '../core/playback-methods';
 
 import type { LogLevel } from './log';
 import type { BasePlaylistItem } from './playlist';
@@ -209,7 +210,7 @@ export interface CastConfig {
  * (e.g. `NMMusicPlayerConfig` adds `crossfadeEnabled`; `NMVideoPlayerConfig`
  * adds `libass`).
  */
-export interface BasePlayerConfig {
+export interface BasePlayerConfig extends PlaybackSettings {
   /** Logger verbosity. Controls output from the player and all registered plugins. */
   logLevel?: LogLevel;
 
@@ -465,9 +466,6 @@ export interface BasePlayerConfig {
    * Default `3`.
    */
   crossfadeLeadSeconds?: number;
-
-  /** Positive finite seconds for a relative seek without an explicit distance. Defaults to 10. */
-  seekStep?: number;
 
   /**
    * How many seconds the incoming item plays in parallel with (on top of) the

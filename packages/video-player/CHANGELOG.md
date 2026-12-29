@@ -3,7 +3,6 @@
 ## [Unreleased]
 
 - Live transcoding waits for the buffer ahead of the start time chosen by `load` or a `beforeLoad` listener.
-
 - "Previous chapter" goes to the chapter before up to 3 seconds into a chapter, and restarts it later. The published 2.16.4 used 10 seconds for the method and the `shift+p` key, and 1 for the desktop button.
 - Buttons, arrows, double taps and labels follow core’s live `seekStep` (10 seconds, previously 5 for TV arrows in 2.16.4) unless overridden. In `plugin.desktop-ui`, use `{seconds}` in `tooltip.seekBack`, `tooltip.seekForward` and the new `shortcuts.seekBoth` (modifiers) and `shortcuts.seekAhead` (number keys). Drop the old numbered shortcut texts and `shortcuts.seekBackForward`.
 - Desktop controls show the translated cause of a playback problem.
