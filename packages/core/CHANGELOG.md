@@ -8,6 +8,7 @@ An app that changes nothing keeps playing `url`, as before.
 
 ### Added
 
+- Every subsystem can be replaced at `setup()`: new are `eventBus`, `mediaList`, `cueParserRegistry`, `streamRegistry`, `lifecycleRegistry`, `pluginRegistry`, `elementFactory`, `displayRangeProbe`, `languageMatcher` and `retryPolicy`.
 - `capabilities()` tells what this device plays, and `judge(source)` why one source plays or not. Every answer has a reason.
 - An item can have an `offer` with all its sources. The player takes the best one and goes on with the next when one stops.
 - `sourceRequester` in the setup has a target of an offer made.

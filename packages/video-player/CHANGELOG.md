@@ -4,6 +4,7 @@
 
 ### Added
 
+- Every subsystem can be replaced at `setup()`: new are `subtitleRenderer`, `chapterSource`, `thumbnailSource` and `subtitleStyleStore`, besides the fields of the core.
 - Playback starts with the best variant that this device plays, and `startBitrateLimit` keeps that start small while the connection is not measured.
 - An item can have an `offer`: the player takes the best source for this device, and goes on with the next one at the same place when it stops.
 - After a second decode error the player goes on with another version.

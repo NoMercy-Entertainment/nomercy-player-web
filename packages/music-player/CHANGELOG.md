@@ -6,6 +6,7 @@
 
 ### Added
 
+- Every subsystem can be replaced at `setup()`: new is `similarityEngine`, which `similar()` asks, besides the fields of the core.
 - An item can have an `offer`, and `capabilities()` and `judge()` work as in the video player.
 - When the sound output changes, a source that no longer plays gives way at the same second. A better one starts with the next song.
 
