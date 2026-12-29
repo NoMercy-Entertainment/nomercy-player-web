@@ -865,6 +865,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       },
       onPlay: () => { this.emit('play', undefined); },
       onPlaying: () => { this.emit('playing', undefined); },
+      onBuffering: (event) => { this.emit(event, undefined); },
       onPause: () => { this.emit('pause', undefined); },
       onReset: () => { this._firstFrameEmitted = false; },
       pauseGuard: () => !instance.mediaElement().ended,
@@ -924,8 +925,6 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     // Bridge buffering / readiness signals so overlay plugins can
     // show/hide the spinner via typed player events.
-    on('waiting', () => { this.emit('waiting', undefined); });
-    on('stalled', () => { this.emit('stalled', undefined); });
     on('canplay', () => { this.emit('canplay', undefined); });
 
     // Bridge track-list availability signals so overlay plugins can

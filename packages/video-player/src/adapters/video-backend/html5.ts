@@ -58,6 +58,7 @@ import {
   sizeAbrCeiling,
   StreamError,
   supportsNativeHls,
+  untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { DecodeRestart } from './decode-restart';
 import { drainCaptionCache } from './hls-caption-drain';
@@ -426,6 +427,8 @@ export class Html5VideoBackend
     this._networkErrorEscalated = false;
     this._ended = false;
     this._state = 'loading';
+    const signal = this.loadSignal();
+
     this.emit('loadstart');
 
     if (opts?.preload) {
@@ -445,6 +448,8 @@ export class Html5VideoBackend
 
       nativeHls = !Hls?.isSupported?.();
     }
+
+    if (signal.aborted) return;
 
     // Tear down any previous Hls instance BEFORE wiring a new source.
     // Without this, every load() leaks an Hls that keeps polling segment 0
@@ -510,7 +515,10 @@ export class Html5VideoBackend
 
     if (customSource) {
       this._customSource = customSource;
-      await customSource.attach(this.element);
+      await untilAborted(customSource.attach(this.element), signal);
+
+      if (signal.aborted) return;
+
       this._state = 'ready';
       this._isOpen = true;
       performance.mark('nm:backend:load:end');
@@ -532,6 +540,8 @@ export class Html5VideoBackend
 
     if (hlsUrl && !nativeHls) {
       const { default: Hls } = await import('hls.js');
+
+      if (signal.aborted) return;
 
       if (!Hls?.isSupported?.()) {
         this._state = 'error';
@@ -594,8 +604,10 @@ export class Html5VideoBackend
     }
 
     performance.mark('nm:backend:waitForLoadedMetadata:start');
-    await this.waitForLoadedMetadata();
+    await untilAborted(this.waitForLoadedMetadata(), signal);
     performance.mark('nm:backend:waitForLoadedMetadata:end');
+
+    if (signal.aborted) return;
 
     if (this._stoppedWhileLoading) {
       this._state = 'error';
@@ -1146,6 +1158,7 @@ export class Html5VideoBackend
   }
 
   unload(): void {
+    this.abortLoad();
     this._recovery.reset();
     this._standby?.dispose();
     this._seekPrefetch.clear();

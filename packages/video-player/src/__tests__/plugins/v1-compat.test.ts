@@ -317,15 +317,16 @@ describe('V1VideoCompatPlugin', () => {
       expect(seeks).toEqual([300, 0, 100]);
     });
 
-    it('seek() passes the raw value through when duration is unknown (0)', async () => {
+    it('seek() answers the current time, never below 0, when duration is unknown', async () => {
       const player = await buildCompatPlayer();
       const seeks: number[] = [];
+      let current = 0;
 
       Object.assign(player, {
         duration: () => 0,
         time: (seconds?: number) => {
           if (seconds === undefined)
-            return 0;
+            return current;
 
           seeks.push(seconds);
 
@@ -333,8 +334,11 @@ describe('V1VideoCompatPlugin', () => {
         },
       });
 
-      expect(player.seek(500)).toBe(500);
-      expect(seeks).toEqual([500]);
+      expect(player.seek(500)).toBe(0);
+      expect(player.seek(-5)).toBe(0);
+      current = 42;
+      expect(player.seek(500)).toBe(42);
+      expect(seeks).toEqual([500, 0, 500]);
     });
 
     it('speed() reads playbackRate(); speed(rate) writes it', async () => {

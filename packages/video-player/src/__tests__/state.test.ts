@@ -39,7 +39,15 @@ describe('NMVideoPlayer — state enums', () => {
     document.body.innerHTML = '';
   });
 
-  const setup = (cfg = {}): NMVideoPlayer => new NMVideoPlayer('test').setup(cfg);
+  // The element holds a source: with nothing loaded `play()` answers `playPrevented`.
+  const setup = (cfg = {}): NMVideoPlayer => {
+    const player = new NMVideoPlayer('test').setup(cfg);
+
+    player.backend();
+    player.container.querySelector('video')!.setAttribute('src', 'film.mp4');
+
+    return player;
+  };
 
   describe('playState()', () => {
     it('returns IDLE before any transport action', () => {

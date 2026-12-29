@@ -31,7 +31,15 @@ describe('NMVideoPlayer — transport', () => {
     document.body.innerHTML = '';
   });
 
-  const setup = (): NMVideoPlayer => new NMVideoPlayer('test').setup({});
+  // The element holds a source: with nothing loaded `play()` answers `playPrevented`.
+  const setup = (): NMVideoPlayer => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    player.backend();
+    player.container.querySelector('video')!.setAttribute('src', 'film.mp4');
+
+    return player;
+  };
 
   describe('play()', () => {
     it('returns a Promise', () => {

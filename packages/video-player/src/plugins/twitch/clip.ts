@@ -13,6 +13,7 @@ import type {
   StreamSourceState,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { PostJson } from './gql';
+import { untilAborted } from '@nomercy-entertainment/nomercy-player-core';
 import { postGql } from './gql';
 import { parseTwitchUrl } from './url';
 
@@ -77,6 +78,7 @@ class ClipStream implements IStreamSource {
 
   private element: HTMLMediaElement | undefined;
   private current: StreamSourceState = 'idle';
+  private attachAbort = new AbortController();
   private readonly slug: string;
   private readonly resolveFile: ClipFileResolver;
 
@@ -90,18 +92,27 @@ class ClipStream implements IStreamSource {
     this.element = element;
     this.current = 'loading';
 
-    element.src = await this.resolveFile(this.slug);
+    this.attachAbort = new AbortController();
+    const { signal } = this.attachAbort;
+    const file = await this.resolveFile(this.slug);
 
-    await new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return;
+
+    element.src = file;
+
+    await untilAborted(new Promise<void>((resolve, reject) => {
       element.addEventListener('loadedmetadata', () => resolve(), { once: true });
       element.addEventListener('error', () => reject(element.error ?? new Error(`Clip ${this.slug} failed to load`)), { once: true });
-    });
+    }), signal);
+
+    if (signal.aborted) return;
 
     this.current = 'ready';
   }
 
   /** Removes the file from the element. */
   detach(): void {
+    this.attachAbort.abort();
     this.element?.removeAttribute('src');
     this.element = undefined;
     this.current = 'idle';
