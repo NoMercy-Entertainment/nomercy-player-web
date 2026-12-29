@@ -45,7 +45,7 @@ export interface Playable {
 	rewind: () => Value;
 	forward: () => Value;
 	previousChapter: () => void;
-	chapters: () => ReadonlyArray<object>;
+	chapters: () => ReadonlyArray<{ title: string }>;
 	duration: () => number;
 	seekToIndex: (position: number) => Value;
 	load: (item: ScenarioItem) => Value;
@@ -178,6 +178,8 @@ export function scenarioSteps(
 			chapters: player.chapters().length,
 			subtitle: selectedSubtitle(player),
 			audio: selectedSound(player),
+			subtitles: player.subtitles?.().map(({ label }) => label) ?? [],
+			chapterTitles: player.chapters().map(({ title }) => title),
 			fields: { ...player.item() },
 			waiting: container.classList.contains('buffering'),
 		}),
