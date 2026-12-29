@@ -19,14 +19,26 @@ An app that changes nothing keeps playing `url`, as before.
 - When the screen, the sound output or the load changes, the player judges the offer again. `deviceMoveIntervalMs` is the least time between two moves to a better source, 30 seconds by default.
 - With a `storage`, the player remembers which versions failed on this device, per screen and per sound output.
 - The metric `presentedFrames` counts the frames that were shown.
+- `cast.androidReceiverCompatible` opens the app's own Android TV app when the TV has it.
+- `cast.credentials` gives the receiver the app's sign-in data, at each start, at each load and when the receiver asks. The type is `CastCredentials`.
+- `disconnect({ stopReceiver: false })` of the cast sender leaves the TV playing.
 
 ### Changed
 
 - The metric `droppedFrames` counts per item and starts at zero for a new one.
+- `transferTo('cast')` and the cast sender plugin read the same cast config, and the plugin's receiver id holds for both.
 
 ### Fixed
 
 - The picture size for automatic quality follows the box around the video, not the picture in it.
+- A second tap on cast opens no second device picker.
+- A cast start or a load with no answer ends with an error after 30 seconds.
+- A joined or resumed cast session is followed, not loaded over.
+- A paused player starts the TV paused, and a mute on the TV reaches the player.
+- A passed item never reaches the TV, and a seek during a load is applied after it.
+- A lost cast session hands back the position and the play state.
+- The end of an item on the TV is reported once, also without a routing backend.
+- The cast sender removes its message listener, and the receiver page title names no app.
 
 ## [2.16.1] — 2026-12-27
 
