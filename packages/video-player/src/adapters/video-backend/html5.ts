@@ -38,6 +38,7 @@ import type {
   SubtitleCueChange,
 } from './IVideoBackend';
 import type { WatchedSource } from './playback-sampler';
+import type { FaultRecoveryOptions } from './recovery-limits';
 import {
   abrCeiling,
   appendAuthTokenParam,
@@ -60,6 +61,7 @@ import {
 } from '@nomercy-entertainment/nomercy-player-core';
 import { DecodeRestart } from './decode-restart';
 import { drainCaptionCache } from './hls-caption-drain';
+import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
@@ -73,6 +75,7 @@ import {
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
+import { PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
 import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
@@ -114,6 +117,7 @@ interface BackendLoadOptions {
 interface StoppedPlace {
   atSeconds?: number;
   level?: number;
+  wasPlaying?: boolean;
 }
 
 interface NetworkFailure {
@@ -121,7 +125,12 @@ interface NetworkFailure {
   response?: { code?: number };
   /** The level of the playlist that did not come. */
   level?: number;
-  frag?: { level?: number; type?: string };
+  frag?: {
+    level?: number;
+    type?: string;
+    sn?: number | string;
+    gap?: boolean;
+  };
 }
 
 /** What the viewer had when a level stopped; the next one starts with it. */
@@ -396,6 +405,8 @@ export class Html5VideoBackend
     this._reopenedAt = undefined;
     this._pickedLevel = undefined;
     this._restart.forget();
+    this._recovery.reset();
+    this._plainFault.reset();
 
     this._offered = opts?.versions
       ? new OfferedVersions(url, opts.versions)
@@ -538,6 +549,7 @@ export class Html5VideoBackend
 
       // The viewer may have moved while hls.js was imported.
       const startTime = this._switch?.seconds ?? opts?.startTime ?? 0;
+      const authorize = createAuthorizationXhrSetup(this._authHeaderProvider);
       const hlsInstance: HlsInstance = new Hls({
         ...this._hlsControllers(Hls),
         // Loading starts in _startOnBestVariant, once the device answered for each variant.
@@ -553,7 +565,10 @@ export class Html5VideoBackend
           ? startTime
           : -1,
         startFragPrefetch: true,
-        xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
+        xhrSetup: (xhr: XMLHttpRequest, address: string): void => {
+          this._recovery.track(xhr);
+          authorize(xhr, address);
+        },
       });
 
       this.hls = hlsInstance;
@@ -571,6 +586,11 @@ export class Html5VideoBackend
       this.element.src = appendAuthTokenParam(url, headerValue);
 
       try { this.element.load(); } catch { /* defensive */ }
+    }
+
+    // With `preload: none` the element waits for play(), and that is no stall.
+    if (this.hls || this.element.preload !== 'none') {
+      this._recovery.watch();
     }
 
     performance.mark('nm:backend:waitForLoadedMetadata:start');
@@ -768,6 +788,82 @@ export class Html5VideoBackend
       list,
       handler,
     };
+  }
+
+  private readonly _recovery = new HlsFaultRecovery({
+    element: () => this.element,
+    hls: () => this.hls,
+    url: () => this.currentUrl ?? '',
+    isLoading: () => this._state === 'loading',
+    escalate: (code, reason, message) => {
+      this.hls?.stopLoad();
+      this._escalateHlsError(code, message, { reason });
+    },
+    warn: (error) => this.emit('warning', { error }),
+    retrying: (details, attempt, maxAttempts) => {
+      this._recoveringFromOutage = true;
+
+      this.emit('stream:recovering', {
+        details,
+        attempt,
+        maxAttempts,
+      });
+    },
+  });
+
+  private _fetch: FaultRecoveryOptions['fetch'];
+  private _decodeEvent: Event | undefined;
+  private readonly _plainFault = new PlainFileFault({
+    element: () => this.element,
+    url: () => this.currentUrl ?? '',
+    limits: () => this._recovery.limits(),
+    fetch: () => this._fetch ?? globalThis.fetch,
+    isOffered: () => this._offered !== undefined,
+    isPlayWanted: () => this._restart.isPlayWanted,
+    end: (reason, part, wasPlaying) => {
+      if (reason === 'measured_decode_error') {
+        this._failSource({
+          reason,
+          atSeconds: this.element.currentTime,
+        });
+      }
+
+      this._hadError = true;
+      this._state = 'error';
+
+      this._stop(new MediaFormatError({
+        code: 'core:media/decode-fatal-all',
+        scope: {
+          kind: 'backend',
+          id: 'html5',
+        },
+        message: 'This file does not play to its end here.',
+        reason,
+        part,
+      }), { wasPlaying });
+
+      if (this._decodeEvent) {
+        this.emit('error', this._decodeEvent);
+      }
+    },
+    warn: (part) => this.emit('warning', {
+      error: new MediaFormatError({
+        code: 'core:media/decode-skip',
+        severity: 'warning',
+        scope: {
+          kind: 'backend',
+          id: 'html5',
+        },
+        message: 'A damaged stretch is skipped.',
+        reason: 'measured_decode_error',
+        part,
+      }),
+    }),
+  });
+
+  setFaultRecovery(options: FaultRecoveryOptions): void {
+    this._recovery.configure(options);
+    this._fetch = options.fetch;
   }
 
   private _liveSync: LiveSyncOptions = {};
@@ -1050,6 +1146,7 @@ export class Html5VideoBackend
   }
 
   unload(): void {
+    this._recovery.reset();
     this._standby?.dispose();
     this._seekPrefetch.clear();
     this._state = 'idle';
@@ -1741,6 +1838,7 @@ export class Html5VideoBackend
       this.emit('resize', event));
 
     track('encrypted', (event) => {
+      this._plainFault.encrypted();
       // `MediaKeyMessageEvent` widens to `Event` for the channel —
       // EME consumers cast at the listener if they need the keys.
       this.emit('encrypted', event);
@@ -1753,6 +1851,9 @@ export class Html5VideoBackend
 
     track('playing', () =>
       this._sampler.start());
+
+    track('play', () =>
+      this._recovery.watch());
 
     track('pause', () =>
       this._sampler.stop());
@@ -1774,6 +1875,15 @@ export class Html5VideoBackend
         return;
       }
 
+      // A plain file that stops decoding is looked at first: it says why, and it may well go on.
+      if (!this.hls && mediaErr?.code === 3 && this._isOpen) {
+        this._decodeEvent = event;
+        void this._plainFault.decodeFailed(mediaErr.message ?? '');
+
+        return;
+      }
+
+      // A decode error while loading ends the load; an open source was looked at above.
       if (!this.hls && mediaErr?.code === 3) {
         this._failSource({
           reason: 'measured_decode_error',
@@ -2023,6 +2133,8 @@ export class Html5VideoBackend
       details: string;
       error?: Error;
     } & NetworkFailure) => {
+      if (this._recovery.takes(data)) return;
+
       if (!data.fatal) {
         // hls.js resets the MediaSource by itself for this one, and does not play on.
         if (data.details === 'mediaSourceRequiresReset') {
@@ -2076,6 +2188,8 @@ export class Html5VideoBackend
     // Reset net-retry counter on any successful fragment load — the stream
     // is healthy again, so prior retry attempts shouldn't count toward the cap.
     this.hls.on(Hls.Events.FRAG_LOADED, () => {
+      this._recovery.loaded();
+
       if (this._netRetryCount > 0) {
         this._netRetryCount = 0;
       }
@@ -2263,13 +2377,14 @@ export class Html5VideoBackend
   /** The source ends here: the player hears it once, whatever fails after it. */
   private _stop(
     cause: unknown,
-    { atSeconds = this.currentTime(), level = this.currentLevel() }: StoppedPlace = {},
+    { atSeconds = this.currentTime(), level = this.currentLevel(), wasPlaying }: StoppedPlace = {},
   ): void {
     if (!this._isOpen || this._isStopped) return;
 
     const id = this._versionAt(level)?.id;
 
     this._isStopped = true;
+    this._recovery.reset();
 
     this.emit('source:stopped', {
       cause,
@@ -2277,6 +2392,9 @@ export class Html5VideoBackend
       ...(id === undefined
         ? {}
         : { id }),
+      ...(wasPlaying === undefined
+        ? {}
+        : { wasPlaying }),
     });
   }
 

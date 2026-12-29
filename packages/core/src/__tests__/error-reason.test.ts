@@ -21,6 +21,37 @@ function reasonOf(code: string, context?: Record<string, unknown>): string | und
   }).reason;
 }
 
+describe('the part of a player error', () => {
+  it.each([
+    ['network_unreachable', 'line'],
+    ['server_error', 'server'],
+    ['source_protected', 'container'],
+    ['engine_failed', 'engine'],
+    ['stopped_by_user', undefined],
+  ] as const)('%s is a fault of %s', (reason, part) => {
+    const error = new PlayerError({
+      code: 'core:test/fault',
+      severity: 'error',
+      scope: { kind: 'core' },
+      reason,
+    });
+
+    expect(error.part).toBe(part);
+  });
+
+  it('is the one that was given', () => {
+    const error = new PlayerError({
+      code: 'core:test/fault',
+      severity: 'error',
+      scope: { kind: 'core' },
+      reason: 'measured_decode_error',
+      part: 'sound_decoder',
+    });
+
+    expect(error.part).toBe('sound_decoder');
+  });
+});
+
 describe('the reason of a player error', () => {
   it.each([
     [0, 'network_unreachable'],

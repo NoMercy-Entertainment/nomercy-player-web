@@ -7,7 +7,6 @@
 // -----------------------------------------------------------------------------
 
 import type {
-  PlayerError,
   ReasonCode,
   RequestableSource,
   SourceOffer,
@@ -16,7 +15,7 @@ import type {
   SourceVersion,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { SubtitleTrackRef } from '../types';
-import { DrmError } from '@nomercy-entertainment/nomercy-player-core';
+import { DrmError, PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { NMVideoPlayer } from '../index';
@@ -169,6 +168,10 @@ beforeEach(async () => {
 
   vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
 
+  // A broken file is read over the network to name its cause; these servers give no parts.
+  vi.stubGlobal('fetch', async () =>
+    new Response(null, { status: 404 }));
+
   Object.defineProperty(navigator, 'mediaCapabilities', {
     configurable: true,
     value: {
@@ -267,6 +270,23 @@ describe('an item with an offer', () => {
     expect(player.playState()).toBe('playing');
   });
 
+  it('still plays in the next version when the browser paused on the broken one', async () => {
+    await open([HEVC, H264]);
+    await player.play();
+
+    mediaError = {
+      code: 3,
+      message: 'the browser says so',
+    };
+
+    element.dispatchEvent(new Event('error'));
+    element.dispatchEvent(new Event('pause'));
+    mediaError = null;
+    await vi.waitUntil(() => told.length > 2);
+
+    expect(player.playState()).toBe('playing');
+  });
+
   it('tells which file the source comes from, and only when the offer names it', async () => {
     const files: Array<string | undefined> = [];
 
@@ -330,6 +350,19 @@ describe('an item with an offer', () => {
     refused = 'server_busy';
 
     await expect(open([], [TARGET])).rejects.toMatchObject({ context: { because: 'server_busy' } });
+  });
+
+  it('tries one more target after a server error, and then ends with that reason', async () => {
+    const load = vi.spyOn(backend, 'load').mockRejectedValue(new PlayerError({
+      code: 'core:stream/playlist',
+      severity: 'error',
+      scope: { kind: 'core' },
+      reason: 'server_error',
+    }));
+
+    await expect(open([HEVC, H264], [TARGET])).rejects.toMatchObject({ reason: 'server_error' });
+
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('asks for a target when nothing else plays, and moves it before the element', async () => {

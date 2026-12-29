@@ -30,6 +30,7 @@ import type {
 } from '@nomercy-entertainment/nomercy-player-core';
 
 import type { HtmlPreloadMode } from '../../types';
+import type { FaultRecoveryOptions } from './recovery-limits';
 
 /**
  * Asks the player's stream registry whether a consumer registered a factory for
@@ -136,11 +137,15 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   'source:refused': SourceRefused;
   /** Automatic quality took another level, with the reason. */
   'source:switched': SourceSwitched;
+  /** Something went wrong and playback goes on. */
+  warning: { error: PlayerError };
   /** The backend cannot go on, one time per source. Before the first load ends, `load()` rejects. */
   'source:stopped': {
     cause: unknown;
     atSeconds: number;
     id?: string;
+    /** The viewer was playing when the failure came, which a later pause may hide. */
+    wasPlaying?: boolean;
   };
   /** A version of an offer plays on, but it stutters or gives no sound. */
   'source:measured': { id?: string; result: MeasuredResult };
@@ -250,6 +255,8 @@ export interface IVideoBackend {
 
   /** How a live stream stays near the live edge. `NMVideoPlayer` pushes `options.liveSync` here before the first load; backends with no live catch-up omit it. */
   setLiveSync?(options: LiveSyncOptions): void;
+  /** How long to wait and how to try again when the source fails. */
+  setFaultRecovery?(options: FaultRecoveryOptions): void;
 
   /** Use hls.js over the element's native HLS when it is supported. `NMVideoPlayer` pushes `options.preferHlsJs` here before the first load; backends with one HLS path omit it. */
   setPreferHlsJs?(prefer: boolean): void;

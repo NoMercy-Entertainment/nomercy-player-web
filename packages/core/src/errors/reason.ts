@@ -6,7 +6,25 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { ReasonCode } from '../adapters/quality/verdicts';
+import type { ErrorPart, ReasonCode } from '../adapters/quality/verdicts';
+
+const PART_OF_REASON = new Map<ReasonCode, ErrorPart>([
+  ['network_unreachable', 'line'],
+  ['line_too_slow', 'line'],
+  ['source_missing', 'server'],
+  ['access_denied', 'server'],
+  ['server_error', 'server'],
+  ['server_busy', 'server'],
+  ['source_corrupt', 'container'],
+  ['source_protected', 'container'],
+  ['engine_failed', 'engine'],
+  ['measured_decode_error', 'video_decoder'],
+]);
+
+/** Where the reason sits, when the reason alone says so. */
+export function partOfReason(reason: ReasonCode): ErrorPart | undefined {
+  return PART_OF_REASON.get(reason);
+}
 
 const REASON_OF_CODE = new Map<string, ReasonCode>([
   ['core:media/missing-url', 'source_missing'],
