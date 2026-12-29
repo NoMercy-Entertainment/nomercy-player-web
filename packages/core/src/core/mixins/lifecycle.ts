@@ -230,9 +230,11 @@ export const lifecycleMethods = {
   async dispose(this: Internals): Promise<void> {
     if (this._phase === 'disposed' || this._phase === 'disposing') return;
 
+    this._disposeAsked = true;
     const result = await this._dispatchBefore<void>('beforeDispose', undefined);
 
     if (result.prevented) {
+      this._disposeAsked = false;
       this.emit('disposePrevented', {
         reason: result.reason ?? 'listener-prevented',
         cause: result.cause,

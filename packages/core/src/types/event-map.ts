@@ -235,7 +235,7 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   warning: PlayerErrorEvent;
   /** A note that needs no action. */
   info: PlayerErrorEvent;
-  /** The current item changed. */
+  /** An item was picked, or after setup a `queue()` changed the current one (in a microtask). */
   item: { item: I | undefined; index: number };
   /** The queue changed. */
   queue: I[];

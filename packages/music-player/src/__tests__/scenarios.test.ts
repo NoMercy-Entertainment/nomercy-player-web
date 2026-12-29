@@ -22,10 +22,8 @@ const scenarios = Object.values(files)
 
 /** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
 const KNOWN_BUGS: Record<string, string[]> = {
-	// core/src/adapters/media-list/default.ts:276 removeAt tells no "item" for a new current item.
+	// Telling it on removal would make app sync report a start of a title that does not play yet.
 	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
-	// core/src/adapters/media-list/default.ts:55 set tells no "item" for the first item.
-	'queue/first-item-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
 };
 
 function musicPlayer() {

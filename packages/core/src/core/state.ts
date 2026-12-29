@@ -247,6 +247,12 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
    */
   _mountedItemId?: string | number;
 
+  /** Id of the item the last `item` event told. */
+  _toldItemId?: string | number | undefined;
+
+  /** `dispose()` was called and no listener has refused it. */
+  _disposeAsked?: boolean;
+
   /** The item that plays from an offer; `undefined` for an item with only a `url`. */
   _offered?: OfferedItem | undefined;
   /** What `playbackReport()` tells about the events that passed. */
@@ -520,6 +526,8 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._internalCurrentTime = 0;
   target._internalDuration = 0;
   delete target._mountedItemId;
+  delete target._toldItemId;
+  delete target._disposeAsked;
   target._itemEndingSoonEmitted = false;
   target._playbackRate = 1;
   target._queueList = new MediaList();

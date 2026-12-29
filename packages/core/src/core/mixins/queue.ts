@@ -100,8 +100,10 @@ function _wireQueue(self: Internals): void {
   self._queueList.on('move', (data) =>
     self.emit('queue:move', data));
 
-  self._queueList.on('clear', (data) =>
-    self.emit('queue:clear', data));
+  self._queueList.on('clear', (data) => {
+    delete self._toldItemId;
+    self.emit('queue:clear', data);
+  });
 
   self._queueList.on('shuffle', () =>
     self.emit('queue:shuffle'));
@@ -110,6 +112,7 @@ function _wireQueue(self: Internals): void {
     self.emit('queue:sort'));
 
   self._queueList.on('item', (data) => {
+    self._toldItemId = data.item?.id;
     self._disposeSidecarSubtitle();
     self._disposeDescriptionSidecar();
 
@@ -149,6 +152,23 @@ function _wireQueue(self: Internals): void {
 
   self._backlogList.on('clear', (data) =>
     self.emit('backlog:clear', data));
+}
+
+/** Tells a replaced queue's current item after the caller's turn, so a pick in that turn wins. */
+function _tellReplacedCurrent(self: Internals): void {
+  if (self._phase === 'idle' || self._phase === 'setup') return;
+
+  queueMicrotask(() => {
+    if (self._disposeAsked || self._phase === 'idle' || self._phase === 'disposed') return;
+
+    const current = self._queueList.current();
+
+    if (!current) {
+      delete self._toldItemId;
+    } else if (current.id !== self._toldItemId) {
+      self._queueList.setCurrent(self._queueList.currentIndex());
+    }
+  });
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -193,7 +213,8 @@ export const queueMethods = {
    * automatically emit the corresponding `queue:*` events.
    *
    * `queue(items)` — replace the entire playlist with `items`. Emits `queue`
-   * with the new array.
+   * with the new array. After setup, `item` follows in a microtask when the
+   * current item changed and nothing picked one in between.
    */
   queue(this: Internals, items?: BasePlaylistItem[], _opts?: ActionOptions): ReadonlyArray<BasePlaylistItem> | void {
     _wireQueue(this);
@@ -202,6 +223,7 @@ export const queueMethods = {
       return this._queueList.get();
 
     this._queueList.set(_ingest(this, items) as BasePlaylistItem[]);
+    _tellReplacedCurrent(this);
   },
 
   /**
