@@ -97,9 +97,17 @@ describe('VttSpriteThumbnailSource.load()', () => {
 
     // The next item has no sprite set: the first item's frames must be gone.
     mockLoadSpriteSet.mockResolvedValue(null);
+
     mockLookupCue.mockReturnValue({
-      url: 'https://cdn.example.com/sprites.webp', x: 0, y: 0, w: 160, h: 90, start: 0, end: 10,
+      url: 'https://cdn.example.com/sprites.webp',
+      x: 0,
+      y: 0,
+      w: 160,
+      h: 90,
+      start: 0,
+      end: 10,
     });
+
     await source.load({ id: 2, previewSpriteUrl: 'https://cdn.example.com/s2.vtt' } as never);
 
     expect(source.lookup(5)).toBeNull();

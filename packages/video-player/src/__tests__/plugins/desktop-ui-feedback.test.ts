@@ -450,10 +450,15 @@ describe('DesktopUiPlugin — event-driven icon state', () => {
 
     Object.assign(player, {
       audioTracks: () => [
-        { language: 'eng', label: 'English', default: true },
+        {
+          language: 'eng',
+          label: 'English',
+          default: true,
+        },
         { language: 'nld', label: 'Nederlands' },
       ],
     });
+
     player.emit('audioTrack', { id: 1 });
 
     expect(audioBtn?.classList.contains('is-active')).toBe(true);
@@ -485,7 +490,12 @@ describe('DesktopUiPlugin — event-driven icon state', () => {
     const player = await makePlayer({ buttons: { quality: true } });
     const qualityBtn = player.container.querySelector<HTMLButtonElement>('[id="quality"]');
 
-    Object.assign(player, { qualityLevels: () => [{ index: 3, height: 1080, label: '1080p' }] });
+    Object.assign(player, { qualityLevels: () => [{
+      index: 3,
+      height: 1080,
+      label: '1080p',
+    }] });
+
     player.emit('level-switched', { level: 3 });
 
     expect(qualityBtn?.getAttribute('aria-label')).toContain('1080p');
@@ -526,6 +536,7 @@ describe('DesktopUiPlugin — event-driven icon state', () => {
       quality: () => null,
       playbackRates: () => [1],
     });
+
     player.emit('mediaReady', {});
 
     expect(subsBtn?.classList.contains('is-active')).toBe(true);

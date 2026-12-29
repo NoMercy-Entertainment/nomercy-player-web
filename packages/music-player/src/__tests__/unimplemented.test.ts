@@ -325,7 +325,9 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       await musicPlayer.ready();
       const moves: unknown[] = [];
 
-      musicPlayer.on('chapter', event => moves.push(event));
+      musicPlayer.on('chapter', (event) =>
+        moves.push(event));
+
       musicPlayer.seekToChapter(0);
       expect(moves).toEqual([]);
     });
@@ -336,7 +338,9 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       await musicPlayer.ready();
       const moves: unknown[] = [];
 
-      musicPlayer.on('chapter', event => moves.push(event));
+      musicPlayer.on('chapter', (event) =>
+        moves.push(event));
+
       musicPlayer.nextChapter();
       expect(moves).toEqual([]);
     });
@@ -347,7 +351,9 @@ describe('NMMusicPlayer — still-unimplemented method inventory', () => {
       await musicPlayer.ready();
       const moves: unknown[] = [];
 
-      musicPlayer.on('chapter', event => moves.push(event));
+      musicPlayer.on('chapter', (event) =>
+        moves.push(event));
+
       musicPlayer.previousChapter();
       expect(moves).toEqual([]);
     });

@@ -145,6 +145,7 @@ describe('a consumer-registered stream factory reaching playback', () => {
 
     expect(first.destroy, 'the first source is released').toHaveBeenCalledTimes(1);
     expect(second.attach).toHaveBeenCalledTimes(1);
+
     expect(vi.mocked(first.destroy).mock.invocationCallOrder[0])
       .toBeLessThan(second.attach.mock.invocationCallOrder[0] ?? 0);
   });

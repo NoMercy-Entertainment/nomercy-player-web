@@ -447,6 +447,7 @@ describe('element event bridging', () => {
 
     backend.on('play', (event) =>
       received.push(event));
+
     const videoEl = container.querySelector('video') as HTMLVideoElement;
 
     videoEl.dispatchEvent(new Event('play'));

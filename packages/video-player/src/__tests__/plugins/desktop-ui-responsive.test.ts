@@ -439,7 +439,8 @@ describe('DesktopUiPlugin — progressive breakpoint system', () => {
 
       const container = document.getElementById('test')!;
 
-      expect(container.querySelector<HTMLButtonElement>('#playback')?.hidden).toBe(false);    });
+      expect(container.querySelector<HTMLButtonElement>('#playback')?.hidden).toBe(false);
+    });
 
     it('zero-config consumer: no layout:breakpoint event before any resize fires', async () => {
       const player = setup();

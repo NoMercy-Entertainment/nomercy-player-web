@@ -26,8 +26,18 @@ describe('VideoPreloadStrategy — assetsToPreload', () => {
     const nextItem: VideoPlaylistItem = { id: 'ep2', url: 'https://cdn/next.m3u8' };
 
     expect(strategy).toBeInstanceOf(DefaultPreloadStrategy);
-    expect(strategy.shouldPreload({ currentTime: 89, duration: 100, nextItem })).toBe(false);
-    expect(strategy.shouldPreload({ currentTime: 90, duration: 100, nextItem })).toBe(true);
+
+    expect(strategy.shouldPreload({
+      currentTime: 89,
+      duration: 100,
+      nextItem,
+    })).toBe(false);
+
+    expect(strategy.shouldPreload({
+      currentTime: 90,
+      duration: 100,
+      nextItem,
+    })).toBe(true);
   });
 
   it('derives the full asset list from a populated item, media first', () => {

@@ -250,7 +250,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const picks: unknown[] = [];
 
-      videoPlayer.on('beforeSubtitle', event => picks.push(event));
+      videoPlayer.on('beforeSubtitle', (event) =>
+        picks.push(event));
+
       videoPlayer.cycleSubtitles();
       expect(picks).toEqual([]);
     });
@@ -261,7 +263,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const picks: unknown[] = [];
 
-      videoPlayer.on('beforeAudioTrack', event => picks.push(event));
+      videoPlayer.on('beforeAudioTrack', (event) =>
+        picks.push(event));
+
       videoPlayer.cycleAudioTracks();
       expect(picks).toEqual([]);
     });
@@ -296,7 +300,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const picks: unknown[] = [];
 
-      videoPlayer.on('subtitle', event => picks.push(event.track));
+      videoPlayer.on('subtitle', (event) =>
+        picks.push(event.track));
+
       await videoPlayer.subtitle(null);
       expect(picks).toEqual([null]);
       expect(videoPlayer.subtitle()).toBeNull();
@@ -315,7 +321,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const picks: unknown[] = [];
 
-      videoPlayer.on('audioTrack', event => picks.push(event.id));
+      videoPlayer.on('audioTrack', (event) =>
+        picks.push(event.id));
+
       await videoPlayer.audioTrack(0);
       expect(picks).toEqual([0]);
       expect(videoPlayer.audioTrack()).toBeNull();
@@ -349,7 +357,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const moves: unknown[] = [];
 
-      videoPlayer.on('chapter', event => moves.push(event));
+      videoPlayer.on('chapter', (event) =>
+        moves.push(event));
+
       videoPlayer.seekToChapter(0);
       expect(moves).toEqual([]);
     });
@@ -360,7 +370,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const moves: unknown[] = [];
 
-      videoPlayer.on('chapter', event => moves.push(event));
+      videoPlayer.on('chapter', (event) =>
+        moves.push(event));
+
       videoPlayer.nextChapter();
       expect(moves).toEqual([]);
     });
@@ -371,7 +383,9 @@ describe('NMVideoPlayer — still-unimplemented method inventory', () => {
       await videoPlayer.ready();
       const moves: unknown[] = [];
 
-      videoPlayer.on('chapter', event => moves.push(event));
+      videoPlayer.on('chapter', (event) =>
+        moves.push(event));
+
       videoPlayer.previousChapter();
       expect(moves).toEqual([]);
     });

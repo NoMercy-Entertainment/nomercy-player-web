@@ -199,6 +199,7 @@ describe('TransitionPlugin', () => {
 
   it('emits position while the file sounds', async () => {
     const { plugin, player, backend, fades } = await setup();
+
     plugin.prepare(request());
     await flush();
     fades[0]!.resolve();
