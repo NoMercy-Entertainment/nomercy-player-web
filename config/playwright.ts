@@ -26,7 +26,11 @@ export function playerPlaywrightConfig(options: PlayerPlaywrightOptions) {
     retries: options.retries ?? (process.env.CI
       ? 1
       : 0),
-    reporter: [['html', { outputFolder: 'reports/playwright' }]],
+    // The report never opens a server: one that waits for Ctrl+C holds the build queue.
+    reporter: [['html', {
+      outputFolder: 'reports/playwright',
+      open: 'never',
+    }]],
     use: {
       baseURL: `http://localhost:${options.port}`,
       headless: true,
