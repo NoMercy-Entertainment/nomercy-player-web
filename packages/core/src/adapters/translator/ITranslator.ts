@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { Translations } from '../../types';
+import type { ILanguageMatcher } from '../language-matcher/ILanguageMatcher';
 
 /**
  * Pluggable translation engine. Default impl is a simple key+`{vars}` lookup
@@ -79,4 +80,7 @@ export interface DefaultTranslatorOptions {
    * fallback + `onMissingTranslation`.
    */
   fallbackLanguage?: string | null;
+
+  /** Which bundles a language tag reads, most specific first. Default: `bcp47FallbackChain`. */
+  languageMatcher?: ILanguageMatcher;
 }

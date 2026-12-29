@@ -204,7 +204,9 @@ export class SubtitleOverlayPlugin extends Plugin<NMVideoPlayer, SubtitleOverlay
       const cue = cues[i]!;
       const slot = this.areas[i]!;
 
-      slot.text.replaceChildren(buildSubtitleFragment(cue.text));
+      const renderer = this.player.options?.subtitleRenderer;
+
+      slot.text.replaceChildren(renderer?.render(cue.text) ?? buildSubtitleFragment(cue.text));
       this.applyCuePositioningTo(slot.area, cue);
       this.applyStyleTo(slot.text, slot.area);
     }

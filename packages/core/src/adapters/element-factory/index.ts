@@ -11,7 +11,9 @@ export {
   createButton,
   createElement,
   createSVG,
+  domElementFactory,
   removeClasses,
 } from './dom';
 
 export type { AddClasses, AppendTo, CreateElement } from './dom';
+export type { IElementFactory } from './IElementFactory';

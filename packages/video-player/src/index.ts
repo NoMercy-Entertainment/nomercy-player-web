@@ -278,7 +278,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       host: () => browserPlaybackHost(playsNativeHls(
         document.createElement('video'),
         this.options?.preferHlsJs ?? false,
-      ), this.audioContext()),
+      ), this.audioContext(), this.options?.displayRangeProbe),
       measured: (source, track) => this._hostState?.memory.find(source, track),
       restrictions: () => this._hostState?.judgeOptions().restrictions() ?? [],
     });
@@ -688,6 +688,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
     instance.setStartBitrateLimit?.(this.options?.startBitrateLimit);
     instance.setVideoCodecOrder?.(this.options?.videoCodecOrder);
+
+    if (this.options?.displayRangeProbe) {
+      instance.setDisplayRangeProbe?.(this.options.displayRangeProbe);
+    }
 
     instance.setHostState?.(this._playerHost());
     instance.setStandbyDecoder?.(this.options?.standbyDecoder ?? false);

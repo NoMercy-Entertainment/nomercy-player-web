@@ -31,12 +31,14 @@ import type {
   SidecarTrack,
 } from './sidecar-util';
 import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
+import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
 import { stateError } from '../../errors';
 import { AudioTrackState, QualityState } from '../../types';
 
 import { appendAuthTokenParam } from '../append-auth-token-param';
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
 import { fillChapterGaps } from '../chapters/fill-gaps';
 
 import { CueTracker } from '../cues/tracker';
@@ -126,9 +128,7 @@ async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...(self.options?.fetch !== undefined
-        ? { fetch: self.options.fetch }
-        : {}),
+      ...transportOptions(self.options),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -284,9 +284,7 @@ async function _startSidecarSubtitle(
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...(self.options?.fetch !== undefined
-        ? { fetch: self.options.fetch }
-        : {}),
+      ...transportOptions(self.options),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -631,7 +629,7 @@ async function _startNativeSubtitle(self: Internals, track: {
 
   const native: NonNullable<Internals['_nativeSubtitle']> = {
     element,
-    track: document.createElement('track'),
+    track: elementsFor(self.options).create('track'),
     abort: new AbortController(),
     onListenersChanged: (_data: { name: string; count: number }): void => {},
   };
@@ -668,9 +666,7 @@ async function _startNativeSubtitle(self: Internals, track: {
           ...(self._authConfig !== undefined
             ? { auth: self._authConfig }
             : {}),
-          ...(self.options?.fetch !== undefined
-            ? { fetch: self.options.fetch }
-            : {}),
+          ...transportOptions(self.options),
           liveAuth: () => self._authConfig,
           signal: native.abort.signal,
           responseType: 'text',

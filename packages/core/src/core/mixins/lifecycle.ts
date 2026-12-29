@@ -33,6 +33,7 @@ import { kitTranslations } from '../../kit-translations';
 
 import { SetupState } from '../../types';
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
 import { adoptReplacements } from '../replaceable';
 import { wireActivityTracking } from './activity';
 import { applyPendingSelection } from './queue';
@@ -59,9 +60,7 @@ async function _resolvePlaylistUrl(self: Internals, url: string): Promise<void> 
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...(self.options?.fetch !== undefined
-        ? { fetch: self.options.fetch }
-        : {}),
+      ...transportOptions(self.options),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'json',
@@ -477,6 +476,9 @@ function _initTranslator(self: Internals): void {
       ? { language: self.options.language }
       : {}),
     translations: seededTranslations,
+    ...(self.options.languageMatcher !== undefined
+      ? { languageMatcher: self.options.languageMatcher }
+      : {}),
     ...(loadTranslations !== undefined
       ? { loadTranslations }
       : {}),
@@ -1179,9 +1181,7 @@ async function _runPreload(player: Internals, nextItem: BasePlaylistItem, strate
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...(player.options?.fetch !== undefined
-          ? { fetch: player.options.fetch }
-          : {}),
+        ...transportOptions(player.options),
         liveAuth: withoutTransform,
         signal: abort.signal,
         method: asset.mode === 'auto'

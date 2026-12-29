@@ -234,6 +234,10 @@ export async function prepareAttempt<T>(opts: AuthFetchOptions<T>): Promise<Atte
     responseType,
     parser,
     retry,
+    baseRetry: retry,
+    retryPolicy: opts.retry === undefined
+      ? opts.retryPolicy
+      : undefined,
     dispatch,
     complete,
     authErr,

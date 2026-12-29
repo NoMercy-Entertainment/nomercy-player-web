@@ -34,6 +34,7 @@ import {
   createSVG,
   removeClasses,
 } from '../../adapters/element-factory';
+import { elementsFor } from '../../adapters/element-factory/dom';
 import { Logger } from '../../adapters/logger/default';
 
 import { nativeWebSocketAdapter } from '../../adapters/realtime/websocket';
@@ -281,6 +282,11 @@ export class Plugin<
   private _enabled: boolean = true;
   private _mountCache?: Map<string, HTMLDivElement>;
 
+  /** `options` is on the player classes; a plugin no player holds yet has none. */
+  private playerConfig(): BasePlayerConfig {
+    return (this.player as (IPlayer & { options?: BasePlayerConfig }) | undefined)?.options ?? {};
+  }
+
   /**
    * Called by the player immediately after instantiating the plugin class.
    * Wires the player reference, merged options, and lifecycle registry into the
@@ -294,7 +300,7 @@ export class Plugin<
     this.opts = opts;
     this.lifecycle = lifecycle;
 
-    const config = (player as IPlayer & { options?: BasePlayerConfig }).options ?? {};
+    const config = this.playerConfig();
 
     const rootLogger: ILogger = config.logger ?? new Logger({
       prefix: 'nmplayer',
@@ -573,7 +579,7 @@ export class Plugin<
    */
   protected async dispatchBefore<TData>(event: string, data: TData, opts?: DispatchBeforeOptions): Promise<BeforeDispatchResult<TData>> {
     const namespaced = `plugin:${this.id}:${event}`;
-    const config = (this.player as IPlayer & { options?: BasePlayerConfig }).options ?? {};
+    const config = this.playerConfig();
     const timeoutMs = opts?.timeoutMs ?? config.beforeEventTimeoutMs ?? 10_000;
 
     return runDispatchBefore<TData>(this.player, namespaced, data, { timeoutMs });
@@ -803,7 +809,7 @@ export class Plugin<
    * override this method directly.
    */
   protected websocket(url: string, opts?: RealtimeFactoryOptions): IRealtimeChannel {
-    const config = (this.player as IPlayer & { options?: BasePlayerConfig }).options ?? {};
+    const config = this.playerConfig();
     const factory = opts?.factory ?? config.websocketFactory ?? nativeWebSocketAdapter;
     const channel = factory(url, opts);
 
@@ -842,7 +848,7 @@ export class Plugin<
     id: string,
     unique?: boolean,
   ): CreateElement<HTMLElementTagNameMap[K]> {
-    return createElement(type, id, unique);
+    return createElement(type, id, unique, elementsFor(this.playerConfig()));
   }
 
   /**
@@ -851,7 +857,7 @@ export class Plugin<
    * additional attribute setup needed.
    */
   protected createButton(id: string, label: string, onClick: (event: Event) => void): HTMLButtonElement {
-    return createButton(id, label, onClick);
+    return createButton(id, label, onClick, elementsFor(this.playerConfig()));
   }
 
   /**
@@ -859,7 +865,7 @@ export class Plugin<
    * and `xmlns`. Caller appends path/use children after `.get()`.
    */
   protected createSVG(id: string, viewBox: string): SVGSVGElement {
-    return createSVG(id, viewBox);
+    return createSVG(id, viewBox, elementsFor(this.playerConfig()));
   }
 
   /**
@@ -906,7 +912,7 @@ export class Plugin<
     const url = baseUrl
       ? new URL(href, baseUrl)
       : new URL(href, document.baseURI);
-    const link = document.createElement('link');
+    const link = elementsFor(this.playerConfig()).create('link');
 
     link.id = styleId;
     link.rel = 'stylesheet';
@@ -931,7 +937,7 @@ export class Plugin<
 
     if (document.getElementById(styleId)) return;
 
-    const style = document.createElement('style');
+    const style = elementsFor(this.playerConfig()).create('style');
 
     style.id = styleId;
     style.textContent = cssText;
@@ -964,7 +970,7 @@ export class Plugin<
       return cached;
 
     const container = this.player.container;
-    const div = document.createElement('div');
+    const div = elementsFor(this.playerConfig()).create('div');
 
     div.className = className;
     container.appendChild(div);

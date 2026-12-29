@@ -148,7 +148,7 @@ export const deviceMethods = {
       webLocksSupported,
       autoplayAllowed: 'unknown',
       preferred: preferredDecoding(),
-      hdrDisplay: detectDisplayHdr(),
+      hdrDisplay: detectDisplayHdr(this.options?.displayRangeProbe),
     };
   },
 } as const;

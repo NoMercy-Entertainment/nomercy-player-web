@@ -452,6 +452,7 @@ export const pluginRegistrationMethods = {
         // pass 1 so the initial-language pipeline step doesn't refetch a
         // bundle this registration already loaded.
         (tag) => this._markPluginLangLoaded(`${id}::static`, tag),
+        this.options?.languageMatcher,
       );
 
       // Only await when there's genuinely async work — see the doc comment

@@ -19,7 +19,7 @@
 
 import type { IPreloadStrategy, ITransitionStrategy } from '../adapters/preload/default';
 import type { BasePlaylistItem, PluginCtorWithId } from '../types';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   composeMixins,
   EventEmitter,
@@ -117,6 +117,7 @@ class MockPlayer extends MockPlayerBase {
   declare backlogAppend: (item: any) => void;
   declare backlogRemove: (id: any) => void;
   declare backlogClear: () => void;
+  declare device: () => { hdrDisplay: boolean };
   declare addPlugin: (PluginClass: any, opts?: any) => this;
   declare getPlugin: (PluginClass: any) => any;
   declare getPluginById: (id: string) => any;
@@ -150,6 +151,45 @@ class ProbePlugin extends Plugin {
   static override readonly version = '1.0.0';
 
   override use(): void {}
+}
+
+class TextPlugin extends Plugin {
+  static override readonly id = 'text';
+  static override readonly version = '1.0.0';
+  static override readonly translations = { fy: { 'plugin.text.bye': 'Oant sjen' } };
+
+  override use(): void {}
+}
+
+class DomPlugin extends Plugin {
+  static override readonly id = 'dom';
+  static override readonly version = '1.0.0';
+
+  override use(): void {
+    this.createElement('span', 'own-span').get();
+    this.createButton('own-button', 'Own', () => {});
+    this.createSVG('own-svg', '0 0 1 1');
+    this.mount('layer');
+    this.appendInlineStyles('.own {}', 'own-style');
+  }
+}
+
+function frisianFirst(tag: string): string[] {
+  return tag === 'nl'
+    ? ['nl', 'fy']
+    : [tag];
+}
+
+function failingTwice(): () => Promise<Response> {
+  let calls = 0;
+
+  return vi.fn(async () => {
+    calls += 1;
+
+    return calls <= 2
+      ? new Response('', { status: 500 })
+      : new Response('[{"id":"one"}]', { status: 200 });
+  });
 }
 
 function nativeSource(): never {
@@ -442,5 +482,84 @@ describe('adapter-injection', () => {
 
     expect(registry.added).toEqual(['probe']);
     expect(registry.removed).toEqual(['probe']);
+  });
+
+  it('languageMatcher injection — player and plugin texts follow its chain', async () => {
+    const player = buildPlayer({
+      language: 'nl',
+      translations: { fy: { hello: 'Goeie' } },
+      plugins: [TextPlugin],
+      languageMatcher: frisianFirst,
+    });
+
+    await player.ready();
+
+    expect(player.t('hello')).toBe('Goeie');
+    expect(player.t(TextPlugin, 'bye')).toBe('Oant sjen');
+  });
+
+  it('retryPolicy injection — a failed playlist request is retried', async () => {
+    const fetch = failingTwice();
+    const player = buildPlayer({
+      playlist: 'https://media.test/list.json',
+      fetch,
+      retryPolicy: { '5xx': { attempts: 2, baseMs: 0 } },
+    });
+
+    await player.ready();
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(player.queue().map((item) => item.id)).toEqual(['one']);
+  });
+
+  it('retryPolicy — the exact code wins over the range, and no policy means one try', async () => {
+    const exact = failingTwice();
+    const none = failingTwice();
+    const list = 'https://media.test/list.json';
+
+    await buildPlayer({
+      playlist: list,
+      fetch: exact,
+      retryPolicy: {
+        'core:network/server-error': { attempts: 0 },
+        '5xx': { attempts: 2, baseMs: 0 },
+      },
+    }).ready();
+
+    await buildPlayer({ playlist: list, fetch: none }).ready();
+
+    expect(exact).toHaveBeenCalledTimes(1);
+    expect(none).toHaveBeenCalledTimes(1);
+  });
+
+  it('elementFactory injection — plugin elements are made by it', async () => {
+    const made: string[] = [];
+    const player = buildPlayer({
+      plugins: [DomPlugin],
+      elementFactory: {
+        create: <K extends keyof HTMLElementTagNameMap>(type: K) => {
+          made.push(type);
+
+          return document.createElement(type);
+        },
+        createSvg: () => {
+          made.push('svg');
+
+          return document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        },
+      },
+    });
+
+    await player.ready();
+
+    expect(made).toEqual(['span', 'button', 'svg', 'div', 'style']);
+  });
+
+  it('displayRangeProbe injection — device() answers from it', async () => {
+    const player = buildPlayer({ displayRangeProbe: { matches: () => true } });
+
+    await player.ready();
+
+    expect(player.device().hdrDisplay).toBe(true);
   });
 });

@@ -6,6 +6,8 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { IElementFactory } from './IElementFactory';
+
 /** Chainable element-creation helper. Both players + plugin authors use these. */
 export interface CreateElement<T extends Element> {
   get: () => T;
@@ -34,6 +36,19 @@ export interface AppendTo<T extends Element> {
   addClasses: (names: string[]) => AddClasses<T>;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** The built-in factory: the page's own `document`. */
+export const domElementFactory: IElementFactory = {
+  create: <K extends keyof HTMLElementTagNameMap>(type: K) => document.createElement(type),
+  createSvg: () => document.createElementNS(SVG_NS, 'svg'),
+};
+
+/** The factory a player was set up with, else the built-in one. */
+export function elementsFor(options: { elementFactory?: IElementFactory } | undefined): IElementFactory {
+  return options?.elementFactory ?? domElementFactory;
+}
+
 /**
  * Standalone DOM element factory. When `unique` is true, an existing element
  * with `id` is reused instead of creating a second one — useful for singleton
@@ -44,15 +59,16 @@ export function createElement<K extends keyof HTMLElementTagNameMap>(
   type: K,
   id: string,
   unique?: boolean,
+  factory: IElementFactory = domElementFactory,
 ): CreateElement<HTMLElementTagNameMap[K]> {
   let el: HTMLElementTagNameMap[K];
 
   if (unique) {
     const existing = document.querySelector<HTMLElementTagNameMap[K]>(`#${CSS.escape(id)}`);
 
-    el = existing ?? document.createElement(type);
+    el = existing ?? factory.create(type);
   } else {
-    el = document.createElement(type);
+    el = factory.create(type);
   }
 
   if (!el.id) {
@@ -111,14 +127,12 @@ export function removeClasses<T extends Element>(el: T, names: string[]): T {
   return el;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
 /**
  * Create an `<svg>` element in the SVG namespace with `id`, `viewBox`, and
  * `xmlns` set. Caller appends path/symbol/use children directly on the return value.
  */
-export function createSVG(id: string, viewBox: string): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
+export function createSVG(id: string, viewBox: string, factory: IElementFactory = domElementFactory): SVGSVGElement {
+  const svg = factory.createSvg();
 
   svg.setAttribute('id', id);
   svg.setAttribute('viewBox', viewBox);
@@ -132,8 +146,13 @@ export function createSVG(id: string, viewBox: string): SVGSVGElement {
  * and a click listener attached. The returned element is ready to insert — no
  * additional attribute setup is required.
  */
-export function createButton(id: string, label: string, onClick: (event: Event) => void): HTMLButtonElement {
-  const button = document.createElement('button');
+export function createButton(
+  id: string,
+  label: string,
+  onClick: (event: Event) => void,
+  factory: IElementFactory = domElementFactory,
+): HTMLButtonElement {
+  const button = factory.create('button');
 
   button.id = id;
   button.type = 'button';

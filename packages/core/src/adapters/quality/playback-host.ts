@@ -6,6 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { DisplayRangeProbe } from './display-range';
 import type { Container, VideoRange } from './source-offer';
 import { VIDEO_CODECS } from './codec-strings';
 import { detectDisplayHdr } from './display-range';
@@ -163,12 +164,13 @@ function graphOutput({ destination, sampleRate }: SoundGraph): OutputAnswer {
 export function browserPlaybackHost(
   usesNativeHls = false,
   audioContext?: SoundGraph,
+  rangeProbe?: DisplayRangeProbe,
 ): PlaybackHost {
   return {
     ...browserMediaSupportProbe(),
     opens: (container, codec) => opensInBrowser(container, codec, usesNativeHls),
     screen: () => ({
-      ranges: detectDisplayHdr()
+      ranges: detectDisplayHdr(rangeProbe)
         ? 'hdr'
         : [],
       mapsRange: !usesNativeHls,

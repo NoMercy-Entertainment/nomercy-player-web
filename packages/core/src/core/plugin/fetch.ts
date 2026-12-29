@@ -11,6 +11,7 @@ import type { RetryConfig } from '../../errors';
 import type { AuthConfig, BasePlayerConfig, IPlayer } from '../../types';
 import type { AuthFetchOptions } from '../auth-fetch';
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
 
 /**
  * Options accepted by `Plugin.fetch<T>(url, options)`.
@@ -78,9 +79,7 @@ export function pluginFetch<T = string>(host: PluginFetchHost, url: string, opti
     ...(auth !== undefined
       ? { auth }
       : {}),
-    ...(config.fetch !== undefined
-      ? { fetch: config.fetch }
-      : {}),
+    ...transportOptions(config),
     ...(authless
       ? {}
       : { liveAuth: () => host.player._rawAuth?.() ?? config.auth }),

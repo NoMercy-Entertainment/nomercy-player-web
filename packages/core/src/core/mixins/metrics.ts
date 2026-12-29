@@ -9,6 +9,7 @@
 import type { AriaLiveLevel, PlaybackMetrics } from '../../types';
 
 import type { Internals } from '../state';
+import { elementsFor } from '../../adapters/element-factory/dom';
 
 /**
  * The metrics mixin's slice of player state — composed into `PlayerCoreState`.
@@ -65,7 +66,7 @@ export const metricsMethods = {
   announce(this: Internals, text: string, level?: AriaLiveLevel): void {
     if (typeof document === 'undefined' || !this.container) return;
 
-    const node = document.createElement('div');
+    const node = elementsFor(this.options).create('div');
 
     node.setAttribute('role', 'status');
 

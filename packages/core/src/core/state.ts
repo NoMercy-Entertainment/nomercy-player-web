@@ -525,7 +525,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._bandwidthEstimator = undefined;
 
   target._sourceJudge = new SourceJudge({
-    host: () => browserPlaybackHost(false, target._audioContext),
+    host: () => browserPlaybackHost(false, target._audioContext, target.options?.displayRangeProbe),
     measured: (source, track) => target._hostState?.memory.find(source, track),
     restrictions: () => target._hostState?.judgeOptions().restrictions() ?? [],
   });

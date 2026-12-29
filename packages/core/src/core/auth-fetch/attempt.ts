@@ -11,6 +11,7 @@ import type { AuthError, NetworkError } from '../../errors';
 import type { AttemptCtx, Outcome, RetryConfig } from './types';
 
 import { decodeBody } from './decode';
+import { useRetryPolicy } from './policy';
 import { buildRequest } from './prepare';
 
 class TimeoutError extends Error {
@@ -166,6 +167,8 @@ export async function attemptOnce<T>(ctx: AttemptCtx<T>, attempt: number): Promi
       cause,
     );
 
+    useRetryPolicy(ctx, undefined);
+
     return {
       kind: 'retry',
       reason: timedOut
@@ -222,6 +225,7 @@ export async function attemptOnce<T>(ctx: AttemptCtx<T>, attempt: number): Promi
 
   if (response.status >= 500) {
     ctx.lastError = ctx.netErr(codeFor5xx(response.status), response.status, `HTTP ${response.status}`);
+    useRetryPolicy(ctx, response.status);
 
     return {
       kind: 'retry',

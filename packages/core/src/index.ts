@@ -44,6 +44,9 @@ export type {
   CreateElement,
 } from './adapters/element-factory';
 
+export { domElementFactory } from './adapters/element-factory';
+export type { IElementFactory } from './adapters/element-factory';
+
 // Primitives
 export { EventEmitter } from './adapters/event-bus/default';
 export type { EventHandler, FirehoseHandler, IPlayerEventBus } from './adapters/event-bus/IEventBus';
@@ -267,6 +270,7 @@ export type {
 export { StreamRegistry } from './adapters/stream/registry';
 
 export { buildSubtitleFragment } from './adapters/subtitle-renderer/dom';
+export type { ISubtitleRenderer } from './adapters/subtitle-renderer/ISubtitleRenderer';
 
 export { createNetworkTranslationLoader } from './adapters/translator/loaders/translation-loader';
 

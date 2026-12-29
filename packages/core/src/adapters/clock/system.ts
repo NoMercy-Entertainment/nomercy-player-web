@@ -8,10 +8,7 @@
 
 import type { IClock } from './IClock';
 
-/**
- * Default `IClock` implementation — delegates to `Date.now()`. Zero overhead
- * in production; tests replace this with a controllable fake.
- */
+/** Nothing reads this. To give the player a clock, use `setup({ clockSource })`, a `() => number`. */
 export const systemClock: IClock = {
   now: () => Date.now(),
 };

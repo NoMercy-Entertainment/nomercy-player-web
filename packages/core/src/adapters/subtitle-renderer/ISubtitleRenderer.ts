@@ -11,8 +11,7 @@
  * builds a `DocumentFragment` from parsed VTT cue markup. Alternative
  * implementations can render to a canvas (libass) or a WebGL surface.
  *
- * Consumers inject a custom renderer via a plugin — the kit does not expose
- * this as a direct `setup()` field because rendering is always plugin-driven.
+ * The video library takes one at `setup({ subtitleRenderer })`; `SubtitleOverlayPlugin` renders through it.
  */
 export interface ISubtitleRenderer {
   /**

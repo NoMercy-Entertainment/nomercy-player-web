@@ -8,9 +8,11 @@
 
 import type { ICueParser } from '../adapters/cue-parser/ICueParser';
 import type { ICueParserRegistry } from '../adapters/cue-parser/ICueParserRegistry';
+import type { IElementFactory } from '../adapters/element-factory/IElementFactory';
 import type { IPlayerEventBus } from '../adapters/event-bus/IEventBus';
 import type { IFetch } from '../adapters/fetch/IFetch';
 import type { IIdGenerator } from '../adapters/id-generator/IIdGenerator';
+import type { ILanguageMatcher } from '../adapters/language-matcher/ILanguageMatcher';
 import type { ILifecycleRegistry } from '../adapters/lifecycle-registry/ILifecycleRegistry';
 import type { ILogger } from '../adapters/logger/ILogger';
 import type { IPlayerMediaList } from '../adapters/media-list/IMediaList';
@@ -18,9 +20,11 @@ import type { IPlatform } from '../adapters/platform/browser';
 import type { IPluginRegistry } from '../adapters/plugin-registry/IPluginRegistry';
 import type { IPreloadStrategy, ITransitionStrategy } from '../adapters/preload/default';
 import type { VideoCodec } from '../adapters/quality/codec-strings';
+import type { DisplayRangeProbe } from '../adapters/quality/display-range';
 import type { HdrOnSdrFallback } from '../adapters/quality/hdr-policy';
 import type { SourceRequester } from '../adapters/quality/source-offer';
 import type { RealtimeFactory } from '../adapters/realtime/IRealtimeChannel';
+import type { IRetryPolicy } from '../adapters/retry-policy/IRetryPolicy';
 import type { IShuffleStrategy } from '../adapters/shuffle-strategy/IShuffleStrategy';
 import type { IStorage } from '../adapters/storage/IStorage';
 import type { IPlayerStreamRegistry } from '../adapters/stream/IStreamRegistry';
@@ -486,6 +490,18 @@ export interface BasePlayerConfig {
    * Call `strategy.cancel()` before navigating away if you hold a reference.
    */
   preloadStrategy?: IPreloadStrategy;
+
+  /** Make the player's elements yourself, e.g. to add a test id or build them in another document. */
+  elementFactory?: IElementFactory;
+
+  /** Answer the HDR question yourself where the media query is wrong, e.g. on a TV browser. */
+  displayRangeProbe?: DisplayRangeProbe;
+
+  /** Change which bundles a language tag falls back to, e.g. `fy` reading `nl`. */
+  languageMatcher?: ILanguageMatcher;
+
+  /** Retry budgets per error code for the player's requests; a call's own `retry` wins. */
+  retryPolicy?: IRetryPolicy;
 
   /**
    * Custom transition strategy. When supplied, replaces the per-library default

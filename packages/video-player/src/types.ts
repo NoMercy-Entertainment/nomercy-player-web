@@ -17,6 +17,7 @@ import type {
   CurrentQualitySelection,
   CurrentSubtitleSelection,
   IPlayer,
+  ISubtitleRenderer,
   AudioTrack as KitAudioTrack,
   Chapter as KitChapter,
   SubtitleTrack as KitSubtitleTrack,
@@ -486,6 +487,8 @@ export interface VideoPlayerConfig<T extends BasePlaylistItem = VideoPlaylistIte
    * can branch on it.
    */
   backendFactory?: VideoBackendFactory;
+  /** Build the DOM for a subtitle cue yourself, e.g. to support more tags than italic, bold and underline. */
+  subtitleRenderer?: ISubtitleRenderer;
   /** How a live stream stays near the live edge: target latency, catch-up speed and forward buffer. Applies to live only. */
   liveSync?: LiveSyncOptions;
   /** Use hls.js over the element's native HLS when supported, so audio and quality lists fill. Default `false`. */

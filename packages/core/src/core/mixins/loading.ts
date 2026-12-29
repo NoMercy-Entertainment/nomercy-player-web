@@ -19,6 +19,7 @@ import {
 } from '../../errors';
 
 import { authFetch } from '../auth-fetch';
+import { transportOptions } from '../auth-fetch/transport';
 import { emitItemFailed, reportItemFailed } from '../item-failure';
 import { takeOffer } from '../offered-item';
 import { PlayState } from '../state';
@@ -458,9 +459,7 @@ export const loadingMethods = {
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...(config.fetch !== undefined
-          ? { fetch: config.fetch }
-          : {}),
+        ...transportOptions(config),
         liveAuth: () => this._authConfig ?? config.auth,
         parser: parser ?? ((raw: string): T[] => JSON.parse(raw)),
         emit: (event: string, data: unknown) => this.emit(event, data),

@@ -7,7 +7,12 @@
 // -----------------------------------------------------------------------------
 
 import type { IFetch } from '../../adapters/fetch/IFetch';
-import type { AuthError, NetworkError, RetryConfig } from '../../errors';
+import type {
+  AuthError,
+  IRetryPolicy,
+  NetworkError,
+  RetryConfig,
+} from '../../errors';
 import type { AuthConfig, AuthHeaderValue } from '../../types';
 
 /**
@@ -24,6 +29,8 @@ export interface AuthFetchBase {
   fetch?: IFetch;
   signal: AbortSignal;
   retry?: RetryConfig;
+  /** The player's table, read when a call passes no `retry` of its own. */
+  retryPolicy?: IRetryPolicy;
   /**
    * Untyped emit — receives event names that may be plugin-scoped
    * (`plugin:<id>:fetch:*`) or player-global (`fetch:*`) depending on
@@ -114,6 +121,8 @@ export interface AttemptCtx<T> {
   responseType: 'text' | 'json' | 'arrayBuffer' | undefined;
   parser: ((raw: string) => T) | undefined;
   retry: RetryConfig;
+  baseRetry: RetryConfig;
+  retryPolicy: IRetryPolicy | undefined;
 
   dispatch: (suffix: 'start' | 'retry' | 'complete', data: unknown) => void;
   complete: (ok: boolean, status: number | undefined) => void;
