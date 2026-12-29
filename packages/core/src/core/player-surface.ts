@@ -37,11 +37,9 @@ import type {
   PluginCtorWithId,
   QualityLevel,
   QualityState,
-  RepeatState,
   RequestableSource,
   ResolvedUrl,
   SetupState,
-  ShuffleState,
   SourceVersion,
   Translations,
   UrlCategory,
@@ -49,9 +47,10 @@ import type {
   VisibilityState,
 } from '../index';
 import type { PlaybackMethods } from './playback-methods';
+import type { QueueMethods } from './queue-methods';
 
 /** Type-only view of what `playerCoreMethods` composes onto a player; a per-library class merges it with an interface of its own name. */
-export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem> extends PlaybackMethods {
+export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem> extends PlaybackMethods, QueueMethods<T> {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
 
@@ -91,8 +90,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   unregisterCueParser: (id: string) => void;
   resolveCueParser: (url: string) => ICueParser | undefined;
 
-  next: (opts?: LoadOptions) => Promise<void>;
-  previous: (opts?: LoadOptions) => Promise<void>;
   registerTitleTokens: (tokens: Record<string, string>) => void;
 
   bumpActivity: () => void;
@@ -100,63 +97,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
     (): boolean;
     (enabled: boolean): void;
   };
-
-  repeatState: {
-    (): RepeatState;
-    (state: RepeatState): Promise<void>;
-  };
-
-  shuffleState: {
-    (): ShuffleState;
-    (state: ShuffleState | boolean): Promise<void>;
-  };
-
-  queue: {
-    (): ReadonlyArray<T>;
-    (items: T[], opts?: ActionOptions): void;
-  };
-
-  queueAppend: (item: T | T[], opts?: ActionOptions) => void;
-  queuePrepend: (item: T | T[], opts?: ActionOptions) => void;
-  queueInsert: (item: T | T[], index: number, opts?: ActionOptions) => void;
-  queueRemove: (id: string | number, opts?: ActionOptions) => void;
-  queueRemoveAt: (index: number, opts?: ActionOptions) => void;
-  queueMove: (from: number, to: number, opts?: ActionOptions) => void;
-  queueClear: (opts?: ActionOptions) => void;
-  queueShuffle: (opts?: ActionOptions) => void;
-  queueSort: (compare: (itemA: T, itemB: T) => number, opts?: ActionOptions) => void;
-  peekNext: () => T | undefined;
-  peekPrevious: () => T | undefined;
-  queueLength: () => number;
-  queueIndexOf: (id: string | number) => number;
-
-  item: {
-    (): T | undefined;
-    (target: T | string | number, opts?: LoadOptions): void;
-  };
-
-  index: () => number;
-  seekToIndex: (position: number, opts?: ActionOptions) => void;
-
-  playItem: (
-    target: BasePlaylistItem | string | number | ((item: BasePlaylistItem) => boolean),
-    opts?: LoadOptions,
-  ) => void;
-
-  playNow: (
-    items: BasePlaylistItem[],
-    start?: BasePlaylistItem | string | number | ((item: BasePlaylistItem) => boolean),
-    opts?: LoadOptions,
-  ) => void;
-
-  backlog: {
-    (): ReadonlyArray<T>;
-    (items: T[]): void;
-  };
-
-  backlogAppend: (item: T | T[]) => void;
-  backlogRemove: (id: string | number) => void;
-  backlogClear: () => void;
 
   addPlugin: <P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P), opts?: P['opts']) => this;
   getPlugin: <P extends object>(PluginClass: PluginCtorWithId & (new () => P)) => P | undefined;
