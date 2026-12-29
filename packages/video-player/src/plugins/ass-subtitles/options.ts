@@ -22,7 +22,7 @@ export interface AssSubtitlesOptions {
 	debug?: boolean;
 }
 
-export const DEFAULT_WHOLE_FILE_LIMIT_BYTES = 10 * 1024 * 1024;
+export { DEFAULT_WHOLE_FILE_LIMIT_BYTES } from './option-values';
 
 export function engineOptions(options: AssSubtitlesOptions) {
 	const {

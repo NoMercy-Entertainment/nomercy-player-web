@@ -10,8 +10,14 @@
     "./handshake/cases.json": "./src/handshake/cases.json",
     "./handshake/handshake.schema.json": "./src/handshake/handshake.schema.json",
     "./hls.js": "./src/hls.js.ts",
+    "./scenarios/format": "./src/scenarios/format.ts",
+    "./scenarios/player": "./src/scenarios/player.ts",
+    "./scenarios/runner": "./src/scenarios/runner.ts",
     "./variant-ranking.json": "./src/variant-ranking.json",
     "./web-audio": "./src/web-audio.ts",
     "./web-audio-recording": "./src/web-audio-recording.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
   }
 }

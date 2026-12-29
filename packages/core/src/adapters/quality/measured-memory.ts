@@ -25,6 +25,7 @@ import type {
 import type { Value } from './verdicts';
 import { KIT_VERSION } from '../../core/kit-version';
 import { UNNAMED_CODEC } from './codec-strings';
+import { ASK_AGAIN_AFTER_SECONDS } from './memory-values';
 import { isRequestable } from './source-offer';
 
 // A new name for a new rule: what an earlier rule had put there is not read any more.
@@ -33,8 +34,6 @@ const OLD_STORAGE_KEY = 'nm-measured-sources';
 const EIGHT_BITS = 8;
 /** One bad file is no proof of the device; two different files of the same shape are. */
 const FILES_TO_BELIEVE = 2;
-/** A system may repair its decoder without a new version, so no refusal is for ever. */
-const ASK_AGAIN_AFTER_SECONDS = 7 * 24 * 60 * 60;
 
 /** A refused format, or data taken without a picture, sound or enough frames. */
 const DEVICE_REASONS: ReadonlyArray<string> = [
