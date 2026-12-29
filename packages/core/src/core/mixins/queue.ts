@@ -386,6 +386,9 @@ export const queueMethods = {
       }).then(() => {
         if (this._currentEpoch !== navigationEpoch) return;
 
+        // Playing now would play the media that was mounted before the refused load.
+        if (this._refusedLoadEpoch === this._loadEpoch) return;
+
         // Autoplay is the default: picking an item is a decision to watch
         // it, and a caller that means otherwise passes `autoplay: false`.
         // Matches core-kmp's `item(id, autoplay = true)`.

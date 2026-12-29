@@ -26,11 +26,6 @@ const KNOWN_BUGS: Record<string, string[]> = {
 	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
 	// core/src/adapters/media-list/default.ts:55 set tells no "item" for the first item.
 	'queue/first-item-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
-	// core/src/core/mixins/queue.ts:386 plays after a load that beforeLoad refused.
-	'queue/load-refused': [
-		'"playing" came and should not',
-		'playing should be false, is true',
-	],
 };
 
 function musicPlayer() {

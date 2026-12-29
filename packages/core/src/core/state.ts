@@ -227,6 +227,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
   /** Monotonic counter bumped on each `load()` call; stale continuations bail when epoch mismatches. Bumped by both `loadingMethods` and `queueMethods`. */
   _loadEpoch?: number;
 
+  /** The `_loadEpoch` of the last load a `beforeLoad` listener refused; nothing plays after it. */
+  _refusedLoadEpoch?: number;
+
   /** `load()` calls still running; `play()` waits for their source. */
   _openLoads?: number;
 

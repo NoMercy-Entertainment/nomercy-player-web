@@ -687,6 +687,37 @@ describe('next() — repeat modes', () => {
     expect(nextEvents).toHaveLength(1);
   });
 
+  it('next() does not play when a listener refuses the load', async () => {
+    const player = setupPlayer();
+    const backend = makeSimpleBackend({
+      load: vi.fn().mockResolvedValue(undefined),
+    });
+
+    installBackend(player, backend);
+    await player.ready();
+    player.queue([
+      {
+        id: 'i1',
+        url: '/i1.mp3',
+      },
+      {
+        id: 'i2',
+        url: '/i2.mp3',
+      },
+    ]);
+    player.on('beforeLoad' as never, (data: { preventDefault: () => void }) => data.preventDefault());
+    const prevented = vi.fn();
+
+    player.on('loadPrevented' as never, prevented);
+
+    await player.next();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(prevented).toHaveBeenCalledTimes(1);
+    expect(backend.load).not.toHaveBeenCalled();
+    expect(backend.play).not.toHaveBeenCalled();
+  });
+
   it('next() from the user with repeat:ONE moves to the next item', async () => {
     const player = setupPlayer();
 

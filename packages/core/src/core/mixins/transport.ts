@@ -248,6 +248,9 @@ async function _loadAndPlay(
     }
   }
 
+  if (self._refusedLoadEpoch !== undefined && self._refusedLoadEpoch === self._loadEpoch)
+    return;
+
   // Same reason as the autoplay continuation in queue.ts item(): a browser
   // that refuses playback without a gesture rejects here, nobody awaits it,
   // and a bare call leaves an unhandled rejection in the console.
