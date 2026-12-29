@@ -426,7 +426,8 @@ export class Html5VideoBackend
     this._reopenedAt = undefined;
     this._pickedLevel = undefined;
     this._restart.forget();
-    this._recovery.reset();
+    this._isEndedByRecovery = false;
+    this._recovery.forget();
     this._plainFault.reset();
 
     this._offered = opts?.versions
@@ -840,7 +841,9 @@ export class Html5VideoBackend
     escalate: (code, reason, message) => {
       this.hls?.stopLoad();
       this._escalateHlsError(code, message, { reason });
+      this._isEndedByRecovery = true;
     },
+    hold: () => this.element.pause(),
     warn: (error) => this.emit('warning', { error }),
     retrying: (details, attempt, maxAttempts) => {
       this._recoveringFromOutage = true;
@@ -1196,7 +1199,7 @@ export class Html5VideoBackend
 
   unload(): void {
     this.abortLoad();
-    this._recovery.reset();
+    this._recovery.forget();
     this._standby?.dispose();
     this._seekPrefetch.clear();
     this._state = 'idle';
@@ -1907,14 +1910,21 @@ export class Html5VideoBackend
       this._sampler.start();
     });
 
-    track('play', () =>
-      this._recovery.watch());
+    track('play', () => {
+      this._takeUpAgain();
+      this._recovery.watch();
+    });
 
     track('pause', () =>
       this._sampler.stop());
 
-    track('seeking', () =>
-      this._sampler.restart());
+    track('seeking', () => {
+      this._sampler.restart();
+
+      if (this._takeUpAgain() && !this.element.paused) {
+        this._recovery.watch();
+      }
+    });
 
     track('emptied', () =>
       this._sampler.restart());
@@ -2293,6 +2303,7 @@ export class Html5VideoBackend
   /** The first load ended, so a failure from here on reaches nobody through `load()`. */
   private _isOpen = false;
   private _isStopped = false;
+  private _isEndedByRecovery = false;
   private _stoppedWhileLoading: PlayerError | undefined;
   private _isScreenRefused = false;
   /** Where the source was opened again after broken data; the same place twice is the source. */
@@ -2626,6 +2637,21 @@ export class Html5VideoBackend
     this._openAgain(url, next).catch(() => {
       this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
     });
+  }
+
+  /** The viewer moves in a source that was ended: it is watched and can end again. */
+  private _takeUpAgain(): boolean {
+    if (!this._isEndedByRecovery)
+      return false;
+
+    this._isEndedByRecovery = false;
+    this._isStopped = false;
+    this._hadError = false;
+    this._state = 'ready';
+    this._recovery.loaded();
+    this.hls?.startLoad();
+
+    return true;
   }
 
   private _openAtViewer(): void {

@@ -33,6 +33,7 @@ function setup(isLoading = false) {
     url: () => 'https://example.invalid/master.m3u8',
     isLoading: () => isLoading,
     escalate: (code, reason) => { ends.push({ code, reason }); },
+    hold: () => { element.paused = true; },
     warn: (error) => { warnings.push(error); },
   });
 
@@ -267,6 +268,50 @@ describe('faults of a stream', () => {
       await vi.advanceTimersByTimeAsync(1_000);
 
       expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+    });
+
+    it('ends the same way each time the playhead gets to the gap again', async () => {
+      const { recovery, element, ends, piece } = ahead(6);
+
+      recovery.takes(piece(3, 6));
+      Object.assign(element, { currentTime: 6 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(1);
+
+      Object.assign(element, { paused: false, currentTime: 1 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(1);
+
+      Object.assign(element, { currentTime: 6 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(2);
+
+      recovery.forget();
+      Object.assign(element, { paused: false });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(2);
+    });
+
+    it('lets the viewer go past a gap that has good pieces behind it', async () => {
+      const { recovery, element, hls, ends, piece } = ahead(4);
+
+      Object.assign(hls, { levels: [{ details: { endSN: 20, live: false } }] });
+      recovery.takes(piece(3, 4));
+      recovery.takes(piece(4, 6));
+      recovery.takes(piece(5, 8));
+      Object.assign(element, { currentTime: 30 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(0);
+
+      Object.assign(element, { currentTime: 5 });
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toHaveLength(1);
     });
 
     it('counts a piece after a gap at its first refusal, which hls.js never asks again', async () => {
