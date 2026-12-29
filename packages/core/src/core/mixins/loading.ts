@@ -121,7 +121,8 @@ export const loadingMethods = {
     this._openLoads = (this._openLoads ?? 0) + 1;
 
     try {
-      await loadingMethods._loadNow.call(this, item, opts);
+      this._openLoad = loadingMethods._loadNow.call(this, item, opts);
+      await this._openLoad;
     } finally {
       this._openLoads -= 1;
     }
@@ -492,7 +493,7 @@ export const loadingMethods = {
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...transportOptions(config),
+        ...transportOptions(config, this._baseUrl),
         liveAuth: () => this._authConfig ?? config.auth,
         parser: parser ?? ((raw: string): T[] => JSON.parse(raw)),
         emit: (event: string, data: unknown) => this.emit(event, data),

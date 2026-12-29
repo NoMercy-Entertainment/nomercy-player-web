@@ -1875,6 +1875,9 @@ export class Html5VideoBackend
       this.emit('timeupdate', event);
     });
 
+    track('durationchange', (event) =>
+      this.emit('durationchange', event));
+
     track('waiting', (event) =>
       this.emit('waiting', event));
 

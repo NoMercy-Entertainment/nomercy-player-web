@@ -16,6 +16,7 @@ import type {
 } from './types';
 
 import { AuthError, NetworkError } from '../../errors';
+import { mayCarryToken } from '../mixins/media-origins';
 
 const DEFAULT_RETRY: RetryConfig = { attempts: 0 };
 
@@ -41,7 +42,8 @@ async function resolveHeader(value: AuthHeaderValue): Promise<string> {
  * Construct the `Request` that gets handed to `fetch()`.
  *
  * Header layering (later wins on collision):
- *  1. `Authorization: Bearer <token>` from `auth.bearerToken`.
+ *  1. `Authorization: Bearer <token>` from `auth.bearerToken`; with
+ *     `auth.mediaOrigins` set, only for those origins and that of `baseUrl`.
  *  2. Static `auth.headers` (resolved through `resolveHeader` so a function-valued
  *     header gets invoked per request — useful for tenant ids, request signatures).
  *  3. Per-request `opts.headers` (highest priority; lets a DRM POST override the
@@ -55,7 +57,7 @@ export async function buildRequest<T>(url: string, opts: AttemptCtx<T>): Promise
 
   const effectiveBearer = opts.auth?.bearerToken;
 
-  if (effectiveBearer !== undefined) {
+  if (effectiveBearer !== undefined && mayCarryToken(opts.auth, url, opts.baseUrl)) {
     const token = await guardAuthCallback(opts, 'bearerToken', () =>
       resolveHeader(effectiveBearer));
 
@@ -225,6 +227,7 @@ export async function prepareAttempt<T>(opts: AuthFetchOptions<T>): Promise<Atte
     url,
     signal: opts.signal,
     auth: opts.auth,
+    baseUrl: opts.baseUrl,
     liveAuth: opts.liveAuth,
     fetch: opts.fetch,
     pluginId: opts.pluginId,

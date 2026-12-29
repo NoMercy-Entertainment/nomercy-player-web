@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 import { WholeFileFallback } from '../../plugins/ass-subtitles/windowedTrack';
-import { loads, renders, resetFake, tracked } from './ass-subtitles-fake';
+import { loads, reading, renders, resetFake, tracked } from './ass-subtitles-fake';
 
 vi.mock('@nomercy-entertainment/nomercy-libass', async (importOriginal) => {
 	const { fakeLibass } = await import('./ass-subtitles-fake');
@@ -71,6 +71,9 @@ function serve() {
 		asked.push(address);
 
 		const answer = answers.get(address);
+
+		if (answer instanceof Response)
+			return answer;
 
 		return answer === undefined
 			? new Response('{}', { status: 404 })
@@ -243,7 +246,83 @@ describe('ass-subtitles in time windows', () => {
 		await plugin.subtitle(file);
 
 		expect(sources()).toEqual(['header']);
-		expect(reports).toEqual([{ code: 'video:subtitles/windows-failed', fallback: 'too-large' }]);
+
+		expect(reports.map((report) => report.code))
+			.toEqual(['video:subtitles/windows-failed', 'video:subtitles/too-large']);
+
 		expect(plugin.subtitle()).toBeNull();
+	});
+});
+
+describe('ass-subtitles and a file that is too large', () => {
+	const signed = `${file}?token=madeUpToken123`;
+	const whole = 'x'.repeat(2000);
+	let facts: { code: string; context?: Record<string, unknown> | undefined }[];
+
+	async function show(wholeFileLimitBytes?: number) {
+		await open({
+			windows: null,
+			...limit(wholeFileLimitBytes),
+		});
+
+		facts = [];
+
+		player.on('warning', ({ error }) =>
+			facts.push({
+				code: error.code,
+				context: error.context,
+			}));
+
+		player.on('error', ({ error }) =>
+			facts.push({ code: error.code }));
+
+		reading.on = true;
+		await plugin.subtitle(signed);
+	}
+
+	beforeEach(() => answers.set(signed, whole));
+
+	it('loads any size when the app sets no limit', async () => {
+		await show();
+
+		expect(facts).toEqual([]);
+		expect(plugin.subtitle()).toBe(signed);
+	});
+
+	it('refuses a whole read over the limit the app set, and tells the sizes', async () => {
+		await show(1000);
+
+		expect(facts).toEqual([{
+			code: 'video:subtitles/too-large',
+			context: {
+				url: file,
+				sizeBytes: 2002,
+				limitBytes: 1000,
+			},
+		}]);
+
+		expect(plugin.subtitle()).toBeNull();
+	});
+
+	it('tells an allocation that fails while reading with the same code', async () => {
+		const answer = new Response(whole);
+
+		vi.spyOn(answer, 'arrayBuffer').mockRejectedValue(new RangeError('Array buffer allocation failed'));
+		answers.set(signed, answer);
+		await show();
+
+		expect(facts.map((fact) => fact.code)).toEqual(['video:subtitles/too-large']);
+		expect(facts[0]?.context?.['url']).toBe(file);
+		expect(plugin.subtitle()).toBeNull();
+	});
+
+	it('tells an allocation that fails in the engine with the same code and the size', async () => {
+		reading.fails = new RangeError('Out of memory');
+		await show();
+
+		expect(facts).toEqual([{
+			code: 'video:subtitles/too-large',
+			context: { url: file, sizeBytes: 2002 },
+		}]);
 	});
 });

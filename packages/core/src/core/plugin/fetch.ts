@@ -45,6 +45,7 @@ type InternalFetchOptions<T> = AuthFetchOptions<T> & {
 /** Structural view of the player state `pluginFetch` reads. */
 type PluginFetchPlayer = IPlayer & {
   options?: BasePlayerConfig;
+  _baseUrl?: string | undefined;
   _rawAuth?: () => AuthConfig | undefined;
   emit: (event: string, data?: unknown) => void;
 };
@@ -79,7 +80,7 @@ export function pluginFetch<T = string>(host: PluginFetchHost, url: string, opti
     ...(auth !== undefined
       ? { auth }
       : {}),
-    ...transportOptions(config),
+    ...transportOptions(config, host.player._baseUrl),
     ...(authless
       ? {}
       : { liveAuth: () => host.player._rawAuth?.() ?? config.auth }),

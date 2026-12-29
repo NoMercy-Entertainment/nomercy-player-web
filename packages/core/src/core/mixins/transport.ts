@@ -122,13 +122,45 @@ async function _loadWithAuthRetry(
   }
 }
 
+// An engine told to play before the open load gave it a source rejects the play.
+async function _sourceOfOpenLoad(
+  self: Internals,
+  backend: { hasSource?: () => boolean } | undefined,
+): Promise<boolean> {
+  const holds = self._holds;
+  let failed = false;
+
+  while (self._openLoads) {
+    failed = false;
+    // The load told the failure with `itemFailed`.
+    await self._openLoad?.catch(() => { failed = true; });
+  }
+
+  if (failed || self._holds !== holds)
+    return false;
+
+  if (backend?.hasSource?.() !== false)
+    return true;
+
+  // A `beforeLoad` listener dropped the load.
+  self.emit('playPrevented', { reason: 'nothing-loaded' });
+
+  return false;
+}
+
 // Loads the queue's current or first item into an empty engine, which never settles
 // a play(). An item without a url is the app's to load.
 async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
   const backend = self._resolveBackend() as { hasSource?: () => boolean } | undefined;
 
-  if (self._offered?.viewer || self._openLoads || backend?.hasSource?.() !== false)
+  if (self._offered?.viewer)
     return true;
+
+  if (backend?.hasSource?.() !== false)
+    return true;
+
+  if (self._openLoads)
+    return _sourceOfOpenLoad(self, backend);
 
   const current = (self as { item?: () => BasePlaylistItem | undefined }).item?.();
   const item = current ?? self._queueList?.get()[0];
@@ -363,6 +395,7 @@ export const transportMethods = {
       return;
     }
 
+    this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.PAUSED;
 
     if (this._phase === 'playing' || this._phase === 'starting') {
@@ -399,6 +432,7 @@ export const transportMethods = {
       return;
     }
 
+    this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.STOPPED;
     this._transitionPhase('stopped');
 
