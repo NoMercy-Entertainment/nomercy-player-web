@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `backend:waiting` and `backend:stalled` are now emitted, so `rebufferRatio` counts the time the player ran dry. It was always 0. The wait of a new item or a seek does not count.
+- A title that gives up while it plays no longer leaves `playState()` at `playing`. The player emits `pause` before `itemFailed`, and `play` again if the line returns and the picture plays on.
+
 ## [2.17.0] — 2026-12-29
 
 An app that changes nothing keeps playing `url`, as before.

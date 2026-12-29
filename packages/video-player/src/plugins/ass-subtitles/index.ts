@@ -7,9 +7,10 @@ import {
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
-import { DEFAULT_WHOLE_FILE_LIMIT_BYTES, engineOptions } from './options';
+import { engineOptions } from './options';
 import { rendererFetch } from './rendererFetch';
 import { SubtitleSession } from './session';
+import { causes, isOutOfMemory } from './tooLarge';
 import { fontFiles, windowsUrl, withBase } from './track';
 import { WholeFileFallback } from './windowedTrack';
 
@@ -23,18 +24,26 @@ export interface AssSubtitlesEvents {
 export class AssSubtitlesPlugin
 	extends Plugin<NMVideoPlayer, AssSubtitlesOptions, AssSubtitlesEvents> {
 	static override readonly id = 'ass-subtitles';
-	static override readonly version = '0.18.0';
+	static override readonly version = '0.20.0';
 	static override readonly description = 'ASS and SSA subtitle overlay';
 
 	private stopped = false;
+	// The errors of a refusal already told, and the size of the last whole file.
+	private readonly refused = new WeakSet<Error>();
+	private lastRead: { url: string; bytes: number } | undefined;
+
 	private readonly whole = new WholeFileFallback(
-		() => this.opts.wholeFileLimitBytes ?? DEFAULT_WHOLE_FILE_LIMIT_BYTES,
+		() => this.opts.wholeFileLimitBytes,
 		(url, fallback, cause) => this.report({
 			code: 'video:subtitles/windows-failed',
 			severity: 'warning',
 			context: { url, fallback },
 			cause,
 		}),
+		(url, sizeBytes, limitBytes, cause) => {
+			this.refused.add(cause);
+			this.tooLarge(url, cause, sizeBytes, limitBytes);
+		},
 	);
 
 	private readonly session = new SubtitleSession({
@@ -166,9 +175,17 @@ export class AssSubtitlesPlugin
 	}
 
 	private failure(error: Error): void {
-		if (this.stopped) return;
+		// The engine tells a refused read again as a broken track.
+		if (this.stopped || causes(error).some((cause) => this.refused.has(cause))) return;
 
-		if (error instanceof RendererError) {
+		if (isOutOfMemory(error)) {
+			const url = this.session.active ?? '';
+			const read = this.lastRead?.url === url
+				? this.lastRead.bytes
+				: undefined;
+
+			this.tooLarge(url, error, read, this.opts.wholeFileLimitBytes);
+		} else if (error instanceof RendererError) {
 			const {
 				code,
 				id,
@@ -194,6 +211,23 @@ export class AssSubtitlesPlugin
 		}
 	}
 
+	private tooLarge(url: string, cause: Error, sizeBytes?: number, limitBytes?: number): void {
+		this.report({
+			code: 'video:subtitles/too-large',
+			severity: 'warning',
+			context: {
+				url: url.split(/[?#]/u)[0],
+				...(sizeBytes === undefined
+					? {}
+					: { sizeBytes }),
+				...(limitBytes === undefined
+					? {}
+					: { limitBytes }),
+			},
+			cause,
+		});
+	}
+
 	private create(): Promise<TrackRenderer> {
 		return createLibassEngine({
 			...engineOptions(this.opts),
@@ -203,7 +237,14 @@ export class AssSubtitlesPlugin
 					responseType: 'arrayBuffer',
 					signal,
 				}),
-				accept: (path, bytes) => this.whole.accept(path, bytes),
+				accept: (path, bytes) => {
+					this.lastRead = {
+						url: path,
+						bytes,
+					};
+
+					this.whole.accept(path, bytes);
+				},
 			}),
 		});
 	}

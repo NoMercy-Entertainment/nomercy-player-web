@@ -1,48 +1,115 @@
 /** The part of a scenario player that is the same for every player library. */
-import type { ScenarioItem, Value } from './format';
-import type { ScenarioPlayer } from './runner';
+import type { ScenarioItem, Step, Value } from './format';
+import type { Done, ScenarioPlayer } from './runner';
+
+import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
+import { SIGN_IN } from './engine';
 
 /** The public methods a scenario calls; both players have them. */
-export interface Playable {
-	setup: (config: Record<string, never>) => Value;
+export interface Playable<Item> {
+	setup: (config: { auth?: { bearerToken: string } }) => void;
 	ready: () => Promise<void>;
-	dispose: () => Value;
-	play: () => Value;
-	pause: () => Value;
-	stop: () => Value;
-	next: () => Value;
-	previous: () => Value;
+	dispose: () => Done;
+	play: () => Done;
+	pause: () => Done;
+	stop: () => Done;
+	next: () => Done;
+	previous: () => Done;
 	nextChapter: () => void;
-	mute: () => Value;
-	unmute: () => Value;
+	mute: () => Done;
+	unmute: () => Done;
 	time: {
 		(): number;
-		(seconds: number): Value;
+		(seconds: number): Done;
 	};
 	volume: {
 		(): number;
-		(level: number): Value;
+		(level: number): Done;
 	};
 	playbackRate: {
 		(): number;
-		(rate: number): Value;
+		(rate: number): Done;
 	};
 	queue: {
 		(): ReadonlyArray<{ id: string | number }>;
-		(items: ScenarioItem[]): Value;
+		(items: Item[]): Done;
 	};
-	item: () => { id?: string | number } | undefined;
+	item: {
+		(): { id?: string | number } | undefined;
+		(target: string | number): Done;
+	};
 	playState: () => string;
-	transferTo: (target: 'cast') => Value;
-	/** Only the video player has subtitles. */
-	subtitle?: (index: number) => Value;
+	transferTo: (target: 'cast') => Done;
 	volumeState: () => string;
+	restart: () => Done;
+	rewind: () => Done;
+	forward: () => Done;
+	previousChapter: () => void;
+	chapters: () => ReadonlyArray<{ title: string }>;
+	duration: () => number;
+	seekToIndex: (position: number) => Done;
+	load: (item: Item) => Done;
+	queueAppend: (items: Item[]) => Done;
+	queueInsert: (item: Item, index: number) => Done;
+	queueRemove: (id: string) => Done;
+	repeatState: (state: RepeatState) => Done;
+	/** Only the video player has subtitles. */
+	subtitle?: {
+		(): { index: number } | null | undefined;
+		(index: number): Done;
+	};
+	subtitles?: () => ReadonlyArray<{ label: string }>;
+	cycleSubtitles?: () => void;
+	audioTrack?: {
+		(): { index: number } | null | undefined;
+		(index: number): Done;
+	};
+	audioTracks?: () => ReadonlyArray<{ language?: string }>;
+}
+
+/** The language of the sound track that is on, or `off`. */
+function selectedSound(player: Playable<never>): string {
+	const index = player.audioTrack?.()?.index ?? -1;
+
+	return player.audioTracks?.()[index]?.language ?? 'off';
+}
+
+/** The label of the selected subtitle track, or `off`. */
+function selectedSubtitle(player: Playable<never>): string {
+	const index = player.subtitle?.()?.index ?? -1;
+
+	return player.subtitles?.()[index]?.label ?? 'off';
+}
+
+function firstOf(items: ScenarioItem[]): ScenarioItem {
+	const [first] = items;
+
+	if (!first)
+		throw new TypeError('This step needs an item');
+
+	return first;
+}
+
+function repeatMode(value: Step['value']): RepeatState {
+	const mode = Object.values(RepeatState).find((state) => state === value);
+
+	if (!mode)
+		throw new TypeError(`There is no repeat mode ${String(value)}`);
+
+	return mode;
 }
 
 /** A player types what `all` carries as anything; an event never carries more than a value. */
 export function isValue(data: unknown): data is Value {
 	return typeof data !== 'symbol' && typeof data !== 'bigint';
 }
+
+/** A page with another screen to hand to, so only a refusal can stop a hand-over. */
+const OTHER_SCREEN = {
+	framework: {
+		CastContext: { getInstance: () => ({ requestSession: () => Promise.resolve() }) },
+	},
+};
 
 let mounts = 0;
 
@@ -56,10 +123,14 @@ export function mount(name: string): HTMLDivElement {
 	return container;
 }
 
-export function scenarioSteps(
-	player: Playable,
+export function scenarioSteps<Item>(
+	player: Playable<Item>,
 	container: HTMLElement,
+	toItem: (item: ScenarioItem) => Item,
 ) {
+	const all = (given: ScenarioItem[]): Item[] => given.map(toItem);
+	const one = (given: ScenarioItem[]): Item => toItem(firstOf(given));
+
 	return {
 		calls: {
 			play: () => player.play(),
@@ -73,14 +144,34 @@ export function scenarioSteps(
 			time: ({ value }) => player.time(Number(value)),
 			volume: ({ value }) => player.volume(Number(value)),
 			playbackRate: ({ value }) => player.playbackRate(Number(value)),
-			queue: (_step, given) => player.queue(given),
+			queue: (_step, given) => player.queue(all(given)),
 			// `cast` is the only other screen a scenario names so far.
 			transferTo: () => player.transferTo('cast'),
 			subtitle: ({ value }) => player.subtitle?.(Number(value)),
+			cycleSubtitles: () => player.cycleSubtitles?.(),
+			audioTrack: ({ value }) => player.audioTrack?.(Number(value)),
+			restart: () => player.restart(),
+			rewind: () => player.rewind(),
+			forward: () => player.forward(),
+			previousChapter: () => void player.previousChapter(),
+			seekToIndex: ({ value }) => player.seekToIndex(Number(value)),
+			item: ({ value }) => player.item(String(value)),
+			load: (_step, given) => player.load(one(given)),
+			queueAppend: (_step, given) => player.queueAppend(all(given)),
+			queueInsert: ({ value }, given) => player.queueInsert(one(given), Number(value)),
+			queueRemove: ({ value }) => player.queueRemove(String(value)),
+			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
+			dispose: () => player.dispose(),
 		},
-		async open(given) {
-			player.setup({});
-			player.queue(given);
+		async open(given, early, { signedIn }) {
+			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
+
+			player.setup(signedIn
+				? { auth: { bearerToken: SIGN_IN } }
+				: {});
+
+			player.queue(all(given));
+			early();
 			await player.ready();
 		},
 		state: () => ({
@@ -91,10 +182,21 @@ export function scenarioSteps(
 			muted: player.volumeState() === 'muted',
 			rate: player.playbackRate(),
 			queue: player.queue().map(({ id }) => String(id)),
+			duration: player.duration(),
+			chapters: player.chapters().length,
+			subtitle: selectedSubtitle(player),
+			audio: selectedSound(player),
+			subtitles: player.subtitles?.().map(({ label }) => label) ?? [],
+			chapterTitles: player.chapters().map(({ title }) => title),
+			fields: { ...player.item() },
+			waiting: container.classList.contains('buffering'),
 		}),
 		async dispose() {
 			await player.dispose();
+			Reflect.deleteProperty(globalThis, 'cast');
 			container.remove();
+			// What a viewer picked in one scenario is not there in the next.
+			localStorage.clear();
 		},
 	} as const satisfies Pick<ScenarioPlayer, 'calls' | 'open' | 'state' | 'dispose'>;
 }

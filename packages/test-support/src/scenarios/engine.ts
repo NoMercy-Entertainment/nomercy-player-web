@@ -1,5 +1,5 @@
 /** What a scenario's engine does, said to the real player through the faked browser and hls.js. */
-import type { Step, Value } from './format';
+import type { Asked, Step, Value } from './format';
 
 import items from '../../../core/scenarios/player/items.json';
 import FakeHls from '../hls.js';
@@ -8,6 +8,8 @@ import { fakeElements } from './media-element';
 const PIECE_SECONDS = 6;
 /** What every subtitle file of a scenario item says. */
 const WORDS = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nThese are the words.\n';
+const BROKEN_WORDS = '<html><body>Something went wrong.</body></html>';
+const LATE_MS = 5000;
 const HDR_LEVELS = [
 	{
 		height: 1080,
@@ -23,19 +25,45 @@ const HDR_LEVELS = [
 	},
 ];
 
+/** The made-up sign-in of a scenario with `setup.signedIn`. */
+export const SIGN_IN = 'made-up-sign-in';
+
+const subtitleFiles: ReadonlyArray<{ url: string; served?: string }> =
+	items.flatMap((item) => item.subtitles ?? []);
+
 /** A server that has the subtitle files and nothing else, so no scenario reaches the network. */
-function subtitleServer(): typeof fetch {
-	return (input) =>
-		Promise.resolve(String(input instanceof Request
-			? input.url
-			: input).endsWith('.vtt')
-			? new Response(WORDS)
-			: new Response('', { status: 404 }));
+function subtitleServer(asked: Asked[]): typeof fetch {
+	return (input, init) => {
+		const request = new Request(input, init);
+		const inAddress = request.url.includes(SIGN_IN);
+
+		asked.push({
+			address: request.url.replace(new RegExp(`[?&][^?&=]+=${SIGN_IN}`), ''),
+			signedIn: inAddress || request.headers.get('Authorization') === `Bearer ${SIGN_IN}`,
+		});
+
+		const served = subtitleFiles.find((file) => file.url === request.url)?.served;
+
+		if (served === 'never')
+			return new Promise(() => {});
+
+		const answer = request.url.endsWith('.vtt') && served !== 'missing'
+			? new Response(served === 'broken'
+					? BROKEN_WORDS
+					: WORDS)
+			: new Response('', { status: 404 });
+
+		return served === 'late'
+			? new Promise((resolve) => setTimeout(resolve, LATE_MS, answer))
+			: Promise.resolve(answer);
+	};
 }
 
 export interface FakeEngine {
-	/** Every address the player asked for, in order. */
+	/** Every address the engine was asked to open, in order. */
 	readonly opened: string[];
+	/** Every request the player sent to a server, in order. */
+	readonly asked: Asked[];
 	tell: (step: Step) => void;
 	remove: () => void;
 }
@@ -97,17 +125,21 @@ export function fakeEngine(
 	holdsFirstItem: boolean,
 ) {
 	const opened: string[] = [];
+	const asked: Asked[] = [];
 	let isHeld = holdsFirstItem;
-	let arrive: (() => void) | undefined;
+	const held: Array<() => void> = [];
 	let stream: FakeHls | undefined;
 
 	function ask(url: string, ready: () => void): void {
 		opened.push(url);
-		arrive = ready;
 
-		if (!isHeld) {
-			queueMicrotask(ready);
+		if (isHeld || items.find((item) => item.url === url)?.slow) {
+			held.push(ready);
+
+			return;
 		}
+
+		queueMicrotask(ready);
 	}
 
 	const elements = fakeElements((loading) => {
@@ -117,17 +149,28 @@ export function fakeEngine(
 
 	const realFetch = globalThis.fetch;
 
-	globalThis.fetch = subtitleServer();
+	globalThis.fetch = subtitleServer(asked);
 
 	FakeHls.onLoadSource = (hls, url) => {
 		stream = hls;
 
-		if (items.find((item) => item.url === url)?.range === 'hdr') {
+		const item = items.find((each) => each.url === url);
+
+		if (item?.range === 'hdr') {
 			hls.levels = HDR_LEVELS;
 		}
 
+		hls.audioTracks = (item?.sound ?? []).map((lang, index) => ({
+			lang,
+			name: lang,
+			default: index === 0,
+		}));
+
+		hls.audioTrack = 0;
+
 		ask(url, () => {
 			hls.fire(FakeHls.Events['MANIFEST_PARSED'], { levels: hls.levels });
+			hls.fire(FakeHls.Events['AUDIO_TRACKS_UPDATED']);
 
 			// Read late: hls.js takes a source before or after it has the element.
 			if (hls.media) {
@@ -156,7 +199,20 @@ export function fakeEngine(
 
 	return {
 		opened,
+		asked,
 		tell(step) {
+			// Data can still come in after the player let go of its element.
+			if (step.engine === 'ready') {
+				isHeld = false;
+
+				// In the order they were asked, so an older item's data can come late.
+				for (const arrive of held.splice(0)) {
+					arrive();
+				}
+
+				return;
+			}
+
 			const playing = element();
 
 			if (!playing)
@@ -165,10 +221,6 @@ export function fakeEngine(
 			const said = String(step.engine);
 
 			switch (step.engine) {
-				case 'ready':
-					isHeld = false;
-					arrive?.();
-					break;
 				case 'time':
 					elements.moveTo(playing, step.seconds ?? 0);
 					break;

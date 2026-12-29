@@ -15,6 +15,7 @@
 - `source:switched` tells every change of level or version that you did not pick, with `because`.
 - A file the player cannot play ends with its reason and the part that failed, within a known time.
 - Styled subtitles can load in time windows: only the header and the lines around the picture. A track says so with `windows`. When that fails you get `video:subtitles/windows-failed`, and the whole file is used up to 10 MiB.
+- `wholeFileLimitBytes`, when you set it, holds for every whole read of a styled subtitle file. A larger one is told as `video:subtitles/too-large` with `url`, `sizeBytes` and `limitBytes`, and so is a file the device has no memory for. The film plays on.
 - During a cast the item's subtitle files go along, and subtitles, the audio track and the speed work on the TV.
 
 ### Fixed

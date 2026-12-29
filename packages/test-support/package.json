@@ -19,5 +19,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@nomercy-entertainment/nomercy-player-core": "workspace:*"
   }
 }

@@ -3,7 +3,7 @@ import type { LibassEngineOptions } from '@nomercy-entertainment/nomercy-libass'
 interface Network {
 	resolve(path: string, kind: 'subtitle' | 'font'): Promise<string>;
 	read(href: string, signal: AbortSignal): Promise<ArrayBuffer>;
-	/** Refuses an answer this large by throwing. */
+	/** Refuses a subtitle file this large by throwing. */
 	accept?(path: string, bytes: number): void;
 }
 
@@ -20,7 +20,9 @@ export function rendererFetch(network: Network): NonNullable<LibassEngineOptions
 			return read();
 		});
 
-		network.accept?.(path, bytes.byteLength);
+		if (kind === 'subtitle') {
+			network.accept?.(path, bytes.byteLength);
+		}
 
 		return bytes;
 	};
