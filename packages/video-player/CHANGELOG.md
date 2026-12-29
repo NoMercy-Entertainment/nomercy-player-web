@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Desktop controls show the translated cause of a playback problem.
+- A rejected stream names its video or audio format when the playlist identifies it.
+
 ### Changed
 
 - `playSegment()` no longer needs `onEnd`. Without it the segment ends with `'advance'`, as on the native apps.

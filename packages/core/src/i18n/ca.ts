@@ -23,13 +23,13 @@
 export const caTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Sense connexió a internet.',
-  'core.network.timeout': 'Connexió esgotat el temps. Reintentat…',
+  'core.network.timeout': 'El servidor triga massa a respondre.',
   'core.network.serverError': 'El servidor té problemes. Torna a intentar-ho en un moment.',
   'core.network.notFound': 'Aquell contingut no s\'ha pogut trobar.',
   'core.network.rateLimited': 'Massa sol·licituds. Torna a reduir la velocitat.',
 
   // Auth
-  'core.auth.unauthenticated': 'Torna a iniciar sessió per actualitzar la teva sessió.',
+  'core.auth.unauthenticated': 'Cal tornar a iniciar la sessió.',
   'core.auth.forbidden': 'El teu compte no té accés a aquest contingut.',
   'core.auth.refreshFailed': 'No s\'ha pogut actualitzar la teva sessió. Torna a iniciar sessió.',
 
@@ -41,14 +41,26 @@ export const caTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'La pantalla es pot enfosquir durant la reproducció.',
 
   // Media
-  'core.media.unsupported': 'Aquest format no és compatible amb el teu navegador.',
+  'core.media.unsupported': 'Aquest dispositiu no admet aquest format.',
+
+  'core.player.problem': 'El reproductor té un problema.',
+  'core.subtitles.unavailable': 'Els subtítols no estan disponibles.',
+  'core.cast.stopped': 'La transmissió s\'ha aturat.',
+  'core.cast.unavailable': 'No es pot transmetre a un altre dispositiu.',
+  'core.cast.requestFailed': 'El dispositiu receptor no pot completar aquesta sol·licitud.',
+  'core.lyrics.unavailable': 'La lletra no està disponible.',
+  'core.policy.outputPickUnavailable': 'La sortida de so no es pot canviar en aquest dispositiu.',
+  'core.media.video': 'Aquest dispositiu no reprodueix aquest vídeo.',
+  'core.media.screen': 'Aquesta pantalla no pot mostrar aquest vídeo.',
+  'core.media.sound': 'Aquest dispositiu no reprodueix aquest àudio.',
+  'core.media.output': 'La teva sortida d\'àudio no accepta aquest àudio.',
   'core.media.decodeFailed': 'La reproducció ha fallat — canvi a la següent font disponible.',
-  'core.media.allDecodeFailed': 'No hi ha cap font reproduïble disponible per a aquest contingut.',
+  'core.media.allDecodeFailed': 'Això no es pot reproduir aquí.',
 
   // DRM
   'core.drm.outputProtection': 'La teva pantalla no compleix els requisits de protecció per a aquest contingut.',
   'core.drm.licenseFailed': 'No s\'ha pogut obtenir una llicència per a aquest contingut.',
-  'core.drm.keySystemUnsupported': 'El teu navegador no admet el sistema de protecció requerit.',
+  'core.drm.keySystemUnsupported': 'Aquest dispositiu no pot reproduir fitxers protegits.',
 
   // State / dev
   'core.state.queueEmpty': 'No hi ha res a la cua.',
@@ -81,7 +93,7 @@ export const caTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'El vídeo és massa exigent per a aquest dispositiu.',
   'core.reason.video_bitrate_unsupported': 'El vídeo té més dades de les que aquest dispositiu pot llegir.',
   'core.reason.video_interlaced_unsupported': 'Aquest dispositiu no reprodueix vídeo entrellaçat.',
-  'core.reason.screen_no_hdr': 'Aquesta pel·lícula és en HDR. Aquesta pantalla no mostra HDR.',
+  'core.reason.screen_no_hdr': 'Aquesta pantalla no mostra HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Aquesta pantalla no mostra {source}.',
   'core.reason.sound_version_unsupported': 'Aquest dispositiu no reprodueix aquesta versió d\'àudio {codec}.',
   'core.reason.sound_channels_unsupported': 'L\'àudio té {source} canals. Aquest dispositiu reprodueix fins a {device}.',
@@ -108,9 +120,9 @@ export const caTranslations: Record<string, string> = {
   'core.reason.device_busy': 'El dispositiu està massa ocupat per a aquesta qualitat.',
   'core.reason.power_saving': 'L\'estalvi d\'energia està activat.',
   'core.reason.low_memory': 'El dispositiu té poca memòria.',
-  'core.reason.decoders_in_use': 'Una altra aplicació fa servir el descodificador de vídeo.',
+  'core.reason.decoders_in_use': 'Una altra aplicació reprodueix vídeo.',
   'core.reason.screen_hdcp_missing': 'El cable o la pantalla no permeten el vídeo protegit.',
-  'core.reason.turned_off_by_user': 'Has desactivat això a la configuració.',
+  'core.reason.turned_off_by_user': 'Això està desactivat a la configuració.',
   'core.reason.output_in_use': 'Una altra aplicació fa servir la sortida d\'àudio.',
   'core.reason.line_too_slow': 'La teva connexió és massa lenta per a aquesta versió.',
 
@@ -143,13 +155,13 @@ export const caTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Aquest fitxer està malmès.',
   'core.reason.source_protected': 'Aquest fitxer està protegit contra còpies.',
   'core.reason.access_denied': 'No tens accés a això.',
-  'core.reason.server_error': 'El servidor ha tingut un error.',
+  'core.reason.server_error': 'El servidor té un problema.',
   'core.reason.server_busy': 'El servidor està ocupat amb altres espectadors.',
   'core.reason.server_cannot_make': 'Aquest servidor no pot fer una altra versió.',
-  'core.reason.offer_stale': 'El fitxer ha canviat. Tornem a preguntar.',
+  'core.reason.offer_stale': 'El fitxer ha canviat.',
   'core.reason.stopped_by_user': 'Aturat.',
-  'core.reason.engine_failed': 'El reproductor no s\'ha pogut iniciar.',
-  'core.reason.unexplained_error': 'El reproductor hi ha renunciat, i el dispositiu no ha dit per què.',
+  'core.reason.engine_failed': 'El reproductor no es pot iniciar.',
+  'core.reason.unexplained_error': 'Això no es pot reproduir aquí.',
   'core.reason.nothing_left': 'Cap versió d\'això es reprodueix aquí: {reason}.',
 };
 

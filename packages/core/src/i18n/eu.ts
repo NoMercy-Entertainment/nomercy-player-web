@@ -23,13 +23,13 @@
 export const euTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Interneterako konexiorik ez.',
-  'core.network.timeout': 'Konexioa iraungi da. Berriro saiakuntza…',
+  'core.network.timeout': 'Zerbitzariak denbora gehiegi behar du erantzuteko.',
   'core.network.serverError': 'Zerbitzariak arazoak ditu. Berriro saiatu denbora batean.',
   'core.network.notFound': 'Eduki hori ezin izan da aurkitu.',
   'core.network.rateLimited': 'Buru asko. Mesedez, moteldu.',
 
   // Auth
-  'core.auth.unauthenticated': 'Saioa hasi berriro zure sesioa berritu ahal izateko.',
+  'core.auth.unauthenticated': 'Hasi saioa berriro.',
   'core.auth.forbidden': 'Zure kontua ez du eduki honetarako sarbiderik.',
   'core.auth.refreshFailed': 'Zure sesioa ezin izan da berritu. Saioa hasi berriro.',
 
@@ -41,14 +41,26 @@ export const euTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Pantaila ilundu daiteke erreprodukzioan zehar.',
 
   // Media
-  'core.media.unsupported': 'Formatu hau ez da zure nabigatzaileak onartzen.',
+  'core.media.unsupported': 'Gailu honek ezin du formatu hau erreproduzitu.',
+
+  'core.player.problem': 'Erreproduzitzaileak arazo bat du.',
+  'core.subtitles.unavailable': 'Azpitituluak ez daude erabilgarri.',
+  'core.cast.stopped': 'Igorpena gelditu da.',
+  'core.cast.unavailable': 'Ezin da beste gailu batera igorri.',
+  'core.cast.requestFailed': 'Gailu hartzaileak ezin du eskaera hau osatu.',
+  'core.lyrics.unavailable': 'Abestiaren hitzak ez daude erabilgarri.',
+  'core.policy.outputPickUnavailable': 'Gailu honetan ezin da audio-irteera aldatu.',
+  'core.media.video': 'Gailu honek ez du bideo hau erreproduzitzen.',
+  'core.media.screen': 'Pantaila honek ezin du bideo hau erakutsi.',
+  'core.media.sound': 'Gailu honek ez du audio hau erreproduzitzen.',
+  'core.media.output': 'Zure audio-irteerak ez du audio hau onartzen.',
   'core.media.decodeFailed': 'Erreprodukzioa huts egin du — hurrengo iturri erabilgarrian aldatzen.',
-  'core.media.allDecodeFailed': 'Ez dago erreproduziblerako iturririk eduki honen erabilgarri.',
+  'core.media.allDecodeFailed': 'Hau ezin da hemen erreproduzitu.',
 
   // DRM
   'core.drm.outputProtection': 'Zure pantailak ez ditu eduki honetarako babes-baldintzak betetzen.',
   'core.drm.licenseFailed': 'Eduki honen lizentzia ezin izan da lortu.',
-  'core.drm.keySystemUnsupported': 'Zure nabigatzaileak ez du beharrezko babes-sistema onartzen.',
+  'core.drm.keySystemUnsupported': 'Gailu honek ezin ditu babestutako fitxategiak erreproduzitu.',
 
   // State / dev
   'core.state.queueEmpty': 'Ezer ez dago ilaran.',
@@ -81,7 +93,7 @@ export const euTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Bideoa gailu honentzat zamatsuegia da.',
   'core.reason.video_bitrate_unsupported': 'Bideoak gailu honek irakur dezakeena baino datu gehiago ditu.',
   'core.reason.video_interlaced_unsupported': 'Gailu honek ez du bideo entrelazatua erreproduzitzen.',
-  'core.reason.screen_no_hdr': 'Film hau HDR-n dago. Pantaila honek ez du HDR-rik erakusten.',
+  'core.reason.screen_no_hdr': 'Pantaila honek ez du HDR-rik erakusten.',
   'core.reason.screen_hdr_format_unsupported': 'Pantaila honek ez du {source} erakusten.',
   'core.reason.sound_version_unsupported': 'Gailu honek ez du {codec} audioaren bertsio hau erreproduzitzen.',
   'core.reason.sound_channels_unsupported': 'Audioak {source} kanal ditu. Gailu honek {device} arte erreproduzitzen ditu.',
@@ -108,9 +120,9 @@ export const euTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Gailua lanpetuegi dago kalitate honetarako.',
   'core.reason.power_saving': 'Energia aurrezteko modua piztuta dago.',
   'core.reason.low_memory': 'Gailuak memoria gutxi du.',
-  'core.reason.decoders_in_use': 'Beste aplikazio batek bideo dekodetzailea erabiltzen ari da.',
+  'core.reason.decoders_in_use': 'Beste aplikazio bat bideoa erreproduzitzen ari da.',
   'core.reason.screen_hdcp_missing': 'Kableak edo pantailak ez dute babestutako bideoa onartzen.',
-  'core.reason.turned_off_by_user': 'Ezarpenetan itzali duzu hau.',
+  'core.reason.turned_off_by_user': 'Hau desaktibatuta dago ezarpenetan.',
   'core.reason.output_in_use': 'Beste aplikazio batek audio-irteera erabiltzen ari da.',
   'core.reason.line_too_slow': 'Zure konexioa motelegia da bertsio honetarako.',
 
@@ -143,13 +155,13 @@ export const euTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Fitxategi hau hondatuta dago.',
   'core.reason.source_protected': 'Fitxategi hau kopiatzeko babestuta dago.',
   'core.reason.access_denied': 'Ez duzu horretarako sarbiderik.',
-  'core.reason.server_error': 'Zerbitzariak errore bat izan du.',
+  'core.reason.server_error': 'Zerbitzariak arazo bat du.',
   'core.reason.server_busy': 'Zerbitzaria beste ikusle batzuekin lanpetuta dago.',
   'core.reason.server_cannot_make': 'Zerbitzari honek ezin du beste bertsio bat sortu.',
-  'core.reason.offer_stale': 'Fitxategia aldatu da. Berriro galdetuko dugu.',
+  'core.reason.offer_stale': 'Fitxategia aldatu da.',
   'core.reason.stopped_by_user': 'Geldituta.',
-  'core.reason.engine_failed': 'Erreproduzitzaileak ezin izan du hasi.',
-  'core.reason.unexplained_error': 'Erreproduzitzaileak etsi egin du, eta gailuak ez du zergatia esan.',
+  'core.reason.engine_failed': 'Ezin da erreproduzitzailea abiarazi.',
+  'core.reason.unexplained_error': 'Hau ezin da hemen erreproduzitu.',
   'core.reason.nothing_left': 'Hemen ez da bertsio hau erreproduzitzen: {reason}.',
 };
 

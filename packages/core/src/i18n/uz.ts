@@ -23,13 +23,13 @@
 export const uzTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Internet ulanishi yo\'q.',
-  'core.network.timeout': 'Ulanish vaqti tugadi. Qaytadan harakat…',
+  'core.network.timeout': 'Server juda sekin javob bermoqda.',
   'core.network.serverError': 'Serverde muammolar bor. Bir munuta ichida qaytadan urinib ko\'ring.',
   'core.network.notFound': 'Bu kontent topilmadi.',
   'core.network.rateLimited': 'Juda ko\'p so\'rovlar. Iltimos, sekinlashtiring.',
 
   // Auth
-  'core.auth.unauthenticated': 'Sizning seansni yangilash uchun qaytadan kiriting.',
+  'core.auth.unauthenticated': 'Qayta kiring.',
   'core.auth.forbidden': 'Sizning akkauntda bu kontentga kirish yo\'q.',
   'core.auth.refreshFailed': 'Seansni yangilash mumkin bo\'lmadi. Qaytadan kiriting.',
 
@@ -41,14 +41,26 @@ export const uzTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ijro vaqtida ekran qorong\'i bo\'lishi mumkin.',
 
   // Media
-  'core.media.unsupported': 'Bu format sizning brauzer tomonidan qo\'llanilmaydi.',
+  'core.media.unsupported': 'Bu qurilma bu formatni qo\'llab-quvvatlamaydi.',
+
+  'core.player.problem': 'Pleyerda muammo bor.',
+  'core.subtitles.unavailable': 'Subtitrlar mavjud emas.',
+  'core.cast.stopped': 'Uzatish to\'xtadi.',
+  'core.cast.unavailable': 'Boshqa qurilmaga uzatib bo\'lmaydi.',
+  'core.cast.requestFailed': 'Qabul qiluvchi qurilma bu so\'rovni bajara olmaydi.',
+  'core.lyrics.unavailable': 'Qo\'shiq matni mavjud emas.',
+  'core.policy.outputPickUnavailable': 'Bu qurilmada ovoz chiqishini o\'zgartirib bo\'lmaydi.',
+  'core.media.video': 'Bu qurilma bu videoni ijro etmaydi.',
+  'core.media.screen': 'Bu ekran bu videoni ko\'rsata olmaydi.',
+  'core.media.sound': 'Bu qurilma bu audioni ijro etmaydi.',
+  'core.media.output': 'Sizning audio chiqishingiz bu audioni qabul qilmaydi.',
   'core.media.decodeFailed': 'Ijro muvaffaqiyatsiz - keyingi mavjud manba sifatida o\'tish.',
-  'core.media.allDecodeFailed': 'Bu kontent uchun ijro qilish mumkin bo\'lgan manba yo\'q.',
+  'core.media.allDecodeFailed': 'Buni bu yerda ijro etib bo\'lmaydi.',
 
   // DRM
   'core.drm.outputProtection': 'Sizning displeyi bu kontent uchun himoya talablarini qondirmaydi.',
   'core.drm.licenseFailed': 'Bu kontent uchun litsenziya olmali bo\'lmadi.',
-  'core.drm.keySystemUnsupported': 'Sizning brauzer kerakli himoya tizimini qo\'llamaydi.',
+  'core.drm.keySystemUnsupported': 'Bu qurilma himoyalangan fayllarni ijro eta olmaydi.',
 
   // State / dev
   'core.state.queueEmpty': 'Navbatda hech nima yo\'q.',
@@ -80,7 +92,7 @@ export const uzTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video bu qurilma uchun juda og\'ir.',
   'core.reason.video_bitrate_unsupported': 'Videoda bu qurilma o\'qiy oladiganidan ko\'p ma\'lumot bor.',
   'core.reason.video_interlaced_unsupported': 'Bu qurilma interlaced (qatorli) videoni ijro etmaydi.',
-  'core.reason.screen_no_hdr': 'Bu film HDR da. Bu ekran HDR ni ko\'rsatmaydi.',
+  'core.reason.screen_no_hdr': 'Bu ekran HDR ni ko\'rsatmaydi.',
   'core.reason.screen_hdr_format_unsupported': 'Bu ekran {source} ni ko\'rsatmaydi.',
   'core.reason.sound_version_unsupported': 'Bu qurilma {codec} audioning bu versiyasini ijro etmaydi.',
   'core.reason.sound_channels_unsupported': 'Audioda {source} kanal bor. Bu qurilma {device}gacha ijro etadi.',
@@ -107,9 +119,9 @@ export const uzTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Qurilma bu sifat uchun juda band.',
   'core.reason.power_saving': 'Quvvat tejash yoqilgan.',
   'core.reason.low_memory': 'Qurilmada xotira kam.',
-  'core.reason.decoders_in_use': 'Boshqa ilova video dekoderdan foydalanmoqda.',
+  'core.reason.decoders_in_use': 'Boshqa ilova video ijro etmoqda.',
   'core.reason.screen_hdcp_missing': 'Kabel yoki ekran himoyalangan videoga ruxsat bermaydi.',
-  'core.reason.turned_off_by_user': 'Siz buni sozlamalarda o\'chirib qo\'ygansiz.',
+  'core.reason.turned_off_by_user': 'Bu sozlamalarda o\'chirilgan.',
   'core.reason.output_in_use': 'Boshqa ilova audio chiqishdan foydalanmoqda.',
   'core.reason.line_too_slow': 'Ulanishingiz bu versiya uchun juda sekin.',
 
@@ -142,13 +154,13 @@ export const uzTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Bu fayl buzilgan.',
   'core.reason.source_protected': 'Bu fayl nusxalashdan himoyalangan.',
   'core.reason.access_denied': 'Sizda bunga kirish huquqi yo\'q.',
-  'core.reason.server_error': 'Serverda xatolik yuz berdi.',
+  'core.reason.server_error': 'Serverda muammo bor.',
   'core.reason.server_busy': 'Server boshqa tomoshabinlar bilan band.',
   'core.reason.server_cannot_make': 'Bu server boshqa versiya yarata olmaydi.',
-  'core.reason.offer_stale': 'Fayl o\'zgardi. Biz qaytadan so\'raymiz.',
+  'core.reason.offer_stale': 'Fayl o\'zgardi.',
   'core.reason.stopped_by_user': 'To\'xtatildi.',
-  'core.reason.engine_failed': 'Pleyer ishga tushmadi.',
-  'core.reason.unexplained_error': 'Pleyer undan voz kechdi va qurilma sababini aytmadi.',
+  'core.reason.engine_failed': 'Pleyer ishga tushmayapti.',
+  'core.reason.unexplained_error': 'Buni bu yerda ijro etib bo\'lmaydi.',
   'core.reason.nothing_left': 'Buning hech bir versiyasi bu yerda ijro etilmaydi: {reason}.',
 };
 

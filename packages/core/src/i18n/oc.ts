@@ -23,13 +23,13 @@
 export const ocTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Pas de connexion Internet.',
-  'core.network.timeout': 'Connexion estirada. Torno a prebar…',
+  'core.network.timeout': 'Lo servidor met tròp de temps a respondre.',
   'core.network.serverError': 'Lo servidor a de problèmas. Tornatz prebar dins un moment.',
   'core.network.notFound': 'Aqueu contengut a pas pogut èstre trovat.',
   'core.network.rateLimited': 'Tròp de demandas. Se vos plai, vos ralentissètz.',
 
   // Auth
-  'core.auth.unauthenticated': 'Connexionatz de nòu per actualizar vòstra sesilha.',
+  'core.auth.unauthenticated': 'Tornatz vos connectar.',
   'core.auth.forbidden': 'Vòstre compte a pas d\'accès a aqueu contengut.',
   'core.auth.refreshFailed': 'Aurà pas pogut actualizar vòstra sesilha. Connexionatz de nòu.',
 
@@ -41,14 +41,26 @@ export const ocTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'L\'ecran pòt escurcir durant la lectura.',
 
   // Media
-  'core.media.unsupported': 'Aqueu format es pas suportat per vòstre navegador.',
+  'core.media.unsupported': 'Aqueste aparelh pòt pas legir aqueste format.',
+
+  'core.player.problem': 'Lo lector a un problèma.',
+  'core.subtitles.unavailable': 'Los sostítols son pas disponibles.',
+  'core.cast.stopped': 'La difusion s\'es arrestada.',
+  'core.cast.unavailable': 'La difusion sus un autre aparelh es pas disponibla.',
+  'core.cast.requestFailed': 'L\'aparelh receptor pòt pas completar aquesta requèsta.',
+  'core.lyrics.unavailable': 'Las paraulas son pas disponiblas.',
+  'core.policy.outputPickUnavailable': 'La sortida de son se pòt pas cambiar sus aqueste aparelh.',
+  'core.media.video': 'Aqueste aparelh legís pas aquesta video.',
+  'core.media.screen': 'Aqueste ecran pòt pas mostrar aquesta video.',
+  'core.media.sound': 'Aqueste aparelh legís pas aqueste àudio.',
+  'core.media.output': 'La sortida àudio accepta pas aqueste àudio.',
   'core.media.decodeFailed': 'Lectura fracassada — basculament a la font disponibla seguenta.',
-  'core.media.allDecodeFailed': 'Pas de font lecabla disponibla per aqueu contengut.',
+  'core.media.allDecodeFailed': 'Aquò se pòt pas legir aquí.',
 
   // DRM
   'core.drm.outputProtection': 'Vòstra écran satisfai pas als recuèissions de proteccion per aqueu contengut.',
   'core.drm.licenseFailed': 'Aurà pas pogut obtenir una licéncia per aqueu contengut.',
-  'core.drm.keySystemUnsupported': 'Vòstre navegador suporta pas lo sistèma de proteccion requit.',
+  'core.drm.keySystemUnsupported': 'Aqueste aparelh pòt pas legir de fichièrs protegits.',
 
   // State / dev
   'core.state.queueEmpty': 'I a res dins la cua.',
@@ -79,7 +91,7 @@ export const ocTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'La video es tròp pesanta per aqueste aparelh.',
   'core.reason.video_bitrate_unsupported': 'La video conten mai de donadas que lo aparelh pòt legir.',
   'core.reason.video_interlaced_unsupported': 'Aqueste aparelh legís pas las videos entrelaçadas.',
-  'core.reason.screen_no_hdr': 'Aqueste film es en HDR. Aqueste ecran mostra pas l\'HDR.',
+  'core.reason.screen_no_hdr': 'Aqueste ecran mostra pas l\'HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Aqueste ecran mostra pas {source}.',
   'core.reason.sound_version_unsupported': 'Aqueste aparelh legís pas aquesta version de l\'àudio {codec}.',
   'core.reason.sound_channels_unsupported': 'L\'àudio a {source} canals. Aqueste aparelh legís fins a {device}.',
@@ -102,9 +114,9 @@ export const ocTranslations: Record<string, string> = {
   'core.reason.device_busy': 'L\'aparelh es tròp ocupat per aquesta qualitat.',
   'core.reason.power_saving': 'L\'economia d\'energia es activada.',
   'core.reason.low_memory': 'L\'aparelh a pas pro de memòria.',
-  'core.reason.decoders_in_use': 'Una autra aplicacion utiliza lo decodador video.',
+  'core.reason.decoders_in_use': 'Una autra aplicacion legís una vidèo.',
   'core.reason.screen_hdcp_missing': 'Lo cable o l\'ecran autorizan pas la video protegida.',
-  'core.reason.turned_off_by_user': 'Vos l\'avètz desactivat dins los paramètres.',
+  'core.reason.turned_off_by_user': 'Aquesta opcion es desactivada dins los paramètres.',
   'core.reason.output_in_use': 'Una autra aplicacion utiliza la sortida àudio.',
   'core.reason.line_too_slow': 'Vòstra connexion es tròp lenta per aquesta version.',
   'core.reason.system_says_smooth': 'Legís plan.',
@@ -131,13 +143,13 @@ export const ocTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Aqueste fichièr es endomenjat.',
   'core.reason.source_protected': 'Aqueste fichièr es protegit contra la còpia.',
   'core.reason.access_denied': 'Avètz pas accès a aquò.',
-  'core.reason.server_error': 'Lo servidor a agut un error.',
+  'core.reason.server_error': 'Lo servidor a un problèma.',
   'core.reason.server_busy': 'Lo servidor es ocupat amb d\'autres espectators.',
   'core.reason.server_cannot_make': 'Aqueste servidor pòt pas crear una autra version.',
-  'core.reason.offer_stale': 'Lo fichièr a cambiat. Lo tornam demandar.',
+  'core.reason.offer_stale': 'Lo fichièr a cambiat.',
   'core.reason.stopped_by_user': 'Arrestat.',
-  'core.reason.engine_failed': 'Lo lector a pas pogut se lançar.',
-  'core.reason.unexplained_error': 'Lo lector a renonciat, e l\'aparelh a pas dit perqué.',
+  'core.reason.engine_failed': 'Lo lector pòt pas aviar.',
+  'core.reason.unexplained_error': 'Aquò se pòt pas legir aquí.',
   'core.reason.nothing_left': 'Cap de version d\'aquò se jòga pas aquí: {reason}.',
 };
 

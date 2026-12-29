@@ -23,13 +23,13 @@
 export const gaTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Gan nasc idirlín.',
-  'core.network.timeout': 'Nasc trath. Ag iarraidh arís…',
+  'core.network.timeout': 'Tá an freastalaí ró-mhall ag freagairt.',
   'core.network.serverError': 'Tá fadhbanna ag an bhfreastalaí. Déan iarracht arís i ngan fhios.',
   'core.network.notFound': 'Níorbh fhéidir an ábhar sin a aimsiú.',
   'core.network.rateLimited': 'An iomarca iarratas. Moilleoidh tú le do thoil.',
 
   // Auth
-  'core.auth.unauthenticated': 'Logáil isteach arís chun do sheisiún a athnuachan.',
+  'core.auth.unauthenticated': 'Sínigh isteach arís.',
   'core.auth.forbidden': 'Níl rochtain ag do chuntas ar an ábhar seo.',
   'core.auth.refreshFailed': 'Níorbh fhéidir do sheisiún a athnuachan. Logáil isteach arís.',
 
@@ -41,14 +41,26 @@ export const gaTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'D\'fhéadfadh an scáileán a dhubh le linn imirt.',
 
   // Media
-  'core.media.unsupported': 'Ní thacaíonn do bhrabhsálaí an fhormáid seo.',
+  'core.media.unsupported': 'Ní féidir leis an ngléas seo an fhormáid seo a sheinm.',
+
+  'core.player.problem': 'Tá fadhb leis an seinnteoir.',
+  'core.subtitles.unavailable': 'Níl fotheidil ar fáil.',
+  'core.cast.stopped': 'Tá deireadh leis an gcraoladh.',
+  'core.cast.unavailable': 'Ní féidir craoladh chuig gléas eile.',
+  'core.cast.requestFailed': 'Ní féidir leis an ngléas glactha an t-iarratas seo a chur i gcrích.',
+  'core.lyrics.unavailable': 'Níl focail an amhráin ar fáil.',
+  'core.policy.outputPickUnavailable': 'Ní féidir an t-aschur fuaime a athrú ar an ngléas seo.',
+  'core.media.video': 'Ní imríonn an gléas seo an físeán seo.',
+  'core.media.screen': 'Ní féidir leis an scáileán seo an físeán seo a thaispeáint.',
+  'core.media.sound': 'Ní imríonn an gléas seo an fhuaim seo.',
+  'core.media.output': 'Ní ghlacann d\'aschur fuaime leis an bhfuaim seo.',
   'core.media.decodeFailed': 'Theip ar imirt — ag athrú go foinse eile ar fáil.',
-  'core.media.allDecodeFailed': 'Níl foinse inimrtheach ar fáil don ábhar seo.',
+  'core.media.allDecodeFailed': 'Ní féidir é seo a sheinm anseo.',
 
   // DRM
   'core.drm.outputProtection': 'Ní bhíonn do thaispeáint go n-oireann na ceanglais chosanta don ábhar seo.',
   'core.drm.licenseFailed': 'Níorbh fhéidir ceadúnas a fháil don ábhar seo.',
-  'core.drm.keySystemUnsupported': 'Ní thacaíonn do bhrabhsálaí leis an gcóras cosanta a éilítear.',
+  'core.drm.keySystemUnsupported': 'Ní féidir leis an ngléas seo comhaid chosanta a sheinm.',
 
   // State / dev
   'core.state.queueEmpty': 'Níl aon rud san fhila.',
@@ -81,7 +93,7 @@ export const gaTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Tá an físeán ró-throm don ghléas seo.',
   'core.reason.video_bitrate_unsupported': 'Tá níos mó sonraí sa bhfíseán ná mar is féidir leis an ngléas seo a léamh.',
   'core.reason.video_interlaced_unsupported': 'Ní imríonn an gléas seo físeán idirlínte.',
-  'core.reason.screen_no_hdr': 'Tá an scannán seo in HDR. Ní thaispeánann an scáileán seo HDR.',
+  'core.reason.screen_no_hdr': 'Ní thaispeánann an scáileán seo HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Ní thaispeánann an scáileán seo {source}.',
   'core.reason.sound_version_unsupported': 'Ní imríonn an gléas seo an leagan seo de fhuaim {codec}.',
   'core.reason.sound_channels_unsupported': 'Tá {source} cainéal sa fhuaim. Imríonn an gléas seo suas le {device}.',
@@ -108,9 +120,9 @@ export const gaTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Tá an gléas ró-ghnóthach don cháilíocht seo.',
   'core.reason.power_saving': 'Tá sábháil cumhachta ar siúl.',
   'core.reason.low_memory': 'Tá cuimhne an ghléis íseal.',
-  'core.reason.decoders_in_use': 'Tá an dícódóir físe in úsáid ag aip eile.',
+  'core.reason.decoders_in_use': 'Tá aip eile ag seinm físeáin.',
   'core.reason.screen_hdcp_missing': 'Ní cheadaíonn an cábla nó an scáileán físeán cosanta.',
-  'core.reason.turned_off_by_user': 'Chas tú as é seo sna socruithe.',
+  'core.reason.turned_off_by_user': 'Tá sé seo múchta sna socruithe.',
   'core.reason.output_in_use': 'Tá an t-aschur fuaime in úsáid ag aip eile.',
   'core.reason.line_too_slow': 'Tá do nasc ró-mhall don leagan seo.',
 
@@ -143,13 +155,13 @@ export const gaTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Tá an comhad seo truaillithe.',
   'core.reason.source_protected': 'Tá an comhad seo cosanta ó chóipeáil.',
   'core.reason.access_denied': 'Níl rochtain agat air seo.',
-  'core.reason.server_error': 'Bhí earráid ag an bhfreastalaí.',
+  'core.reason.server_error': 'Tá fadhb leis an bhfreastalaí.',
   'core.reason.server_busy': 'Tá an freastalaí gnóthach le féachainteoirí eile.',
   'core.reason.server_cannot_make': 'Ní féidir leis an bhfreastalaí seo leagan eile a dhéanamh.',
-  'core.reason.offer_stale': 'Athraíodh an comhad. Iarrfaimid arís é.',
+  'core.reason.offer_stale': 'Athraíodh an comhad.',
   'core.reason.stopped_by_user': 'Stoptha.',
-  'core.reason.engine_failed': 'Níor thosaigh an seinnteoir.',
-  'core.reason.unexplained_error': 'Thug an seinnteoir suas é, agus níor inis an gléas cén fáth.',
+  'core.reason.engine_failed': 'Ní féidir leis an seinnteoir tosú.',
+  'core.reason.unexplained_error': 'Ní féidir é seo a sheinm anseo.',
   'core.reason.nothing_left': 'Ní imríonn leagan ar bith de seo anseo: {reason}.',
 };
 

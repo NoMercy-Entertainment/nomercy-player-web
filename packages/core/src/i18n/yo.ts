@@ -23,13 +23,13 @@
 export const yoTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Bayi si Ikunra Intanẹti.',
-  'core.network.timeout': 'Akoko kika kika ni jẹ. Eti gbe…',
+  'core.network.timeout': 'Sáfà ń pẹ́ jù láti dáhùn.',
   'core.network.serverError': 'Server ni awọ àwọn ẹ̀ ìran. Gbe eti lo ni akoko.',
   'core.network.notFound': 'Iyalẹnu naa ko le gbê.',
   'core.network.rateLimited': 'Ọpọlọpọ ìbeèrè nidii. Jọwọ ṣanwọ.',
 
   // Auth
-  'core.auth.unauthenticated': 'Lo si ṣafihan lẹẹkan si gbe ṣiṣẹ rẹ.',
+  'core.auth.unauthenticated': 'Wọlé lẹ́ẹ̀kan sí i.',
   'core.auth.forbidden': 'Iwe rẹ kii ni ihọtọ si iyalẹnu yii.',
   'core.auth.refreshFailed': 'A kii le tun ṣiṣẹ rẹ. Ṣafihan lẹẹkan.',
 
@@ -41,14 +41,26 @@ export const yoTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ibadandun le di dudu lakoko ṣeé.',
 
   // Media
-  'core.media.unsupported': 'Oṣu yii kii ni iṣẹ ti rẹ ero ayẹ.',
+  'core.media.unsupported': 'Ẹ̀rọ yìí kò lè ṣe irú fáìlì yìí.',
+
+  'core.player.problem': 'Ẹ̀rọ amúṣeré ní ìṣòro.',
+  'core.subtitles.unavailable': 'Àkọlé abẹ́ àwòrán kò sí.',
+  'core.cast.stopped': 'Fífiranṣẹ́ sí ẹ̀rọ mìíràn ti dúró.',
+  'core.cast.unavailable': 'Kò ṣeé fi ránṣẹ́ sí ẹ̀rọ mìíràn.',
+  'core.cast.requestFailed': 'Ẹ̀rọ tó ń gbà á kò lè parí ìbéèrè yìí.',
+  'core.lyrics.unavailable': 'Ọ̀rọ̀ orin kò sí.',
+  'core.policy.outputPickUnavailable': 'A kò lè yí ọ̀nà tí ohùn ń gbà jáde lórí ẹ̀rọ yìí padà.',
+  'core.media.video': 'Ẹrọ yii ko ṣe fídíò yii.',
+  'core.media.screen': 'Iboju yii ko le fi fídíò yii hàn.',
+  'core.media.sound': 'Ẹrọ yii ko ṣe ohun yii.',
+  'core.media.output': 'Ìjáde ohun rẹ ko gba ohun yii.',
   'core.media.decodeFailed': 'Ṣeé fẹ - yipada si orisun titi tẹlẹ.',
-  'core.media.allDecodeFailed': 'Ko si orisun ṣeé ti o wa fun iyalẹnu yii.',
+  'core.media.allDecodeFailed': 'Kò ṣeé ṣe èyí níbí.',
 
   // DRM
   'core.drm.outputProtection': 'Ibadandun rẹ kii ṭẹ awọn iye iṣọ fun iyalẹnu yii.',
   'core.drm.licenseFailed': 'A kii le lo ipo fun iyalẹnu yii.',
-  'core.drm.keySystemUnsupported': 'Ero ayẹ rẹ kii lo ètò ọjọ tí o nilo.',
+  'core.drm.keySystemUnsupported': 'Ẹ̀rọ yìí kò lè ṣe àwọn fáìlì tí a dáàbò bò.',
 
   // State / dev
   'core.state.queueEmpty': 'Bayi ko si ohun nla ninu ila.',
@@ -80,7 +92,7 @@ export const yoTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Fídíò náà wúwo jù fún ẹrọ yii.',
   'core.reason.video_bitrate_unsupported': 'Fídíò náà ní dátà tó pọ̀ jù tí ẹrọ yii lè kà.',
   'core.reason.video_interlaced_unsupported': 'Ẹrọ yii ko ṣe fídíò interlaced.',
-  'core.reason.screen_no_hdr': 'Fíìmù yii wà ní HDR. Iboju yii ko fi HDR hàn.',
+  'core.reason.screen_no_hdr': 'Iboju yii ko fi HDR hàn.',
   'core.reason.screen_hdr_format_unsupported': 'Iboju yii ko fi {source} hàn.',
   'core.reason.sound_version_unsupported': 'Ẹrọ yii ko ṣe ẹ̀dà ohun {codec} yii.',
   'core.reason.sound_channels_unsupported': 'Ohun náà ní ikanni {source}. Ẹrọ yii ṣe títí dé {device}.',
@@ -107,9 +119,9 @@ export const yoTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Ẹrọ ní iṣẹ́ púpọ̀ jù fún dídára yii.',
   'core.reason.power_saving': 'Fífi agbára pamọ́ wà lórí.',
   'core.reason.low_memory': 'Ẹrọ ní ìrántí díẹ̀.',
-  'core.reason.decoders_in_use': 'Ohun èlò míràn ń lo decoder fídíò.',
+  'core.reason.decoders_in_use': 'Ìṣàfilọ́lẹ̀ mìíràn ń ṣe fídíò.',
   'core.reason.screen_hdcp_missing': 'Okùn tàbí iboju ko gba fídíò tí a dáàbò bò.',
-  'core.reason.turned_off_by_user': 'Ìwọ ni o pa eléyìí ní àwọn ètò.',
+  'core.reason.turned_off_by_user': 'Èyí ti wà ní pípa nínú ètò.',
   'core.reason.output_in_use': 'Ohun èlò míràn ń lo ìjáde ohun.',
   'core.reason.line_too_slow': 'Ìsopọ̀ rẹ lọ́ra jù fún ẹ̀dà yii.',
 
@@ -142,13 +154,13 @@ export const yoTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Faili yii ti bàjẹ́.',
   'core.reason.source_protected': 'A dáàbò bo faili yii lọ́wọ́ dídàkọ.',
   'core.reason.access_denied': 'Ìwọ kò ní ìwọlé sí eléyìí.',
-  'core.reason.server_error': 'Server ní àṣìṣe.',
+  'core.reason.server_error': 'Sáfà ní ìṣòro.',
   'core.reason.server_busy': 'Server ń ṣiṣẹ́ pẹ̀lú àwọn olùwò míràn.',
   'core.reason.server_cannot_make': 'Server yii kò lè ṣe ẹ̀dà míràn.',
-  'core.reason.offer_stale': 'Faili náà ti yí padà. A óò tún béèrè.',
+  'core.reason.offer_stale': 'Faili náà ti yí padà.',
   'core.reason.stopped_by_user': 'Dúró.',
-  'core.reason.engine_failed': 'Ẹ̀rọ ìṣiṣẹ́ kò lè bẹ̀rẹ̀.',
-  'core.reason.unexplained_error': 'Ẹ̀rọ ìṣeré fi sílẹ̀, ẹrọ kò sì sọ ìdí rẹ̀.',
+  'core.reason.engine_failed': 'Ẹ̀rọ amúṣeré kò lè bẹ̀rẹ̀.',
+  'core.reason.unexplained_error': 'Kò ṣeé ṣe èyí níbí.',
   'core.reason.nothing_left': 'Kò sí ẹ̀dà kankan ti eléyìí tí ó ń ṣiṣẹ́ níbí: {reason}.',
 };
 

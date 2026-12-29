@@ -23,13 +23,13 @@
 export const mrTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'इंटरनेट कनेक्शन नाही.',
-  'core.network.timeout': 'कनेक्शन टाइमआउट. पुन्हा प्रयत्न करीत आहे…',
+  'core.network.timeout': 'सर्व्हर उत्तर द्यायला खूप वेळ घेत आहे.',
   'core.network.serverError': 'सर्व्हरला समस्या आहे. थोड्या वेळात पुन्हा प्रयत्न करा.',
   'core.network.notFound': 'ती सामग्री सापडली नाही.',
   'core.network.rateLimited': 'खूप विनंत्या. कृपया धीमे करा.',
 
   // Auth
-  'core.auth.unauthenticated': 'आपले सत्र ताजे करण्यासाठी पुन्हा साइन इन करा.',
+  'core.auth.unauthenticated': 'पुन्हा साइन इन करा.',
   'core.auth.forbidden': 'आपल्या खात्याला हीसामग्रीच प्रवेश नाही.',
   'core.auth.refreshFailed': 'आपले सत्र ताजे करू शकले नाही. पुन्हा साइन इन करा.',
 
@@ -41,14 +41,26 @@ export const mrTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'चालू करताना स्क्रीन मंद होऊ शकते.',
 
   // Media
-  'core.media.unsupported': 'हा फॉर्मॅट आपल्या ब्राउজरद्वारे समर्थित नाही.',
+  'core.media.unsupported': 'हे उपकरण हे स्वरूप प्ले करू शकत नाही.',
+
+  'core.player.problem': 'प्लेयरमध्ये समस्या आहे.',
+  'core.subtitles.unavailable': 'उपशीर्षके उपलब्ध नाहीत.',
+  'core.cast.stopped': 'कास्टिंग थांबले आहे.',
+  'core.cast.unavailable': 'कास्ट करता येत नाही.',
+  'core.cast.requestFailed': 'कास्ट उपकरण ही विनंती पूर्ण करू शकत नाही.',
+  'core.lyrics.unavailable': 'गाण्याचे बोल उपलब्ध नाहीत.',
+  'core.policy.outputPickUnavailable': 'या उपकरणावर साउंड आउटपुट बदलता येत नाही.',
+  'core.media.video': 'हे उपकरण हा व्हिडिओ प्ले करत नाही.',
+  'core.media.screen': 'ही स्क्रीन हा व्हिडिओ दाखवू शकत नाही.',
+  'core.media.sound': 'हे उपकरण हा ऑडिओ प्ले करत नाही.',
+  'core.media.output': 'तुमचे ऑडिओ आउटपुट हा ऑडिओ स्वीकारत नाही.',
   'core.media.decodeFailed': 'चालू करणे अयोग्य - पुढील उपलब्ध स्रोतकडे स्विच करीत आहे.',
-  'core.media.allDecodeFailed': 'हीसामग्रीसाठी कोणताही चालू करणारा स्रोत उपलब्ध नाही.',
+  'core.media.allDecodeFailed': 'हे येथे प्ले करता येत नाही.',
 
   // DRM
   'core.drm.outputProtection': 'आपल्या डिस्प्लेला हीसामग्रीचीसुरक्षा आवश्यकता पूरणकरत नाही.',
   'core.drm.licenseFailed': 'हीसामग्रीचा परवाना मिळवू शकले नाही.',
-  'core.drm.keySystemUnsupported': 'आपल्या ब्राउজरला आवश्यक सुरक्षा प्रणाली समर्थित नाही.',
+  'core.drm.keySystemUnsupported': 'हे उपकरण संरक्षित फाइल प्ले करू शकत नाही.',
 
   // State / dev
   'core.state.queueEmpty': 'रांगेत काहीही नाही.',
@@ -80,7 +92,7 @@ export const mrTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'हा व्हिडिओ या उपकरणासाठी खूप जड आहे.',
   'core.reason.video_bitrate_unsupported': 'व्हिडिओमध्ये या उपकरणाला वाचता येईल त्यापेक्षा जास्त डेटा आहे.',
   'core.reason.video_interlaced_unsupported': 'हे उपकरण इंटरलेस्ड व्हिडिओ प्ले करत नाही.',
-  'core.reason.screen_no_hdr': 'हा चित्रपट HDR आहे. ही स्क्रीन HDR दाखवत नाही.',
+  'core.reason.screen_no_hdr': 'ही स्क्रीन HDR दाखवत नाही.',
   'core.reason.screen_hdr_format_unsupported': 'ही स्क्रीन {source} दाखवत नाही.',
   'core.reason.sound_version_unsupported': 'हे उपकरण या आवृत्तीचा {codec} ऑडिओ प्ले करत नाही.',
   'core.reason.sound_channels_unsupported': 'ऑडिओमध्ये {source} चॅनेल आहेत. हे उपकरण {device} चॅनेलपर्यंत प्ले करते.',
@@ -103,9 +115,9 @@ export const mrTranslations: Record<string, string> = {
   'core.reason.device_busy': 'या दर्जासाठी उपकरण खूप व्यस्त आहे.',
   'core.reason.power_saving': 'पॉवर सेव्हिंग चालू आहे.',
   'core.reason.low_memory': 'उपकरणाकडे मेमरी कमी आहे.',
-  'core.reason.decoders_in_use': 'दुसरे अ‍ॅप व्हिडिओ डिकोडर वापरत आहे.',
+  'core.reason.decoders_in_use': 'दुसरे ॲप व्हिडिओ प्ले करत आहे.',
   'core.reason.screen_hdcp_missing': 'केबल किंवा स्क्रीन संरक्षित व्हिडिओला परवानगी देत नाही.',
-  'core.reason.turned_off_by_user': 'तुम्ही हे सेटिंग्जमध्ये बंद केले आहे.',
+  'core.reason.turned_off_by_user': 'सेटिंग्जमध्ये हे बंद आहे.',
   'core.reason.output_in_use': 'दुसरे अ‍ॅप ऑडिओ आउटपुट वापरत आहे.',
   'core.reason.line_too_slow': 'तुमचे कनेक्शन या आवृत्तीसाठी खूप हळू आहे.',
   'core.reason.system_says_smooth': 'छान प्ले होते.',
@@ -132,13 +144,13 @@ export const mrTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ही फाइल खराब आहे.',
   'core.reason.source_protected': 'ही फाइल कॉपी होण्यापासून संरक्षित आहे.',
   'core.reason.access_denied': 'यासाठी तुम्हाला प्रवेश नाही.',
-  'core.reason.server_error': 'सर्व्हरमध्ये एक त्रुटी आली.',
+  'core.reason.server_error': 'सर्व्हरमध्ये समस्या आहे.',
   'core.reason.server_busy': 'सर्व्हर इतर प्रेक्षकांमुळे व्यस्त आहे.',
   'core.reason.server_cannot_make': 'हा सर्व्हर दुसरी आवृत्ती तयार करू शकत नाही.',
-  'core.reason.offer_stale': 'फाइल बदलली आहे. आम्ही पुन्हा विचारतो.',
+  'core.reason.offer_stale': 'फाइल बदलली आहे.',
   'core.reason.stopped_by_user': 'थांबवले.',
-  'core.reason.engine_failed': 'प्लेयर सुरू होऊ शकला नाही.',
-  'core.reason.unexplained_error': 'प्लेयरने ते सोडून दिले, आणि उपकरणाने कारण सांगितले नाही.',
+  'core.reason.engine_failed': 'प्लेयर सुरू होत नाही.',
+  'core.reason.unexplained_error': 'हे येथे प्ले करता येत नाही.',
   'core.reason.nothing_left': 'या सामग्रीची कोणतीही आवृत्ती येथे प्ले होत नाही: {reason}.',
 };
 

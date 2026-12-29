@@ -23,13 +23,13 @@
 export const kuTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Tiştî girêdana Înternêt ne heye.',
-  'core.network.timeout': 'Demê girêdanê qediya. Dîsa hewl da…',
+  'core.network.timeout': 'Pêşkêşkar pir dereng bersiv dide.',
   'core.network.serverError': 'Severa xelatiyek heye. Piştî demek dîsa hewl bidin.',
   'core.network.notFound': 'Ew naverok nabe tê dîtin.',
   'core.network.rateLimited': 'Zor dayik hev. Xahişê letdê kêm bikin.',
 
   // Auth
-  'core.auth.unauthenticated': 'Dîsa têkevin da ku dûmahî xwe nû bikin.',
+  'core.auth.unauthenticated': 'Dîsa têkevin.',
   'core.auth.forbidden': 'Hesaba we ji ber vî naverokî ne hûn dihengî.',
   'core.auth.refreshFailed': 'Nikaribe dûmahî xwe nû bike. Dîsa têkevin.',
 
@@ -41,14 +41,26 @@ export const kuTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ekran dikare di demên lîstikê de tûj bibe.',
 
   // Media
-  'core.media.unsupported': 'Vî şiveyî vebgerê te ne tê piştgirîkirin.',
+  'core.media.unsupported': 'Ev amûr nikare vê formatê bilîze.',
+
+  'core.player.problem': 'Pirsgirêkek di lîstikêr de heye.',
+  'core.subtitles.unavailable': 'Binnivîs berdest nînin.',
+  'core.cast.stopped': 'Şandin sekinî.',
+  'core.cast.unavailable': 'Şandin bo amûreke din ne berdest e.',
+  'core.cast.requestFailed': 'Amûra wergir nikare vê daxwazê temam bike.',
+  'core.lyrics.unavailable': 'Gotinên stranê berdest nînin.',
+  'core.policy.outputPickUnavailable': 'Derketina deng li ser vê amûrê nayê guhertin.',
+  'core.media.video': 'Ev amûr vê vîdyoyê nalîze.',
+  'core.media.screen': 'Ev ekran nikare vê vîdyoyê nîşan bide.',
+  'core.media.sound': 'Ev amûr vî dengî nalîze.',
+  'core.media.output': 'Derketina dengê we vî dengî qebûl nake.',
   'core.media.decodeFailed': 'Lîstik têk çû — veguherandin ber ber çavkaniya din.',
-  'core.media.allDecodeFailed': 'Çavkaniyeyek vê naverokê ji bo lîstikê hene ne.',
+  'core.media.allDecodeFailed': 'Ev li vir nayê lîstin.',
 
   // DRM
   'core.drm.outputProtection': 'Nîşandeya te şertiyek parastinê ya vî naverokê ne pilekan.',
   'core.drm.licenseFailed': 'Lisenzeyek bo vî naverokî negirtin.',
-  'core.drm.keySystemUnsupported': 'Vebgerê te pergala parastina desthûn ne piştgir dike.',
+  'core.drm.keySystemUnsupported': 'Ev amûr nikare pelên parastî bilîze.',
 
   // State / dev
   'core.state.queueEmpty': 'Tiştî di rêzî de ne heye.',
@@ -80,7 +92,7 @@ export const kuTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Vîdyo ji bo vî amûrî pir giran e.',
   'core.reason.video_bitrate_unsupported': 'Vîdyo ji daneyên ku ev amûr dikare bixwîne zêdetir digire.',
   'core.reason.video_interlaced_unsupported': 'Ev amûr vîdyoya interlaced nalîze.',
-  'core.reason.screen_no_hdr': 'Ev fîlm HDR e. Ev ekran HDR nîşan nade.',
+  'core.reason.screen_no_hdr': 'Ev ekran HDR nîşan nade.',
   'core.reason.screen_hdr_format_unsupported': 'Ev ekran {source} nîşan nade.',
   'core.reason.sound_version_unsupported': 'Ev amûr vê guhertoya dengê {codec} nalîze.',
   'core.reason.sound_channels_unsupported': 'Deng {source} kanal e. Ev amûr heta {device} kanal dilîze.',
@@ -103,9 +115,9 @@ export const kuTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Amûr ji bo vî kalîteyê pir mijûl e.',
   'core.reason.power_saving': 'Hilanîna hêzê vebûye.',
   'core.reason.low_memory': 'Amûr bîra kêm e.',
-  'core.reason.decoders_in_use': 'Sepanek din dekodera vîdyoyê bikar tîne.',
+  'core.reason.decoders_in_use': 'Sepaneke din vîdyoyê dilîze.',
   'core.reason.screen_hdcp_missing': 'Kablo an ekran vîdyoya parastî nade.',
-  'core.reason.turned_off_by_user': 'We ev di mîhengan de girt.',
+  'core.reason.turned_off_by_user': 'Ev di mîhengan de girtî ye.',
   'core.reason.output_in_use': 'Sepanek din derketina dengê bikar tîne.',
   'core.reason.line_too_slow': 'Girêdana we ji bo vê guhertoyê pir hêdî ye.',
   'core.reason.system_says_smooth': 'Baş dilîze.',
@@ -132,13 +144,13 @@ export const kuTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Ev pel xirab e.',
   'core.reason.source_protected': 'Ev pel ji kopîkirinê tê parastin.',
   'core.reason.access_denied': 'Ji bo vê gihîştin tune ye.',
-  'core.reason.server_error': 'Serverê xeletiyek çêbû.',
+  'core.reason.server_error': 'Pirsgirêkek di pêşkêşkar de heye.',
   'core.reason.server_busy': 'Server bi temaşevanên din mijûl e.',
   'core.reason.server_cannot_make': 'Ev server nikare guhertoyek din çêbike.',
-  'core.reason.offer_stale': 'Pel guherî. Em dîsa dipirsin.',
+  'core.reason.offer_stale': 'Pel guherî.',
   'core.reason.stopped_by_user': 'Hate sekinandin.',
-  'core.reason.engine_failed': 'Lêdar nikaribû dest pê bike.',
-  'core.reason.unexplained_error': 'Lêderê dev jê berda, û amûrê negot çima.',
+  'core.reason.engine_failed': 'Lîstikêr dest pê nake.',
+  'core.reason.unexplained_error': 'Ev li vir nayê lîstin.',
   'core.reason.nothing_left': 'Ji vê naverokê tu guhertoya li vir dilîze tune: {reason}.',
 };
 

@@ -23,13 +23,13 @@
 export const mlTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ഇന്റർനെറ്റ് കണക്ഷൻ ഇല്ല.',
-  'core.network.timeout': 'കണക്ഷൻ സമയ പൂര്ത്തിയായി. വീണ്ടും ശ്രമിക്കുന്നു…',
+  'core.network.timeout': 'സെർവർ മറുപടി നൽകാൻ ഏറെ സമയമെടുക്കുന്നു.',
   'core.network.serverError': 'സെർവർ പ്രശ്നങ്ങൾ ഉണ്ട്. കുറച്ച് സമയത്ത് വീണ്ടും ശ്രമിക്കുക.',
   'core.network.notFound': 'ആ സামഗ്രി കണ്ടെത്താൻ കഴിഞ്ഞില്ല.',
   'core.network.rateLimited': 'വളരെയധികം അഭ്യർത്ഥനകൾ. കാരുണ്യം കാട്ടിയ് കുറയ്ക്കുക.',
 
   // Auth
-  'core.auth.unauthenticated': 'നിങ്ങളുടെ സെഷൻ പുതുക്കാൻ വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.',
+  'core.auth.unauthenticated': 'വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.',
   'core.auth.forbidden': 'നിങ്ങളുടെ അക്കൌണ്ടിന് ഈ സാമഗ്രിയിലേക്കുള്ള പ്രവേശനമില്ല.',
   'core.auth.refreshFailed': 'നിങ്ങളുടെ സെഷൻ പുതുക്കാൻ കഴിഞ്ഞില്ല. വീണ്ടും സൈൻ ഇൻ ചെയ്യുക.',
 
@@ -41,14 +41,26 @@ export const mlTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'പ്ലേബാക്കിന്റെ സമയത്ത് സ്ക്രീൻ മങ്ങിയിരിക്കാം.',
 
   // Media
-  'core.media.unsupported': 'ഈ ഫോർമാറ്റ് നിങ്ങളുടെ ബ്രൗസർ പിന്തുണയ്ക്കുന്നില്ല.',
+  'core.media.unsupported': 'ഈ ഉപകരണത്തിന് ഈ ഫോർമാറ്റ് പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
+
+  'core.player.problem': 'പ്ലേയറിന് ഒരു പ്രശ്നമുണ്ട്.',
+  'core.subtitles.unavailable': 'സബ്ടൈറ്റിലുകൾ ലഭ്യമല്ല.',
+  'core.cast.stopped': 'കാസ്റ്റിങ് നിലച്ചു.',
+  'core.cast.unavailable': 'കാസ്റ്റ് ചെയ്യാൻ കഴിയുന്നില്ല.',
+  'core.cast.requestFailed': 'കാസ്റ്റ് ഉപകരണത്തിന് ഈ അഭ്യർഥന പൂർത്തിയാക്കാൻ കഴിയില്ല.',
+  'core.lyrics.unavailable': 'പാട്ടിന്റെ വരികൾ ലഭ്യമല്ല.',
+  'core.policy.outputPickUnavailable': 'ഈ ഉപകരണത്തിൽ ശബ്ദ ഔട്ട്പുട്ട് മാറ്റാൻ കഴിയില്ല.',
+  'core.media.video': 'ഈ ഉപകരണത്തിന് ഈ വീഡിയോ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
+  'core.media.screen': 'ഈ സ്ക്രീനിന് ഈ വീഡിയോ കാണിക്കാൻ കഴിയില്ല.',
+  'core.media.sound': 'ഈ ഉപകരണത്തിന് ഈ ഓഡിയോ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
+  'core.media.output': 'നിങ്ങളുടെ ഓഡിയോ ഔട്ട്പുട്ട് ഈ ഓഡിയോ സ്വീകരിക്കില്ല.',
   'core.media.decodeFailed': 'പ്ലേബാക്ക് പരാജയപ്പെട്ടു — അടുത്ത ലഭ്യ ഉറവിലേക്കുള്ള സ്വിച്ച്.',
-  'core.media.allDecodeFailed': 'ഈ സാമഗ്രിക്കായി പ്ലേബാക്ക് ചെയ്യാവുന്ന ഉറവിൽ ലഭ്യമല്ല.',
+  'core.media.allDecodeFailed': 'ഇത് ഇവിടെ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
 
   // DRM
   'core.drm.outputProtection': 'നിങ്ങളുടെ ഡിസ്പ്ലേ ഈ സാമഗ്രിയുടെ സുരക്ഷാ ആവശ്യകതകൾ പൂരിപ്പിക്കുന്നില്ല.',
   'core.drm.licenseFailed': 'ഈ സാമഗ്രിയുടെ ലൈസൻസ് ലഭിക്കാൻ കഴിഞ്ഞില്ല.',
-  'core.drm.keySystemUnsupported': 'നിങ്ങളുടെ ബ്രൗസർ ആവശ്യമായ സുരക്ഷാ സിസ്റ്റം പിന്തുണയ്ക്കുന്നില്ല.',
+  'core.drm.keySystemUnsupported': 'ഈ ഉപകരണത്തിന് സംരക്ഷിത ഫയലുകൾ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
 
   // State / dev
   'core.state.queueEmpty': 'ക്യൂവിൽ ഒന്നും ഇല്ല.',
@@ -80,7 +92,7 @@ export const mlTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ഈ വീഡിയോ ഈ ഉപകരണത്തിന് വളരെ ഭാരമുള്ളതാണ്.',
   'core.reason.video_bitrate_unsupported': 'ഈ ഉപകരണത്തിന് വായിക്കാൻ കഴിയുന്നതിലും കൂടുതൽ ഡാറ്റ വീഡിയോയിലുണ്ട്.',
   'core.reason.video_interlaced_unsupported': 'ഈ ഉപകരണത്തിന് ഇന്റർലേസ്ഡ് വീഡിയോ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
-  'core.reason.screen_no_hdr': 'ഈ സിനിമ HDR ആണ്. ഈ സ്ക്രീൻ HDR കാണിക്കില്ല.',
+  'core.reason.screen_no_hdr': 'ഈ സ്ക്രീൻ HDR കാണിക്കില്ല.',
   'core.reason.screen_hdr_format_unsupported': 'ഈ സ്ക്രീനിന് {source} കാണിക്കാൻ കഴിയില്ല.',
   'core.reason.sound_version_unsupported': 'ഈ ഉപകരണത്തിന് ഈ പതിപ്പിലുള്ള {codec} ഓഡിയോ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
   'core.reason.sound_channels_unsupported': 'ഓഡിയോയിൽ {source} ചാനലുകളുണ്ട്. ഈ ഉപകരണം {device} ചാനൽ വരെ പ്ലേ ചെയ്യും.',
@@ -103,9 +115,9 @@ export const mlTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ഈ നിലവാരത്തിന് ഉപകരണം വളരെ തിരക്കിലാണ്.',
   'core.reason.power_saving': 'പവർ സേവിംഗ് ഓണാണ്.',
   'core.reason.low_memory': 'ഉപകരണത്തിൽ മെമ്മറി കുറവാണ്.',
-  'core.reason.decoders_in_use': 'മറ്റൊരു ആപ്പ് വീഡിയോ ഡീകോഡർ ഉപയോഗിക്കുന്നു.',
+  'core.reason.decoders_in_use': 'മറ്റൊരു ആപ്പ് വീഡിയോ പ്ലേ ചെയ്യുന്നു.',
   'core.reason.screen_hdcp_missing': 'കേബിളോ സ്ക്രീനോ സംരക്ഷിത വീഡിയോ അനുവദിക്കുന്നില്ല.',
-  'core.reason.turned_off_by_user': 'ക്രമീകരണങ്ങളിൽ നിങ്ങൾ ഇത് ഓഫ് ചെയ്തു.',
+  'core.reason.turned_off_by_user': 'ക്രമീകരണങ്ങളിൽ ഇത് ഓഫാണ്.',
   'core.reason.output_in_use': 'മറ്റൊരു ആപ്പ് ഓഡിയോ ഔട്ട്പുട്ട് ഉപയോഗിക്കുന്നു.',
   'core.reason.line_too_slow': 'ഈ പതിപ്പിന് നിങ്ങളുടെ കണക്ഷൻ വളരെ മന്ദഗതിയിലാണ്.',
   'core.reason.system_says_smooth': 'നന്നായി പ്ലേ ചെയ്യുന്നു.',
@@ -132,13 +144,13 @@ export const mlTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ഈ ഫയൽ കേടായതാണ്.',
   'core.reason.source_protected': 'ഈ ഫയൽ പകർത്തുന്നതിൽ നിന്ന് സംരക്ഷിച്ചിരിക്കുന്നു.',
   'core.reason.access_denied': 'ഇതിലേക്ക് നിങ്ങൾക്ക് പ്രവേശനമില്ല.',
-  'core.reason.server_error': 'സെർവറിൽ ഒരു പിശക് ഉണ്ടായി.',
+  'core.reason.server_error': 'സെർവറിന് ഒരു പ്രശ്നമുണ്ട്.',
   'core.reason.server_busy': 'സെർവർ മറ്റ് കാഴ്ചക്കാരുമായി തിരക്കിലാണ്.',
   'core.reason.server_cannot_make': 'ഈ സെർവറിന് മറ്റൊരു പതിപ്പ് ഉണ്ടാക്കാൻ കഴിയില്ല.',
-  'core.reason.offer_stale': 'ഫയൽ മാറി. ഞങ്ങൾ വീണ്ടും ചോദിക്കുന്നു.',
+  'core.reason.offer_stale': 'ഫയൽ മാറി.',
   'core.reason.stopped_by_user': 'നിർത്തി.',
-  'core.reason.engine_failed': 'പ്ലെയറിന് ആരംഭിക്കാൻ കഴിഞ്ഞില്ല.',
-  'core.reason.unexplained_error': 'പ്ലെയർ അത് ഉപേക്ഷിച്ചു, ഉപകരണം കാരണം പറഞ്ഞില്ല.',
+  'core.reason.engine_failed': 'പ്ലേയർ ആരംഭിക്കുന്നില്ല.',
+  'core.reason.unexplained_error': 'ഇത് ഇവിടെ പ്ലേ ചെയ്യാൻ കഴിയില്ല.',
   'core.reason.nothing_left': 'ഈ ഉള്ളടക്കത്തിന്റെ ഒരു പതിപ്പും ഇവിടെ പ്ലേ ചെയ്യില്ല: {reason}.',
 };
 

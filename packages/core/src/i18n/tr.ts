@@ -23,13 +23,13 @@
 export const trTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'İnternet bağlantısı yok.',
-  'core.network.timeout': 'Bağlantı zaman aşımına uğradı. Yeniden deniyor…',
+  'core.network.timeout': 'Sunucunun yanıt vermesi çok uzun sürüyor.',
   'core.network.serverError': 'Sunucunun sorunları var. Biraz sonra yeniden deneyin.',
   'core.network.notFound': 'Bu içerik bulunamadı.',
   'core.network.rateLimited': 'Çok fazla istek. Lütfen yavaşlayın.',
 
   // Auth
-  'core.auth.unauthenticated': 'Oturumunuzu yenilemek için yeniden oturum açın.',
+  'core.auth.unauthenticated': 'Tekrar oturum açın.',
   'core.auth.forbidden': 'Hesabınız bu içeriğe erişim izni yoktur.',
   'core.auth.refreshFailed': 'Oturumunuz yenilenemedi. Yeniden oturum açın.',
 
@@ -41,14 +41,26 @@ export const trTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Oynatma sırasında ekran kararabilir.',
 
   // Media
-  'core.media.unsupported': 'Bu biçim tarayıcınız tarafından desteklenmiyor.',
+  'core.media.unsupported': 'Bu cihaz bu biçimi oynatamıyor.',
+
+  'core.player.problem': 'Oynatıcıda bir sorun var.',
+  'core.subtitles.unavailable': 'Altyazılar kullanılamıyor.',
+  'core.cast.stopped': 'Yayın durdu.',
+  'core.cast.unavailable': 'Başka bir cihaza yayın yapılamıyor.',
+  'core.cast.requestFailed': 'Alıcı cihaz bu isteği tamamlayamıyor.',
+  'core.lyrics.unavailable': 'Şarkı sözleri kullanılamıyor.',
+  'core.policy.outputPickUnavailable': 'Bu cihazda ses çıkışı değiştirilemiyor.',
+  'core.media.video': 'Bu cihaz bu videoyu oynatmaz.',
+  'core.media.screen': 'Bu ekran bu videoyu gösteremez.',
+  'core.media.sound': 'Bu cihaz bu sesi oynatmaz.',
+  'core.media.output': 'Ses çıkışınız bu sesi kabul etmiyor.',
   'core.media.decodeFailed': 'Oynatma başarısız oldu — sonraki kullanılabilir kaynağa geçiliyor.',
-  'core.media.allDecodeFailed': 'Bu içerik için oynatılabilir kaynak yok.',
+  'core.media.allDecodeFailed': 'Bu burada oynatılamıyor.',
 
   // DRM
   'core.drm.outputProtection': 'Ekranınız bu içerik için koruma gereksinimlerini karşılamıyor.',
   'core.drm.licenseFailed': 'Bu içerik için lisans alınamadı.',
-  'core.drm.keySystemUnsupported': 'Tarayıcınız gerekli koruma sistemini desteklemiyor.',
+  'core.drm.keySystemUnsupported': 'Bu cihaz korumalı dosyaları oynatamıyor.',
 
   // State / dev
   'core.state.queueEmpty': 'Kuyrukta hiçbir şey yok.',
@@ -81,7 +93,7 @@ export const trTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video bu cihaz için çok ağır.',
   'core.reason.video_bitrate_unsupported': 'Video, bu cihazın okuyabileceğinden fazla veri içeriyor.',
   'core.reason.video_interlaced_unsupported': 'Bu cihaz interlaced video oynatmaz.',
-  'core.reason.screen_no_hdr': 'Bu film HDR. Bu ekran HDR göstermez.',
+  'core.reason.screen_no_hdr': 'Bu ekran HDR göstermez.',
   'core.reason.screen_hdr_format_unsupported': 'Bu ekran {source} göstermez.',
   'core.reason.sound_version_unsupported': 'Bu cihaz bu {codec} ses sürümünü oynatmaz.',
   'core.reason.sound_channels_unsupported': 'Sesin {source} kanalı var. Bu cihaz en fazla {device} oynatır.',
@@ -108,9 +120,9 @@ export const trTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Cihaz bu kalite için çok meşgul.',
   'core.reason.power_saving': 'Güç tasarrufu açık.',
   'core.reason.low_memory': 'Cihazın belleği az.',
-  'core.reason.decoders_in_use': 'Başka bir uygulama video kod çözücüyü kullanıyor.',
+  'core.reason.decoders_in_use': 'Başka bir uygulama video oynatıyor.',
   'core.reason.screen_hdcp_missing': 'Kablo veya ekran korumalı videoya izin vermiyor.',
-  'core.reason.turned_off_by_user': 'Bunu ayarlarda kapattınız.',
+  'core.reason.turned_off_by_user': 'Bu seçenek ayarlarda kapalı.',
   'core.reason.output_in_use': 'Başka bir uygulama ses çıkışını kullanıyor.',
   'core.reason.line_too_slow': 'Bağlantınız bu sürüm için çok yavaş.',
 
@@ -143,13 +155,13 @@ export const trTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Bu dosya bozuk.',
   'core.reason.source_protected': 'Bu dosya kopyalamaya karşı korumalı.',
   'core.reason.access_denied': 'Buna erişiminiz yok.',
-  'core.reason.server_error': 'Sunucuda bir hata oluştu.',
+  'core.reason.server_error': 'Sunucuda bir sorun var.',
   'core.reason.server_busy': 'Sunucu başka izleyicilerle meşgul.',
   'core.reason.server_cannot_make': 'Bu sunucu başka bir sürüm oluşturamıyor.',
-  'core.reason.offer_stale': 'Dosya değişti. Yeniden soruyoruz.',
+  'core.reason.offer_stale': 'Dosya değişti.',
   'core.reason.stopped_by_user': 'Durduruldu.',
-  'core.reason.engine_failed': 'Oynatıcı başlatılamadı.',
-  'core.reason.unexplained_error': 'Oynatıcı vazgeçti ve cihaz nedenini söylemedi.',
+  'core.reason.engine_failed': 'Oynatıcı başlatılamıyor.',
+  'core.reason.unexplained_error': 'Bu burada oynatılamıyor.',
   'core.reason.nothing_left': 'Bunun hiçbir sürümü burada oynatılmıyor: {reason}.',
 };
 

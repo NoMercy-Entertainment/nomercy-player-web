@@ -23,13 +23,13 @@
 export const siTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'අන්තර්ජාල සම්බන්ධතා නැත.',
-  'core.network.timeout': 'සම්බන්ධතා කාලය ඉකුත්. නැවත උත්සාහ කරමින්…',
+  'core.network.timeout': 'සේවාදායකය ප්‍රතිචාර දැක්වීමට වැඩි කාලයක් ගනී.',
   'core.network.serverError': 'සර්වරයට ගැටළු ඇත. මොහොතකින් නැවත උත්සාහ කරන්න.',
   'core.network.notFound': 'එම සামගිය සොයාගත නොහැක.',
   'core.network.rateLimited': 'ඉතා ගණනක් ඉල්ලීම්. කරුණාකර මන්දගාමී කරන්න.',
 
   // Auth
-  'core.auth.unauthenticated': 'ඔබේ සැසිය නැවුම් කිරීමට නැවත පිවිසෙන්න.',
+  'core.auth.unauthenticated': 'නැවත පුරනය වන්න.',
   'core.auth.forbidden': 'ඔබේ ගිණුමට මෙම සामගිය වෙත ප්‍රවේශ අයිතියක් නැත.',
   'core.auth.refreshFailed': 'ඔබේ සැසිය නැවුම් කිරීමට නොහැකි විය. නැවත පිවිසෙන්න.',
 
@@ -41,14 +41,26 @@ export const siTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ධාවනය අතරතුර තිරය අඳුරු වීමට ඉඩ දිය හැකිය.',
 
   // Media
-  'core.media.unsupported': 'ඔබේ බ්‍රවුසරය විසින් මෙම ආකෘතිය සහාය දක්වා නොමැත.',
+  'core.media.unsupported': 'මෙම උපාංගයට මෙම ආකෘතිය ධාවනය කළ නොහැක.',
+
+  'core.player.problem': 'ධාවකයේ ගැටලුවක් ඇත.',
+  'core.subtitles.unavailable': 'උපසිරැසි ලබා ගත නොහැක.',
+  'core.cast.stopped': 'විකාශය නතර වී ඇත.',
+  'core.cast.unavailable': 'වෙනත් උපාංගයකට විකාශය කළ නොහැක.',
+  'core.cast.requestFailed': 'ලබාගන්නා උපාංගයට මෙම ඉල්ලීම සම්පූර්ණ කළ නොහැක.',
+  'core.lyrics.unavailable': 'ගීත පද ලබා ගත නොහැක.',
+  'core.policy.outputPickUnavailable': 'මෙම උපාංගයේ ශබ්ද ප්‍රතිදානය වෙනස් කළ නොහැක.',
+  'core.media.video': 'මෙම උපාංගය මෙම වීඩියෝව වාදනය නොකරයි.',
+  'core.media.screen': 'මෙම තිරයට මෙම වීඩියෝව පෙන්විය නොහැක.',
+  'core.media.sound': 'මෙම උපාංගය මෙම ශබ්දය වාදනය නොකරයි.',
+  'core.media.output': 'ඔබේ ශබ්ද ප්‍රතිදානය මෙම ශබ්දය පිළිගන්නේ නැත.',
   'core.media.decodeFailed': 'ධාවනය අසාර්ථක - ඉදිරියෙන් ඇති ප්‍රවේශ්‍ය මූලාධාරයට මාරු කිරීම.',
-  'core.media.allDecodeFailed': 'මෙම සामගිය සඳහා කිසිදු ධාවනයක් සඳහා හැකිවෙතින් මූලාධාරය නොමැත.',
+  'core.media.allDecodeFailed': 'මෙය මෙහි ධාවනය කළ නොහැක.',
 
   // DRM
   'core.drm.outputProtection': 'ඔබේ ප්‍රදර්ශනය මෙම සामගිය සඳහා ආරක්ෂණ අවශ්‍යතා සපුරාලන්නේ නැත.',
   'core.drm.licenseFailed': 'මෙම සामගිය සඳහා බලපත්‍රය ලබාගත නොහැකි විය.',
-  'core.drm.keySystemUnsupported': 'ඔබේ බ්‍රවුසරය අවශ්‍ය ආරක්ෂණ ක්‍රමය සහාය දක්වා නොමැත.',
+  'core.drm.keySystemUnsupported': 'මෙම උපාංගයට ආරක්ෂිත ගොනු ධාවනය කළ නොහැක.',
 
   // State / dev
   'core.state.queueEmpty': 'පෙළට කිසිවක් නොමැත.',
@@ -81,7 +93,7 @@ export const siTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'වීඩියෝව මෙම උපාංගයට බරට වැඩිය.',
   'core.reason.video_bitrate_unsupported': 'වීඩියෝවේ මෙම උපාංගයට කියවිය හැකියට වඩා දත්ත ඇත.',
   'core.reason.video_interlaced_unsupported': 'මෙම උපාංගය අන්තර්-පේළි වීඩියෝ වාදනය නොකරයි.',
-  'core.reason.screen_no_hdr': 'මෙම චිත්‍රපටය HDR හි ඇත. මෙම තිරය HDR පෙන්වන්නේ නැත.',
+  'core.reason.screen_no_hdr': 'මෙම තිරය HDR පෙන්වන්නේ නැත.',
   'core.reason.screen_hdr_format_unsupported': 'මෙම තිරය {source} පෙන්වන්නේ නැත.',
   'core.reason.sound_version_unsupported': 'මෙම උපාංගය මෙම {codec} ශබ්ද අනුවාදය වාදනය නොකරයි.',
   'core.reason.sound_channels_unsupported': 'ශබ්දයේ {source} නාලිකා ඇත. මෙම උපාංගය {device} දක්වා වාදනය කරයි.',
@@ -108,9 +120,9 @@ export const siTranslations: Record<string, string> = {
   'core.reason.device_busy': 'මෙම ගුණාත්මකභාවයට උපාංගය වැඩියෙන් කාර්යබහුලය.',
   'core.reason.power_saving': 'බල ඉතිරිකිරීම ක්‍රියාත්මකය.',
   'core.reason.low_memory': 'උපාංගයේ මතකය අඩුය.',
-  'core.reason.decoders_in_use': 'වෙනත් යෙදුමක් වීඩියෝ ඩිකෝඩරය භාවිත කරයි.',
+  'core.reason.decoders_in_use': 'වෙනත් යෙදුමක් වීඩියෝ වාදනය කරයි.',
   'core.reason.screen_hdcp_missing': 'කේබලය හෝ තිරය ආරක්ෂිත වීඩියෝවට ඉඩ නොදේ.',
-  'core.reason.turned_off_by_user': 'ඔබ මෙය සැකසුම්වල අක්‍රිය කළේය.',
+  'core.reason.turned_off_by_user': 'මෙය සැකසීම් තුළ අක්‍රියයි.',
   'core.reason.output_in_use': 'වෙනත් යෙදුමක් ශබ්ද ප්‍රතිදානය භාවිත කරයි.',
   'core.reason.line_too_slow': 'ඔබේ සම්බන්ධතාව මෙම අනුවාදයට වැඩිය මන්දගාමීය.',
 
@@ -143,13 +155,13 @@ export const siTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'මෙම ගොනුව හානියට පත්ව ඇත.',
   'core.reason.source_protected': 'මෙම ගොනුව පිටපත් කිරීමෙන් ආරක්ෂා කර ඇත.',
   'core.reason.access_denied': 'මෙයට ඔබට ප්‍රවේශය නැත.',
-  'core.reason.server_error': 'සර්වරයේ දෝෂයක් ඇතිවිය.',
+  'core.reason.server_error': 'සේවාදායකයේ ගැටලුවක් ඇත.',
   'core.reason.server_busy': 'සර්වරය වෙනත් නරඹන්නන් සමඟ කාර්යබහුලය.',
   'core.reason.server_cannot_make': 'මෙම සර්වරයට වෙනත් අනුවාදයක් සෑදිය නොහැක.',
-  'core.reason.offer_stale': 'ගොනුව වෙනස් විය. අපි නැවත ඉල්ලමු.',
+  'core.reason.offer_stale': 'ගොනුව වෙනස් විය.',
   'core.reason.stopped_by_user': 'නතර කරන ලදී.',
-  'core.reason.engine_failed': 'වාදකයට ආරම්භ කළ නොහැකි විය.',
-  'core.reason.unexplained_error': 'ධාවකය එය අත්හැරිය අතර උපාංගය ඇයි කියා කීවේ නැත.',
+  'core.reason.engine_failed': 'ධාවකය ආරම්භ කළ නොහැක.',
+  'core.reason.unexplained_error': 'මෙය මෙහි ධාවනය කළ නොහැක.',
   'core.reason.nothing_left': 'මෙහි මෙයින් කිසිම අනුවාදයක් වාදනය නොවේ: {reason}.',
 };
 

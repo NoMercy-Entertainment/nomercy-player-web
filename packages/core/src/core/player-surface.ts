@@ -16,6 +16,7 @@ import type {
   DeviceCapabilities,
   ICueParser,
   IPlatform,
+  IPlayer,
   IPreloadStrategy,
   IStreamFactory,
   ITransitionStrategy,
@@ -61,6 +62,7 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
 
   audioContext: () => AudioContext | undefined;
   experimental: PlayerExperimental;
+  errorText: IPlayer['errorText'];
 
   t: {
     (key: string, vars?: Record<string, string>): string;

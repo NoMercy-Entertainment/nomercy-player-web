@@ -23,13 +23,13 @@
 export const kkTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Интернет байланысы жоқ.',
-  'core.network.timeout': 'Байланыс уақыты өтінді. Қайта талпыныс…',
+  'core.network.timeout': 'Сервердің жауабы тым кешігіп жатыр.',
   'core.network.serverError': 'Сервер ақаулары бар. Бір сәтте қайта талпыныңыз.',
   'core.network.notFound': 'Бұл мазмұнды табу мүмкін болмады.',
   'core.network.rateLimited': 'Тым көп сұраулар. Түсінік болыңыз.',
 
   // Auth
-  'core.auth.unauthenticated': 'Сеансты жаңарту үшін қайта келіңіз.',
+  'core.auth.unauthenticated': 'Қайта кіріңіз.',
   'core.auth.forbidden': 'Сіздің есептік жазбасы осы мазмұнға қатынауға құқылы емес.',
   'core.auth.refreshFailed': 'Сеансты жаңарту мүмкін болмады. Қайта келіңіз.',
 
@@ -41,14 +41,26 @@ export const kkTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ойнату кезінде экран сөнуі мүмкін.',
 
   // Media
-  'core.media.unsupported': 'Бұл пішім сіздің браузеріңіз ішін қолдау таба алмайды.',
+  'core.media.unsupported': 'Бұл құрылғы осы пішімді ойната алмайды.',
+
+  'core.player.problem': 'Ойнатқышта мәселе бар.',
+  'core.subtitles.unavailable': 'Субтитрлер қолжетімсіз.',
+  'core.cast.stopped': 'Трансляция тоқтады.',
+  'core.cast.unavailable': 'Басқа құрылғыға жіберу қолжетімсіз.',
+  'core.cast.requestFailed': 'Қабылдаушы құрылғы бұл сұрауды орындай алмайды.',
+  'core.lyrics.unavailable': 'Ән мәтіні қолжетімсіз.',
+  'core.policy.outputPickUnavailable': 'Бұл құрылғыда дыбыс шығысын өзгерту мүмкін емес.',
+  'core.media.video': 'Бұл құрылғы бұл бейнені ойната алмайды.',
+  'core.media.screen': 'Бұл экран бұл бейнені көрсете алмайды.',
+  'core.media.sound': 'Бұл құрылғы бұл дыбысты ойната алмайды.',
+  'core.media.output': 'Сіздің дыбыс шығысыңыз бұл дыбысты қабылдамайды.',
   'core.media.decodeFailed': 'Ойнату сәтсіз болды — келесі қолжетімді көзге ауысу.',
-  'core.media.allDecodeFailed': 'Бұл мазмұнға ойнатуға болатын өзге де дереккөз жоқ.',
+  'core.media.allDecodeFailed': 'Мұны мұнда ойнату мүмкін емес.',
 
   // DRM
   'core.drm.outputProtection': 'Сіздің дисплейіңіз осы мазмұнның қорғау талаптарын қанағаттандырмайды.',
   'core.drm.licenseFailed': 'Осы мазмұн үшін лицензия алу мүмкін болмады.',
-  'core.drm.keySystemUnsupported': 'Сіздің браузеріңіз қажет қорғау жүйесін қолдамайды.',
+  'core.drm.keySystemUnsupported': 'Бұл құрылғы қорғалған файлдарды ойната алмайды.',
 
   // State / dev
   'core.state.queueEmpty': 'Ұстағыда ештеңе жоқ.',
@@ -80,7 +92,7 @@ export const kkTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Бейне бұл құрылғы үшін тым ауыр.',
   'core.reason.video_bitrate_unsupported': 'Бейнеде бұл құрылғы оқи алатыннан көп дерек бар.',
   'core.reason.video_interlaced_unsupported': 'Бұл құрылғы интерлейсті бейнені ойната алмайды.',
-  'core.reason.screen_no_hdr': 'Бұл фильм HDR форматында. Бұл экран HDR көрсете алмайды.',
+  'core.reason.screen_no_hdr': 'Бұл экран HDR көрсете алмайды.',
   'core.reason.screen_hdr_format_unsupported': 'Бұл экран {source} көрсете алмайды.',
   'core.reason.sound_version_unsupported': 'Бұл құрылғы {codec} дыбысының бұл нұсқасын ойната алмайды.',
   'core.reason.sound_channels_unsupported': 'Дыбыста {source} арна бар. Бұл құрылғы {device} арнаға дейін ойнатады.',
@@ -103,9 +115,9 @@ export const kkTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Құрылғы бұл сапа үшін тым жүктеулі.',
   'core.reason.power_saving': 'Қуатты үнемдеу қосулы.',
   'core.reason.low_memory': 'Құрылғыда жад аз.',
-  'core.reason.decoders_in_use': 'Басқа қолданба бейне декодерін пайдаланып жатыр.',
+  'core.reason.decoders_in_use': 'Басқа қолданба бейне ойнатып жатыр.',
   'core.reason.screen_hdcp_missing': 'Кабель немесе экран қорғалған бейнеге рұқсат бермейді.',
-  'core.reason.turned_off_by_user': 'Сіз мұны параметрлерде өшірдіңіз.',
+  'core.reason.turned_off_by_user': 'Бұл параметрлерде өшірулі.',
   'core.reason.output_in_use': 'Басқа қолданба дыбыс шығысын пайдаланып жатыр.',
   'core.reason.line_too_slow': 'Сіздің байланысыңыз бұл нұсқа үшін тым баяу.',
   'core.reason.system_says_smooth': 'Жақсы ойнатады.',
@@ -132,13 +144,13 @@ export const kkTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Бұл файл зақымданған.',
   'core.reason.source_protected': 'Бұл файл көшіруден қорғалған.',
   'core.reason.access_denied': 'Сізде бұған қатынау жоқ.',
-  'core.reason.server_error': 'Серверде қате болды.',
+  'core.reason.server_error': 'Серверде мәселе бар.',
   'core.reason.server_busy': 'Сервер басқа көрермендермен бос емес.',
   'core.reason.server_cannot_make': 'Бұл сервер басқа нұсқа жасай алмайды.',
-  'core.reason.offer_stale': 'Файл өзгерді. Қайта сұраймыз.',
+  'core.reason.offer_stale': 'Файл өзгерді.',
   'core.reason.stopped_by_user': 'Тоқтатылды.',
-  'core.reason.engine_failed': 'Ойнатқыш іске қосыла алмады.',
-  'core.reason.unexplained_error': 'Ойнатқыш одан бас тартты, ал құрылғы себебін айтпады.',
+  'core.reason.engine_failed': 'Ойнатқыш іске қосылмайды.',
+  'core.reason.unexplained_error': 'Мұны мұнда ойнату мүмкін емес.',
   'core.reason.nothing_left': 'Бұл мазмұнның ешбір нұсқасы осында ойнамайды: {reason}.',
 };
 

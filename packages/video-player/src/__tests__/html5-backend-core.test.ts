@@ -1992,6 +1992,11 @@ describe('HLS error recovery', () => {
 
     expect(evt.details).toBe('media/codec-not-supported');
     expect(evt.message).toContain('H.264');
+
+    expect(evt).toMatchObject({
+      reason: 'container_codec_pair_unsupported',
+      message: 'bufferIncompatibleCodecsError (H.264 + AAC)',
+    });
   });
 
   it('schedules retry for fatal NETWORK_ERROR and emits stream:recovering', async () => {

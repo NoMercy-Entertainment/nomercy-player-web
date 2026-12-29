@@ -23,13 +23,13 @@
 export const etTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Internetiühendus puudub.',
-  'core.network.timeout': 'Ühenduse aeg saigi täis. Proovitakse uuesti…',
+  'core.network.timeout': 'Serveri vastus võtab liiga kaua aega.',
   'core.network.serverError': 'Serveril on probleemid. Proovige hetke pärast uuesti.',
   'core.network.notFound': 'Seda sisu ei leitud.',
   'core.network.rateLimited': 'Liiga palju taotlusi. Palun vähendage kiirust.',
 
   // Auth
-  'core.auth.unauthenticated': 'Logige sisse uuesti, et oma seanss värskendada.',
+  'core.auth.unauthenticated': 'Logi uuesti sisse.',
   'core.auth.forbidden': 'Teie kontol pole juurdepääsu sellele sisule.',
   'core.auth.refreshFailed': 'Teie seanssi ei saanud värskendada. Logige uuesti sisse.',
 
@@ -41,14 +41,26 @@ export const etTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ekraan võib esitamise ajal tuhmuda.',
 
   // Media
-  'core.media.unsupported': 'Seda vormingut teie brauser ei toeta.',
+  'core.media.unsupported': 'See seade ei esita seda vormingut.',
+
+  'core.player.problem': 'Pleieril on probleem.',
+  'core.subtitles.unavailable': 'Subtiitrid pole saadaval.',
+  'core.cast.stopped': 'Edastamine on peatunud.',
+  'core.cast.unavailable': 'Edastamine teise seadmesse pole saadaval.',
+  'core.cast.requestFailed': 'Vastuvõttev seade ei saa seda päringut täita.',
+  'core.lyrics.unavailable': 'Laulusõnad pole saadaval.',
+  'core.policy.outputPickUnavailable': 'Selles seadmes ei saa heliväljundit muuta.',
+  'core.media.video': 'See seade ei esita seda videot.',
+  'core.media.screen': 'See ekraan ei saa seda videot näidata.',
+  'core.media.sound': 'See seade ei esita seda heli.',
+  'core.media.output': 'Teie heliväljund ei võta seda heli vastu.',
   'core.media.decodeFailed': 'Esitamine ebaõnnestus — lülitus järgmisele saadaolevale allikale.',
-  'core.media.allDecodeFailed': 'Selle sisu jaoks pole saadaolevat esitavat allikat.',
+  'core.media.allDecodeFailed': 'Seda ei saa siin esitada.',
 
   // DRM
   'core.drm.outputProtection': 'Teie kuvar ei vasta selle sisu kaitsevajadusele.',
   'core.drm.licenseFailed': 'Selle sisu litsentsi ei õnnestunud saada.',
-  'core.drm.keySystemUnsupported': 'Teie brauser ei toeta nõutavat kaitseüsteemi.',
+  'core.drm.keySystemUnsupported': 'See seade ei esita kaitstud faile.',
 
   // State / dev
   'core.state.queueEmpty': 'Järjekorras pole midagi.',
@@ -81,7 +93,7 @@ export const etTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video on sellele seadmele liiga koormav.',
   'core.reason.video_bitrate_unsupported': 'Videos on rohkem andmeid, kui see seade suudab lugeda.',
   'core.reason.video_interlaced_unsupported': 'See seade ei esita läbiva skanneeringuga videot.',
-  'core.reason.screen_no_hdr': 'See film on HDR-is. See ekraan ei näita HDR-i.',
+  'core.reason.screen_no_hdr': 'See ekraan ei näita HDR-i.',
   'core.reason.screen_hdr_format_unsupported': 'See ekraan ei näita {source}.',
   'core.reason.sound_version_unsupported': 'See seade ei esita seda {codec}-heli versiooni.',
   'core.reason.sound_channels_unsupported': 'Helil on {source} kanalit. See seade esitab kuni {device}.',
@@ -108,9 +120,9 @@ export const etTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Seade on selle kvaliteedi jaoks liiga hõivatud.',
   'core.reason.power_saving': 'Energiasäästurežiim on sees.',
   'core.reason.low_memory': 'Seadmel on vähe mälu.',
-  'core.reason.decoders_in_use': 'Video dekoodrit kasutab mõni teine rakendus.',
+  'core.reason.decoders_in_use': 'Teine rakendus esitab videot.',
   'core.reason.screen_hdcp_missing': 'Kaabel või ekraan ei luba kaitstud videot.',
-  'core.reason.turned_off_by_user': 'Lülitasite selle seadetes välja.',
+  'core.reason.turned_off_by_user': 'See on seadetes välja lülitatud.',
   'core.reason.output_in_use': 'Heliväljundit kasutab mõni teine rakendus.',
   'core.reason.line_too_slow': 'Teie ühendus on selle versiooni jaoks liiga aeglane.',
 
@@ -143,13 +155,13 @@ export const etTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'See fail on vigane.',
   'core.reason.source_protected': 'See fail on kopeerimise eest kaitstud.',
   'core.reason.access_denied': 'Teil ei ole sellele juurdepääsu.',
-  'core.reason.server_error': 'Serveris tekkis viga.',
+  'core.reason.server_error': 'Serveril on probleem.',
   'core.reason.server_busy': 'Server on hõivatud teiste vaatajatega.',
   'core.reason.server_cannot_make': 'See server ei saa teha veel ühte versiooni.',
-  'core.reason.offer_stale': 'Fail on muutunud. Küsime uuesti.',
+  'core.reason.offer_stale': 'Fail on muutunud.',
   'core.reason.stopped_by_user': 'Peatatud.',
-  'core.reason.engine_failed': 'Esitajat ei õnnestunud käivitada.',
-  'core.reason.unexplained_error': 'Pleier loobus sellest ja seade ei öelnud, miks.',
+  'core.reason.engine_failed': 'Pleier ei käivitu.',
+  'core.reason.unexplained_error': 'Seda ei saa siin esitada.',
   'core.reason.nothing_left': 'Siin ei esitata ühtegi selle versiooni: {reason}.',
 };
 

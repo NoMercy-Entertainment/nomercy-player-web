@@ -23,13 +23,13 @@
 export const heTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'אין חיבור אינטרנט.',
-  'core.network.timeout': 'תוקף הזמן של החיבור. ניסיון חוזר…',
+  'core.network.timeout': 'לשרת לוקח יותר מדי זמן להגיב.',
   'core.network.serverError': 'לשרת יש בעיות. נסה שוב בעוד רגע.',
   'core.network.notFound': 'לא ניתן היה למצוא את התוכן הזה.',
   'core.network.rateLimited': 'יותר מדי בקשות. אנא להאט.',
 
   // Auth
-  'core.auth.unauthenticated': 'התחבר שוב כדי לרענן את ההפעלה שלך.',
+  'core.auth.unauthenticated': 'יש להיכנס שוב לחשבון.',
   'core.auth.forbidden': 'לחשבונך אין גישה לתוכן זה.',
   'core.auth.refreshFailed': 'לא הצלחתי לרענן את ההפעלה שלך. התחבר שוב.',
 
@@ -41,14 +41,26 @@ export const heTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'המסך עלול להתעמעם במהלך ההצגה.',
 
   // Media
-  'core.media.unsupported': 'הדפדפן שלך אינו תומך בפורמט זה.',
+  'core.media.unsupported': 'המכשיר הזה לא יכול לנגן את הפורמט הזה.',
+
+  'core.player.problem': 'יש בעיה בנגן.',
+  'core.subtitles.unavailable': 'הכתוביות אינן זמינות.',
+  'core.cast.stopped': 'השידור הופסק.',
+  'core.cast.unavailable': 'השידור למכשיר אחר אינו זמין.',
+  'core.cast.requestFailed': 'המכשיר המקבל לא יכול להשלים את הבקשה.',
+  'core.lyrics.unavailable': 'מילות השיר אינן זמינות.',
+  'core.policy.outputPickUnavailable': 'אי אפשר לשנות את יציאת השמע במכשיר הזה.',
+  'core.media.video': 'המכשיר הזה לא מנגן את הווידאו הזה.',
+  'core.media.screen': 'המסך הזה לא יכול להציג את הווידאו הזה.',
+  'core.media.sound': 'המכשיר הזה לא מנגן את הקול הזה.',
+  'core.media.output': 'יציאת הקול שלך לא מקבלת את הקול הזה.',
   'core.media.decodeFailed': 'הצגה נכשלה — עברת למקור הבא הזמין.',
-  'core.media.allDecodeFailed': 'אין מקור להצגה זמין לתוכן זה.',
+  'core.media.allDecodeFailed': 'אי אפשר לנגן את זה כאן.',
 
   // DRM
   'core.drm.outputProtection': 'התצוגה שלך אינה עומדת בדרישות הגנה לתוכן זה.',
   'core.drm.licenseFailed': 'לא הצלחנו לקבל רישיון לתוכן זה.',
-  'core.drm.keySystemUnsupported': 'הדפדפן שלך אינו תומך במערכת ההגנה הנדרשת.',
+  'core.drm.keySystemUnsupported': 'המכשיר הזה לא יכול לנגן קבצים מוגנים.',
 
   // State / dev
   'core.state.queueEmpty': 'אין שום דבר בתור.',
@@ -81,7 +93,7 @@ export const heTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'הווידאו כבד מדי למכשיר הזה.',
   'core.reason.video_bitrate_unsupported': 'הווידאו מכיל יותר נתונים ממה שהמכשיר הזה יכול לקרוא.',
   'core.reason.video_interlaced_unsupported': 'המכשיר הזה לא מנגן וידאו משולב (interlaced).',
-  'core.reason.screen_no_hdr': 'הסרט הזה הוא ב-HDR. המסך הזה לא מציג HDR.',
+  'core.reason.screen_no_hdr': 'המסך הזה לא מציג HDR.',
   'core.reason.screen_hdr_format_unsupported': 'המסך הזה לא מציג {source}.',
   'core.reason.sound_version_unsupported': 'המכשיר הזה לא מנגן את הגרסה הזו של קול {codec}.',
   'core.reason.sound_channels_unsupported': 'לקול יש {source} ערוצים. המכשיר הזה מנגן עד {device}.',
@@ -108,9 +120,9 @@ export const heTranslations: Record<string, string> = {
   'core.reason.device_busy': 'המכשיר עסוק מדי לאיכות הזו.',
   'core.reason.power_saving': 'מצב חיסכון בחשמל פועל.',
   'core.reason.low_memory': 'למכשיר יש מעט זיכרון.',
-  'core.reason.decoders_in_use': 'אפליקציה אחרת משתמשת במפענח הווידאו.',
+  'core.reason.decoders_in_use': 'אפליקציה אחרת מנגנת וידאו.',
   'core.reason.screen_hdcp_missing': 'הכבל או המסך לא מאפשרים וידאו מוגן.',
-  'core.reason.turned_off_by_user': 'כיבית את זה בהגדרות.',
+  'core.reason.turned_off_by_user': 'אפשרות זו כבויה בהגדרות.',
   'core.reason.output_in_use': 'אפליקציה אחרת משתמשת ביציאת הקול.',
   'core.reason.line_too_slow': 'החיבור שלך איטי מדי לגרסה הזו.',
 
@@ -143,13 +155,13 @@ export const heTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'הקובץ הזה פגום.',
   'core.reason.source_protected': 'הקובץ הזה מוגן מפני העתקה.',
   'core.reason.access_denied': 'אין לך גישה לזה.',
-  'core.reason.server_error': 'השרת נתקל בתקלה.',
+  'core.reason.server_error': 'יש בעיה בשרת.',
   'core.reason.server_busy': 'השרת עסוק עם צופים אחרים.',
   'core.reason.server_cannot_make': 'השרת הזה לא יכול ליצור גרסה נוספת.',
-  'core.reason.offer_stale': 'הקובץ השתנה. אנחנו שואלים שוב.',
+  'core.reason.offer_stale': 'הקובץ השתנה.',
   'core.reason.stopped_by_user': 'נעצר.',
-  'core.reason.engine_failed': 'הנגן לא הצליח להתחיל.',
-  'core.reason.unexplained_error': 'הנגן ויתר על זה, והמכשיר לא אמר למה.',
+  'core.reason.engine_failed': 'אי אפשר להפעיל את הנגן.',
+  'core.reason.unexplained_error': 'אי אפשר לנגן את זה כאן.',
   'core.reason.nothing_left': 'אף גרסה של זה לא מתנגנת כאן: {reason}.',
 };
 

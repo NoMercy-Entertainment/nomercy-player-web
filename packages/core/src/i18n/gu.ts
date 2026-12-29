@@ -23,13 +23,13 @@
 export const guTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ઇન્ટરનેટ જોડાણ નથી.',
-  'core.network.timeout': 'કનેક્શન સમયસીમા. ફરીથી પ્રયાસ કરી રહ્યા…',
+  'core.network.timeout': 'સર્વર જવાબ આપવામાં ઘણો સમય લે છે.',
   'core.network.serverError': 'સર્વર પાસે મુશ્કેલીઓ છે. એક ક્ષણમાં ફરીથી પ્રયાસ કરો.',
   'core.network.notFound': 'તે સામગ્રી શોધી શકાઈ નહીં.',
   'core.network.rateLimited': 'ઘણી બધી વિનંતીઓ. કૃપया ધીમું કરો.',
 
   // Auth
-  'core.auth.unauthenticated': 'તમારા સેશનને તાજું કરવા માટે ફરીથી સાઇન ઇન કરો.',
+  'core.auth.unauthenticated': 'ફરી સાઇન ઇન કરો.',
   'core.auth.forbidden': 'તમારા ખાતાને આ સામગ્રીતક પ્રવેશ નથી.',
   'core.auth.refreshFailed': 'તમારા સેશનને તાજું કરી શકાયું નથી. ફરીથી સાઇન ઇન કરો.',
 
@@ -41,14 +41,26 @@ export const guTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'પ્લેબેક દરમિયાન સ્ક્રીન ડુંગર થઈ શકે છે.',
 
   // Media
-  'core.media.unsupported': 'આ ફોર્મેટ તમારા બ્રાઉઝર દ્વારા સમર્થિત નથી.',
+  'core.media.unsupported': 'આ ઉપકરણ આ ફોર્મેટ ચલાવી શકતું નથી.',
+
+  'core.player.problem': 'પ્લેયરમાં સમસ્યા છે.',
+  'core.subtitles.unavailable': 'સબટાઇટલ ઉપલબ્ધ નથી.',
+  'core.cast.stopped': 'કાસ્ટ બંધ થઈ ગયું છે.',
+  'core.cast.unavailable': 'કાસ્ટ કરી શકાતું નથી.',
+  'core.cast.requestFailed': 'કાસ્ટ ઉપકરણ આ વિનંતી પૂરી કરી શકતું નથી.',
+  'core.lyrics.unavailable': 'ગીતના શબ્દો ઉપલબ્ધ નથી.',
+  'core.policy.outputPickUnavailable': 'આ ઉપકરણ પર સાઉન્ડ આઉટપુટ બદલી શકાતું નથી.',
+  'core.media.video': 'આ ઉપકરણ આ વિડિયો ચલાવતું નથી.',
+  'core.media.screen': 'આ સ્ક્રીન આ વિડિયો બતાવી શકતી નથી.',
+  'core.media.sound': 'આ ઉપકરણ આ સાઉન્ડ ચલાવતું નથી.',
+  'core.media.output': 'તમારું સાઉન્ડ આઉટપુટ આ સાઉન્ડ સ્વીકારતું નથી.',
   'core.media.decodeFailed': 'ચાલુ નિષ્ફળ — આગળના ઉપલબ્ધ સ્રોતમાં સ્વિચ કરી રહ્યા છીએ.',
-  'core.media.allDecodeFailed': 'આ સામગ્રી માટે કોઈ ચાલું સ્રોત ઉપલબ્ધ નથી.',
+  'core.media.allDecodeFailed': 'આ અહીં ચલાવી શકાતું નથી.',
 
   // DRM
   'core.drm.outputProtection': 'તમારો ડિસ્પ્લે આ સામગ્રી માટે સુરક્ષા આવશ્યકતાઓ પૂર્ણ કરતો નથી.',
   'core.drm.licenseFailed': 'આ સામગ્રી માટે લાઇસેન્સ મેળવી શકાયું નથી.',
-  'core.drm.keySystemUnsupported': 'તમારો બ્રાઉઝર જરૂરી સુરક્ષા તંત્રને સમર્થન આપતો નથી.',
+  'core.drm.keySystemUnsupported': 'આ ઉપકરણ સુરક્ષિત ફાઇલો ચલાવી શકતું નથી.',
 
   // State / dev
   'core.state.queueEmpty': 'કતારમાં કશું નથી.',
@@ -81,7 +93,7 @@ export const guTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'વિડિયો આ ઉપકરણ માટે ઘણો ભારે છે.',
   'core.reason.video_bitrate_unsupported': 'વિડિયોમાં આ ઉપકરણ વાંચી શકે તેના કરતાં વધુ ડેટા છે.',
   'core.reason.video_interlaced_unsupported': 'આ ઉપકરણ ઇન્ટરલેસ્ડ વિડિયો ચલાવતું નથી.',
-  'core.reason.screen_no_hdr': 'આ ફિલ્મ HDRમાં છે. આ સ્ક્રીન HDR બતાવતી નથી.',
+  'core.reason.screen_no_hdr': 'આ સ્ક્રીન HDR બતાવતી નથી.',
   'core.reason.screen_hdr_format_unsupported': 'આ સ્ક્રીન {source} બતાવતી નથી.',
   'core.reason.sound_version_unsupported': 'આ ઉપકરણ {codec} સાઉન્ડનું આ વર્ઝન ચલાવતું નથી.',
   'core.reason.sound_channels_unsupported': 'સાઉન્ડમાં {source} ચેનલ છે. આ ઉપકરણ {device} સુધી ચલાવે છે.',
@@ -108,9 +120,9 @@ export const guTranslations: Record<string, string> = {
   'core.reason.device_busy': 'આ ગુણવત્તા માટે ઉપકરણ ઘણું વ્યસ્ત છે.',
   'core.reason.power_saving': 'પાવર સેવિંગ ચાલુ છે.',
   'core.reason.low_memory': 'ઉપકરણમાં મેમરી ઓછી છે.',
-  'core.reason.decoders_in_use': 'બીજી એપ વિડિયો ડીકોડરનો ઉપયોગ કરી રહી છે.',
+  'core.reason.decoders_in_use': 'બીજી ઍપ વિડિયો ચલાવી રહી છે.',
   'core.reason.screen_hdcp_missing': 'કેબલ કે સ્ક્રીન સુરક્ષિત વિડિયોને મંજૂરી આપતાં નથી.',
-  'core.reason.turned_off_by_user': 'તમે સેટિંગ્સમાં આ બંધ કર્યું છે.',
+  'core.reason.turned_off_by_user': 'સેટિંગ્સમાં આ બંધ છે.',
   'core.reason.output_in_use': 'બીજી એપ સાઉન્ડ આઉટપુટનો ઉપયોગ કરી રહી છે.',
   'core.reason.line_too_slow': 'આ વર્ઝન માટે તમારું કનેક્શન ઘણું ધીમું છે.',
 
@@ -143,13 +155,13 @@ export const guTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'આ ફાઇલ દૂષિત છે.',
   'core.reason.source_protected': 'આ ફાઇલ નકલ સામે સુરક્ષિત છે.',
   'core.reason.access_denied': 'તમારી પાસે આની પહોંચ નથી.',
-  'core.reason.server_error': 'સર્વરમાં ભૂલ થઈ.',
+  'core.reason.server_error': 'સર્વરમાં સમસ્યા છે.',
   'core.reason.server_busy': 'સર્વર બીજા દર્શકો સાથે વ્યસ્ત છે.',
   'core.reason.server_cannot_make': 'આ સર્વર બીજું વર્ઝન બનાવી શકતું નથી.',
-  'core.reason.offer_stale': 'ફાઇલ બદલાઈ ગઈ છે. અમે ફરીથી પૂછીએ છીએ.',
+  'core.reason.offer_stale': 'ફાઇલ બદલાઈ ગઈ છે.',
   'core.reason.stopped_by_user': 'બંધ કરાયું.',
-  'core.reason.engine_failed': 'પ્લેયર શરૂ થઈ શક્યું નહીં.',
-  'core.reason.unexplained_error': 'પ્લેયરે તેને છોડી દીધું, અને ઉપકરણે કારણ જણાવ્યું નહીં.',
+  'core.reason.engine_failed': 'પ્લેયર શરૂ થઈ શકતું નથી.',
+  'core.reason.unexplained_error': 'આ અહીં ચલાવી શકાતું નથી.',
   'core.reason.nothing_left': 'અહીં આનું કોઈ વર્ઝન ચાલતું નથી: {reason}.',
 };
 

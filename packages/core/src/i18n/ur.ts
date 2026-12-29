@@ -23,13 +23,13 @@
 export const urTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'کوئی انٹرنیٹ کنکشن نہیں۔',
-  'core.network.timeout': 'کنکشن ختم ہو گیا۔ دوبارہ کوشش کر رہے ہیں…',
+  'core.network.timeout': 'سرور جواب دینے میں بہت وقت لے رہا ہے۔',
   'core.network.serverError': 'سرور میں مسائل ہیں۔ لمحہ میں دوبارہ کوشش کریں۔',
   'core.network.notFound': 'وہ مواد نہیں ملا۔',
   'core.network.rateLimited': 'بہت ساری درخواستیں۔ براہ کرم سست ہو جائیں۔',
 
   // Auth
-  'core.auth.unauthenticated': 'اپنے سیشن کو تازہ کرنے کے لیے دوبارہ سائن ان کریں۔',
+  'core.auth.unauthenticated': 'دوبارہ سائن ان کریں۔',
   'core.auth.forbidden': 'آپ کے اکاؤنٹ کو اس مواد تک رسائی نہیں ہے۔',
   'core.auth.refreshFailed': 'آپ کے سیشن کو تازہ نہیں کیا جا سکا۔ دوبارہ سائن ان کریں۔',
 
@@ -41,14 +41,26 @@ export const urTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'چلانے کے دوران اسکرین بند ہو سکتی ہے۔',
 
   // Media
-  'core.media.unsupported': 'یہ شکل آپ کے براؤزر کے ذریعے سپورٹ نہیں ہے۔',
+  'core.media.unsupported': 'یہ ڈیوائس یہ فارمیٹ نہیں چلا سکتی۔',
+
+  'core.player.problem': 'پلیئر میں مسئلہ ہے۔',
+  'core.subtitles.unavailable': 'سب ٹائٹلز دستیاب نہیں ہیں۔',
+  'core.cast.stopped': 'کاسٹنگ رک گئی ہے۔',
+  'core.cast.unavailable': 'کاسٹ کرنا ممکن نہیں ہے۔',
+  'core.cast.requestFailed': 'کاسٹ ڈیوائس یہ درخواست مکمل نہیں کر سکتی۔',
+  'core.lyrics.unavailable': 'گانے کے بول دستیاب نہیں ہیں۔',
+  'core.policy.outputPickUnavailable': 'اس ڈیوائس پر آواز کا آؤٹ پٹ تبدیل نہیں کیا جا سکتا۔',
+  'core.media.video': 'یہ ڈیوائس یہ ویڈیو نہیں چلاتی۔',
+  'core.media.screen': 'یہ اسکرین یہ ویڈیو نہیں دکھا سکتی۔',
+  'core.media.sound': 'یہ ڈیوائس یہ آڈیو نہیں چلاتی۔',
+  'core.media.output': 'آپ کی آڈیو آؤٹ پٹ یہ آڈیو قبول نہیں کرتی۔',
   'core.media.decodeFailed': 'چلانا ناکام - اگلے دستیاب ذریعہ پر سوئچ کر رہے ہیں۔',
-  'core.media.allDecodeFailed': 'اس مواد کے لیے کوئی چلنے والا ذریعہ دستیاب نہیں ہے۔',
+  'core.media.allDecodeFailed': 'اسے یہاں نہیں چلایا جا سکتا۔',
 
   // DRM
   'core.drm.outputProtection': 'آپ کی ڈسپلے اس مواد کے تحفظ کی ضروریات کو پورا نہیں کرتی۔',
   'core.drm.licenseFailed': 'اس مواد کے لیے لائسنس حاصل نہیں کیا جا سکا۔',
-  'core.drm.keySystemUnsupported': 'آپ کا براؤزر ضروری حفاظتی نظام کو سپورٹ نہیں کرتا۔',
+  'core.drm.keySystemUnsupported': 'یہ ڈیوائس محفوظ فائلیں نہیں چلا سکتی۔',
 
   // State / dev
   'core.state.queueEmpty': 'قطار میں کوئی چیز نہیں ہے۔',
@@ -80,7 +92,7 @@ export const urTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'یہ ویڈیو اس ڈیوائس کے لیے بہت بھاری ہے۔',
   'core.reason.video_bitrate_unsupported': 'ویڈیو میں اس ڈیوائس کی پڑھنے کی صلاحیت سے زیادہ ڈیٹا ہے۔',
   'core.reason.video_interlaced_unsupported': 'یہ ڈیوائس انٹرلیسڈ ویڈیو نہیں چلاتی۔',
-  'core.reason.screen_no_hdr': 'یہ فلم HDR میں ہے۔ یہ اسکرین HDR نہیں دکھاتی۔',
+  'core.reason.screen_no_hdr': 'یہ اسکرین HDR نہیں دکھاتی۔',
   'core.reason.screen_hdr_format_unsupported': 'یہ اسکرین {source} نہیں دکھاتی۔',
   'core.reason.sound_version_unsupported': 'یہ ڈیوائس {codec} آڈیو کا یہ ورژن نہیں چلاتی۔',
   'core.reason.sound_channels_unsupported': 'آڈیو میں {source} چینلز ہیں۔ یہ ڈیوائس {device} تک چلاتی ہے۔',
@@ -107,9 +119,9 @@ export const urTranslations: Record<string, string> = {
   'core.reason.device_busy': 'اس کوالٹی کے لیے ڈیوائس بہت مصروف ہے۔',
   'core.reason.power_saving': 'پاور سیونگ آن ہے۔',
   'core.reason.low_memory': 'ڈیوائس میں میموری کم ہے۔',
-  'core.reason.decoders_in_use': 'ایک اور ایپ ویڈیو ڈی کوڈر استعمال کر رہی ہے۔',
+  'core.reason.decoders_in_use': 'دوسری ایپ ویڈیو چلا رہی ہے۔',
   'core.reason.screen_hdcp_missing': 'کیبل یا اسکرین محفوظ ویڈیو کی اجازت نہیں دیتی۔',
-  'core.reason.turned_off_by_user': 'آپ نے یہ سیٹنگز میں بند کیا ہوا ہے۔',
+  'core.reason.turned_off_by_user': 'یہ سیٹنگز میں بند ہے۔',
   'core.reason.output_in_use': 'ایک اور ایپ آڈیو آؤٹ پٹ استعمال کر رہی ہے۔',
   'core.reason.line_too_slow': 'آپ کا کنکشن اس ورژن کے لیے بہت سست ہے۔',
 
@@ -142,13 +154,13 @@ export const urTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'یہ فائل خراب ہے۔',
   'core.reason.source_protected': 'یہ فائل کاپی سے محفوظ ہے۔',
   'core.reason.access_denied': 'آپ کو اس تک رسائی نہیں ہے۔',
-  'core.reason.server_error': 'سرور میں ایک خرابی آئی۔',
+  'core.reason.server_error': 'سرور میں مسئلہ ہے۔',
   'core.reason.server_busy': 'سرور دوسرے ناظرین میں مصروف ہے۔',
   'core.reason.server_cannot_make': 'یہ سرور ایک اور ورژن نہیں بنا سکتا۔',
-  'core.reason.offer_stale': 'فائل بدل گئی ہے۔ ہم دوبارہ پوچھتے ہیں۔',
+  'core.reason.offer_stale': 'فائل بدل گئی ہے۔',
   'core.reason.stopped_by_user': 'روک دیا گیا۔',
-  'core.reason.engine_failed': 'پلیئر شروع نہیں ہو سکا۔',
-  'core.reason.unexplained_error': 'پلیئر نے اسے چھوڑ دیا، اور ڈیوائس نے وجہ نہیں بتائی۔',
+  'core.reason.engine_failed': 'پلیئر شروع نہیں ہو رہا۔',
+  'core.reason.unexplained_error': 'اسے یہاں نہیں چلایا جا سکتا۔',
   'core.reason.nothing_left': 'اس کا کوئی ورژن یہاں نہیں چلتا: {reason}۔',
 };
 

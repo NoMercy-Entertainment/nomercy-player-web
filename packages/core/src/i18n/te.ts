@@ -23,13 +23,13 @@
 export const teTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ఇంటర్నెట్ సంযోగం లేదు.',
-  'core.network.timeout': 'సంయోగం సమయం ముగిసిన. మళ్ళీ ప్రయత్నిస్తుంది…',
+  'core.network.timeout': 'సర్వర్ స్పందించడానికి చాలా సమయం తీసుకుంటోంది.',
   'core.network.serverError': 'సర్వర్‌కు సమస్యలు ఉన్నాయి. క్షణం సమయానికి మళ్ళీ ప్రయత్నించండి.',
   'core.network.notFound': 'ఆ కంటెంట్‌ను కనుగొనలేము.',
   'core.network.rateLimited': 'చాలా అభ్యర్థనలు. దయచేసి నెమ్మదించండి.',
 
   // Auth
-  'core.auth.unauthenticated': 'మీ సెషన్‌ను రిఫ్రెష్ చేయడానికి మళ్ళీ సైన్ ఇన్ చేయండి.',
+  'core.auth.unauthenticated': 'మళ్లీ సైన్ ఇన్ చేయండి.',
   'core.auth.forbidden': 'మీ ఖాతకు ఈ కంటెంట్‌కు ప్రాప్యత లేదు.',
   'core.auth.refreshFailed': 'మీ సెషన్‌ను రిఫ్రెష్ చేయలేము. మళ్ళీ సైన్ ఇన్ చేయండి.',
 
@@ -41,14 +41,26 @@ export const teTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ప్లేబ్యాక్ సమయంలో స్క్రీన్ మందం చేయవచ్చు.',
 
   // Media
-  'core.media.unsupported': 'ఈ ఫార్మాట్ మీ బ్రౌజర్ ద్వారా సమర్థించబడదు.',
+  'core.media.unsupported': 'ఈ పరికరం ఈ ఫార్మాట్‌ను ప్లే చేయదు.',
+
+  'core.player.problem': 'ప్లేయర్‌లో సమస్య ఉంది.',
+  'core.subtitles.unavailable': 'ఉపశీర్షికలు అందుబాటులో లేవు.',
+  'core.cast.stopped': 'కాస్టింగ్ ఆగిపోయింది.',
+  'core.cast.unavailable': 'కాస్ట్ చేయడం సాధ్యం కాదు.',
+  'core.cast.requestFailed': 'కాస్ట్ పరికరం ఈ అభ్యర్థనను పూర్తి చేయలేదు.',
+  'core.lyrics.unavailable': 'పాట సాహిత్యం అందుబాటులో లేదు.',
+  'core.policy.outputPickUnavailable': 'ఈ పరికరంలో సౌండ్ అవుట్‌పుట్‌ను మార్చలేరు.',
+  'core.media.video': 'ఈ పరికరం ఈ వీడియోను ప్లే చేయదు.',
+  'core.media.screen': 'ఈ స్క్రీన్ ఈ వీడియోను చూపించలేదు.',
+  'core.media.sound': 'ఈ పరికరం ఈ ఆడియోను ప్లే చేయదు.',
+  'core.media.output': 'మీ ఆడియో అవుట్‌పుట్ ఈ ఆడియోను అంగీకరించదు.',
   'core.media.decodeFailed': 'ప్లేబ్యాక్ విఫలమైంది - తదుపరి అందుబాటులో ఉన్న మూలానికి మారుతుంది.',
-  'core.media.allDecodeFailed': 'ఈ కంటెంట్‌కు ప్లే చేయదగిన మూలం లేదు.',
+  'core.media.allDecodeFailed': 'దీన్ని ఇక్కడ ప్లే చేయలేరు.',
 
   // DRM
   'core.drm.outputProtection': 'మీ ప్రదర్శన ఈ కంటెంట్ కోసం సంరక్షణ అవసరాలను తీరుస్తుంది.',
   'core.drm.licenseFailed': 'ఈ కంటెంట్ కోసం లైసెన్స్ పొందలేకపోయాను.',
-  'core.drm.keySystemUnsupported': 'మీ బ్రౌజర్ అవసరమైన సంరక్షణ విధానాన్ని సమర్థించదు.',
+  'core.drm.keySystemUnsupported': 'ఈ పరికరం రక్షిత ఫైల్‌లను ప్లే చేయదు.',
 
   // State / dev
   'core.state.queueEmpty': 'క్యూలో ఏమీ లేదు.',
@@ -81,7 +93,7 @@ export const teTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ఈ పరికరానికి వీడియో చాలా భారంగా ఉంది.',
   'core.reason.video_bitrate_unsupported': 'వీడియోలో ఈ పరికరం చదవగలిగే దానికంటే ఎక్కువ డేటా ఉంది.',
   'core.reason.video_interlaced_unsupported': 'ఈ పరికరం ఇంటర్‌లేస్డ్ వీడియోను ప్లే చేయదు.',
-  'core.reason.screen_no_hdr': 'ఈ సినిమా HDRలో ఉంది. ఈ స్క్రీన్ HDRను చూపదు.',
+  'core.reason.screen_no_hdr': 'ఈ స్క్రీన్ HDRను చూపదు.',
   'core.reason.screen_hdr_format_unsupported': 'ఈ స్క్రీన్ {source}ను చూపదు.',
   'core.reason.sound_version_unsupported': 'ఈ పరికరం ఈ {codec} ఆడియో వెర్షన్‌ను ప్లే చేయదు.',
   'core.reason.sound_channels_unsupported': 'ఆడియోలో {source} ఛానెళ్లు ఉన్నాయి. ఈ పరికరం {device} వరకు ప్లే చేస్తుంది.',
@@ -108,9 +120,9 @@ export const teTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ఈ నాణ్యతకు పరికరం చాలా బిజీగా ఉంది.',
   'core.reason.power_saving': 'పవర్ సేవింగ్ ఆన్‌లో ఉంది.',
   'core.reason.low_memory': 'పరికరంలో మెమరీ తక్కువగా ఉంది.',
-  'core.reason.decoders_in_use': 'మరో యాప్ వీడియో డీకోడర్‌ను ఉపయోగిస్తోంది.',
+  'core.reason.decoders_in_use': 'మరో యాప్ వీడియోను ప్లే చేస్తోంది.',
   'core.reason.screen_hdcp_missing': 'కేబుల్ లేదా స్క్రీన్ రక్షిత వీడియోను అనుమతించవు.',
-  'core.reason.turned_off_by_user': 'మీరు దీన్ని సెట్టింగ్‌లలో ఆఫ్ చేశారు.',
+  'core.reason.turned_off_by_user': 'సెట్టింగ్‌లలో ఇది ఆఫ్‌లో ఉంది.',
   'core.reason.output_in_use': 'మరో యాప్ ఆడియో అవుట్‌పుట్‌ను ఉపయోగిస్తోంది.',
   'core.reason.line_too_slow': 'ఈ వెర్షన్‌కు మీ కనెక్షన్ చాలా నెమ్మదిగా ఉంది.',
 
@@ -143,13 +155,13 @@ export const teTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ఈ ఫైల్ పాడైంది.',
   'core.reason.source_protected': 'ఈ ఫైల్ కాపీ చేయకుండా రక్షించబడింది.',
   'core.reason.access_denied': 'దీనికి మీకు ప్రాప్యత లేదు.',
-  'core.reason.server_error': 'సర్వర్‌లో లోపం ఏర్పడింది.',
+  'core.reason.server_error': 'సర్వర్‌లో సమస్య ఉంది.',
   'core.reason.server_busy': 'సర్వర్ ఇతర వీక్షకులతో బిజీగా ఉంది.',
   'core.reason.server_cannot_make': 'ఈ సర్వర్ మరో వెర్షన్‌ను తయారు చేయలేదు.',
-  'core.reason.offer_stale': 'ఫైల్ మారింది. మళ్ళీ అడుగుతున్నాం.',
+  'core.reason.offer_stale': 'ఫైల్ మారింది.',
   'core.reason.stopped_by_user': 'ఆపివేయబడింది.',
-  'core.reason.engine_failed': 'ప్లేయర్‌ను ప్రారంభించలేకపోయాం.',
-  'core.reason.unexplained_error': 'ప్లేయర్ దీన్ని వదిలేసింది, ఎందుకో పరికరం చెప్పలేదు.',
+  'core.reason.engine_failed': 'ప్లేయర్ ప్రారంభం కావడం లేదు.',
+  'core.reason.unexplained_error': 'దీన్ని ఇక్కడ ప్లే చేయలేరు.',
   'core.reason.nothing_left': 'దీని ఏ వెర్షన్ కూడా ఇక్కడ ప్లే అవ్వదు: {reason}.',
 };
 

@@ -23,13 +23,13 @@
 export const ltTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Nėra interneto ryšio.',
-  'core.network.timeout': 'Ryšio baigėsi laikas. Bandau iš naujo…',
+  'core.network.timeout': 'Serveris atsako per lėtai.',
   'core.network.serverError': 'Serveris turi problemų. Bandykite vėl po kurio laiko.',
   'core.network.notFound': 'Šio turinio nepavyko rasti.',
   'core.network.rateLimited': 'Per daug prašymų. Prašome sulėtinti.',
 
   // Auth
-  'core.auth.unauthenticated': 'Prisijunkite iš naujo, kad atnaujintumėte savo sesiją.',
+  'core.auth.unauthenticated': 'Prisijunkite iš naujo.',
   'core.auth.forbidden': 'Jūsų paskyra neturi prieigos prie šio turinio.',
   'core.auth.refreshFailed': 'Nepavyko atnaujinti jūsų sesijos. Prisijunkite iš naujo.',
 
@@ -41,14 +41,26 @@ export const ltTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Atkūrimo metu ekranas gali parusvėti.',
 
   // Media
-  'core.media.unsupported': 'Jūsų naršyklė nepalaiko šio formato.',
+  'core.media.unsupported': 'Šis įrenginys nepalaiko šio formato.',
+
+  'core.player.problem': 'Leistuve kilo problema.',
+  'core.subtitles.unavailable': 'Subtitrai nepasiekiami.',
+  'core.cast.stopped': 'Perdavimas sustojo.',
+  'core.cast.unavailable': 'Perduoti į kitą įrenginį negalima.',
+  'core.cast.requestFailed': 'Priimantis įrenginys negali įvykdyti šios užklausos.',
+  'core.lyrics.unavailable': 'Dainos žodžiai nepasiekiami.',
+  'core.policy.outputPickUnavailable': 'Šiame įrenginyje negalima pakeisti garso išvesties.',
+  'core.media.video': 'Šis įrenginys neatkuria šio vaizdo.',
+  'core.media.screen': 'Šis ekranas negali rodyti šio vaizdo.',
+  'core.media.sound': 'Šis įrenginys neatkuria šio garso.',
+  'core.media.output': 'Jūsų garso išvestis nepriima šio garso.',
   'core.media.decodeFailed': 'Atkūrimas nepavyko — perjungimas į kitą prieinamą šaltinį.',
-  'core.media.allDecodeFailed': 'Nėra prieinamo atkūrimo šaltinio šiam turiniui.',
+  'core.media.allDecodeFailed': 'Čia to paleisti negalima.',
 
   // DRM
   'core.drm.outputProtection': 'Jūsų ekranas neatitinka šio turinio apsaugos reikalavimų.',
   'core.drm.licenseFailed': 'Nepavyko gauti šio turinio licencijos.',
-  'core.drm.keySystemUnsupported': 'Jūsų naršyklė nepalaika reikalingos apsaugos sistemos.',
+  'core.drm.keySystemUnsupported': 'Šis įrenginys neatkuria apsaugotų failų.',
 
   // State / dev
   'core.state.queueEmpty': 'Eilėje nėra nieko.',
@@ -80,7 +92,7 @@ export const ltTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Vaizdas per sudėtingas šiam įrenginiui.',
   'core.reason.video_bitrate_unsupported': 'Vaizdo duomenų srautas didesnis, nei šis įrenginys gali nuskaityti.',
   'core.reason.video_interlaced_unsupported': 'Šis įrenginys neatkuria interlaced vaizdo.',
-  'core.reason.screen_no_hdr': 'Šis filmas yra HDR. Šis ekranas nerodo HDR.',
+  'core.reason.screen_no_hdr': 'Šis ekranas nerodo HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Šis ekranas nerodo {source}.',
   'core.reason.sound_version_unsupported': 'Šis įrenginys neatkuria šios {codec} garso versijos.',
   'core.reason.sound_channels_unsupported': 'Garsas turi {source} kanalų. Šis įrenginys atkuria iki {device} kanalų.',
@@ -103,9 +115,9 @@ export const ltTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Įrenginys per daug užimtas šiai kokybei.',
   'core.reason.power_saving': 'Įjungtas energijos taupymas.',
   'core.reason.low_memory': 'Įrenginyje mažai atminties.',
-  'core.reason.decoders_in_use': 'Kita programa naudoja vaizdo dekoderį.',
+  'core.reason.decoders_in_use': 'Kita programa leidžia vaizdo įrašą.',
   'core.reason.screen_hdcp_missing': 'Kabelis ar ekranas neleidžia saugomo vaizdo.',
-  'core.reason.turned_off_by_user': 'Išjungėte tai nustatymuose.',
+  'core.reason.turned_off_by_user': 'Ši parinktis išjungta nuostatose.',
   'core.reason.output_in_use': 'Kita programa naudoja garso išvestį.',
   'core.reason.line_too_slow': 'Jūsų ryšys per lėtas šiai versijai.',
   'core.reason.system_says_smooth': 'Gerai atkuriama.',
@@ -132,13 +144,13 @@ export const ltTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Šis failas sugadintas.',
   'core.reason.source_protected': 'Šis failas apsaugotas nuo kopijavimo.',
   'core.reason.access_denied': 'Jūs neturite prieigos prie to.',
-  'core.reason.server_error': 'Serveryje įvyko klaida.',
+  'core.reason.server_error': 'Serveryje kilo problema.',
   'core.reason.server_busy': 'Serveris užimtas kitais žiūrovais.',
   'core.reason.server_cannot_make': 'Šis serveris negali sukurti kitos versijos.',
-  'core.reason.offer_stale': 'Failas pasikeitė. Klausiame dar kartą.',
+  'core.reason.offer_stale': 'Failas pasikeitė.',
   'core.reason.stopped_by_user': 'Sustabdyta.',
-  'core.reason.engine_failed': 'Grotuvas negalėjo paleisti.',
-  'core.reason.unexplained_error': 'Leistuvas to atsisakė, o įrenginys nepasakė kodėl.',
+  'core.reason.engine_failed': 'Leistuvas nepasileidžia.',
+  'core.reason.unexplained_error': 'Čia to paleisti negalima.',
   'core.reason.nothing_left': 'Joks šio turinio variantas čia neatkuriamas: {reason}.',
 };
 

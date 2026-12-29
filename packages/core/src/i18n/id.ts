@@ -23,13 +23,13 @@
 export const idTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Tidak ada koneksi internet.',
-  'core.network.timeout': 'Koneksi habis waktu. Mencoba lagi…',
+  'core.network.timeout': 'Server terlalu lama merespons.',
   'core.network.serverError': 'Server mengalami masalah. Coba lagi dalam sebentar.',
   'core.network.notFound': 'Konten itu tidak dapat ditemukan.',
   'core.network.rateLimited': 'Terlalu banyak permintaan. Silakan perlambat.',
 
   // Auth
-  'core.auth.unauthenticated': 'Masuk kembali untuk menyegarkan sesi Anda.',
+  'core.auth.unauthenticated': 'Silakan masuk lagi.',
   'core.auth.forbidden': 'Akun Anda tidak memiliki akses ke konten ini.',
   'core.auth.refreshFailed': 'Tidak dapat menyegarkan sesi Anda. Masuk kembali.',
 
@@ -41,14 +41,26 @@ export const idTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Layar mungkin meredup selama pemutaran.',
 
   // Media
-  'core.media.unsupported': 'Format ini tidak didukung oleh browser Anda.',
+  'core.media.unsupported': 'Perangkat ini tidak dapat memutar format ini.',
+
+  'core.player.problem': 'Pemutar bermasalah.',
+  'core.subtitles.unavailable': 'Takarir tidak tersedia.',
+  'core.cast.stopped': 'Transmisi telah berhenti.',
+  'core.cast.unavailable': 'Transmisi ke perangkat lain tidak tersedia.',
+  'core.cast.requestFailed': 'Perangkat penerima tidak dapat menyelesaikan permintaan ini.',
+  'core.lyrics.unavailable': 'Lirik tidak tersedia.',
+  'core.policy.outputPickUnavailable': 'Keluaran suara tidak dapat diubah pada perangkat ini.',
+  'core.media.video': 'Perangkat ini tidak memutar video ini.',
+  'core.media.screen': 'Layar ini tidak dapat menampilkan video ini.',
+  'core.media.sound': 'Perangkat ini tidak memutar audio ini.',
+  'core.media.output': 'Output audio Anda tidak menerima audio ini.',
   'core.media.decodeFailed': 'Pemutaran gagal — beralih ke sumber tersedia berikutnya.',
-  'core.media.allDecodeFailed': 'Tidak ada sumber yang dapat diputar tersedia untuk konten ini.',
+  'core.media.allDecodeFailed': 'Ini tidak dapat diputar di sini.',
 
   // DRM
   'core.drm.outputProtection': 'Tampilan Anda tidak memenuhi persyaratan perlindungan untuk konten ini.',
   'core.drm.licenseFailed': 'Tidak dapat memperoleh lisensi untuk konten ini.',
-  'core.drm.keySystemUnsupported': 'Browser Anda tidak mendukung sistem perlindungan yang diperlukan.',
+  'core.drm.keySystemUnsupported': 'Perangkat ini tidak dapat memutar file yang dilindungi.',
 
   // State / dev
   'core.state.queueEmpty': 'Tidak ada apa-apa dalam antrian.',
@@ -81,7 +93,7 @@ export const idTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video ini terlalu berat untuk perangkat ini.',
   'core.reason.video_bitrate_unsupported': 'Video ini berisi lebih banyak data daripada yang dapat dibaca perangkat ini.',
   'core.reason.video_interlaced_unsupported': 'Perangkat ini tidak memutar video interlaced.',
-  'core.reason.screen_no_hdr': 'Film ini dalam HDR. Layar ini tidak menampilkan HDR.',
+  'core.reason.screen_no_hdr': 'Layar ini tidak menampilkan HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Layar ini tidak menampilkan {source}.',
   'core.reason.sound_version_unsupported': 'Perangkat ini tidak memutar versi audio {codec} ini.',
   'core.reason.sound_channels_unsupported': 'Audionya memiliki {source} kanal. Perangkat ini memutar hingga {device}.',
@@ -108,9 +120,9 @@ export const idTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Perangkat terlalu sibuk untuk kualitas ini.',
   'core.reason.power_saving': 'Penghemat daya aktif.',
   'core.reason.low_memory': 'Memori perangkat hampir habis.',
-  'core.reason.decoders_in_use': 'Aplikasi lain sedang memakai dekoder video.',
+  'core.reason.decoders_in_use': 'Aplikasi lain sedang memutar video.',
   'core.reason.screen_hdcp_missing': 'Kabel atau layar tidak mengizinkan video yang dilindungi.',
-  'core.reason.turned_off_by_user': 'Anda mematikan ini di pengaturan.',
+  'core.reason.turned_off_by_user': 'Opsi ini dinonaktifkan di pengaturan.',
   'core.reason.output_in_use': 'Aplikasi lain sedang memakai output audio.',
   'core.reason.line_too_slow': 'Koneksi Anda terlalu lambat untuk versi ini.',
 
@@ -143,13 +155,13 @@ export const idTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'File ini rusak.',
   'core.reason.source_protected': 'File ini dilindungi dari penyalinan.',
   'core.reason.access_denied': 'Anda tidak memiliki akses ke ini.',
-  'core.reason.server_error': 'Server mengalami kesalahan.',
+  'core.reason.server_error': 'Server bermasalah.',
   'core.reason.server_busy': 'Server sedang sibuk melayani penonton lain.',
   'core.reason.server_cannot_make': 'Server ini tidak dapat membuat versi lain.',
-  'core.reason.offer_stale': 'File telah berubah. Kami bertanya lagi.',
+  'core.reason.offer_stale': 'File telah berubah.',
   'core.reason.stopped_by_user': 'Dihentikan.',
   'core.reason.engine_failed': 'Pemutar tidak dapat dimulai.',
-  'core.reason.unexplained_error': 'Pemutar menyerah, dan perangkat tidak menyebutkan alasannya.',
+  'core.reason.unexplained_error': 'Ini tidak dapat diputar di sini.',
   'core.reason.nothing_left': 'Tidak ada versi ini yang bisa diputar di sini: {reason}.',
 };
 

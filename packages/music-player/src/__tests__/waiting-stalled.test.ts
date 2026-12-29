@@ -8,6 +8,7 @@
 
 /** The app and the lock screen both hear that the music player waits for data. */
 
+import { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { MediaSessionPlugin } from '@nomercy-entertainment/nomercy-player-core/plugins/media-session';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -50,6 +51,22 @@ describe('music waiting and stalled', () => {
     } else {
       delete (navigator as unknown as { mediaSession?: unknown }).mediaSession;
     }
+  });
+
+  it('explains a stalled track in the listener’s language', async () => {
+    document.body.innerHTML = '<div id="stalled"></div>';
+    const player = new NMMusicPlayer('stalled');
+
+    player.setup({ backendFactory: makeFakeBackend, language: 'nl' });
+    await player.ready();
+
+    const error = new PlayerError({
+      code: 'core:media/stalled',
+      scope: { kind: 'core' },
+    });
+
+    expect(player.errorText(error)).toBe('De server reageert niet op tijd.');
+    await player.dispose();
   });
 
   it('sends both to the app and holds the lock-screen position until playing', async () => {

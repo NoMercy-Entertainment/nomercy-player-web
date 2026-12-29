@@ -23,13 +23,13 @@
 export const mnTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Интернет холболт байхгүй.',
-  'core.network.timeout': 'Холболт хугацаа дуусчээ. Дахин оролдоож байна…',
+  'core.network.timeout': 'Сервер хэт удаан хариулж байна.',
   'core.network.serverError': 'Сервер асуудалтай байна. Хэл хугацаанд дахин оролдоно уу.',
   'core.network.notFound': 'Энэ контент олдсонгүй.',
   'core.network.rateLimited': 'Хэт олон хүсэлт. Сайн сайхан удаашруул.',
 
   // Auth
-  'core.auth.unauthenticated': 'Сеансеа шинэчлэхийн тулд дахин нэвтрэн орно уу.',
+  'core.auth.unauthenticated': 'Дахин нэвтэрнэ үү.',
   'core.auth.forbidden': 'Таны дансанд энэ контентт хандах хүсэлт байхгүй.',
   'core.auth.refreshFailed': 'Таны сеансеа шинэчлэх боломжгүй байна. Дахин нэвтрэн орно уу.',
 
@@ -41,14 +41,26 @@ export const mnTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Тоглуулалтын үеэр дэлгэц идэвхгүй болох магадлалтай.',
 
   // Media
-  'core.media.unsupported': 'Энэ формат таны браузер дээр дэмжигдэхгүй.',
+  'core.media.unsupported': 'Энэ төхөөрөмж энэ форматыг тоглуулж чадахгүй.',
+
+  'core.player.problem': 'Тоглуулагчид асуудал байна.',
+  'core.subtitles.unavailable': 'Хадмал орчуулга алга.',
+  'core.cast.stopped': 'Дамжуулалт зогссон.',
+  'core.cast.unavailable': 'Өөр төхөөрөмж рүү дамжуулах боломжгүй.',
+  'core.cast.requestFailed': 'Хүлээн авах төхөөрөмж энэ хүсэлтийг гүйцэтгэж чадахгүй.',
+  'core.lyrics.unavailable': 'Дууны үг олдохгүй байна.',
+  'core.policy.outputPickUnavailable': 'Энэ төхөөрөмж дээр дууны гаралтыг өөрчлөх боломжгүй.',
+  'core.media.video': 'Энэ төхөөрөмж энэ видеог тоглуулахгүй.',
+  'core.media.screen': 'Энэ дэлгэц энэ видеог харуулж чадахгүй.',
+  'core.media.sound': 'Энэ төхөөрөмж энэ аудиог тоглуулахгүй.',
+  'core.media.output': 'Таны аудио гаралт энэ аудиог хүлээж авахгүй.',
   'core.media.decodeFailed': 'Тоглуулалт амжилтгүй болсон — дараагийн боломжит эх сурвалж руу шилжүүлж байна.',
-  'core.media.allDecodeFailed': 'Энэ контентт тоглуулах боломжтой эх сурвалж байхгүй.',
+  'core.media.allDecodeFailed': 'Үүнийг энд тоглуулах боломжгүй.',
 
   // DRM
   'core.drm.outputProtection': 'Таны дэлгэц энэ контентт хамгаалалтын шаардлага хангаж байхгүй.',
   'core.drm.licenseFailed': 'Энэ контентт лицензи авах боломжгүй байсан.',
-  'core.drm.keySystemUnsupported': 'Таны браузер шаардлагатай хамгаалалтын систем дэмжихгүй.',
+  'core.drm.keySystemUnsupported': 'Энэ төхөөрөмж хамгаалагдсан файлуудыг тоглуулж чадахгүй.',
 
   // State / dev
   'core.state.queueEmpty': 'Дараалалд юу ч байхгүй.',
@@ -80,7 +92,7 @@ export const mnTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Видео энэ төхөөрөмжид хэт хүнд байна.',
   'core.reason.video_bitrate_unsupported': 'Видеонд энэ төхөөрөмжийн унших чадвараас их өгөгдөл байна.',
   'core.reason.video_interlaced_unsupported': 'Энэ төхөөрөмж interlaced видеог тоглуулахгүй.',
-  'core.reason.screen_no_hdr': 'Энэ кино HDR байна. Энэ дэлгэц HDR харуулахгүй.',
+  'core.reason.screen_no_hdr': 'Энэ дэлгэц HDR харуулахгүй.',
   'core.reason.screen_hdr_format_unsupported': 'Энэ дэлгэц {source}-г харуулахгүй.',
   'core.reason.sound_version_unsupported': 'Энэ төхөөрөмж энэ хувилбарын {codec} аудиог тоглуулахгүй.',
   'core.reason.sound_channels_unsupported': 'Аудио {source} сувагтай байна. Энэ төхөөрөмж {device} суваг хүртэл тоглуулна.',
@@ -103,9 +115,9 @@ export const mnTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Энэ чанарт төхөөрөмж хэт завгүй байна.',
   'core.reason.power_saving': 'Эрчим хүч хэмнэх горим асаалттай байна.',
   'core.reason.low_memory': 'Төхөөрөмжид санах ой бага байна.',
-  'core.reason.decoders_in_use': 'Өөр апп видео декодерыг ашиглаж байна.',
+  'core.reason.decoders_in_use': 'Өөр апп видео тоглуулж байна.',
   'core.reason.screen_hdcp_missing': 'Кабель эсвэл дэлгэц хамгаалагдсан видеог зөвшөөрөхгүй байна.',
-  'core.reason.turned_off_by_user': 'Та үүнийг тохиргоонд унтраасан.',
+  'core.reason.turned_off_by_user': 'Энэ тохиргоонд идэвхгүй байна.',
   'core.reason.output_in_use': 'Өөр апп аудио гаралтыг ашиглаж байна.',
   'core.reason.line_too_slow': 'Таны холболт энэ хувилбарт хэт удаан байна.',
   'core.reason.system_says_smooth': 'Сайн тоглуулж байна.',
@@ -132,13 +144,13 @@ export const mnTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Энэ файл эвдэрсэн байна.',
   'core.reason.source_protected': 'Энэ файлыг хуулахаас хамгаалсан байна.',
   'core.reason.access_denied': 'Танд үүнд хандах эрх байхгүй.',
-  'core.reason.server_error': 'Сервэрт алдаа гарлаа.',
+  'core.reason.server_error': 'Серверт асуудал байна.',
   'core.reason.server_busy': 'Сервэр бусад үзэгчидтэй завгүй байна.',
   'core.reason.server_cannot_make': 'Энэ сервэр өөр хувилбар үүсгэж чадахгүй.',
-  'core.reason.offer_stale': 'Файл өөрчлөгдсөн байна. Бид дахин асууна.',
+  'core.reason.offer_stale': 'Файл өөрчлөгдсөн байна.',
   'core.reason.stopped_by_user': 'Зогсоосон.',
-  'core.reason.engine_failed': 'Тоглуулагч эхэлж чадсангүй.',
-  'core.reason.unexplained_error': 'Тоглуулагч үүнээс татгалзсан, харин төхөөрөмж шалтгааныг хэлээгүй.',
+  'core.reason.engine_failed': 'Тоглуулагч асахгүй байна.',
+  'core.reason.unexplained_error': 'Үүнийг энд тоглуулах боломжгүй.',
   'core.reason.nothing_left': 'Энэ контентын ямар ч хувилбар энд тоглохгүй байна: {reason}.',
 };
 

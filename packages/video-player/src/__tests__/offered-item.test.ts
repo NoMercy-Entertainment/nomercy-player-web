@@ -219,6 +219,24 @@ afterEach(async () => {
 });
 
 describe('an item with an offer', () => {
+  it('names the refused video format when no version plays', async () => {
+    vi.spyOn(navigator.mediaCapabilities, 'decodingInfo').mockResolvedValue({
+      supported: false,
+      smooth: false,
+      powerEfficient: false,
+      keySystemAccess: null,
+    });
+
+    const failure = await open([HEVC]).catch((error: unknown) => {
+      if (error instanceof PlayerError)
+        return player.errorText(error);
+
+      throw error;
+    });
+
+    expect(failure).toBe('This device cannot play H265 video.');
+  });
+
   it('plays the best version without a url on the item', async () => {
     await open([HEVC, H264]);
 

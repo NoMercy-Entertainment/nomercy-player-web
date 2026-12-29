@@ -23,13 +23,13 @@
 export const zhTranslations: Record<string, string> = {
   // Network
   'core.network.offline': '没有互联网连接。',
-  'core.network.timeout': '连接超时。重试…',
+  'core.network.timeout': '服务器响应时间过长。',
   'core.network.serverError': '服务器出现问题。请稍候再试。',
   'core.network.notFound': '找不到该内容。',
   'core.network.rateLimited': '请求过多。请减速。',
 
   // Auth
-  'core.auth.unauthenticated': '请重新登录以刷新您的会话。',
+  'core.auth.unauthenticated': '请重新登录。',
   'core.auth.forbidden': '您的帐户无权访问此内容。',
   'core.auth.refreshFailed': '无法刷新您的会话。请重新登录。',
 
@@ -41,14 +41,26 @@ export const zhTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': '播放时屏幕可能会变暗。',
 
   // Media
-  'core.media.unsupported': '您的浏览器不支持此格式。',
+  'core.media.unsupported': '此设备无法播放这种格式。',
+
+  'core.player.problem': '播放器出现问题。',
+  'core.subtitles.unavailable': '字幕不可用。',
+  'core.cast.stopped': '投屏已停止。',
+  'core.cast.unavailable': '无法投屏。',
+  'core.cast.requestFailed': '接收设备无法完成此请求。',
+  'core.lyrics.unavailable': '歌词不可用。',
+  'core.policy.outputPickUnavailable': '此设备无法更改音频输出。',
+  'core.media.video': '此设备无法播放这段视频。',
+  'core.media.screen': '此屏幕无法显示这段视频。',
+  'core.media.sound': '此设备无法播放这段音频。',
+  'core.media.output': '您的音频输出不接受这段音频。',
   'core.media.decodeFailed': '播放失败 — 切换到下一个可用的来源。',
-  'core.media.allDecodeFailed': '此内容没有可播放的来源。',
+  'core.media.allDecodeFailed': '无法在这里播放。',
 
   // DRM
   'core.drm.outputProtection': '您的显示器不符合此内容的保护要求。',
   'core.drm.licenseFailed': '无法获得此内容的许可证。',
-  'core.drm.keySystemUnsupported': '您的浏览器不支持所需的保护系统。',
+  'core.drm.keySystemUnsupported': '此设备无法播放受保护的文件。',
 
   // State / dev
   'core.state.queueEmpty': '队列中没有内容。',
@@ -80,7 +92,7 @@ export const zhTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': '此视频对此设备来说太吃力。',
   'core.reason.video_bitrate_unsupported': '视频所含的数据比此设备能读取的还多。',
   'core.reason.video_interlaced_unsupported': '此设备无法播放隔行扫描视频。',
-  'core.reason.screen_no_hdr': '这部影片是 HDR。此屏幕无法显示 HDR。',
+  'core.reason.screen_no_hdr': '此屏幕无法显示 HDR。',
   'core.reason.screen_hdr_format_unsupported': '此屏幕无法显示 {source}。',
   'core.reason.sound_version_unsupported': '此设备无法播放这个版本的 {codec} 音频。',
   'core.reason.sound_channels_unsupported': '音频有 {source} 声道。此设备最高可播放 {device}。',
@@ -107,9 +119,9 @@ export const zhTranslations: Record<string, string> = {
   'core.reason.device_busy': '此画质下设备太忙。',
   'core.reason.power_saving': '省电模式已开启。',
   'core.reason.low_memory': '设备内存不足。',
-  'core.reason.decoders_in_use': '其他应用正在使用视频解码器。',
+  'core.reason.decoders_in_use': '其他应用正在播放视频。',
   'core.reason.screen_hdcp_missing': '线缆或屏幕不允许受保护的视频。',
-  'core.reason.turned_off_by_user': '您已在设置中关闭此功能。',
+  'core.reason.turned_off_by_user': '此选项已在设置中关闭。',
   'core.reason.output_in_use': '其他应用正在使用音频输出。',
   'core.reason.line_too_slow': '您的网络连接对此版本来说太慢。',
 
@@ -142,13 +154,13 @@ export const zhTranslations: Record<string, string> = {
   'core.reason.source_corrupt': '此文件已损坏。',
   'core.reason.source_protected': '此文件受到复制保护。',
   'core.reason.access_denied': '您无权访问此内容。',
-  'core.reason.server_error': '服务器发生错误。',
+  'core.reason.server_error': '服务器出现问题。',
   'core.reason.server_busy': '服务器正忙于其他观看者。',
   'core.reason.server_cannot_make': '此服务器无法制作另一个版本。',
-  'core.reason.offer_stale': '文件已更改。我们会重新请求。',
+  'core.reason.offer_stale': '文件已更改。',
   'core.reason.stopped_by_user': '已停止。',
-  'core.reason.engine_failed': '播放器无法启动。',
-  'core.reason.unexplained_error': '播放器放弃了播放，设备也没有说明原因。',
+  'core.reason.engine_failed': '无法启动播放器。',
+  'core.reason.unexplained_error': '无法在这里播放。',
   'core.reason.nothing_left': '此内容没有任何版本可在此播放：{reason}。',
 };
 

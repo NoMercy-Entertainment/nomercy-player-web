@@ -23,13 +23,13 @@
 export const viTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Không có kết nối Internet.',
-  'core.network.timeout': 'Kết nối hết thời gian chờ. Đang thử lại…',
+  'core.network.timeout': 'Máy chủ phản hồi quá chậm.',
   'core.network.serverError': 'Máy chủ có sự cố. Vui lòng thử lại trong giây lát.',
   'core.network.notFound': 'Không tìm thấy nội dung đó.',
   'core.network.rateLimited': 'Quá nhiều yêu cầu. Vui lòng chậm lại.',
 
   // Auth
-  'core.auth.unauthenticated': 'Đăng nhập lại để làm mới phiên của bạn.',
+  'core.auth.unauthenticated': 'Vui lòng đăng nhập lại.',
   'core.auth.forbidden': 'Tài khoản của bạn không có quyền truy cập vào nội dung này.',
   'core.auth.refreshFailed': 'Không thể làm mới phiên của bạn. Đăng nhập lại.',
 
@@ -41,14 +41,26 @@ export const viTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Màn hình có thể tắt trong quá trình phát lại.',
 
   // Media
-  'core.media.unsupported': 'Trình duyệt của bạn không hỗ trợ định dạng này.',
+  'core.media.unsupported': 'Thiết bị này không phát được định dạng này.',
+
+  'core.player.problem': 'Trình phát gặp vấn đề.',
+  'core.subtitles.unavailable': 'Không có phụ đề.',
+  'core.cast.stopped': 'Đã dừng truyền sang thiết bị khác.',
+  'core.cast.unavailable': 'Không thể truyền sang thiết bị khác.',
+  'core.cast.requestFailed': 'Thiết bị nhận không thể hoàn tất yêu cầu này.',
+  'core.lyrics.unavailable': 'Không có lời bài hát.',
+  'core.policy.outputPickUnavailable': 'Không thể đổi đầu ra âm thanh trên thiết bị này.',
+  'core.media.video': 'Thiết bị này không phát được video này.',
+  'core.media.screen': 'Màn hình này không hiển thị được video này.',
+  'core.media.sound': 'Thiết bị này không phát được âm thanh này.',
+  'core.media.output': 'Đầu ra âm thanh của bạn không nhận âm thanh này.',
   'core.media.decodeFailed': 'Phát lại không thành công — chuyển sang nguồn khả dụng tiếp theo.',
-  'core.media.allDecodeFailed': 'Không có nguồn phát lại nào có sẵn cho nội dung này.',
+  'core.media.allDecodeFailed': 'Không thể phát ở đây.',
 
   // DRM
   'core.drm.outputProtection': 'Màn hình của bạn không đáp ứng các yêu cầu bảo vệ cho nội dung này.',
   'core.drm.licenseFailed': 'Không thể nhận giấy phép cho nội dung này.',
-  'core.drm.keySystemUnsupported': 'Trình duyệt của bạn không hỗ trợ hệ thống bảo vệ bắt buộc.',
+  'core.drm.keySystemUnsupported': 'Thiết bị này không phát được tệp được bảo vệ.',
 
   // State / dev
   'core.state.queueEmpty': 'Không có gì trong hàng đợi.',
@@ -80,7 +92,7 @@ export const viTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video quá nặng đối với thiết bị này.',
   'core.reason.video_bitrate_unsupported': 'Video chứa nhiều dữ liệu hơn mức thiết bị này đọc được.',
   'core.reason.video_interlaced_unsupported': 'Thiết bị này không phát được video xen kẽ.',
-  'core.reason.screen_no_hdr': 'Phim này là HDR. Màn hình này không hiển thị HDR.',
+  'core.reason.screen_no_hdr': 'Màn hình này không hiển thị HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Màn hình này không hiển thị được {source}.',
   'core.reason.sound_version_unsupported': 'Thiết bị này không phát được phiên bản âm thanh {codec} này.',
   'core.reason.sound_channels_unsupported': 'Âm thanh có {source} kênh. Thiết bị này phát được tối đa {device}.',
@@ -107,9 +119,9 @@ export const viTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Thiết bị quá bận đối với chất lượng này.',
   'core.reason.power_saving': 'Chế độ tiết kiệm pin đang bật.',
   'core.reason.low_memory': 'Thiết bị sắp hết bộ nhớ.',
-  'core.reason.decoders_in_use': 'Ứng dụng khác đang dùng bộ giải mã video.',
+  'core.reason.decoders_in_use': 'Một ứng dụng khác đang phát video.',
   'core.reason.screen_hdcp_missing': 'Cáp hoặc màn hình không cho phép video được bảo vệ.',
-  'core.reason.turned_off_by_user': 'Bạn đã tắt tính năng này trong cài đặt.',
+  'core.reason.turned_off_by_user': 'Tùy chọn này đang tắt trong phần cài đặt.',
   'core.reason.output_in_use': 'Ứng dụng khác đang dùng đầu ra âm thanh.',
   'core.reason.line_too_slow': 'Kết nối của bạn quá chậm đối với phiên bản này.',
 
@@ -142,13 +154,13 @@ export const viTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Tệp này bị hỏng.',
   'core.reason.source_protected': 'Tệp này được bảo vệ bản quyền sao chép.',
   'core.reason.access_denied': 'Bạn không có quyền truy cập vào mục này.',
-  'core.reason.server_error': 'Máy chủ gặp lỗi.',
+  'core.reason.server_error': 'Máy chủ gặp vấn đề.',
   'core.reason.server_busy': 'Máy chủ đang bận phục vụ người xem khác.',
   'core.reason.server_cannot_make': 'Máy chủ này không thể tạo phiên bản khác.',
-  'core.reason.offer_stale': 'Tệp đã thay đổi. Chúng tôi sẽ hỏi lại.',
+  'core.reason.offer_stale': 'Tệp đã thay đổi.',
   'core.reason.stopped_by_user': 'Đã dừng.',
-  'core.reason.engine_failed': 'Trình phát không thể khởi động.',
-  'core.reason.unexplained_error': 'Trình phát đã bỏ cuộc, và thiết bị không cho biết lý do.',
+  'core.reason.engine_failed': 'Trình phát không khởi động được.',
+  'core.reason.unexplained_error': 'Không thể phát ở đây.',
   'core.reason.nothing_left': 'Không có phiên bản nào của nội dung này phát được ở đây: {reason}.',
 };
 

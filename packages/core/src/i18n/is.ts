@@ -23,13 +23,13 @@
 export const isTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Engin internettenging.',
-  'core.network.timeout': 'Tenging tímamark. Reyni aftur…',
+  'core.network.timeout': 'Þjónninn er of lengi að svara.',
   'core.network.serverError': 'Þjónninn á í vandræðum. Reyndu aftur eftir stund.',
   'core.network.notFound': 'Ekki var hægt að finna þennan efni.',
   'core.network.rateLimited': 'Of margar beiðnir. Bíddu þér.',
 
   // Auth
-  'core.auth.unauthenticated': 'Skráðu þig aftur inn til að endurnýja setuna þína.',
+  'core.auth.unauthenticated': 'Skráðu þig inn aftur.',
   'core.auth.forbidden': 'Aðgangur reikningsins þíns nær ekki til þessa efnis.',
   'core.auth.refreshFailed': 'Ekki var hægt að endurnýja setuna þína. Skráðu þig aftur inn.',
 
@@ -41,14 +41,26 @@ export const isTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Skjárinn gæti orðið dimmari meðan á afspilun stendur.',
 
   // Media
-  'core.media.unsupported': 'Þessi snið er ekki studd af vafranum þínum.',
+  'core.media.unsupported': 'Þetta tæki spilar ekki þetta snið.',
+
+  'core.player.problem': 'Vandamál er í spilaranum.',
+  'core.subtitles.unavailable': 'Skjátexti er ekki tiltækur.',
+  'core.cast.stopped': 'Útsendingin hefur stöðvast.',
+  'core.cast.unavailable': 'Útsending í annað tæki er ekki tiltæk.',
+  'core.cast.requestFailed': 'Móttökutækið getur ekki lokið þessari beiðni.',
+  'core.lyrics.unavailable': 'Söngtextinn er ekki tiltækur.',
+  'core.policy.outputPickUnavailable': 'Ekki er hægt að breyta hljóðúttakinu á þessu tæki.',
+  'core.media.video': 'Þetta tæki spilar ekki þetta myndband.',
+  'core.media.screen': 'Þessi skjár getur ekki sýnt þetta myndband.',
+  'core.media.sound': 'Þetta tæki spilar ekki þetta hljóð.',
+  'core.media.output': 'Hljóðúttakið þitt tekur ekki við þessu hljóði.',
   'core.media.decodeFailed': 'Afspilun mistókst — skiptum yfir á næsta fáanlega uppsprettu.',
-  'core.media.allDecodeFailed': 'Engin leikanleg uppspretta er til staðar fyrir þennan efni.',
+  'core.media.allDecodeFailed': 'Ekki er hægt að spila þetta hér.',
 
   // DRM
   'core.drm.outputProtection': 'Skjárinn þinn stenst ekki verndarkröfur fyrir þennan efni.',
   'core.drm.licenseFailed': 'Ekki var hægt að fá leyfi fyrir þennan efni.',
-  'core.drm.keySystemUnsupported': 'Vafrinn þinn styður ekki nauðsynlega verndarkerfi.',
+  'core.drm.keySystemUnsupported': 'Þetta tæki spilar ekki varðar skrár.',
 
   // State / dev
   'core.state.queueEmpty': 'Ekkert er í biðröðinni.',
@@ -80,7 +92,7 @@ export const isTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Myndbandið er of þungt fyrir þetta tæki.',
   'core.reason.video_bitrate_unsupported': 'Myndbandið geymir meiri gögn en þetta tæki getur lesið.',
   'core.reason.video_interlaced_unsupported': 'Þetta tæki spilar ekki línuskipt myndband.',
-  'core.reason.screen_no_hdr': 'Þessi mynd er í HDR. Þessi skjár sýnir ekki HDR.',
+  'core.reason.screen_no_hdr': 'Þessi skjár sýnir ekki HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Þessi skjár sýnir ekki {source}.',
   'core.reason.sound_version_unsupported': 'Þetta tæki spilar ekki þessa útgáfu af {codec}-hljóði.',
   'core.reason.sound_channels_unsupported': 'Hljóðið hefur {source} rásir. Þetta tæki spilar allt að {device}.',
@@ -103,9 +115,9 @@ export const isTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Tækið er of upptekið fyrir þessi gæði.',
   'core.reason.power_saving': 'Orkusparnaður er á.',
   'core.reason.low_memory': 'Tækið hefur of lítið minni.',
-  'core.reason.decoders_in_use': 'Annað forrit notar myndafkóðarann.',
+  'core.reason.decoders_in_use': 'Annað forrit spilar myndband.',
   'core.reason.screen_hdcp_missing': 'Snúran eða skjárinn leyfir ekki varið myndband.',
-  'core.reason.turned_off_by_user': 'Þú slökktir á þessu í stillingunum.',
+  'core.reason.turned_off_by_user': 'Slökkt er á þessu í stillingum.',
   'core.reason.output_in_use': 'Annað forrit notar hljóðúttakið.',
   'core.reason.line_too_slow': 'Tengingin þín er of hæg fyrir þessa útgáfu.',
   'core.reason.system_says_smooth': 'Spilast vel.',
@@ -132,13 +144,13 @@ export const isTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Þessi skrá er skemmd.',
   'core.reason.source_protected': 'Þessi skrá er vernduð gegn afritun.',
   'core.reason.access_denied': 'Þú hefur ekki aðgang að þessu.',
-  'core.reason.server_error': 'Þjónninn lenti í villu.',
+  'core.reason.server_error': 'Vandamál er á þjóninum.',
   'core.reason.server_busy': 'Þjónninn er upptekinn við aðra áhorfendur.',
   'core.reason.server_cannot_make': 'Þessi þjónn getur ekki búið til aðra útgáfu.',
-  'core.reason.offer_stale': 'Skráin breyttist. Við spyrjum aftur.',
+  'core.reason.offer_stale': 'Skráin breyttist.',
   'core.reason.stopped_by_user': 'Stöðvað.',
-  'core.reason.engine_failed': 'Spilarinn gat ekki ræst.',
-  'core.reason.unexplained_error': 'Spilarinn gafst upp á þessu, og tækið sagði ekki af hverju.',
+  'core.reason.engine_failed': 'Spilarinn fer ekki í gang.',
+  'core.reason.unexplained_error': 'Ekki er hægt að spila þetta hér.',
   'core.reason.nothing_left': 'Engin útgáfa af þessu spilast hér: {reason}.',
 };
 

@@ -23,13 +23,13 @@
 export const tlTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Walang koneksyon sa internet.',
-  'core.network.timeout': 'Ang koneksyon ay nag-timeout. Sinisikap muli…',
+  'core.network.timeout': 'Masyadong matagal sumagot ang server.',
   'core.network.serverError': 'Ang server ay may mga problema. Subukan ulit sa ilang sandali.',
   'core.network.notFound': 'Ang nilalaman na iyon ay hindi mahanap.',
   'core.network.rateLimited': 'Masyadong maraming mga kahilingan. Mangyaring gumaan.',
 
   // Auth
-  'core.auth.unauthenticated': 'Mag-log in ulit upang i-refresh ang iyong session.',
+  'core.auth.unauthenticated': 'Mag-sign in ulit.',
   'core.auth.forbidden': 'Ang iyong account ay walang access sa nilalaman na ito.',
   'core.auth.refreshFailed': 'Hindi maisenyo ang iyong sesyon. Mag-log in ulit.',
 
@@ -41,14 +41,26 @@ export const tlTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ang screen ay maaaring maging madilim sa panahon ng pagkukuha.',
 
   // Media
-  'core.media.unsupported': 'Ang format na ito ay hindi sinusuportahan ng iyong browser.',
+  'core.media.unsupported': 'Hindi kayang i-play ng device na ito ang format na ito.',
+
+  'core.player.problem': 'May problema ang player.',
+  'core.subtitles.unavailable': 'Walang magagamit na subtitle.',
+  'core.cast.stopped': 'Huminto na ang pag-cast.',
+  'core.cast.unavailable': 'Hindi makapag-cast.',
+  'core.cast.requestFailed': 'Hindi makumpleto ng cast device ang hiling na ito.',
+  'core.lyrics.unavailable': 'Walang magagamit na lyrics.',
+  'core.policy.outputPickUnavailable': 'Hindi mababago ang sound output sa device na ito.',
+  'core.media.video': 'Hindi nagpe-play ng video na ito ang device na ito.',
+  'core.media.screen': 'Hindi kayang ipakita ng screen na ito ang video na ito.',
+  'core.media.sound': 'Hindi nagpe-play ng tunog na ito ang device na ito.',
+  'core.media.output': 'Hindi tumatanggap ng tunog na ito ang sound output mo.',
   'core.media.decodeFailed': 'Ang pagkukuha ay nabigo — lumipat sa susunod na available na pinagkukunan.',
-  'core.media.allDecodeFailed': 'Walang available na playable na pinagkukunan para sa nilalaman na ito.',
+  'core.media.allDecodeFailed': 'Hindi ito mape-play dito.',
 
   // DRM
   'core.drm.outputProtection': 'Ang iyong display ay hindi nakakatugon sa mga pangangailangan sa proteksyon para sa nilalaman na ito.',
   'core.drm.licenseFailed': 'Ang lisensya para sa nilalaman na ito ay hindi makakakuha.',
-  'core.drm.keySystemUnsupported': 'Ang iyong browser ay hindi sumusuporta sa kinakailangang sistema ng proteksyon.',
+  'core.drm.keySystemUnsupported': 'Hindi kayang i-play ng device na ito ang mga protektadong file.',
 
   // State / dev
   'core.state.queueEmpty': 'Walang kahit ano sa queue.',
@@ -81,7 +93,7 @@ export const tlTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Masyadong mabigat ang video para sa device na ito.',
   'core.reason.video_bitrate_unsupported': 'Mas maraming data ang video kaysa kayang basahin ng device na ito.',
   'core.reason.video_interlaced_unsupported': 'Hindi nagpe-play ng interlaced na video ang device na ito.',
-  'core.reason.screen_no_hdr': 'Nasa HDR ang pelikulang ito. Hindi nagpapakita ng HDR ang screen na ito.',
+  'core.reason.screen_no_hdr': 'Hindi nagpapakita ng HDR ang screen na ito.',
   'core.reason.screen_hdr_format_unsupported': 'Hindi nagpapakita ng {source} ang screen na ito.',
   'core.reason.sound_version_unsupported': 'Hindi nagpe-play ng bersyong ito ng {codec} na tunog ang device na ito.',
   'core.reason.sound_channels_unsupported': 'May {source} na channel ang tunog. Hanggang {device} ang kaya ng device na ito.',
@@ -108,9 +120,9 @@ export const tlTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Masyadong abala ang device para sa kalidad na ito.',
   'core.reason.power_saving': 'Naka-on ang power saving.',
   'core.reason.low_memory': 'Kulang sa memorya ang device.',
-  'core.reason.decoders_in_use': 'Gumagamit ng video decoder ang ibang app.',
+  'core.reason.decoders_in_use': 'May ibang app na nagpe-play ng video.',
   'core.reason.screen_hdcp_missing': 'Hindi pinapayagan ng cable o screen ang protektadong video.',
-  'core.reason.turned_off_by_user': 'Ito ay naka-off sa mga setting mo.',
+  'core.reason.turned_off_by_user': 'Naka-off ito sa mga setting.',
   'core.reason.output_in_use': 'Gumagamit ng sound output ang ibang app.',
   'core.reason.line_too_slow': 'Masyadong mabagal ang koneksyon mo para sa bersyong ito.',
 
@@ -143,13 +155,13 @@ export const tlTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Sira ang file na ito.',
   'core.reason.source_protected': 'Protektado laban sa pagkopya ang file na ito.',
   'core.reason.access_denied': 'Wala kang access dito.',
-  'core.reason.server_error': 'Nagkaproblema ang server.',
+  'core.reason.server_error': 'May problema ang server.',
   'core.reason.server_busy': 'Abala ang server sa ibang manonood.',
   'core.reason.server_cannot_make': 'Hindi kayang gumawa ng ibang bersyon ng server na ito.',
-  'core.reason.offer_stale': 'Nagbago ang file. Muli kaming magtatanong.',
+  'core.reason.offer_stale': 'Nagbago ang file.',
   'core.reason.stopped_by_user': 'Itinigil.',
-  'core.reason.engine_failed': 'Hindi nakapagsimula ang player.',
-  'core.reason.unexplained_error': 'Sumuko ang player dito, at hindi sinabi ng device kung bakit.',
+  'core.reason.engine_failed': 'Hindi mabuksan ang player.',
+  'core.reason.unexplained_error': 'Hindi ito mape-play dito.',
   'core.reason.nothing_left': 'Walang bersyon nito ang nagpe-play dito: {reason}.',
 };
 

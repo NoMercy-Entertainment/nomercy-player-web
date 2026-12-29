@@ -23,13 +23,13 @@
 export const kmTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'គ្មានការតភ្ជាប់អ៊ីនធឺណិត។',
-  'core.network.timeout': 'ការតភ្ជាប់អស់រយៈពេល។ កំពុងព្យាយាម…',
+  'core.network.timeout': 'ម៉ាស៊ីនមេឆ្លើយតបយឺតពេក។',
   'core.network.serverError': 'ម៉ាស៊ីនបម្រើមានបញ្ហា។ សូមព្យាយាមម្តងទៀតក្នុងរយៈពេលបន្ដិច។',
   'core.network.notFound': 'មិនអាចរកឃើញខ្លឹមសារនោះ។',
   'core.network.rateLimited': 'ការស្នើសុំច្រើនពេក។ សូមពន្យឺត។',
 
   // Auth
-  'core.auth.unauthenticated': 'ចូលម្តងទៀតដើម្បីឱ្យការងារមានប្រសិទ្ធភាព។',
+  'core.auth.unauthenticated': 'សូមចូលម្តងទៀត។',
   'core.auth.forbidden': 'គណនីរបស់អ្នកមិនមានលទ្ធិសម្រាប់ដំណើរការខ្លឹមសារនេះ។',
   'core.auth.refreshFailed': 'មិនអាចឱ្យការងារមានប្រសិទ្ធភាព។ ចូលម្តងទៀត។',
 
@@ -41,14 +41,26 @@ export const kmTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'អេក្រង់អាចងងឹតអំឡុងពេលលេង។',
 
   // Media
-  'core.media.unsupported': 'ប្រភេទនេះមិនត្រូវបានគាំទ្ដដោយកម្មវិធីរុករករបស់អ្នក។',
+  'core.media.unsupported': 'ឧបករណ៍នេះមិនអាចចាក់ទម្រង់នេះបានទេ។',
+
+  'core.player.problem': 'កម្មវិធីចាក់មានបញ្ហា។',
+  'core.subtitles.unavailable': 'មិនមានចំណងជើងរងទេ។',
+  'core.cast.stopped': 'ការបញ្ជូនបានឈប់។',
+  'core.cast.unavailable': 'មិនអាចបញ្ជូនទៅឧបករណ៍ផ្សេងបានទេ។',
+  'core.cast.requestFailed': 'ឧបករណ៍ទទួលមិនអាចបំពេញសំណើនេះបានទេ។',
+  'core.lyrics.unavailable': 'មិនមានអត្ថបទចម្រៀងទេ។',
+  'core.policy.outputPickUnavailable': 'មិនអាចប្ដូរទិន្នផលសំឡេងលើឧបករណ៍នេះបានទេ។',
+  'core.media.video': 'ឧបករណ៍នេះមិនចាក់វីដេអូនេះបានទេ។',
+  'core.media.screen': 'អេក្រង់នេះមិនអាចបង្ហាញវីដេអូនេះបានទេ។',
+  'core.media.sound': 'ឧបករណ៍នេះមិនចាក់សំឡេងនេះបានទេ។',
+  'core.media.output': 'ឧបករណ៍បញ្ចេញសំឡេងរបស់អ្នកមិនទទួលសំឡេងនេះទេ។',
   'core.media.decodeFailed': 'ការលេងបានបរាជ័យ — ប្តូរទៅប្រភពបន្ទាប់។',
-  'core.media.allDecodeFailed': 'គ្មានប្រភពលេងនៃខ្លឹមសារនេះ។',
+  'core.media.allDecodeFailed': 'មិនអាចចាក់វានៅទីនេះបានទេ។',
 
   // DRM
   'core.drm.outputProtection': 'អេក្រង់របស់អ្នកមិនឆ្លើយតបនឹងតម្រូវការការពារខ្លឹមសារនេះ។',
   'core.drm.licenseFailed': 'មិនអាចទទួលបានលិខិតបង្កើត។',
-  'core.drm.keySystemUnsupported': 'កម្មវិធីរុករករបស់អ្នកមិនគាំទ្ដប្រព័ន្ធការពារដែលចាំបាច់។',
+  'core.drm.keySystemUnsupported': 'ឧបករណ៍នេះមិនអាចចាក់ឯកសារដែលបានការពារបានទេ។',
 
   // State / dev
   'core.state.queueEmpty': 'គ្មានអ្វីក្នុងជួរ។',
@@ -80,7 +92,7 @@ export const kmTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'វីដេអូធ្ងន់ពេកសម្រាប់ឧបករណ៍នេះ។',
   'core.reason.video_bitrate_unsupported': 'វីដេអូមានទិន្នន័យច្រើនជាងឧបករណ៍នេះអាចអាន។',
   'core.reason.video_interlaced_unsupported': 'ឧបករណ៍នេះមិនចាក់វីដេអូ interlaced បានទេ។',
-  'core.reason.screen_no_hdr': 'ខ្សែភាពយន្តនេះជា HDR។ អេក្រង់នេះមិនបង្ហាញ HDR ទេ។',
+  'core.reason.screen_no_hdr': 'អេក្រង់នេះមិនបង្ហាញ HDR ទេ។',
   'core.reason.screen_hdr_format_unsupported': 'អេក្រង់នេះមិនបង្ហាញ {source} ទេ។',
   'core.reason.sound_version_unsupported': 'ឧបករណ៍នេះមិនចាក់កំណែសំឡេង {codec} នេះបានទេ។',
   'core.reason.sound_channels_unsupported': 'សំឡេងមាន {source} ឆានែល។ ឧបករណ៍នេះចាក់បានរហូតដល់ {device} ឆានែល។',
@@ -103,9 +115,9 @@ export const kmTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ឧបករណ៍រវល់ពេកសម្រាប់គុណភាពនេះ។',
   'core.reason.power_saving': 'ការសន្សំថាមពលបើកហើយ។',
   'core.reason.low_memory': 'ឧបករណ៍មានអង្គចងចាំតិច។',
-  'core.reason.decoders_in_use': 'កម្មវិធីផ្សេងកំពុងប្រើឌិកូដទ័រវីដេអូ។',
+  'core.reason.decoders_in_use': 'កម្មវិធីផ្សេងកំពុងចាក់វីដេអូ។',
   'core.reason.screen_hdcp_missing': 'ខ្សែ ឬអេក្រង់មិនអនុញ្ញាតវីដេអូដែលមានការការពារ។',
-  'core.reason.turned_off_by_user': 'អ្នកបានបិទនេះក្នុងការកំណត់។',
+  'core.reason.turned_off_by_user': 'ជម្រើសនេះបិទនៅក្នុងការកំណត់។',
   'core.reason.output_in_use': 'កម្មវិធីផ្សេងកំពុងប្រើឧបករណ៍បញ្ចេញសំឡេង។',
   'core.reason.line_too_slow': 'ការតភ្ជាប់របស់អ្នកយឺតពេកសម្រាប់កំណែនេះ។',
   'core.reason.system_says_smooth': 'ចាក់បានល្អ។',
@@ -132,13 +144,13 @@ export const kmTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ឯកសារនេះខូច។',
   'core.reason.source_protected': 'ឯកសារនេះត្រូវបានការពារការចម្លង។',
   'core.reason.access_denied': 'អ្នកមិនមានសិទ្ធិចូលទៅកាន់នេះទេ។',
-  'core.reason.server_error': 'ម៉ាស៊ីនបម្រើមានកំហុស។',
+  'core.reason.server_error': 'ម៉ាស៊ីនមេមានបញ្ហា។',
   'core.reason.server_busy': 'ម៉ាស៊ីនបម្រើកំពុងរវល់ជាមួយអ្នកមើលដទៃ។',
   'core.reason.server_cannot_make': 'ម៉ាស៊ីនបម្រើនេះមិនអាចបង្កើតកំណែផ្សេងបានទេ។',
-  'core.reason.offer_stale': 'ឯកសារបានផ្លាស់ប្តូរ។ យើងសួរម្តងទៀត។',
+  'core.reason.offer_stale': 'ឯកសារបានផ្លាស់ប្តូរ។',
   'core.reason.stopped_by_user': 'បានឈប់។',
   'core.reason.engine_failed': 'កម្មវិធីចាក់មិនអាចចាប់ផ្តើមបានទេ។',
-  'core.reason.unexplained_error': 'កម្មវិធីចាក់បានបោះបង់វា ហើយឧបករណ៍មិនបានប្រាប់ថាហេតុអ្វីទេ។',
+  'core.reason.unexplained_error': 'មិនអាចចាក់វានៅទីនេះបានទេ។',
   'core.reason.nothing_left': 'គ្មានកំណែណាមួយនៃរឿងនេះចាក់នៅទីនេះបានទេ: {reason}។',
 };
 

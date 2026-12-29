@@ -23,13 +23,13 @@
 export const roTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Nicio conexiune la Internet.',
-  'core.network.timeout': 'Conexiunea a expirat. Se încearcă din nou…',
+  'core.network.timeout': 'Serverul răspunde prea greu.',
   'core.network.serverError': 'Serverul are probleme. Încercați din nou într-un moment.',
   'core.network.notFound': 'Acel conținut nu a putut fi găsit.',
   'core.network.rateLimited': 'Prea multe cereri. Vă rog, încetiniți.',
 
   // Auth
-  'core.auth.unauthenticated': 'Conectați-vă din nou pentru a vă reîmprospăta sesiunea.',
+  'core.auth.unauthenticated': 'Conectați-vă din nou.',
   'core.auth.forbidden': 'Contul dvs. nu are acces la acest conținut.',
   'core.auth.refreshFailed': 'Nu s-a putut reîmprospăta sesiunea. Conectați-vă din nou.',
 
@@ -41,14 +41,26 @@ export const roTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ecranul poate să se stingă în timpul redării.',
 
   // Media
-  'core.media.unsupported': 'Acest format nu este suportat de browserul dvs.',
+  'core.media.unsupported': 'Acest dispozitiv nu acceptă acest format.',
+
+  'core.player.problem': 'Playerul are o problemă.',
+  'core.subtitles.unavailable': 'Subtitrările nu sunt disponibile.',
+  'core.cast.stopped': 'Transmiterea s-a oprit.',
+  'core.cast.unavailable': 'Transmiterea pe alt dispozitiv nu este disponibilă.',
+  'core.cast.requestFailed': 'Dispozitivul receptor nu poate finaliza această solicitare.',
+  'core.lyrics.unavailable': 'Versurile nu sunt disponibile.',
+  'core.policy.outputPickUnavailable': 'Ieșirea audio nu poate fi schimbată pe acest dispozitiv.',
+  'core.media.video': 'Acest dispozitiv nu redă acest videoclip.',
+  'core.media.screen': 'Acest ecran nu poate afișa acest videoclip.',
+  'core.media.sound': 'Acest dispozitiv nu redă acest sunet.',
+  'core.media.output': 'Ieșirea dvs. audio nu acceptă acest sunet.',
   'core.media.decodeFailed': 'Redarea a eșuat — se comută la următoarea sursă disponibilă.',
-  'core.media.allDecodeFailed': 'Nicio sursă de redare disponibilă pentru acest conținut.',
+  'core.media.allDecodeFailed': 'Acest lucru nu poate fi redat aici.',
 
   // DRM
   'core.drm.outputProtection': 'Afișajul dvs. nu îndeplinește cerințele de protecție pentru acest conținut.',
   'core.drm.licenseFailed': 'Nu s-a putut obține o licență pentru acest conținut.',
-  'core.drm.keySystemUnsupported': 'Browserul dvs. nu suportă sistemul de protecție necesar.',
+  'core.drm.keySystemUnsupported': 'Acest dispozitiv nu poate reda fișiere protejate.',
 
   // State / dev
   'core.state.queueEmpty': 'Nu este nimic în coadă.',
@@ -81,7 +93,7 @@ export const roTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Videoclipul este prea solicitant pentru acest dispozitiv.',
   'core.reason.video_bitrate_unsupported': 'Videoclipul conține mai multe date decât poate citi acest dispozitiv.',
   'core.reason.video_interlaced_unsupported': 'Acest dispozitiv nu redă video întrețesut.',
-  'core.reason.screen_no_hdr': 'Acest film este în HDR. Acest ecran nu afișează HDR.',
+  'core.reason.screen_no_hdr': 'Acest ecran nu afișează HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Acest ecran nu afișează {source}.',
   'core.reason.sound_version_unsupported': 'Acest dispozitiv nu redă această versiune de sunet {codec}.',
   'core.reason.sound_channels_unsupported': 'Sunetul are {source} canale. Acest dispozitiv redă până la {device}.',
@@ -108,9 +120,9 @@ export const roTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Dispozitivul este prea ocupat pentru această calitate.',
   'core.reason.power_saving': 'Economisirea energiei este activată.',
   'core.reason.low_memory': 'Dispozitivul are prea puțină memorie.',
-  'core.reason.decoders_in_use': 'O altă aplicație folosește decodorul video.',
+  'core.reason.decoders_in_use': 'O altă aplicație redă un videoclip.',
   'core.reason.screen_hdcp_missing': 'Cablul sau ecranul nu permit videoclipuri protejate.',
-  'core.reason.turned_off_by_user': 'Ați dezactivat asta în setări.',
+  'core.reason.turned_off_by_user': 'Această opțiune este dezactivată în setări.',
   'core.reason.output_in_use': 'O altă aplicație folosește ieșirea audio.',
   'core.reason.line_too_slow': 'Conexiunea dvs. este prea lentă pentru această versiune.',
 
@@ -143,13 +155,13 @@ export const roTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Acest fișier este deteriorat.',
   'core.reason.source_protected': 'Acest fișier este protejat împotriva copierii.',
   'core.reason.access_denied': 'Nu aveți acces la asta.',
-  'core.reason.server_error': 'Serverul a avut o eroare.',
+  'core.reason.server_error': 'Serverul are o problemă.',
   'core.reason.server_busy': 'Serverul este ocupat cu alți spectatori.',
   'core.reason.server_cannot_make': 'Acest server nu poate face altă versiune.',
-  'core.reason.offer_stale': 'Fișierul s-a schimbat. Întrebăm din nou.',
+  'core.reason.offer_stale': 'Fișierul s-a schimbat.',
   'core.reason.stopped_by_user': 'Oprit.',
-  'core.reason.engine_failed': 'Playerul nu a putut porni.',
-  'core.reason.unexplained_error': 'Playerul a renunțat, iar dispozitivul nu a spus de ce.',
+  'core.reason.engine_failed': 'Playerul nu poate porni.',
+  'core.reason.unexplained_error': 'Acest lucru nu poate fi redat aici.',
   'core.reason.nothing_left': 'Nicio versiune a acestuia nu se redă aici: {reason}.',
 };
 

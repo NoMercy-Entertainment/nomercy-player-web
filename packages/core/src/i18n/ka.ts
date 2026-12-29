@@ -23,13 +23,13 @@
 export const kaTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ინტერნეტის კავშირი არ არის.',
-  'core.network.timeout': 'კავშირის ხანგრძლივობა. ხელახლა ცდა…',
+  'core.network.timeout': 'სერვერი პასუხს აგვიანებს.',
   'core.network.serverError': 'სერვერს პრობლემები აქვს. სცადეთ ხელახლა მომენტში.',
   'core.network.notFound': 'ეს შინაარსი ვერ მოიძებნა.',
   'core.network.rateLimited': 'ძალიან ბევრი მოთხოვნა. გთხოვთ გაანელოთ.',
 
   // Auth
-  'core.auth.unauthenticated': 'ხელახლა შეხვიდით თქვენი სესიის განახლებისთვის.',
+  'core.auth.unauthenticated': 'ხელახლა შედით ანგარიშში.',
   'core.auth.forbidden': 'თქვენს ანგარიშს არ აქვს წვდომა ამ შინაარსთან.',
   'core.auth.refreshFailed': 'თქვენი სესია ვერ განახლდა. ხელახლა შეხვიდით.',
 
@@ -41,14 +41,26 @@ export const kaTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ეკრანი შესაძლოა დაბნელდეს დაკვრის დროს.',
 
   // Media
-  'core.media.unsupported': 'ეს ფორმატი არ არის მხარდაჭერილი თქვენი ბრაუზერით.',
+  'core.media.unsupported': 'ეს მოწყობილობა ამ ფორმატს ვერ უკრავს.',
+
+  'core.player.problem': 'დამკვრელს პრობლემა აქვს.',
+  'core.subtitles.unavailable': 'სუბტიტრები მიუწვდომელია.',
+  'core.cast.stopped': 'გადაცემა შეწყდა.',
+  'core.cast.unavailable': 'სხვა მოწყობილობაზე გადაცემა მიუწვდომელია.',
+  'core.cast.requestFailed': 'მიმღები მოწყობილობა ამ მოთხოვნას ვერ ასრულებს.',
+  'core.lyrics.unavailable': 'სიმღერის ტექსტი მიუწვდომელია.',
+  'core.policy.outputPickUnavailable': 'ამ მოწყობილობაზე ხმის გამოსავლის შეცვლა შეუძლებელია.',
+  'core.media.video': 'ეს მოწყობილობა ვერ უკრავს ამ ვიდეოს.',
+  'core.media.screen': 'ეს ეკრანი ვერ აჩვენებს ამ ვიდეოს.',
+  'core.media.sound': 'ეს მოწყობილობა ვერ უკრავს ამ ხმას.',
+  'core.media.output': 'თქვენი ხმის გამოსასვლელი არ იღებს ამ ხმას.',
   'core.media.decodeFailed': 'დაკვრა ვერ მოხერხდა — გადასვლა შემდეგ ხელმისაწვდომ წყაროზე.',
-  'core.media.allDecodeFailed': 'ამ შინაარსის ხელმისაწვდომი დაკვრის წყარო არ არის.',
+  'core.media.allDecodeFailed': 'აქ ამის დაკვრა შეუძლებელია.',
 
   // DRM
   'core.drm.outputProtection': 'თქვენი დისპლეი არ აკმაყოფილებს ამ შინაარსის დაცვის მოთხოვნებს.',
   'core.drm.licenseFailed': 'ამ შინაარსის ლიცენზია ვერ მოიპოვა.',
-  'core.drm.keySystemUnsupported': 'თქვენი ბრაუზერი არ მხარს უჭერს საჭირო დაცვის სისტემას.',
+  'core.drm.keySystemUnsupported': 'ეს მოწყობილობა დაცულ ფაილებს ვერ უკრავს.',
 
   // State / dev
   'core.state.queueEmpty': 'რიგში არაფერი არ არის.',
@@ -80,7 +92,7 @@ export const kaTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ვიდეო ზედმეტად მძიმეა ამ მოწყობილობისთვის.',
   'core.reason.video_bitrate_unsupported': 'ვიდეო მეტ მონაცემს შეიცავს, ვიდრე ეს მოწყობილობა კითხულობს.',
   'core.reason.video_interlaced_unsupported': 'ეს მოწყობილობა ვერ უკრავს ინტერლეისულ ვიდეოს.',
-  'core.reason.screen_no_hdr': 'ეს ფილმი HDR-ზეა. ეს ეკრანი HDR-ს არ აჩვენებს.',
+  'core.reason.screen_no_hdr': 'ეს ეკრანი HDR-ს არ აჩვენებს.',
   'core.reason.screen_hdr_format_unsupported': 'ეს ეკრანი არ აჩვენებს {source}-ს.',
   'core.reason.sound_version_unsupported': 'ეს მოწყობილობა ვერ უკრავს {codec} ხმის ამ ვერსიას.',
   'core.reason.sound_channels_unsupported': 'ხმას აქვს {source} არხი. ეს მოწყობილობა უკრავს მაქსიმუმ {device} არხს.',
@@ -103,9 +115,9 @@ export const kaTranslations: Record<string, string> = {
   'core.reason.device_busy': 'მოწყობილობა ზედმეტად დატვირთულია ამ ხარისხისთვის.',
   'core.reason.power_saving': 'ენერგიის დაზოგვა ჩართულია.',
   'core.reason.low_memory': 'მოწყობილობას მეხსიერება ცოტა აქვს.',
-  'core.reason.decoders_in_use': 'სხვა აპი იყენებს ვიდეოდეკოდერს.',
+  'core.reason.decoders_in_use': 'სხვა აპი ვიდეოს უკრავს.',
   'core.reason.screen_hdcp_missing': 'კაბელი ან ეკრანი დაცულ ვიდეოს არ უშვებს.',
-  'core.reason.turned_off_by_user': 'ეს თქვენ გამორთეთ პარამეტრებში.',
+  'core.reason.turned_off_by_user': 'ეს პარამეტრებში გამორთულია.',
   'core.reason.output_in_use': 'სხვა აპი იყენებს ხმის გამოსასვლელს.',
   'core.reason.line_too_slow': 'თქვენი კავშირი ზედმეტად ნელია ამ ვერსიისთვის.',
   'core.reason.system_says_smooth': 'კარგად უკრავს.',
@@ -132,13 +144,13 @@ export const kaTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ეს ფაილი დაზიანებულია.',
   'core.reason.source_protected': 'ეს ფაილი დაცულია კოპირებისგან.',
   'core.reason.access_denied': 'თქვენ არ გაქვთ წვდომა ამაზე.',
-  'core.reason.server_error': 'სერვერს შეცდომა მოუვიდა.',
+  'core.reason.server_error': 'სერვერს პრობლემა აქვს.',
   'core.reason.server_busy': 'სერვერი დაკავებულია სხვა მაყურებლებით.',
   'core.reason.server_cannot_make': 'ეს სერვერი ვერ ქმნის სხვა ვერსიას.',
-  'core.reason.offer_stale': 'ფაილი შეიცვალა. ვეკითხებით თავიდან.',
+  'core.reason.offer_stale': 'ფაილი შეიცვალა.',
   'core.reason.stopped_by_user': 'გაჩერდა.',
-  'core.reason.engine_failed': 'დამკვრელმა ვერ დაიწყო.',
-  'core.reason.unexplained_error': 'ფლეერმა ამაზე ხელი აიღო, და მოწყობილობამ არ თქვა, რატომ.',
+  'core.reason.engine_failed': 'დამკვრელი ვერ ირთვება.',
+  'core.reason.unexplained_error': 'აქ ამის დაკვრა შეუძლებელია.',
   'core.reason.nothing_left': 'ამ კონტენტის არცერთი ვერსია აქ არ უკრავს: {reason}.',
 };
 

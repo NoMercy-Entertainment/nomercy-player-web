@@ -226,7 +226,16 @@ function hlsFatalError(failure: BackendEventPayload['stream:error']): StreamErro
     status,
     reason,
     part,
+    rawCodec,
   } = failure;
+  const context = {
+    ...(status === undefined
+      ? {}
+      : { httpStatus: status }),
+    ...(rawCodec
+      ? { codec: humanCodec(rawCodec) }
+      : {}),
+  };
 
   return new StreamError({
     code: hlsErrorCode(details, reason, status),
@@ -239,9 +248,9 @@ function hlsFatalError(failure: BackendEventPayload['stream:error']): StreamErro
       id: 'hls',
     },
     message: `HLS fatal: ${details}`,
-    ...(status === undefined
-      ? {}
-      : { context: { httpStatus: status } }),
+    ...(Object.keys(context).length
+      ? { context }
+      : {}),
     ...(reason === undefined
       ? {}
       : { reason }),
@@ -2164,7 +2173,7 @@ export class Html5VideoBackend
   private _escalateHlsError(
     details: string,
     message: string,
-    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason' | 'part'>,
+    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason' | 'part' | 'rawCodec'>,
     place?: StoppedPlace,
   ): void {
     const failure = {
@@ -2230,6 +2239,7 @@ export class Html5VideoBackend
         }
 
         if (data.details === 'bufferIncompatibleCodecsError') {
+          // Keep the engine details for diagnostics only.
           const raw = data.error?.message ?? '';
           const codecMatch = /codecs=([^,;"]+(?:,[^,;"]+)*)/i.exec(raw);
           const rawCodec = codecMatch?.[1] ?? raw;
@@ -2240,7 +2250,8 @@ export class Html5VideoBackend
           this.emit('stream:error', {
             details: 'media/codec-not-supported',
             fatal: false,
-            message: `Your browser can't decode this video format (${humanLabel}).`,
+            reason: 'container_codec_pair_unsupported',
+            message: `${data.details} (${humanLabel})`,
             rawCodec,
           });
 
@@ -2617,8 +2628,17 @@ export class Html5VideoBackend
       ? 'video_codec_missing'
       : 'sound_codec_missing';
 
+    const first = levels[0];
+    const reason = explanationOf(first?.answer.verdicts ?? {})?.verdict.reason ?? missing;
+    const rawCodec = reason.startsWith('sound_')
+      ? first?.soundCodecs.join(',')
+      : first?.videoCodec;
+
     this._escalateHlsError('core:media/codec-unsupported', 'No level has a codec that plays here.', {
-      reason: explanationOf(levels[0]?.answer.verdicts ?? {})?.verdict.reason ?? missing,
+      reason,
+      ...(rawCodec
+        ? { rawCodec }
+        : {}),
     });
   }
 

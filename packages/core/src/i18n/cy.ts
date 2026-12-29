@@ -23,13 +23,13 @@
 export const cyTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Dim cysylltiad rhyngrwyd.',
-  'core.network.timeout': 'Cysylltiad wedi dod i ben. Yn ceisio eto…',
+  'core.network.timeout': 'Mae\'r gweinydd yn cymryd gormod o amser i ymateb.',
   'core.network.serverError': 'Mae\'r gweinydd yn cael problemau. Ceisiwch eto mewn ychydig.',
   'core.network.notFound': 'Ni ellid dod o hyd i\'r cynnwys hwnnw.',
   'core.network.rateLimited': 'Gormod o geisiadau. Arafu os gwelwch yn dda.',
 
   // Auth
-  'core.auth.unauthenticated': 'Mewngofnodwch eto i adnewyddu eich sesiwn.',
+  'core.auth.unauthenticated': 'Mewngofnodwch eto.',
   'core.auth.forbidden': 'Nid oes gan eich cyfrif fynediad i\'r cynnwys hwn.',
   'core.auth.refreshFailed': 'Ni ellid adnewyddu eich sesiwn. Mewngofnodwch eto.',
 
@@ -41,14 +41,26 @@ export const cyTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Gall y sgrin ddywyll yn ystod chwaraeiad.',
 
   // Media
-  'core.media.unsupported': 'Nid yw\'r fformat hwn yn cael ei gynnal gan eich porwr.',
+  'core.media.unsupported': 'Ni all y ddyfais hon chwarae\'r fformat hwn.',
+
+  'core.player.problem': 'Mae problem gyda\'r chwaraewr.',
+  'core.subtitles.unavailable': 'Nid oes isdeitlau ar gael.',
+  'core.cast.stopped': 'Mae castio wedi dod i ben.',
+  'core.cast.unavailable': 'Nid yw castio ar gael.',
+  'core.cast.requestFailed': 'Ni all y ddyfais gastio gwblhau\'r cais hwn.',
+  'core.lyrics.unavailable': 'Nid oes geiriau ar gael.',
+  'core.policy.outputPickUnavailable': 'Ni ellir newid yr allbwn sain ar y ddyfais hon.',
+  'core.media.video': 'Nid yw\'r ddyfais hon yn chwarae\'r fideo hwn.',
+  'core.media.screen': 'Ni all y sgrin hon ddangos y fideo hwn.',
+  'core.media.sound': 'Nid yw\'r ddyfais hon yn chwarae\'r sain hon.',
+  'core.media.output': 'Nid yw eich allbwn sain yn derbyn y sain hon.',
   'core.media.decodeFailed': 'Chwaraeiad wedi methu — newid i\'r ffynhonnell ddilynol sydd ar gael.',
-  'core.media.allDecodeFailed': 'Nid oes ffynhonnell chwaraeable ar gael ar gyfer y cynnwys hwn.',
+  'core.media.allDecodeFailed': 'Ni ellir chwarae hwn yma.',
 
   // DRM
   'core.drm.outputProtection': 'Nid yw eich arddangosfa yn cyfarfod y gofynion diogelu ar gyfer y cynnwys hwn.',
   'core.drm.licenseFailed': 'Ni ellid cael trwydded ar gyfer y cynnwys hwn.',
-  'core.drm.keySystemUnsupported': 'Nid yw eich porwr yn cynnal y system ddiogelu sydd ei hangen.',
+  'core.drm.keySystemUnsupported': 'Ni all y ddyfais hon chwarae ffeiliau gwarchodedig.',
 
   // State / dev
   'core.state.queueEmpty': 'Nid oes dim yn y ciw.',
@@ -81,7 +93,7 @@ export const cyTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Mae\'r fideo yn rhy feichus i\'r ddyfais hon.',
   'core.reason.video_bitrate_unsupported': 'Mae\'r fideo yn dal mwy o ddata nag y gall y ddyfais hon ei ddarllen.',
   'core.reason.video_interlaced_unsupported': 'Nid yw\'r ddyfais hon yn chwarae fideo rhyngblethedig.',
-  'core.reason.screen_no_hdr': 'Mae\'r ffilm hon mewn HDR. Nid yw\'r sgrin hon yn dangos HDR.',
+  'core.reason.screen_no_hdr': 'Nid yw\'r sgrin hon yn dangos HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Nid yw\'r sgrin hon yn dangos {source}.',
   'core.reason.sound_version_unsupported': 'Nid yw\'r ddyfais hon yn chwarae\'r fersiwn hwn o sain {codec}.',
   'core.reason.sound_channels_unsupported': 'Mae gan y sain {source} o sianelau. Mae\'r ddyfais yn chwarae hyd at {device}.',
@@ -108,9 +120,9 @@ export const cyTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Mae\'r ddyfais yn rhy brysur ar gyfer yr ansawdd hwn.',
   'core.reason.power_saving': 'Mae arbed pŵer ymlaen.',
   'core.reason.low_memory': 'Mae cof y ddyfais yn isel.',
-  'core.reason.decoders_in_use': 'Mae ap arall yn defnyddio\'r dadgodiwr fideo.',
+  'core.reason.decoders_in_use': 'Mae ap arall yn chwarae fideo.',
   'core.reason.screen_hdcp_missing': 'Nid yw\'r cebl neu\'r sgrin yn caniatáu fideo gwarchodedig.',
-  'core.reason.turned_off_by_user': 'Fe wnaethoch ddiffodd hyn yn y gosodiadau.',
+  'core.reason.turned_off_by_user': 'Mae hwn wedi\'i ddiffodd yn y gosodiadau.',
   'core.reason.output_in_use': 'Mae ap arall yn defnyddio\'r allbwn sain.',
   'core.reason.line_too_slow': 'Mae eich cysylltiad yn rhy araf ar gyfer y fersiwn hwn.',
 
@@ -143,13 +155,13 @@ export const cyTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Mae\'r ffeil hon wedi\'i difrodi.',
   'core.reason.source_protected': 'Mae\'r ffeil hon wedi\'i gwarchod rhag copïo.',
   'core.reason.access_denied': 'Nid oes gennych fynediad at hyn.',
-  'core.reason.server_error': 'Cafodd y gweinydd nam.',
+  'core.reason.server_error': 'Mae problem gyda\'r gweinydd.',
   'core.reason.server_busy': 'Mae\'r gweinydd yn brysur gyda gwylwyr eraill.',
   'core.reason.server_cannot_make': 'Ni all y gweinydd hwn wneud fersiwn arall.',
-  'core.reason.offer_stale': 'Newidiodd y ffeil. Rydym yn gofyn eto.',
+  'core.reason.offer_stale': 'Newidiodd y ffeil.',
   'core.reason.stopped_by_user': 'Wedi stopio.',
-  'core.reason.engine_failed': 'Ni allai\'r chwaraewr ddechrau.',
-  'core.reason.unexplained_error': 'Rhoddodd y chwaraewr y gorau iddo, ac ni ddywedodd y ddyfais pam.',
+  'core.reason.engine_failed': 'Ni all y chwaraewr ddechrau.',
+  'core.reason.unexplained_error': 'Ni ellir chwarae hwn yma.',
   'core.reason.nothing_left': 'Dim fersiwn o hyn yn chwarae yma: {reason}.',
 };
 

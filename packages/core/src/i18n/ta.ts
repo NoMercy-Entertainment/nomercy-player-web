@@ -23,13 +23,13 @@
 export const taTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'இணைய இணைப்பு இல்லை.',
-  'core.network.timeout': 'இணைப்பு நேரம் முடிந்துவிட்டது. மீண்டும் முயற்சி…',
+  'core.network.timeout': 'சேவையகம் பதிலளிக்க அதிக நேரம் எடுக்கிறது.',
   'core.network.serverError': 'சர்வரில் சிக்கல் உள்ளது. சிறிது நேரத்தில் மீண்டும் முயற்சிக்கவும்.',
   'core.network.notFound': 'அந்த உள்ளடக்கத்தைக் கண்டுபிடிக்க முடியவில்லை.',
   'core.network.rateLimited': 'பல கோரிக்கைகள். தயவுசெய்து மெதுவாக செல்லவும்.',
 
   // Auth
-  'core.auth.unauthenticated': 'உங்கள் அமர்வை புதுப்பிக்க மீண்டும் உள்நுழையவும்.',
+  'core.auth.unauthenticated': 'மீண்டும் உள்நுழையவும்.',
   'core.auth.forbidden': 'உங்கள் கணக்கு இந்த உள்ளடக்கத்திற்கு அணுகல் இல்லை.',
   'core.auth.refreshFailed': 'உங்கள் அமர்வைப் புதுப்பிக்க முடியவில்லை. மீண்டும் உள்நுழையவும்.',
 
@@ -41,14 +41,26 @@ export const taTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'இயக்கத்தின் போது திரை மங்கலாக இருக்கலாம்.',
 
   // Media
-  'core.media.unsupported': 'இந்த வடிவம் உங்கள் உலாவியால் ஆதரிக்கப்படவில்லை.',
+  'core.media.unsupported': 'இந்தச் சாதனத்தில் இந்த வடிவத்தை இயக்க முடியாது.',
+
+  'core.player.problem': 'இயக்கியில் சிக்கல் உள்ளது.',
+  'core.subtitles.unavailable': 'வசனங்கள் கிடைக்கவில்லை.',
+  'core.cast.stopped': 'மற்றொரு சாதனத்திற்கு அனுப்புவது நின்றுவிட்டது.',
+  'core.cast.unavailable': 'மற்றொரு சாதனத்திற்கு அனுப்ப முடியவில்லை.',
+  'core.cast.requestFailed': 'பெறும் சாதனத்தால் இந்தக் கோரிக்கையை நிறைவேற்ற முடியவில்லை.',
+  'core.lyrics.unavailable': 'பாடல் வரிகள் கிடைக்கவில்லை.',
+  'core.policy.outputPickUnavailable': 'இந்தச் சாதனத்தில் ஒலி வெளியீட்டை மாற்ற முடியாது.',
+  'core.media.video': 'இந்த சாதனம் இந்த வீடியோவை இயக்காது.',
+  'core.media.screen': 'இந்தத் திரையால் இந்த வீடியோவைக் காட்ட முடியாது.',
+  'core.media.sound': 'இந்த சாதனம் இந்த ஒலியை இயக்காது.',
+  'core.media.output': 'உங்கள் ஒலி வெளியீடு இந்த ஒலியை ஏற்காது.',
   'core.media.decodeFailed': 'இயக்கம் தோல்வியடைந்தது - அடுத்த கிடைக்கும் மூலத்திற்கு மாறுதல்.',
-  'core.media.allDecodeFailed': 'இந்த உள்ளடக்கத்திற்கு எந்த இயக்க மூலமும் கிடைக்கவில்லை.',
+  'core.media.allDecodeFailed': 'இதை இங்கே இயக்க முடியாது.',
 
   // DRM
   'core.drm.outputProtection': 'உங்கள் காட்சி இந்த உள்ளடக்கத்தின் பாதுகாப்பு தேவைகளை பூர்த்தி செய்யவில்லை.',
   'core.drm.licenseFailed': 'இந்த உள்ளடக்கத்திற்கான உரிமம் பெற முடியவில்லை.',
-  'core.drm.keySystemUnsupported': 'உங்கள் உலாவி தேவையான பாதுகாப்பு முறையை ஆதரிக்கவில்லை.',
+  'core.drm.keySystemUnsupported': 'இந்தச் சாதனத்தில் பாதுகாக்கப்பட்ட கோப்புகளை இயக்க முடியாது.',
 
   // State / dev
   'core.state.queueEmpty': 'வரிசையில் எதுவும் இல்லை.',
@@ -81,7 +93,7 @@ export const taTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'வீடியோ இந்த சாதனத்திற்கு மிக அதிகம்.',
   'core.reason.video_bitrate_unsupported': 'வீடியோவில் இந்த சாதனம் படிக்கக்கூடியதை விட அதிக தரவு உள்ளது.',
   'core.reason.video_interlaced_unsupported': 'இந்த சாதனம் இன்டர்லேஸ்டு வீடியோவை இயக்காது.',
-  'core.reason.screen_no_hdr': 'இந்தப் படம் HDR இல் உள்ளது. இந்தத் திரை HDR ஐக் காட்டாது.',
+  'core.reason.screen_no_hdr': 'இந்தத் திரை HDR ஐக் காட்டாது.',
   'core.reason.screen_hdr_format_unsupported': 'இந்தத் திரை {source} ஐக் காட்டாது.',
   'core.reason.sound_version_unsupported': 'இந்த சாதனம் இந்த {codec} ஒலி பதிப்பை இயக்காது.',
   'core.reason.sound_channels_unsupported': 'ஒலியில் {source} சேனல்கள் உள்ளன. இந்த சாதனம் {device} வரை இயக்கும்.',
@@ -108,9 +120,9 @@ export const taTranslations: Record<string, string> = {
   'core.reason.device_busy': 'இந்தத் தரத்திற்கு சாதனம் மிகவும் பிஸியாக உள்ளது.',
   'core.reason.power_saving': 'ஆற்றல் சேமிப்பு இயக்கத்தில் உள்ளது.',
   'core.reason.low_memory': 'சாதனத்தில் நினைவகம் குறைவாக உள்ளது.',
-  'core.reason.decoders_in_use': 'மற்றொரு ஆப் வீடியோ டிகோடரைப் பயன்படுத்துகிறது.',
+  'core.reason.decoders_in_use': 'வேறொரு செயலி வீடியோவை இயக்குகிறது.',
   'core.reason.screen_hdcp_missing': 'கேபிள் அல்லது திரை பாதுகாக்கப்பட்ட வீடியோவை அனுமதிக்கவில்லை.',
-  'core.reason.turned_off_by_user': 'நீங்கள் இதை அமைப்புகளில் அணைத்துவிட்டீர்கள்.',
+  'core.reason.turned_off_by_user': 'அமைப்புகளில் இது முடக்கப்பட்டுள்ளது.',
   'core.reason.output_in_use': 'மற்றொரு ஆப் ஒலி வெளியீட்டைப் பயன்படுத்துகிறது.',
   'core.reason.line_too_slow': 'இந்தப் பதிப்பிற்கு உங்கள் இணைப்பு மிகவும் மெதுவாக உள்ளது.',
 
@@ -143,13 +155,13 @@ export const taTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'இந்தக் கோப்பு சேதமடைந்துள்ளது.',
   'core.reason.source_protected': 'இந்தக் கோப்பு நகலெடுப்பதிலிருந்து பாதுகாக்கப்பட்டுள்ளது.',
   'core.reason.access_denied': 'இதற்கு உங்களுக்கு அணுகல் இல்லை.',
-  'core.reason.server_error': 'சர்வரில் பிழை ஏற்பட்டது.',
+  'core.reason.server_error': 'சேவையகத்தில் சிக்கல் உள்ளது.',
   'core.reason.server_busy': 'சர்வர் மற்ற பார்வையாளர்களுடன் பிஸியாக உள்ளது.',
   'core.reason.server_cannot_make': 'இந்த சர்வரால் வேறு பதிப்பை உருவாக்க முடியாது.',
-  'core.reason.offer_stale': 'கோப்பு மாறிவிட்டது. மீண்டும் கேட்கிறோம்.',
+  'core.reason.offer_stale': 'கோப்பு மாறிவிட்டது.',
   'core.reason.stopped_by_user': 'நிறுத்தப்பட்டது.',
-  'core.reason.engine_failed': 'பிளேயரால் தொடங்க முடியவில்லை.',
-  'core.reason.unexplained_error': 'இயக்கி இதைக் கைவிட்டது, ஏன் என்று சாதனம் சொல்லவில்லை.',
+  'core.reason.engine_failed': 'இயக்கியைத் தொடங்க முடியவில்லை.',
+  'core.reason.unexplained_error': 'இதை இங்கே இயக்க முடியாது.',
   'core.reason.nothing_left': 'இதன் எந்தப் பதிப்பும் இங்கே இயங்காது: {reason}.',
 };
 

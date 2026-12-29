@@ -23,13 +23,13 @@
 export const huTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Nincs internetkapcsolat.',
-  'core.network.timeout': 'A kapcsolat időtúllépésbe ment. Újra próbálok…',
+  'core.network.timeout': 'A kiszolgáló túl lassan válaszol.',
   'core.network.serverError': 'A szerver hibákat talál. Próbálkozzon később.',
   'core.network.notFound': 'Ez a tartalom nem található.',
   'core.network.rateLimited': 'Túl sok kérés. Kérjük, lassítsa.',
 
   // Auth
-  'core.auth.unauthenticated': 'Jelentkezzen be újra a munkamenet frissítéséhez.',
+  'core.auth.unauthenticated': 'Jelentkezzen be újra.',
   'core.auth.forbidden': 'Az Ön fiókjának nincs hozzáférése ehhez a tartalomhoz.',
   'core.auth.refreshFailed': 'A munkamenetet nem sikerült frissíteni. Jelentkezzen be újra.',
 
@@ -41,14 +41,26 @@ export const huTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'A képernyő a lejátszás során elsötétedhet.',
 
   // Media
-  'core.media.unsupported': 'A böngészője nem támogatja ezt a formátumot.',
+  'core.media.unsupported': 'Ez az eszköz nem támogatja ezt a formátumot.',
+
+  'core.player.problem': 'Gond van a lejátszóval.',
+  'core.subtitles.unavailable': 'A feliratok nem érhetők el.',
+  'core.cast.stopped': 'Az átküldés leállt.',
+  'core.cast.unavailable': 'Az átküldés nem érhető el.',
+  'core.cast.requestFailed': 'A fogadó eszköz nem tudja teljesíteni ezt a kérést.',
+  'core.lyrics.unavailable': 'A dalszöveg nem érhető el.',
+  'core.policy.outputPickUnavailable': 'Ezen az eszközön nem módosítható a hangkimenet.',
+  'core.media.video': 'Ez az eszköz nem játssza le ezt a videót.',
+  'core.media.screen': 'Ez a képernyő nem tudja megjeleníteni ezt a videót.',
+  'core.media.sound': 'Ez az eszköz nem játssza le ezt a hangot.',
+  'core.media.output': 'A hangkimenete nem fogadja el ezt a hangot.',
   'core.media.decodeFailed': 'A lejátszás sikertelen — váltás a következő elérhető forrásra.',
-  'core.media.allDecodeFailed': 'Ehhez a tartalomhoz nincs elérhető lejátszható forrás.',
+  'core.media.allDecodeFailed': 'Ez itt nem játszható le.',
 
   // DRM
   'core.drm.outputProtection': 'A kijelzője nem felel meg a tartalom védelmi követelményeinek.',
   'core.drm.licenseFailed': 'Nem sikerült licencet szerezni ehhez a tartalomhoz.',
-  'core.drm.keySystemUnsupported': 'A böngészője nem támogatja a szükséges védelmi rendszert.',
+  'core.drm.keySystemUnsupported': 'Ez az eszköz nem játszik le védett fájlokat.',
 
   // State / dev
   'core.state.queueEmpty': 'Semmi sincs a sorban.',
@@ -81,7 +93,7 @@ export const huTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'A videó túl igényes ehhez az eszközhöz.',
   'core.reason.video_bitrate_unsupported': 'A videó több adatot tartalmaz, mint amennyit ez az eszköz be tud olvasni.',
   'core.reason.video_interlaced_unsupported': 'Ez az eszköz nem játssza le a soros pásztázású videót.',
-  'core.reason.screen_no_hdr': 'Ez a film HDR-ben van. Ez a képernyő nem jeleníti meg a HDR-t.',
+  'core.reason.screen_no_hdr': 'Ez a képernyő nem jeleníti meg a HDR-t.',
   'core.reason.screen_hdr_format_unsupported': 'Ez a képernyő nem jeleníti meg a(z) {source} formátumot.',
   'core.reason.sound_version_unsupported': 'Ez az eszköz nem játssza le a(z) {codec} hang ezen verzióját.',
   'core.reason.sound_channels_unsupported': 'A hangban {source} csatorna van. Ez az eszköz legfeljebb {device} csatornát játszik le.',
@@ -108,9 +120,9 @@ export const huTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Az eszköz túl foglalt ehhez a minőséghez.',
   'core.reason.power_saving': 'Az energiatakarékos mód be van kapcsolva.',
   'core.reason.low_memory': 'Az eszközön kevés a memória.',
-  'core.reason.decoders_in_use': 'Egy másik alkalmazás használja a videódekódolót.',
+  'core.reason.decoders_in_use': 'Egy másik alkalmazás videót játszik le.',
   'core.reason.screen_hdcp_missing': 'A kábel vagy a képernyő nem engedélyezi a védett videót.',
-  'core.reason.turned_off_by_user': 'Ön kikapcsolta ezt a beállításokban.',
+  'core.reason.turned_off_by_user': 'Ez a beállításokban ki van kapcsolva.',
   'core.reason.output_in_use': 'Egy másik alkalmazás használja a hangkimenetet.',
   'core.reason.line_too_slow': 'A kapcsolata túl lassú ehhez a verzióhoz.',
 
@@ -143,13 +155,13 @@ export const huTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Ez a fájl sérült.',
   'core.reason.source_protected': 'Ez a fájl másolás ellen védett.',
   'core.reason.access_denied': 'Nincs hozzáférése ehhez.',
-  'core.reason.server_error': 'A szerver hibát jelzett.',
+  'core.reason.server_error': 'Gond van a kiszolgálóval.',
   'core.reason.server_busy': 'A szerver más nézőkkel van elfoglalva.',
   'core.reason.server_cannot_make': 'Ez a szerver nem tud újabb verziót készíteni.',
-  'core.reason.offer_stale': 'A fájl megváltozott. Újra kérjük.',
+  'core.reason.offer_stale': 'A fájl megváltozott.',
   'core.reason.stopped_by_user': 'Leállítva.',
-  'core.reason.engine_failed': 'A lejátszó nem tudott elindulni.',
-  'core.reason.unexplained_error': 'A lejátszó feladta, és az eszköz nem mondta meg, miért.',
+  'core.reason.engine_failed': 'A lejátszó nem indul el.',
+  'core.reason.unexplained_error': 'Ez itt nem játszható le.',
   'core.reason.nothing_left': 'Ennek egyik verziója sem játszható itt: {reason}.',
 };
 

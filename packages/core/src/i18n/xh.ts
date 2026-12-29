@@ -23,13 +23,13 @@
 export const xhTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ayikho ikhonnekshini ye-intanethi.',
-  'core.network.timeout': 'Ikhonnekshini ithathe ixesha. Kuzama kwakhona…',
+  'core.network.timeout': 'Iseva ithatha ixesha elide ukuphendula.',
   'core.network.serverError': 'Isirveyi inemingxaki. Zama kwakhona emomtweni.',
   'core.network.notFound': 'Elo noxulo alizukwazi ukufunyanwa.',
   'core.network.rateLimited': 'Imibuzo emininzi kakhulu. Cela ukuba khula.',
 
   // Auth
-  'core.auth.unauthenticated': 'Buya kuqala ngokuthula uphikiso lwakho.',
+  'core.auth.unauthenticated': 'Ngena kwakhona.',
   'core.auth.forbidden': 'I-akhawunti yakho ayinabvumelwano lokungena kule noxulo.',
   'core.auth.refreshFailed': 'Izalamele ukuvuselela uhlobo lwakho. Buya kuqala ngokuthula.',
 
@@ -41,14 +41,26 @@ export const xhTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Isikrini sinokufa ubumnyama ngexesha lokusasaza.',
 
   // Media
-  'core.media.unsupported': 'Olu hlobo alucetywsielwanga ngumbuki wakho.',
+  'core.media.unsupported': 'Esi sixhobo asikwazi ukudlala le fomati.',
+
+  'core.player.problem': 'Isidlali sinengxaki.',
+  'core.subtitles.unavailable': 'Imibhalo engezantsi ayifumaneki.',
+  'core.cast.stopped': 'Ukusasaza kuyekile.',
+  'core.cast.unavailable': 'Ukusasaza kwesinye isixhobo akufumaneki.',
+  'core.cast.requestFailed': 'Isixhobo esamkelayo asikwazi ukugqiba esi sicelo.',
+  'core.lyrics.unavailable': 'Amagama engoma akafumaneki.',
+  'core.policy.outputPickUnavailable': 'Imveliso yesandi ayinakutshintshwa kwesi sixhobo.',
+  'core.media.video': 'Esi sixhobo asivuli le vidiyo.',
+  'core.media.screen': 'Esi sikrini asikwazi ukubonisa le vidiyo.',
+  'core.media.sound': 'Esi sixhobo asivuli esi sandi.',
+  'core.media.output': 'Iphuma yesandi yakho ayamkeli esi sandi.',
   'core.media.decodeFailed': 'Ukulunguleleka kwathandeka - ukutshintshelwa kwi-source elandelayo.',
-  'core.media.allDecodeFailed': 'Ayikho imvelaphi yokuhlula efumanekayo kale noxulo.',
+  'core.media.allDecodeFailed': 'Oku akunakudlalwa apha.',
 
   // DRM
   'core.drm.outputProtection': 'Iskrini yakho ayingahambi izibango zokhuseleko kale noxulo.',
   'core.drm.licenseFailed': 'Ayikho iselula efumanekayo kale noxulo.',
-  'core.drm.keySystemUnsupported': 'Umbuki wakho awakhethi inkqubo yohuseleko efanelekayo.',
+  'core.drm.keySystemUnsupported': 'Esi sixhobo asikwazi ukudlala iifayile ezikhuselweyo.',
 
   // State / dev
   'core.state.queueEmpty': 'Ayikho nto kwilayini.',
@@ -80,7 +92,7 @@ export const xhTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Ividiyo inzima kakhulu kwesi sixhobo.',
   'core.reason.video_bitrate_unsupported': 'Ividiyo inedatha ngaphezu kwesi sixhobo esinokuyifunda.',
   'core.reason.video_interlaced_unsupported': 'Esi sixhobo asivuli ividiyo ye-interlaced.',
-  'core.reason.screen_no_hdr': 'Le filimu ine-HDR. Esi sikrini asibonisi i-HDR.',
+  'core.reason.screen_no_hdr': 'Esi sikrini asibonisi i-HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Esi sikrini asibonisi {source}.',
   'core.reason.sound_version_unsupported': 'Esi sixhobo asivuli le nguqulo ye-{codec} yesandi.',
   'core.reason.sound_channels_unsupported': 'Isandi sinemicimbi {source}. Esi sixhobo sivula ukuya kuthi ga {device}.',
@@ -107,9 +119,9 @@ export const xhTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Isixhobo sikhathazekile kakhulu kolu mgangatho.',
   'core.reason.power_saving': 'Ukonga amandla kuvulekile.',
   'core.reason.low_memory': 'Isixhobo sinememori encinci.',
-  'core.reason.decoders_in_use': 'Esinye isicelo sisebenzisa i-video decoder.',
+  'core.reason.decoders_in_use': 'Enye i-app idlala ividiyo.',
   'core.reason.screen_hdcp_missing': 'Ikhebhile okanye isikrini azivumeli ividiyo ekhuselweyo.',
-  'core.reason.turned_off_by_user': 'Uyicimile oku kwiisetingi.',
+  'core.reason.turned_off_by_user': 'Oku kucinyiwe kwiisetingi.',
   'core.reason.output_in_use': 'Esinye isicelo sisebenzisa iphuma yesandi.',
   'core.reason.line_too_slow': 'Ikhonnekshini yakho icothe kakhulu kolu hlobo.',
 
@@ -142,13 +154,13 @@ export const xhTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Le fayile yonakele.',
   'core.reason.source_protected': 'Le fayile ikhuselwe ekukopisweni.',
   'core.reason.access_denied': 'Awunalungelo lokufikelela kule nto.',
-  'core.reason.server_error': 'Isirveyi ibe nempazamo.',
+  'core.reason.server_error': 'Iseva inengxaki.',
   'core.reason.server_busy': 'Isirveyi ikhathazekile ngabanye abalungeleli.',
   'core.reason.server_cannot_make': 'Esi sirveyi asikwazi ukwenza enye nguqulo.',
-  'core.reason.offer_stale': 'Ifayile itshintshile. Siyacela kwakhona.',
+  'core.reason.offer_stale': 'Ifayile itshintshile.',
   'core.reason.stopped_by_user': 'Imisiwe.',
-  'core.reason.engine_failed': 'Isicimi-mdlalo asikwazanga ukuqalisa.',
-  'core.reason.unexplained_error': 'Isidlali siyiyekile, isixhobo asizange sichaze isizathu.',
+  'core.reason.engine_failed': 'Isidlali asikwazi ukuqala.',
+  'core.reason.unexplained_error': 'Oku akunakudlalwa apha.',
   'core.reason.nothing_left': 'Akukho nguqulo yale nto edlalayo apho: {reason}.',
 };
 

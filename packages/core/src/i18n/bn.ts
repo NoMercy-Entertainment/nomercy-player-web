@@ -23,13 +23,13 @@
 export const bnTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'কোনো ইন্টারনেট সংযোগ নেই।',
-  'core.network.timeout': 'সংযোগ সময়-সীমা হয়েছে। পুনরায় চেষ্টা করছি…',
+  'core.network.timeout': 'সার্ভার উত্তর দিতে বেশি সময় নিচ্ছে।',
   'core.network.serverError': 'সার্ভারের সমস্যা রয়েছে। একটি মুহূর্তে আবার চেষ্টা করুন।',
   'core.network.notFound': 'সেই সামগ্রী খুঁজে পাওয়া যায়নি।',
   'core.network.rateLimited': 'অনেক বেশি অনুরোধ। দয়া করে ধীরগতিতে করুন।',
 
   // Auth
-  'core.auth.unauthenticated': 'আপনার সেশন রিফ্রেশ করতে আবার সাইন ইন করুন।',
+  'core.auth.unauthenticated': 'আবার সাইন ইন করুন।',
   'core.auth.forbidden': 'আপনার অ্যাকাউন্টের এই সামগ্রীতে অ্যাক্সেস নেই।',
   'core.auth.refreshFailed': 'আপনার সেশন রিফ্রেশ করা যায়নি। আবার সাইন ইন করুন।',
 
@@ -41,14 +41,26 @@ export const bnTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'প্লেব্যাকের সময় স্ক্রিন ম্লান হতে পারে।',
 
   // Media
-  'core.media.unsupported': 'এই ফর্ম্যাট আপনার ব্রাউজার দ্বারা সমর্থিত নয়।',
+  'core.media.unsupported': 'এই ডিভাইস এই ফরম্যাট চালাতে পারে না।',
+
+  'core.player.problem': 'প্লেয়ারে সমস্যা আছে।',
+  'core.subtitles.unavailable': 'সাবটাইটেল পাওয়া যাচ্ছে না।',
+  'core.cast.stopped': 'কাস্ট বন্ধ হয়েছে।',
+  'core.cast.unavailable': 'কাস্ট করা যাচ্ছে না।',
+  'core.cast.requestFailed': 'কাস্ট ডিভাইস এই অনুরোধটি সম্পন্ন করতে পারছে না।',
+  'core.lyrics.unavailable': 'গানের কথা পাওয়া যাচ্ছে না।',
+  'core.policy.outputPickUnavailable': 'এই ডিভাইসে সাউন্ড আউটপুট বদলানো যায় না।',
+  'core.media.video': 'এই ডিভাইস এই ভিডিও চালায় না।',
+  'core.media.screen': 'এই স্ক্রিন এই ভিডিও দেখাতে পারে না।',
+  'core.media.sound': 'এই ডিভাইস এই অডিও চালায় না।',
+  'core.media.output': 'আপনার অডিও আউটপুট এই অডিও নেয় না।',
   'core.media.decodeFailed': 'প্লেব্যাক ব্যর্থ — পরবর্তী উপলব্ধ উৎসে স্যুইচ করছি।',
-  'core.media.allDecodeFailed': 'এই সামগ্রীর জন্য কোনো প্লেব্যাক্সযোগ্য উৎস উপলব্ধ নেই।',
+  'core.media.allDecodeFailed': 'এটি এখানে চালানো যায় না।',
 
   // DRM
   'core.drm.outputProtection': 'আপনার ডিসপ্লে এই সামগ্রীর সুরক্ষা প্রয়োজনীয়তা পূরণ করে না।',
   'core.drm.licenseFailed': 'এই সামগ্রীর জন্য লাইসেন্স পাওয়া যায়নি।',
-  'core.drm.keySystemUnsupported': 'আপনার ব্রাউজার প্রয়োজনীয় সুরক্ষা সিস্টেম সমর্থন করে না।',
+  'core.drm.keySystemUnsupported': 'এই ডিভাইস সুরক্ষিত ফাইল চালাতে পারে না।',
 
   // State / dev
   'core.state.queueEmpty': 'কিউতে কিছুই নেই।',
@@ -81,7 +93,7 @@ export const bnTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ভিডিওটি এই ডিভাইসের জন্য খুব ভারী।',
   'core.reason.video_bitrate_unsupported': 'ভিডিওতে এই ডিভাইসের পড়ার চেয়ে বেশি ডেটা আছে।',
   'core.reason.video_interlaced_unsupported': 'এই ডিভাইস ইন্টারলেসড ভিডিও চালায় না।',
-  'core.reason.screen_no_hdr': 'এই সিনেমাটি HDR-এ আছে। এই স্ক্রিন HDR দেখায় না।',
+  'core.reason.screen_no_hdr': 'এই স্ক্রিন HDR দেখায় না।',
   'core.reason.screen_hdr_format_unsupported': 'এই স্ক্রিন {source} দেখায় না।',
   'core.reason.sound_version_unsupported': 'এই ডিভাইস {codec} অডিওর এই সংস্করণ চালায় না।',
   'core.reason.sound_channels_unsupported': 'অডিওতে {source} চ্যানেল আছে। এই ডিভাইস {device} পর্যন্ত চালায়।',
@@ -108,9 +120,9 @@ export const bnTranslations: Record<string, string> = {
   'core.reason.device_busy': 'এই মানের জন্য ডিভাইসটি খুব ব্যস্ত।',
   'core.reason.power_saving': 'পাওয়ার সেভিং চালু আছে।',
   'core.reason.low_memory': 'ডিভাইসের মেমরি কম।',
-  'core.reason.decoders_in_use': 'অন্য একটি অ্যাপ ভিডিও ডিকোডার ব্যবহার করছে।',
+  'core.reason.decoders_in_use': 'অন্য একটি অ্যাপ ভিডিও চালাচ্ছে।',
   'core.reason.screen_hdcp_missing': 'কেবল বা স্ক্রিন সুরক্ষিত ভিডিও অনুমতি দেয় না।',
-  'core.reason.turned_off_by_user': 'আপনি সেটিংসে এটি বন্ধ করেছেন।',
+  'core.reason.turned_off_by_user': 'সেটিংসে এটি বন্ধ আছে।',
   'core.reason.output_in_use': 'অন্য একটি অ্যাপ অডিও আউটপুট ব্যবহার করছে।',
   'core.reason.line_too_slow': 'এই সংস্করণের জন্য আপনার সংযোগ খুব ধীর।',
 
@@ -143,13 +155,13 @@ export const bnTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'এই ফাইলটি নষ্ট।',
   'core.reason.source_protected': 'এই ফাইলটি কপি থেকে সুরক্ষিত।',
   'core.reason.access_denied': 'এতে আপনার অ্যাক্সেস নেই।',
-  'core.reason.server_error': 'সার্ভারে একটি সমস্যা হয়েছে।',
+  'core.reason.server_error': 'সার্ভারে সমস্যা আছে।',
   'core.reason.server_busy': 'সার্ভার অন্য দর্শকদের নিয়ে ব্যস্ত।',
   'core.reason.server_cannot_make': 'এই সার্ভার আরেকটি সংস্করণ তৈরি করতে পারে না।',
-  'core.reason.offer_stale': 'ফাইলটি বদলেছে। আমরা আবার জিজ্ঞাসা করছি।',
+  'core.reason.offer_stale': 'ফাইলটি বদলেছে।',
   'core.reason.stopped_by_user': 'থামানো হয়েছে।',
-  'core.reason.engine_failed': 'প্লেয়ার শুরু করা যায়নি।',
-  'core.reason.unexplained_error': 'প্লেয়ার এটি ছেড়ে দিয়েছে, এবং ডিভাইস কারণ বলেনি।',
+  'core.reason.engine_failed': 'প্লেয়ার চালু হচ্ছে না।',
+  'core.reason.unexplained_error': 'এটি এখানে চালানো যায় না।',
   'core.reason.nothing_left': 'এর কোনো সংস্করণ এখানে চলে না: {reason}।',
 };
 

@@ -23,13 +23,13 @@
 export const nbTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ingen internettforbindelse.',
-  'core.network.timeout': 'Forbindelsen var utløpt. Prøver igjen…',
+  'core.network.timeout': 'Serveren bruker for lang tid på å svare.',
   'core.network.serverError': 'Serveren har problemer. Prøv igjen om en stund.',
   'core.network.notFound': 'Det innholdet kunne ikke finnes.',
   'core.network.rateLimited': 'For mange forespørsler. Vennligst reduser hastigheten.',
 
   // Auth
-  'core.auth.unauthenticated': 'Logg inn igjen for å oppdatere økten din.',
+  'core.auth.unauthenticated': 'Logg inn på nytt.',
   'core.auth.forbidden': 'Kontoen din har ingen tilgang til dette innholdet.',
   'core.auth.refreshFailed': 'Kunne ikke oppdatere økten din. Logg inn igjen.',
 
@@ -41,14 +41,26 @@ export const nbTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Skjermen kan bli mørkere under avspilling.',
 
   // Media
-  'core.media.unsupported': 'Dette formatet støttes ikke av nettleseren din.',
+  'core.media.unsupported': 'Denne enheten kan ikke spille av dette formatet.',
+
+  'core.player.problem': 'Spilleren har et problem.',
+  'core.subtitles.unavailable': 'Undertekster er ikke tilgjengelige.',
+  'core.cast.stopped': 'Casting har stoppet.',
+  'core.cast.unavailable': 'Casting er ikke tilgjengelig.',
+  'core.cast.requestFailed': 'Cast-enheten kan ikke fullføre denne forespørselen.',
+  'core.lyrics.unavailable': 'Sangteksten er ikke tilgjengelig.',
+  'core.policy.outputPickUnavailable': 'Lydutgangen kan ikke endres på denne enheten.',
+  'core.media.video': 'Denne enheten spiller ikke av denne videoen.',
+  'core.media.screen': 'Denne skjermen kan ikke vise denne videoen.',
+  'core.media.sound': 'Denne enheten spiller ikke av denne lyden.',
+  'core.media.output': 'Lydutgangen din tar ikke imot denne lyden.',
   'core.media.decodeFailed': 'Avspilling mislyktes — bytting til neste tilgjengelige kilde.',
-  'core.media.allDecodeFailed': 'Ingen avspillbar kilde er tilgjengelig for dette innholdet.',
+  'core.media.allDecodeFailed': 'Dette kan ikke spilles av her.',
 
   // DRM
   'core.drm.outputProtection': 'Skjermen din oppfyller ikke beskyttelseskravene for dette innholdet.',
   'core.drm.licenseFailed': 'Kunne ikke få en lisens for dette innholdet.',
-  'core.drm.keySystemUnsupported': 'Nettleseren din støtter ikke det påkrevde beskyttelsessystemet.',
+  'core.drm.keySystemUnsupported': 'Denne enheten kan ikke spille av beskyttede filer.',
 
   // State / dev
   'core.state.queueEmpty': 'Det er ingenting i køen.',
@@ -79,7 +91,7 @@ export const nbTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Videoen er for krevende for denne enheten.',
   'core.reason.video_bitrate_unsupported': 'Videoen inneholder mer data enn denne enheten kan lese.',
   'core.reason.video_interlaced_unsupported': 'Denne enheten spiller ikke av interlaced video.',
-  'core.reason.screen_no_hdr': 'Denne filmen er i HDR. Denne skjermen viser ikke HDR.',
+  'core.reason.screen_no_hdr': 'Denne skjermen viser ikke HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Denne skjermen viser ikke {source}.',
   'core.reason.sound_version_unsupported': 'Denne enheten spiller ikke av denne versjonen av {codec}-lyd.',
   'core.reason.sound_channels_unsupported': 'Lyden har {source} kanaler. Denne enheten spiller av opptil {device}.',
@@ -102,9 +114,9 @@ export const nbTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Enheten er for opptatt for denne kvaliteten.',
   'core.reason.power_saving': 'Strømsparing er på.',
   'core.reason.low_memory': 'Enheten har for lite minne.',
-  'core.reason.decoders_in_use': 'En annen app bruker videodekoderen.',
+  'core.reason.decoders_in_use': 'En annen app spiller av video.',
   'core.reason.screen_hdcp_missing': 'Kabelen eller skjermen tillater ikke beskyttet video.',
-  'core.reason.turned_off_by_user': 'Du har slått dette av i innstillingene.',
+  'core.reason.turned_off_by_user': 'Dette er slått av i innstillingene.',
   'core.reason.output_in_use': 'En annen app bruker lydutgangen.',
   'core.reason.line_too_slow': 'Forbindelsen din er for treg for denne versjonen.',
   'core.reason.system_says_smooth': 'Spiller bra.',
@@ -131,13 +143,13 @@ export const nbTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Denne filen er skadet.',
   'core.reason.source_protected': 'Denne filen er beskyttet mot kopiering.',
   'core.reason.access_denied': 'Du har ikke tilgang til dette.',
-  'core.reason.server_error': 'Serveren hadde en feil.',
+  'core.reason.server_error': 'Serveren har et problem.',
   'core.reason.server_busy': 'Serveren er opptatt med andre seere.',
   'core.reason.server_cannot_make': 'Denne serveren kan ikke lage en annen versjon.',
-  'core.reason.offer_stale': 'Filen er endret. Vi ber om den på nytt.',
+  'core.reason.offer_stale': 'Filen er endret.',
   'core.reason.stopped_by_user': 'Stoppet.',
-  'core.reason.engine_failed': 'Spilleren kunne ikke starte.',
-  'core.reason.unexplained_error': 'Spilleren ga det opp, og enheten sa ikke hvorfor.',
+  'core.reason.engine_failed': 'Spilleren kan ikke starte.',
+  'core.reason.unexplained_error': 'Dette kan ikke spilles av her.',
   'core.reason.nothing_left': 'Ingen versjon av dette spiller her: {reason}.',
 };
 

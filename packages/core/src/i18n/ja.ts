@@ -23,13 +23,13 @@
 export const jaTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'インターネット接続がありません。',
-  'core.network.timeout': '接続がタイムアウトしました。再試行中…',
+  'core.network.timeout': 'サーバーの応答に時間がかかりすぎています。',
   'core.network.serverError': 'サーバーに問題があります。しばらくしてからもう一度お試しください。',
   'core.network.notFound': 'そのコンテンツが見つかりません。',
   'core.network.rateLimited': 'リクエストが多すぎます。スローダウンしてください。',
 
   // Auth
-  'core.auth.unauthenticated': 'セッションを更新するために再度サインインしてください。',
+  'core.auth.unauthenticated': 'もう一度ログインしてください。',
   'core.auth.forbidden': 'アカウントにこのコンテンツへのアクセス権がありません。',
   'core.auth.refreshFailed': 'セッションを更新できませんでした。再度サインインしてください。',
 
@@ -41,14 +41,26 @@ export const jaTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': '再生中に画面が暗くなる可能性があります。',
 
   // Media
-  'core.media.unsupported': 'この形式はブラウザでサポートされていません。',
+  'core.media.unsupported': 'このデバイスではこの形式を再生できません。',
+
+  'core.player.problem': 'プレーヤーに問題があります。',
+  'core.subtitles.unavailable': '字幕を利用できません。',
+  'core.cast.stopped': 'キャストが停止しました。',
+  'core.cast.unavailable': 'キャストを利用できません。',
+  'core.cast.requestFailed': 'キャスト先のデバイスがこのリクエストを完了できません。',
+  'core.lyrics.unavailable': '歌詞を利用できません。',
+  'core.policy.outputPickUnavailable': 'このデバイスでは音声出力を変更できません。',
+  'core.media.video': 'このデバイスは、この動画を再生できません。',
+  'core.media.screen': 'このスクリーンは、この動画を表示できません。',
+  'core.media.sound': 'このデバイスは、この音声を再生できません。',
+  'core.media.output': 'お使いの音声出力は、この音声を受け付けません。',
   'core.media.decodeFailed': '再生に失敗しました — 次の利用可能なソースに切り替わります。',
-  'core.media.allDecodeFailed': 'このコンテンツの再生可能ソースはありません。',
+  'core.media.allDecodeFailed': 'ここでは再生できません。',
 
   // DRM
   'core.drm.outputProtection': 'ディスプレイはこのコンテンツの保護要件を満たしていません。',
   'core.drm.licenseFailed': 'このコンテンツのライセンスを取得できませんでした。',
-  'core.drm.keySystemUnsupported': 'ブラウザは必要な保護システムをサポートしていません。',
+  'core.drm.keySystemUnsupported': 'このデバイスでは保護されたファイルを再生できません。',
 
   // State / dev
   'core.state.queueEmpty': 'キューには何もありません。',
@@ -80,7 +92,7 @@ export const jaTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'この動画はこのデバイスには負荷が大きすぎます。',
   'core.reason.video_bitrate_unsupported': 'この動画は、このデバイスが読み込める量より多くのデータを含んでいます。',
   'core.reason.video_interlaced_unsupported': 'このデバイスはインターレース映像を再生できません。',
-  'core.reason.screen_no_hdr': 'この映画はHDRです。このスクリーンはHDRを表示できません。',
+  'core.reason.screen_no_hdr': 'このスクリーンはHDRを表示できません。',
   'core.reason.screen_hdr_format_unsupported': 'このスクリーンは{source}を表示できません。',
   'core.reason.sound_version_unsupported': 'このデバイスは、この{codec}音声のバージョンを再生できません。',
   'core.reason.sound_channels_unsupported': '音声は{source}チャンネルです。このデバイスは{device}チャンネルまで再生します。',
@@ -103,9 +115,9 @@ export const jaTranslations: Record<string, string> = {
   'core.reason.device_busy': 'このデバイスは、この画質には忙しすぎます。',
   'core.reason.power_saving': '省電力モードがオンです。',
   'core.reason.low_memory': 'このデバイスはメモリが不足しています。',
-  'core.reason.decoders_in_use': '別のアプリが映像デコーダーを使用しています。',
+  'core.reason.decoders_in_use': '別のアプリが動画を再生しています。',
   'core.reason.screen_hdcp_missing': 'ケーブルまたはスクリーンが、保護された映像を許可していません。',
-  'core.reason.turned_off_by_user': 'この機能は設定でオフにされています。',
+  'core.reason.turned_off_by_user': '設定でオフになっています。',
   'core.reason.output_in_use': '別のアプリが音声出力を使用しています。',
   'core.reason.line_too_slow': 'お使いの接続は、このバージョンには遅すぎます。',
   'core.reason.system_says_smooth': '問題なく再生できます。',
@@ -132,13 +144,13 @@ export const jaTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'このファイルは破損しています。',
   'core.reason.source_protected': 'このファイルはコピーが保護されています。',
   'core.reason.access_denied': 'これにアクセスする権限がありません。',
-  'core.reason.server_error': 'サーバーでエラーが発生しました。',
+  'core.reason.server_error': 'サーバーに問題があります。',
   'core.reason.server_busy': 'サーバーは他の視聴者で混み合っています。',
   'core.reason.server_cannot_make': 'このサーバーは別のバージョンを作成できません。',
-  'core.reason.offer_stale': 'ファイルが変更されました。再度確認します。',
+  'core.reason.offer_stale': 'ファイルが変更されました。',
   'core.reason.stopped_by_user': '停止しました。',
-  'core.reason.engine_failed': 'プレーヤーを開始できませんでした。',
-  'core.reason.unexplained_error': 'プレーヤーは再生を断念しましたが、デバイスは理由を示しませんでした。',
+  'core.reason.engine_failed': 'プレーヤーを起動できません。',
+  'core.reason.unexplained_error': 'ここでは再生できません。',
   'core.reason.nothing_left': 'ここで再生できるバージョンがありません: {reason}。',
 };
 

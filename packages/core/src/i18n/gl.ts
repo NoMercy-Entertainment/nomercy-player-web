@@ -23,13 +23,13 @@
 export const glTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Sen conexión a Internet.',
-  'core.network.timeout': 'Conexión caducada. Intentando de novo…',
+  'core.network.timeout': 'O servidor tarda demasiado en responder.',
   'core.network.serverError': 'O servidor ten problemas. Inténteo de novo en un momento.',
   'core.network.notFound': 'Non se pudo atopar ese contido.',
   'core.network.rateLimited': 'Demasiadas solicitudes. Por favor, ralentice.',
 
   // Auth
-  'core.auth.unauthenticated': 'Inicie sesión de novo para actualizar a súa sesión.',
+  'core.auth.unauthenticated': 'Inicia sesión de novo.',
   'core.auth.forbidden': 'A túa conta non ten acceso a este contido.',
   'core.auth.refreshFailed': 'Non se pudo actualizar a súa sesión. Inicie sesión de novo.',
 
@@ -41,14 +41,26 @@ export const glTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'A pantalla pode escurecerse durante a reprodución.',
 
   // Media
-  'core.media.unsupported': 'O teu navegador non admite este formato.',
+  'core.media.unsupported': 'Este dispositivo non admite este formato.',
+
+  'core.player.problem': 'O reprodutor ten un problema.',
+  'core.subtitles.unavailable': 'Os subtítulos non están dispoñibles.',
+  'core.cast.stopped': 'A transmisión detívose.',
+  'core.cast.unavailable': 'Non se pode transmitir a outro dispositivo.',
+  'core.cast.requestFailed': 'O dispositivo receptor non pode completar esta solicitude.',
+  'core.lyrics.unavailable': 'A letra non está dispoñible.',
+  'core.policy.outputPickUnavailable': 'Non se pode cambiar a saída de son neste dispositivo.',
+  'core.media.video': 'Este dispositivo non reproduce este vídeo.',
+  'core.media.screen': 'Esta pantalla non pode mostrar este vídeo.',
+  'core.media.sound': 'Este dispositivo non reproduce este son.',
+  'core.media.output': 'A súa saída de son non acepta este son.',
   'core.media.decodeFailed': 'Reprodución fallida — cambio á seguinte fonte dispoñible.',
-  'core.media.allDecodeFailed': 'Non hai ningunha fonte reproducible dispoñible para este contido.',
+  'core.media.allDecodeFailed': 'Isto non se pode reproducir aquí.',
 
   // DRM
   'core.drm.outputProtection': 'A túa pantalla non cumpre os requisitos de protección para este contido.',
   'core.drm.licenseFailed': 'Non se pudo obter unha licencia para este contido.',
-  'core.drm.keySystemUnsupported': 'O teu navegador non é compatible co sistema de protección necesario.',
+  'core.drm.keySystemUnsupported': 'Este dispositivo non pode reproducir ficheiros protexidos.',
 
   // State / dev
   'core.state.queueEmpty': 'Non hai nada na cola.',
@@ -81,7 +93,7 @@ export const glTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'O vídeo é demasiado esixente para este dispositivo.',
   'core.reason.video_bitrate_unsupported': 'O vídeo ten máis datos dos que este dispositivo pode ler.',
   'core.reason.video_interlaced_unsupported': 'Este dispositivo non reproduce vídeo entrelazado.',
-  'core.reason.screen_no_hdr': 'Esta película está en HDR. Esta pantalla non mostra HDR.',
+  'core.reason.screen_no_hdr': 'Esta pantalla non mostra HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Esta pantalla non mostra {source}.',
   'core.reason.sound_version_unsupported': 'Este dispositivo non reproduce esta versión do son {codec}.',
   'core.reason.sound_channels_unsupported': 'O son ten {source} canles. Este dispositivo reproduce ata {device}.',
@@ -108,9 +120,9 @@ export const glTranslations: Record<string, string> = {
   'core.reason.device_busy': 'O dispositivo está demasiado ocupado para esta calidade.',
   'core.reason.power_saving': 'O aforro de enerxía está activado.',
   'core.reason.low_memory': 'O dispositivo ten pouca memoria.',
-  'core.reason.decoders_in_use': 'Outra aplicación usa o descodificador de vídeo.',
+  'core.reason.decoders_in_use': 'Outra aplicación está reproducindo vídeo.',
   'core.reason.screen_hdcp_missing': 'O cable ou a pantalla non permiten vídeo protexido.',
-  'core.reason.turned_off_by_user': 'Desactivou isto nos axustes.',
+  'core.reason.turned_off_by_user': 'Esta opción está desactivada nos axustes.',
   'core.reason.output_in_use': 'Outra aplicación usa a saída de son.',
   'core.reason.line_too_slow': 'A súa conexión é demasiado lenta para esta versión.',
 
@@ -143,13 +155,13 @@ export const glTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Este ficheiro está danado.',
   'core.reason.source_protected': 'Este ficheiro está protexido contra copias.',
   'core.reason.access_denied': 'Non ten acceso a isto.',
-  'core.reason.server_error': 'O servidor tivo un erro.',
+  'core.reason.server_error': 'O servidor ten un problema.',
   'core.reason.server_busy': 'O servidor está ocupado con outros espectadores.',
   'core.reason.server_cannot_make': 'Este servidor non pode crear outra versión.',
-  'core.reason.offer_stale': 'O ficheiro cambiou. Volvemos preguntar.',
+  'core.reason.offer_stale': 'O ficheiro cambiou.',
   'core.reason.stopped_by_user': 'Detido.',
-  'core.reason.engine_failed': 'O reprodutor non puido iniciarse.',
-  'core.reason.unexplained_error': 'O reprodutor desistiu e o dispositivo non dixo por que.',
+  'core.reason.engine_failed': 'O reprodutor non pode iniciarse.',
+  'core.reason.unexplained_error': 'Isto non se pode reproducir aquí.',
   'core.reason.nothing_left': 'Ningunha versión disto se reproduce aquí: {reason}.',
 };
 

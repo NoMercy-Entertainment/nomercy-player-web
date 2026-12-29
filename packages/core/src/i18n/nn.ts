@@ -23,13 +23,13 @@
 export const nnTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ingen internetttilkopling.',
-  'core.network.timeout': 'Tilkoplinga vart for lang. Prøver igjen…',
+  'core.network.timeout': 'Tenaren brukar for lang tid på å svare.',
   'core.network.serverError': 'Serveren har problem. Prøv igjen om ei stund.',
   'core.network.notFound': 'Innhaldet kunne ikkje finnast.',
   'core.network.rateLimited': 'For mange førespurnader. Venlegt sakta ned.',
 
   // Auth
-  'core.auth.unauthenticated': 'Logg inn att for å oppdatera økta di.',
+  'core.auth.unauthenticated': 'Logg inn på nytt.',
   'core.auth.forbidden': 'Kontoen din har ikkje tilgang til dette innhaldet.',
   'core.auth.refreshFailed': 'Kunne ikkje oppdatera økta di. Logg inn att.',
 
@@ -41,14 +41,26 @@ export const nnTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Skjermen kan bli mørkare under spelingen.',
 
   // Media
-  'core.media.unsupported': 'Dette formatet vert ikkje støtta av nettlesaren din.',
+  'core.media.unsupported': 'Denne eininga kan ikkje spele av dette formatet.',
+
+  'core.player.problem': 'Spelaren har eit problem.',
+  'core.subtitles.unavailable': 'Undertekstar er ikkje tilgjengelege.',
+  'core.cast.stopped': 'Casting har stoppa.',
+  'core.cast.unavailable': 'Casting er ikkje tilgjengeleg.',
+  'core.cast.requestFailed': 'Cast-eininga kan ikkje fullføre denne førespurnaden.',
+  'core.lyrics.unavailable': 'Songteksten er ikkje tilgjengeleg.',
+  'core.policy.outputPickUnavailable': 'Lydutgangen kan ikkje endrast på denne eininga.',
+  'core.media.video': 'Denne eininga spelar ikkje av denne videoen.',
+  'core.media.screen': 'Denne skjermen kan ikkje vise denne videoen.',
+  'core.media.sound': 'Denne eininga spelar ikkje av denne lyden.',
+  'core.media.output': 'Lydutgangen din tek ikkje imot denne lyden.',
   'core.media.decodeFailed': 'Spelingen feil - byter til den neste tilgjengelege kjelden.',
-  'core.media.allDecodeFailed': 'Ingen spelbar kjelde er tilgjengeleg for dette innhaldet.',
+  'core.media.allDecodeFailed': 'Dette kan ikkje spelast av her.',
 
   // DRM
   'core.drm.outputProtection': 'Skjermen din oppfyller ikkje vernekrava for dette innhaldet.',
   'core.drm.licenseFailed': 'Kunne ikkje få ei lisens for dette innhaldet.',
-  'core.drm.keySystemUnsupported': 'Nettlesaren din støttar ikkje det nødvendige vernessystemet.',
+  'core.drm.keySystemUnsupported': 'Denne eininga kan ikkje spele av verna filer.',
 
   // State / dev
   'core.state.queueEmpty': 'Det er ingenting i køen.',
@@ -79,7 +91,7 @@ export const nnTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Videoen er for krevjande for denne eininga.',
   'core.reason.video_bitrate_unsupported': 'Videoen inneheld meir data enn denne eininga kan lese.',
   'core.reason.video_interlaced_unsupported': 'Denne eininga spelar ikkje av interlaced video.',
-  'core.reason.screen_no_hdr': 'Denne filmen er i HDR. Denne skjermen viser ikkje HDR.',
+  'core.reason.screen_no_hdr': 'Denne skjermen viser ikkje HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Denne skjermen viser ikkje {source}.',
   'core.reason.sound_version_unsupported': 'Denne eininga spelar ikkje av denne versjonen av {codec}-lyd.',
   'core.reason.sound_channels_unsupported': 'Lyden har {source} kanalar. Denne eininga spelar av opp til {device}.',
@@ -102,9 +114,9 @@ export const nnTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Eininga er for oppteken for denne kvaliteten.',
   'core.reason.power_saving': 'Straumsparing er på.',
   'core.reason.low_memory': 'Eininga har for lite minne.',
-  'core.reason.decoders_in_use': 'Ein annan app brukar videodekoderen.',
+  'core.reason.decoders_in_use': 'Ein annan app spelar av video.',
   'core.reason.screen_hdcp_missing': 'Kabelen eller skjermen tillet ikkje verna video.',
-  'core.reason.turned_off_by_user': 'Du har slått dette av i innstillingane.',
+  'core.reason.turned_off_by_user': 'Dette er slått av i innstillingane.',
   'core.reason.output_in_use': 'Ein annan app brukar lydutgangen.',
   'core.reason.line_too_slow': 'Tilkoplinga di er for sein for denne versjonen.',
   'core.reason.system_says_smooth': 'Speler godt.',
@@ -131,13 +143,13 @@ export const nnTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Denne fila er skada.',
   'core.reason.source_protected': 'Denne fila er verna mot kopiering.',
   'core.reason.access_denied': 'Du har ikkje tilgang til dette.',
-  'core.reason.server_error': 'Serveren hadde ein feil.',
+  'core.reason.server_error': 'Tenaren har eit problem.',
   'core.reason.server_busy': 'Serveren er oppteken med andre sjåarar.',
   'core.reason.server_cannot_make': 'Denne serveren kan ikkje lage ei anna versjon.',
-  'core.reason.offer_stale': 'Fila er endra. Vi spør på nytt.',
+  'core.reason.offer_stale': 'Fila er endra.',
   'core.reason.stopped_by_user': 'Stoppa.',
-  'core.reason.engine_failed': 'Spelaren kunne ikkje starte.',
-  'core.reason.unexplained_error': 'Spelaren gav det opp, og eininga sa ikkje kvifor.',
+  'core.reason.engine_failed': 'Spelaren kan ikkje starte.',
+  'core.reason.unexplained_error': 'Dette kan ikkje spelast av her.',
   'core.reason.nothing_left': 'Ingen versjon av dette speler her: {reason}.',
 };
 

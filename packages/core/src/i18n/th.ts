@@ -23,13 +23,13 @@
 export const thTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ไม่มีการเชื่อมต่ออินเทอร์เน็ต',
-  'core.network.timeout': 'หมดเวลาการเชื่อมต่อ กำลังลองใหม่…',
+  'core.network.timeout': 'เซิร์ฟเวอร์ใช้เวลาตอบกลับนานเกินไป',
   'core.network.serverError': 'เซิร์ฟเวอร์มีปัญหา ลองใหม่ในไม่ช่วงนี้',
   'core.network.notFound': 'ไม่พบเนื้อหานั้น',
   'core.network.rateLimited': 'คำขอมากเกินไป โปรดช้าลง',
 
   // Auth
-  'core.auth.unauthenticated': 'เข้าสู่ระบบอีกครั้งเพื่อรีเฟรชเซสชัน',
+  'core.auth.unauthenticated': 'โปรดลงชื่อเข้าใช้อีกครั้ง',
   'core.auth.forbidden': 'บัญชีของคุณไม่มีสิทธิ์เข้าถึงเนื้อหานี้',
   'core.auth.refreshFailed': 'ไม่สามารถรีเฟรชเซสชันของคุณ เข้าสู่ระบบอีกครั้ง',
 
@@ -41,14 +41,26 @@ export const thTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'หน้าจออาจมืดลงในระหว่างการเล่น',
 
   // Media
-  'core.media.unsupported': 'เบราว์เซอร์ของคุณไม่รองรับรูปแบบนี้',
+  'core.media.unsupported': 'อุปกรณ์นี้เล่นรูปแบบนี้ไม่ได้',
+
+  'core.player.problem': 'เครื่องเล่นมีปัญหา',
+  'core.subtitles.unavailable': 'คำบรรยายไม่พร้อมใช้งาน',
+  'core.cast.stopped': 'หยุดแคสต์แล้ว',
+  'core.cast.unavailable': 'แคสต์ไม่ได้',
+  'core.cast.requestFailed': 'อุปกรณ์รับแคสต์ไม่สามารถดำเนินการตามคำขอนี้ได้',
+  'core.lyrics.unavailable': 'ไม่มีเนื้อเพลง',
+  'core.policy.outputPickUnavailable': 'เปลี่ยนเอาต์พุตเสียงบนอุปกรณ์นี้ไม่ได้',
+  'core.media.video': 'อุปกรณ์นี้ไม่เล่นวิดีโอนี้',
+  'core.media.screen': 'หน้าจอนี้แสดงวิดีโอนี้ไม่ได้',
+  'core.media.sound': 'อุปกรณ์นี้ไม่เล่นเสียงนี้',
+  'core.media.output': 'เอาต์พุตเสียงของคุณไม่รับเสียงนี้',
   'core.media.decodeFailed': 'การเล่นล้มเหลว — การสลับไปยังแหล่งที่มาถัดไป',
-  'core.media.allDecodeFailed': 'ไม่มีแหล่งที่มาสำหรับการเล่นที่ใช้ได้สำหรับเนื้อหานี้',
+  'core.media.allDecodeFailed': 'เล่นสิ่งนี้ที่นี่ไม่ได้',
 
   // DRM
   'core.drm.outputProtection': 'จอแสดงผลของคุณไม่เป็นไปตามข้อกำหนดการป้องกันสำหรับเนื้อหานี้',
   'core.drm.licenseFailed': 'ไม่สามารถรับใบอนุญาตสำหรับเนื้อหานี้',
-  'core.drm.keySystemUnsupported': 'เบราว์เซอร์ของคุณไม่รองรับระบบการป้องกันที่จำเป็น',
+  'core.drm.keySystemUnsupported': 'อุปกรณ์นี้เล่นไฟล์ที่มีการป้องกันไม่ได้',
 
   // State / dev
   'core.state.queueEmpty': 'ไม่มีอะไรในคิว',
@@ -81,7 +93,7 @@ export const thTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'วิดีโอหนักเกินไปสำหรับอุปกรณ์นี้',
   'core.reason.video_bitrate_unsupported': 'วิดีโอมีข้อมูลมากกว่าที่อุปกรณ์นี้อ่านได้',
   'core.reason.video_interlaced_unsupported': 'อุปกรณ์นี้ไม่เล่นวิดีโอแบบ interlaced',
-  'core.reason.screen_no_hdr': 'ภาพยนตร์เรื่องนี้เป็น HDR หน้าจอนี้ไม่แสดง HDR',
+  'core.reason.screen_no_hdr': 'หน้าจอนี้ไม่แสดง HDR',
   'core.reason.screen_hdr_format_unsupported': 'หน้าจอนี้ไม่แสดง {source}',
   'core.reason.sound_version_unsupported': 'อุปกรณ์นี้ไม่เล่นเสียง {codec} เวอร์ชันนี้',
   'core.reason.sound_channels_unsupported': 'เสียงมี {source} ช่องสัญญาณ อุปกรณ์นี้เล่นได้สูงสุด {device}',
@@ -108,9 +120,9 @@ export const thTranslations: Record<string, string> = {
   'core.reason.device_busy': 'อุปกรณ์ยุ่งเกินไปสำหรับคุณภาพนี้',
   'core.reason.power_saving': 'โหมดประหยัดพลังงานเปิดอยู่',
   'core.reason.low_memory': 'อุปกรณ์มีหน่วยความจำเหลือน้อย',
-  'core.reason.decoders_in_use': 'แอปอื่นกำลังใช้ตัวถอดรหัสวิดีโอ',
+  'core.reason.decoders_in_use': 'แอปอื่นกำลังเล่นวิดีโอ',
   'core.reason.screen_hdcp_missing': 'สายหรือหน้าจอไม่อนุญาตให้เล่นวิดีโอที่มีการป้องกัน',
-  'core.reason.turned_off_by_user': 'คุณปิดไว้ในการตั้งค่า',
+  'core.reason.turned_off_by_user': 'ตัวเลือกนี้ปิดอยู่ในการตั้งค่า',
   'core.reason.output_in_use': 'แอปอื่นกำลังใช้เอาต์พุตเสียง',
   'core.reason.line_too_slow': 'การเชื่อมต่อของคุณช้าเกินไปสำหรับเวอร์ชันนี้',
 
@@ -143,13 +155,13 @@ export const thTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ไฟล์นี้เสียหาย',
   'core.reason.source_protected': 'ไฟล์นี้ป้องกันการคัดลอก',
   'core.reason.access_denied': 'คุณไม่มีสิทธิ์เข้าถึงสิ่งนี้',
-  'core.reason.server_error': 'เซิร์ฟเวอร์เกิดข้อผิดพลาด',
+  'core.reason.server_error': 'เซิร์ฟเวอร์มีปัญหา',
   'core.reason.server_busy': 'เซิร์ฟเวอร์กำลังยุ่งกับผู้ชมคนอื่น',
   'core.reason.server_cannot_make': 'เซิร์ฟเวอร์นี้สร้างเวอร์ชันอื่นไม่ได้',
-  'core.reason.offer_stale': 'ไฟล์เปลี่ยนแปลงแล้ว กำลังขอใหม่',
+  'core.reason.offer_stale': 'ไฟล์เปลี่ยนแปลงแล้ว',
   'core.reason.stopped_by_user': 'หยุดแล้ว',
-  'core.reason.engine_failed': 'เครื่องเล่นเริ่มทำงานไม่ได้',
-  'core.reason.unexplained_error': 'โปรแกรมเล่นเลิกพยายามแล้ว และอุปกรณ์ไม่ได้บอกเหตุผล',
+  'core.reason.engine_failed': 'เปิดเครื่องเล่นไม่ได้',
+  'core.reason.unexplained_error': 'เล่นสิ่งนี้ที่นี่ไม่ได้',
   'core.reason.nothing_left': 'ไม่มีเวอร์ชันใดของสิ่งนี้เล่นได้ที่นี่: {reason}',
 };
 

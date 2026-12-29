@@ -15,6 +15,7 @@
  * (DesktopUiPlugin). This mixin reads and writes them via DesktopUiInternals.
  */
 
+import type { PlayerErrorEvent } from '@nomercy-entertainment/nomercy-player-core';
 import type { DesktopUiInternals } from '../internals';
 
 import { audioTrackLabel } from '../data/language-names';
@@ -67,7 +68,7 @@ export const feedbackMethods = {
     this.on('playing', clearFeedback);
     this.on('time', clearFeedback);
 
-    this.on('error', ({ error }) => {
+    const showError = ({ error }: PlayerErrorEvent): void => {
       this.centerWrap.classList.remove('busy');
 
       // The source already told the viewer why (a Twitch channel that is
@@ -75,8 +76,10 @@ export const feedbackMethods = {
       if (error.context?.['announced'] === true) return;
 
       this.hideMessage();
-      this.showFeedback(this.t('message.error'));
-    });
+      this.showFeedback(this.player.errorText(error) || this.t('message.error'));
+    };
+
+    this.on('error', showError);
 
     this.on('display-message', (data) => {
       const payload = data as { text?: string; ms?: number } | undefined;

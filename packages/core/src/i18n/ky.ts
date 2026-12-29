@@ -23,13 +23,13 @@
 export const kyTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Интернет туташуусу жок.',
-  'core.network.timeout': 'Туташуу убактысы өтүп кетти. Кайра аракет…',
+  'core.network.timeout': 'Сервер өтө жай жооп берүүдө.',
   'core.network.serverError': 'Серверде проблемалар бар. Азырынча кайра аракет кылыңыз.',
   'core.network.notFound': 'Ал мазмун табылган жок.',
   'core.network.rateLimited': 'Өтө көп өтүнүч. Жайдатыңыз, ааруу.',
 
   // Auth
-  'core.auth.unauthenticated': 'Сеансыңызды жаңыртуу үчүн кайра кирүүңүз.',
+  'core.auth.unauthenticated': 'Кайра кириңиз.',
   'core.auth.forbidden': 'Сиздин эсебиңиз бул мазмунга уруксат берген жок.',
   'core.auth.refreshFailed': 'Сеансыңызды жаңырта алган жок. Кайра кирүүңүз.',
 
@@ -41,14 +41,26 @@ export const kyTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ойнотуу учурунда экран күңүү болушу мүмкүн.',
 
   // Media
-  'core.media.unsupported': 'Бул формат сиздин браузериңиз тарабынан колдоого алынбайт.',
+  'core.media.unsupported': 'Бул түзмөк бул форматты ойното албайт.',
+
+  'core.player.problem': 'Ойноткучта көйгөй бар.',
+  'core.subtitles.unavailable': 'Субтитрлер жеткиликсиз.',
+  'core.cast.stopped': 'Түзмөккө берүү токтоду.',
+  'core.cast.unavailable': 'Башка түзмөккө берүү жеткиликсиз.',
+  'core.cast.requestFailed': 'Кабыл алуучу түзмөк бул сурамды аткара албайт.',
+  'core.lyrics.unavailable': 'Ырдын сөздөрү жеткиликсиз.',
+  'core.policy.outputPickUnavailable': 'Бул түзмөктө үн чыгышын өзгөртүү мүмкүн эмес.',
+  'core.media.video': 'Бул түзмөк бул видеону ойнотпойт.',
+  'core.media.screen': 'Бул экран бул видеону көрсөтө албайт.',
+  'core.media.sound': 'Бул түзмөк бул үндү ойнотпойт.',
+  'core.media.output': 'Сиздин үн чыгаруу бул үндү кабыл албайт.',
   'core.media.decodeFailed': 'Ойнотуу ийгиликсиз болду — кийинки жеткиликтүү булакка которуу.',
-  'core.media.allDecodeFailed': 'Бул мазмун үчүн ойнотула турган булак жок.',
+  'core.media.allDecodeFailed': 'Муну бул жерде ойнотуу мүмкүн эмес.',
 
   // DRM
   'core.drm.outputProtection': 'Сиздин дисплейиңиз бул мазмун үчүн коргоо талаптарын канааттандырбайт.',
   'core.drm.licenseFailed': 'Бул мазмун үчүн лицензия ала албадык.',
-  'core.drm.keySystemUnsupported': 'Сиздин браузериңиз зарыл коргоо системасын колдоого албайт.',
+  'core.drm.keySystemUnsupported': 'Бул түзмөк корголгон файлдарды ойното албайт.',
 
   // State / dev
   'core.state.queueEmpty': 'Очереде эч нерсе жок.',
@@ -80,7 +92,7 @@ export const kyTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Видео бул түзмөк үчүн өтө оор.',
   'core.reason.video_bitrate_unsupported': 'Видеодо бул түзмөк окуй алгандан көп маалымат бар.',
   'core.reason.video_interlaced_unsupported': 'Бул түзмөк interlaced видеону ойнотпойт.',
-  'core.reason.screen_no_hdr': 'Бул фильм HDR. Бул экран HDR көрсөтпөйт.',
+  'core.reason.screen_no_hdr': 'Бул экран HDR көрсөтпөйт.',
   'core.reason.screen_hdr_format_unsupported': 'Бул экран {source} көрсөтпөйт.',
   'core.reason.sound_version_unsupported': 'Бул түзмөк {codec} үнүнүн бул версиясын ойнотпойт.',
   'core.reason.sound_channels_unsupported': 'Үндө {source} канал бар. Бул түзмөк {device} каналга чейин ойнотот.',
@@ -103,9 +115,9 @@ export const kyTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Бул сапат үчүн түзмөк өтө бош эмес.',
   'core.reason.power_saving': 'Энергияны үнөмдөө иштеп жатат.',
   'core.reason.low_memory': 'Түзмөктө эс тутум аз.',
-  'core.reason.decoders_in_use': 'Башка колдонмо видео декодерди колдонуп жатат.',
+  'core.reason.decoders_in_use': 'Башка колдонмо видео ойнотуп жатат.',
   'core.reason.screen_hdcp_missing': 'Кабель же экран корголгон видеого уруксат бербейт.',
-  'core.reason.turned_off_by_user': 'Сиз муну жөндөөлөрдө өчүрдүңүз.',
+  'core.reason.turned_off_by_user': 'Бул жөндөөлөрдө өчүк.',
   'core.reason.output_in_use': 'Башка колдонмо үн чыгарууну колдонуп жатат.',
   'core.reason.line_too_slow': 'Сиздин байланыш бул версия үчүн өтө жай.',
   'core.reason.system_says_smooth': 'Жакшы ойнотот.',
@@ -132,13 +144,13 @@ export const kyTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Бул файл бузулган.',
   'core.reason.source_protected': 'Бул файл көчүрүүдөн корголгон.',
   'core.reason.access_denied': 'Сизде муга кирүү укугу жок.',
-  'core.reason.server_error': 'Серверде ката кетти.',
+  'core.reason.server_error': 'Серверде көйгөй бар.',
   'core.reason.server_busy': 'Сервер башка көрүүчүлөр менен бош эмес.',
   'core.reason.server_cannot_make': 'Бул сервер башка версия жасай албайт.',
-  'core.reason.offer_stale': 'Файл өзгөрдү. Кайра сурайбыз.',
+  'core.reason.offer_stale': 'Файл өзгөрдү.',
   'core.reason.stopped_by_user': 'Токтотулду.',
-  'core.reason.engine_failed': 'Ойнотуучу баштай алган жок.',
-  'core.reason.unexplained_error': 'Ойноткуч андан баш тартты, ал эми түзмөк себебин айткан жок.',
+  'core.reason.engine_failed': 'Ойноткуч иштебей жатат.',
+  'core.reason.unexplained_error': 'Муну бул жерде ойнотуу мүмкүн эмес.',
   'core.reason.nothing_left': 'Бул мазмундун эч бир версиясы бул жерде ойнобойт: {reason}.',
 };
 

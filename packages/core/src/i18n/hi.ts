@@ -23,13 +23,13 @@
 export const hiTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'कोई इंटरनेट कनेक्शन नहीं।',
-  'core.network.timeout': 'कनेक्शन टाइम आउट हो गया। फिर से कोशिश कर रहे हैं…',
+  'core.network.timeout': 'सर्वर जवाब देने में बहुत समय ले रहा है।',
   'core.network.serverError': 'सर्वर को समस्याएं हो रही हैं। एक पल में फिर से कोशिश करें।',
   'core.network.notFound': 'वह सामग्री नहीं मिल सकी।',
   'core.network.rateLimited': 'बहुत सारे अनुरोध। कृपया धीमा करें।',
 
   // Auth
-  'core.auth.unauthenticated': 'अपने सेशन को ताज़ा करने के लिए फिर से साइन इन करें।',
+  'core.auth.unauthenticated': 'फिर से साइन इन करें।',
   'core.auth.forbidden': 'आपके खाते को इस सामग्री तक पहुंच नहीं है।',
   'core.auth.refreshFailed': 'आपके सेशन को ताज़ा नहीं किया जा सका। फिर से साइन इन करें।',
 
@@ -41,14 +41,26 @@ export const hiTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'प्लेबैक के दौरान स्क्रीन कम हो सकती है।',
 
   // Media
-  'core.media.unsupported': 'यह प्रारूप आपके ब्राउज़र द्वारा समर्थित नहीं है।',
+  'core.media.unsupported': 'यह डिवाइस यह फ़ॉर्मैट नहीं चला सकता।',
+
+  'core.player.problem': 'प्लेयर में समस्या है।',
+  'core.subtitles.unavailable': 'सबटाइटल उपलब्ध नहीं हैं।',
+  'core.cast.stopped': 'कास्टिंग रुक गई है।',
+  'core.cast.unavailable': 'कास्ट करना उपलब्ध नहीं है।',
+  'core.cast.requestFailed': 'कास्ट डिवाइस यह अनुरोध पूरा नहीं कर सकता।',
+  'core.lyrics.unavailable': 'गाने के बोल उपलब्ध नहीं हैं।',
+  'core.policy.outputPickUnavailable': 'इस डिवाइस पर साउंड आउटपुट नहीं बदला जा सकता।',
+  'core.media.video': 'यह डिवाइस यह वीडियो नहीं चलाता।',
+  'core.media.screen': 'यह स्क्रीन यह वीडियो नहीं दिखा सकती।',
+  'core.media.sound': 'यह डिवाइस यह ऑडियो नहीं चलाता।',
+  'core.media.output': 'आपका ऑडियो आउटपुट यह ऑडियो स्वीकार नहीं करता।',
   'core.media.decodeFailed': 'प्लेबैक विफल — अगले उपलब्ध स्रोत पर स्विच कर रहे हैं।',
-  'core.media.allDecodeFailed': 'इस सामग्री के लिए कोई चलाने योग्य स्रोत उपलब्ध नहीं है।',
+  'core.media.allDecodeFailed': 'इसे यहाँ नहीं चला सकते।',
 
   // DRM
   'core.drm.outputProtection': 'आपकी डिस्प्ले इस सामग्री के लिए सुरक्षा आवश्यकताओं को पूरा नहीं करती है।',
   'core.drm.licenseFailed': 'इस सामग्री के लिए लाइसेंस प्राप्त नहीं कर सका।',
-  'core.drm.keySystemUnsupported': 'आपका ब्राउज़र आवश्यक सुरक्षा प्रणाली का समर्थन नहीं करता है।',
+  'core.drm.keySystemUnsupported': 'यह डिवाइस सुरक्षित फ़ाइलें नहीं चला सकता।',
 
   // State / dev
   'core.state.queueEmpty': 'कतार में कुछ नहीं है।',
@@ -81,7 +93,7 @@ export const hiTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'वीडियो इस डिवाइस के लिए बहुत भारी है।',
   'core.reason.video_bitrate_unsupported': 'वीडियो में इस डिवाइस के पढ़ने से ज़्यादा डेटा है।',
   'core.reason.video_interlaced_unsupported': 'यह डिवाइस इंटरलेस्ड वीडियो नहीं चलाता।',
-  'core.reason.screen_no_hdr': 'यह फ़िल्म HDR में है। यह स्क्रीन HDR नहीं दिखाती।',
+  'core.reason.screen_no_hdr': 'यह स्क्रीन HDR नहीं दिखाती।',
   'core.reason.screen_hdr_format_unsupported': 'यह स्क्रीन {source} नहीं दिखाती।',
   'core.reason.sound_version_unsupported': 'यह डिवाइस {codec} ऑडियो का यह संस्करण नहीं चलाता।',
   'core.reason.sound_channels_unsupported': 'ऑडियो में {source} चैनल हैं। यह डिवाइस {device} तक चलाता है।',
@@ -108,9 +120,9 @@ export const hiTranslations: Record<string, string> = {
   'core.reason.device_busy': 'इस गुणवत्ता के लिए डिवाइस बहुत व्यस्त है।',
   'core.reason.power_saving': 'पावर सेविंग चालू है।',
   'core.reason.low_memory': 'डिवाइस में मेमोरी कम है।',
-  'core.reason.decoders_in_use': 'कोई दूसरा ऐप वीडियो डिकोडर इस्तेमाल कर रहा है।',
+  'core.reason.decoders_in_use': 'दूसरा ऐप वीडियो चला रहा है।',
   'core.reason.screen_hdcp_missing': 'केबल या स्क्रीन सुरक्षित वीडियो की अनुमति नहीं देते।',
-  'core.reason.turned_off_by_user': 'आपने इसे सेटिंग्स में बंद किया है।',
+  'core.reason.turned_off_by_user': 'सेटिंग में यह बंद है।',
   'core.reason.output_in_use': 'कोई दूसरा ऐप ऑडियो आउटपुट इस्तेमाल कर रहा है।',
   'core.reason.line_too_slow': 'इस संस्करण के लिए आपका कनेक्शन बहुत धीमा है।',
 
@@ -143,13 +155,13 @@ export const hiTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'यह फ़ाइल खराब है।',
   'core.reason.source_protected': 'यह फ़ाइल कॉपी से सुरक्षित है।',
   'core.reason.access_denied': 'आपके पास इसकी पहुंच नहीं है।',
-  'core.reason.server_error': 'सर्वर में एक गड़बड़ी हुई।',
+  'core.reason.server_error': 'सर्वर में समस्या है।',
   'core.reason.server_busy': 'सर्वर दूसरे दर्शकों के साथ व्यस्त है।',
   'core.reason.server_cannot_make': 'यह सर्वर एक और संस्करण नहीं बना सकता।',
-  'core.reason.offer_stale': 'फ़ाइल बदल गई है। हम फिर से पूछते हैं।',
+  'core.reason.offer_stale': 'फ़ाइल बदल गई है।',
   'core.reason.stopped_by_user': 'रोक दिया गया।',
-  'core.reason.engine_failed': 'प्लेयर शुरू नहीं हो सका।',
-  'core.reason.unexplained_error': 'प्लेयर ने इसे छोड़ दिया, और डिवाइस ने नहीं बताया कि क्यों।',
+  'core.reason.engine_failed': 'प्लेयर शुरू नहीं हो पा रहा है।',
+  'core.reason.unexplained_error': 'इसे यहाँ नहीं चला सकते।',
   'core.reason.nothing_left': 'यहाँ इसका कोई संस्करण नहीं चलता: {reason}।',
 };
 
