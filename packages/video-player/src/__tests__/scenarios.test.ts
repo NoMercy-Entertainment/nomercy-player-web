@@ -3,7 +3,7 @@ import type { ScenarioFile } from '@nomercy-entertainment/test-support/scenarios
 import type { ScenarioPlayer } from '@nomercy-entertainment/test-support/scenarios/runner';
 
 import { isValue, mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
-import { runScenario } from '@nomercy-entertainment/test-support/scenarios/runner';
+import { FAKE_ENGINE, runScenario, runsWith } from '@nomercy-entertainment/test-support/scenarios/runner';
 import { describe, expect, it } from 'vitest';
 
 import lock from '../../../core/scenarios/player.lock.json';
@@ -64,7 +64,13 @@ describe('the shared scenarios on the video player', () => {
 		expect(ids).toEqual(expect.arrayContaining(known));
 	});
 
-	it.each(cases)('%s', async (id, scenario) => {
+	it('leaves to a real engine what a fake one cannot judge', () => {
+		const left = scenarios.filter((scenario) => !runsWith(scenario, FAKE_ENGINE));
+
+		expect(left.map(({ id }) => id)).toEqual(['screen/hdr-only-on-a-plain-screen']);
+	});
+
+	it.each(cases.filter(([, scenario]) => runsWith(scenario, FAKE_ENGINE)))('%s', async (id, scenario) => {
 		const wrongs = await runScenario(scenario, videoPlayer);
 
 		expect(wrongs.filter((wrong) => !wrong.startsWith('told: '))).toEqual(KNOWN_BUGS[id] ?? []);
