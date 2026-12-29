@@ -185,6 +185,7 @@ test.describe('Playback controls (no source)', () => {
       return new Promise((resolve) => {
         p.on('seeked', (event: any) =>
           resolve(event.time));
+
         p.seek(-10);
       });
     });
