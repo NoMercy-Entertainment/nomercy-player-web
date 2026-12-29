@@ -303,8 +303,15 @@ describePlugin(CanvasPlugin, (ctx) => {
     expect(() => ctx.plugin.removeRenderer(vi.fn())).not.toThrow();
   });
 
-  it('use() emits mounted — canvas is present as proof', () => {
-    expect(ctx.plugin.canvas()).toBeInstanceOf(HTMLCanvasElement);
+  it('use() emits mounted with the canvas size', () => {
+    const handler = vi.fn();
+
+    ctx.plugin.dispose();
+    ctx.player.on('plugin:canvas:mounted', handler);
+    ctx.plugin.use();
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith(ctx.plugin.size());
+    ctx.player.off('plugin:canvas:mounted', handler);
   });
 
   it('dispose() does not throw and canvas() throws afterwards', () => {
@@ -825,11 +832,14 @@ describePlugin(SpectrumPlugin, (ctx) => {
       },
     };
 
-    expect(() => ctx.plugin.pushFrame(frame)).not.toThrow();
-    expect(ctx.plugin.syntheticMode()).toBe(false);
+    ctx.plugin.pushFrame(frame);
+    ctx.plugin.syntheticMode(true);
+
+    // Synthetic mode reads only a pushed frame, so a dropped push leaves none.
+    expect(() => ctx.plugin.currentFrame()).toThrow('frame unavailable');
   });
 
-  it('pushFrame() is accepted when syntheticMode is true', () => {
+  it('pushFrame() is accepted when syntheticMode is true', async () => {
     const frame = {
       frequency: new Uint8Array(new ArrayBuffer(1024)),
       waveform: new Uint8Array(new ArrayBuffer(2048)),
@@ -854,7 +864,9 @@ describePlugin(SpectrumPlugin, (ctx) => {
     };
 
     ctx.plugin.syntheticMode(true);
-    expect(() => ctx.plugin.pushFrame(frame)).not.toThrow();
+    ctx.plugin.pushFrame(frame);
+
+    await vi.waitFor(() => expect(ctx.plugin.currentFrame()).toBe(frame));
   });
 
   it('fftSize() returns the current analyser fftSize', () => {
@@ -906,8 +918,13 @@ describePlugin(TabLeaderPlugin, (ctx) => {
   });
 
   it('use() emits unsupported when navigator.locks is absent', () => {
-    // use() ran in beforeEach; isLeader() staying false confirms the unsupported path.
-    expect(ctx.plugin.isLeader()).toBe(false);
+    const handler = vi.fn();
+
+    ctx.player.on('plugin:tab-leader:unsupported', handler);
+    ctx.plugin.use();
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    ctx.player.off('plugin:tab-leader:unsupported', handler);
   });
 
   it('releaseLock() is safe when not the leader', () => {
@@ -919,7 +936,11 @@ describePlugin(TabLeaderPlugin, (ctx) => {
   });
 
   it('dispose() calls releaseLock without throwing', () => {
-    expect(() => ctx.plugin.dispose()).not.toThrow();
+    const release = vi.spyOn(ctx.plugin, 'releaseLock');
+
+    ctx.plugin.dispose();
+
+    expect(release).toHaveBeenCalledTimes(1);
   });
 });
 
