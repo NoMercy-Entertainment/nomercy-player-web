@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The arrow keys of the TV key handler move 10 seconds without `arrowSeekSeconds`. The published 2.16.4 moved 5.
+- "Previous chapter" goes to the chapter before up to 3 seconds into a chapter, and restarts it later. The published 2.16.4 used 10 seconds for the method and the `shift+p` key, and 1 for the desktop button.
 - Desktop controls show the translated cause of a playback problem.
 - A rejected stream names its video or audio format when the playlist identifies it.
 

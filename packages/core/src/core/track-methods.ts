@@ -10,6 +10,9 @@ import type {
 } from '../index';
 import type { playerCoreMethods } from './index';
 
+/** Previous chapter goes to the chapter before up to this many seconds into one, and restarts it later. */
+export const CHAPTER_RESTART_SECONDS = 3;
+
 /** Audio tracks and chapters. */
 export interface TrackMethods {
   /** The audio tracks of the item. */

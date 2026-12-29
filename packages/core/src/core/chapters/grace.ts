@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 /**
- * How far into a chapter "previous" still goes to the chapter before it. Later
- * than this it restarts the current chapter. The native TV player's number.
+ * How far ahead a boundary must be for the "next chapter" button to jump to it.
+ * Previous chapter has its own window, `CHAPTER_RESTART_SECONDS`.
  */
 export const CHAPTER_GRACE_SECONDS = 1;

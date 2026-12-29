@@ -22,7 +22,7 @@
 - `play()` while a title is still loading waits for it. Before, a `play()` right after `ready()` could be refused by the browser and leave the player paused. A `pause()` or `stop()` during the wait wins.
 - `backend:waiting` and `backend:stalled` are now emitted, so `rebufferRatio` counts the time the player ran dry. It was always 0. The wait of a new item or a seek does not count.
 - `duration()` no longer stays `Infinity` or `NaN` when the browser learns the length after the title opened. The `duration` event follows the browser, also before play. A custom backend can emit `durationchange`.
-- `previousChapter()` restarts the chapter after one second in it, not after ten, as the native players do.
+- `previousChapter()` restarts the chapter after 3 seconds in it. The published 2.16.1 used 10. `CHAPTER_RESTART_SECONDS` is exported.
 - A seek past the end of a title whose length is known lands on the end. A live stream is not limited.
 - A load that a `beforeLoad` listener refuses no longer starts playback of the media that was there before.
 - `play()` after a title failed to open opens it again. Before, `playState()` said `playing` while nothing could play.

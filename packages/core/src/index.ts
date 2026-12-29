@@ -405,6 +405,7 @@ export { buildResolvedUrl, joinPrefix } from './core/resolved-url';
 export { interpolateTitleTokens } from './core/title-tokens';
 
 export type { TokenRegistry } from './core/title-tokens';
+export { CHAPTER_RESTART_SECONDS } from './core/track-methods';
 
 // Shared pieces of the v1 compatibility plugins
 export { installV1TranslationShims, isV1TranslationEntryList, v1DeprecationMessage } from './core/v1-compat';

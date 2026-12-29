@@ -117,15 +117,15 @@ describe('desktop-ui chapters helpers', () => {
   // ── previousChapter ─────────────────────────────────────────────────────────
 
   describe('previousChapter', () => {
-    it('seeks to the current chapter start when more than 1 s into it', async () => {
-      const probe = await buildChapterProbe(CHAPTERS, 25);
+    it('seeks to the current chapter start when more than 3 s into it', async () => {
+      const probe = await buildChapterProbe(CHAPTERS, 23.5);
 
       previousChapter(probe.player);
       expect(probe.seeks).toEqual([20]);
     });
 
-    it('seeks to the chapter BEFORE when within the first second of a chapter', async () => {
-      const probe = await buildChapterProbe(CHAPTERS, 20.5);
+    it('seeks to the chapter BEFORE up to 3 s into a chapter', async () => {
+      const probe = await buildChapterProbe(CHAPTERS, 23);
 
       previousChapter(probe.player);
       expect(probe.seeks).toEqual([10]);

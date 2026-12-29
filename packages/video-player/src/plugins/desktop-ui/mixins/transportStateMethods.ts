@@ -20,6 +20,7 @@ import type { VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-pla
 
 import type { DesktopUiInternals } from '../internals';
 
+import { CHAPTER_RESTART_SECONDS } from '@nomercy-entertainment/nomercy-player-core';
 import { fluentIcons, svgFromIcon } from '../data/icons';
 import { formatSeconds } from '../helpers/progressBar';
 import { applyAllVisibilityRules } from '../helpers/responsive';
@@ -267,7 +268,7 @@ export const transportStateMethods = {
     this.setDisabled(this.forwardBtn, dur > 0 && currentTime >= dur - 0.25);
 
     const chapters = this.player.chapters();
-    const hasPrevChap = chapters.some((chapter) => chapter.start < currentTime - 1);
+    const hasPrevChap = chapters.some((chapter) => chapter.start < currentTime - CHAPTER_RESTART_SECONDS);
     const hasNextChap = chapters.some((chapter) => chapter.start > currentTime + 1);
 
     this.setDisabled(this.chapBackBtn, !hasPrevChap);

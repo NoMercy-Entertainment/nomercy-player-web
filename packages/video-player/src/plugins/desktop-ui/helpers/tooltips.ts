@@ -22,6 +22,8 @@
 import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
 import type { SliderBarRefs } from './progressBar';
 
+import { CHAPTER_RESTART_SECONDS } from '@nomercy-entertainment/nomercy-player-core';
+
 // ── Button-refs bag ────────────────────────────────────────────────────────────
 
 export interface TooltipButtonRefs {
@@ -245,7 +247,7 @@ export function wireTooltips(
   attach(refs.chapBackBtn, () => {
     const chapters = player.chapters();
     const time = player.time?.() ?? 0;
-    const prev = [...chapters].reverse().find((ch) => ch.start < time - 1);
+    const prev = [...chapters].reverse().find((ch) => ch.start < time - CHAPTER_RESTART_SECONDS);
 
     if (prev?.title) {
       return translate('tooltip.previousChapterWithTitle', { title: prev.title });
