@@ -55,6 +55,8 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   _currentEpoch: number | undefined;
   /** `startAt` of the last `item()` pick; the setup priming loads that pick again. */
   _pickedStartAt?: number | undefined;
+  /** Called by the library when its backend reports the end. */
+  _endItem: () => void;
 
   ready: () => Promise<void>;
   dispose: () => Promise<void>;

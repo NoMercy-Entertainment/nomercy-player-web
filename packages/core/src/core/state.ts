@@ -310,6 +310,7 @@ export interface MixinSurface {
   audioTrackMode(): AudioTrackState;
   audioTrackMode(idx: number): void;
   _transitionPhase(next: PlayerPhase): void;
+  _endItem(): void;
   _resolveBackend(): BackendShape | undefined;
   _peekBackend(): unknown;
   _peekBackendTyped<S extends object>(): S | undefined;

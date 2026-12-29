@@ -11,6 +11,7 @@ import type { PlayerPhase } from '../../types';
 import type { BeforeDispatchOutcome } from '../dispatch';
 import type { Internals } from '../state';
 import { stateError } from '../../errors';
+import { PlayState } from '../state';
 import {
   AudioTrackState,
   BufferState,
@@ -96,6 +97,15 @@ function _isBackendShape(value: unknown): value is BackendShape {
 // ──────────────────────────────────────────────────────────────────────────
 
 export const playerStateMethods = {
+  /** The item played out: not playing any more, and no `pause` is told for it. */
+  _endItem(this: Internals): void {
+    this._transitionPhase('ended');
+
+    if (this._playState === PlayState.PLAYING) this._playState = PlayState.PAUSED;
+
+    this.emit('ended', undefined);
+  },
+
   /**
    * Move the player to a new lifecycle phase and emit `phase` with
    * `{ from, to }`. No-ops when `next` matches the current phase so

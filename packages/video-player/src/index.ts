@@ -832,18 +832,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     });
 
     on('ended', () => {
-      const from = this._phase;
-
-      if (from !== 'ended') {
-        this._phase = 'ended';
-
-        this.emit('phase', {
-          from,
-          to: 'ended',
-        });
-      }
-
-      this.emit('ended', undefined);
+      this._endItem();
     });
 
     // Sync `_playState` with the actual element. Without this, every
