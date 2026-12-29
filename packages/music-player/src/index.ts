@@ -515,6 +515,20 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     }
 
     const fromItem = this.item?.() ?? null;
+    const queued = this.queueIndexOf(item.id) >= 0;
+    const followsQueue = automatic && this.peekNext()?.id === item.id;
+
+    const stillWanted = (target: T): boolean => {
+      if (this.item()?.id !== fromItem?.id)
+        return false;
+
+      if (target.id !== item.id || !queued)
+        return true;
+
+      return followsQueue
+        ? this.peekNext()?.id === target.id
+        : this.queueIndexOf(target.id) >= 0;
+    };
 
     const internals = this as unknown as WireInternals; // accesses the kit-composed _dispatchBefore, not on the public type
     const result = await internals._dispatchBefore<{
@@ -553,8 +567,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       });
     }
 
-    // Another call may have started a fade while the listeners ran.
-    if (refused()) return;
+    // Another call may have started a fade or removed its partner while the listeners ran.
+    if (refused() || !stillWanted(targetItem)) return;
 
     if (!automatic) {
       this._endAutomaticFade();
@@ -564,22 +578,22 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     this._fadeIsAutomatic = automatic;
     const generation = ++this._crossfadeGeneration;
 
-    this.emit('crossfadeStart', {
-      from: result.data.from,
-      to: targetItem,
-      duration: targetDurationMs,
-      durationSeconds: targetDurationMs / 1000,
-    });
+    const onQueueChange = (): void => {
+      if (generation === this._crossfadeGeneration && !stillWanted(targetItem)) {
+        this._endAutomaticFade();
+      }
+    };
+
+    this.on('queue:mutated', onQueueChange);
 
     try {
-      // Delegate all dual-buffer logic to the backend. The curve argument is
-      // omitted (not passed as undefined) when unresolved so the backend call
-      // stays identical to the pre-curve contract.
-      // Through the same seam the primary load() uses (loading.ts:
-      // `resolveUrl(rawUrl, 'media')`). Handed the raw item URL, the
-      // secondary element resolves a relative path against the page origin
-      // instead of `baseUrl` and 404s — and every consumer keeps item URLs
-      // relative, because that is how the media server sends them.
+      this.emit('crossfadeStart', {
+        from: result.data.from,
+        to: targetItem,
+        duration: targetDurationMs,
+        durationSeconds: targetDurationMs / 1000,
+      });
+
       await this._fillSecondary(url, generation, opts?.startAt);
 
       if (generation !== this._crossfadeGeneration) return;
@@ -591,6 +605,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
       this._isTransitioning = false;
       throw err;
+    } finally {
+      this.off('queue:mutated', onQueueChange);
     }
 
     if (generation !== this._crossfadeGeneration) return;

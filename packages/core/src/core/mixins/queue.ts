@@ -10,6 +10,7 @@ import type { IPlayerMediaList } from '../../adapters/media-list/IMediaList';
 import type { ActionOptions, BasePlaylistItem, LoadOptions } from '../../types';
 
 import type { Internals } from '../state';
+import { PlayState } from '../state';
 import { interpolateTitleTokens } from '../title-tokens';
 
 /**
@@ -43,12 +44,7 @@ export interface QueueState<T extends BasePlaylistItem = BasePlaylistItem> {
   /** `ActionOptions` of the queue change that is running. */
   _queueCall?: ActionOptions | undefined;
 
-  /**
-   * Monotonic counter bumped on each `current()` write call. The autoplay
-   *  continuation in `current()` checks this before calling `play()` so that
-   *  a superseded navigation (rapid episode clicks) does not fire a spurious
-   *  play() once its stale load silently resolves.
-   */
+  /** A newer selection or removing the last item cancels pending autoplay. */
   _currentEpoch?: number;
 
   /**
@@ -193,6 +189,43 @@ function _wireQueue(self: Internals): void {
     self.emit('backlog:clear', data));
 }
 
+function _remove(self: Internals, opts: ActionOptions | undefined, change: () => void): void {
+  _wireQueue(self);
+  const previous = self._queueList.current();
+  const autoplay = self._playState === PlayState.PLAYING;
+  const epoch = self._loadEpoch;
+
+  _asCalled(self, opts, change);
+
+  const current = self._queueList.current();
+
+  if (!previous || previous === current) return;
+
+  if (self._mountedItemId === undefined || epoch !== self._loadEpoch) return;
+
+  // A second removal can arrive while the first replacement is still opening.
+  const opening = self._openLoads && self._toldItemId === previous.id;
+
+  if (!opening && self._mountedItemId !== previous.id) return;
+
+  if (current) {
+    self.item(self._queueList.currentIndex(), {
+      ...opts,
+      autoplay,
+    });
+
+    return;
+  }
+
+  delete self._toldItemId;
+  self._loadEpoch = (epoch ?? 0) + 1;
+  self._currentEpoch = (self._currentEpoch ?? 0) + 1;
+
+  void self.stop(opts).catch((error) => {
+    self._logger?.warn('Could not stop after removing the last item', error);
+  });
+}
+
 /** Tells a replaced queue's current item after the caller's turn, so a pick in that turn wins. */
 function _tellReplacedCurrent(self: Internals): void {
   if (self._phase === 'idle' || self._phase === 'setup') return;
@@ -311,9 +344,7 @@ export const queueMethods = {
    * not found. Emits `queue:remove` with the removed item and its former index.
    */
   queueRemove(this: Internals, id: string | number, opts?: ActionOptions): void {
-    _wireQueue(this);
-
-    _asCalled(this, opts, () =>
+    _remove(this, opts, () =>
       this._queueList.remove(id));
   },
 
@@ -322,9 +353,7 @@ export const queueMethods = {
    * out of range. Emits `queue:remove`.
    */
   queueRemoveAt(this: Internals, index: number, opts?: ActionOptions): void {
-    _wireQueue(this);
-
-    _asCalled(this, opts, () =>
+    _remove(this, opts, () =>
       this._queueList.removeAt(index));
   },
 
@@ -428,11 +457,7 @@ export const queueMethods = {
     // let load(A) snap the cursor back to A on resolution.
     this._loadEpoch = (this._loadEpoch ?? 0) + 1;
 
-    // Bump the current epoch independently of _loadEpoch. load() internally
-    // bumps _loadEpoch again (race-guard for its own continuation), so
-    // _loadEpoch at the call site is not a stable sentinel for the autoplay
-    // continuation below. _currentEpoch is only ever written here, making it
-    // a reliable "was a newer item() called?" check.
+    // load() advances its own epoch, so autoplay needs a separate counter.
     this._currentEpoch = (this._currentEpoch ?? 0) + 1;
     const navigationEpoch = this._currentEpoch;
     const holds = this._holds;

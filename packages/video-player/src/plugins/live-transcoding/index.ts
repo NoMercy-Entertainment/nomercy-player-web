@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { IRealtimeChannel } from '@nomercy-entertainment/nomercy-player-core';
+import type { VideoEventMap } from '../../event-map';
 import type { NMVideoPlayer } from '../../index';
 import type { VideoPlaylistItem } from '../../types';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
@@ -94,22 +95,7 @@ export class LiveTranscodingPlugin<T extends VideoPlaylistItem = VideoPlaylistIt
       });
     });
 
-    this.on('beforeLoad', (event) => {
-      const item = event?.data?.item;
-
-      if (!item) return;
-
-      this._transcodedTo = 0;
-      this.currentJobId = String((item as { id?: unknown }).id ?? '');
-      // The dispatcher ignores a listener's return value, so the gate only
-      // holds through event.delay(). waitFor() is bounded by seekTimeoutMs.
-      const savedTime = (item as { progress?: { time?: number } }).progress?.time;
-      const resumeAt = isValidStartTime(savedTime)
-        ? savedTime
-        : 0;
-
-      event.delay(this.waitFor(resumeAt + (this.opts?.resumeAheadSeconds ?? 1)));
-    });
+    this.on('beforeLoad', this.onBeforeLoad);
 
     this.on('beforeSeek', async (event) => {
       const target = event?.data?.time ?? 0;
@@ -182,6 +168,24 @@ export class LiveTranscodingPlugin<T extends VideoPlaylistItem = VideoPlaylistIt
         break;
     }
   }
+
+  private readonly onBeforeLoad = (event: VideoEventMap['beforeLoad']): void => {
+    if (!event?.data?.item) return;
+
+    this._transcodedTo = 0;
+    this.currentJobId = String(event.data.item.id);
+
+    // Register the delay now, but read startAt after the other listeners have run.
+    event.delay(Promise.resolve().then(() => {
+      const { item, startAt } = event.data;
+      const requested = startAt ?? item.progress?.time;
+      const start = isValidStartTime(requested)
+        ? requested
+        : 0;
+
+      return this.waitFor(start + (this.opts?.resumeAheadSeconds ?? 1));
+    }));
+  };
 
   private async waitFor(target: number): Promise<void> {
     if (target <= this._transcodedTo) return;

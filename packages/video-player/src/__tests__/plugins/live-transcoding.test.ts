@@ -340,7 +340,7 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
   describe('holds the load for the transcoder', () => {
     type Dispatch = (name: string, data: unknown) => Promise<{ prevented: boolean }>;
 
-    async function setup(resumeAt?: number): Promise<{ dispatch: () => Promise<{ prevented: boolean }>; emitProgress: (seconds: number) => void }> {
+    async function setup(resumeAt?: number) {
       const channel = makeMockChannel();
       const player = new NMVideoPlayer('test').setup({});
       const progress = resumeAt === undefined
@@ -352,8 +352,8 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
           };
       const item = {
         id: 'ep3',
-        url: '/ep3.m3u8',
-        progress,
+        url: 'https://example.com/ep3.m3u8',
+        ...(progress && { progress }),
       };
 
       vi.spyOn(LiveTranscodingPlugin.prototype as unknown as { websocket: () => unknown }, 'websocket').mockReturnValue(channel);
@@ -368,10 +368,45 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
       const dispatchBefore = (player as unknown as { _dispatchBefore: Dispatch })._dispatchBefore.bind(player);
 
       return {
+        player,
+        item,
         dispatch: async () => dispatchBefore('beforeLoad', { item }),
-        emitProgress: (seconds) => { channel.triggerMessage({ type: 'progress', transcodedSeconds: seconds }); },
+        emitProgress: (seconds: number) => {
+          channel.triggerMessage({ type: 'progress', transcodedSeconds: seconds });
+        },
       };
     }
+
+    it.each([
+      { override: undefined, target: 65 },
+      { override: 10, target: 15 },
+      { override: 0, target: 5 },
+    ])('buffers from 60 overridden by $override through $target', async ({ override, target }) => {
+      const { player, item, emitProgress } = await setup(30);
+      const starts: number[] = [];
+
+      vi.spyOn(player.backend(), 'load').mockImplementation(async (_url, options) => {
+        starts.push(options?.startTime ?? 0);
+      });
+
+      if (override !== undefined) {
+        player.on('beforeLoad', (event) => {
+          event.data.startAt = override;
+        });
+      }
+
+      vi.useFakeTimers();
+      const pending = player.load(item, { startAt: 60 });
+
+      emitProgress(target - 1);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(starts).toEqual([]);
+
+      emitProgress(target);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(starts).toEqual([override ?? 60]);
+      await pending;
+    });
 
     it('stays pending until the requested timestamp is transcoded', async () => {
       const { dispatch, emitProgress } = await setup(30);

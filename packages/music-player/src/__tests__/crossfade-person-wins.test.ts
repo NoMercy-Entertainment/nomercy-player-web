@@ -76,6 +76,32 @@ describe('a person against the automatic crossfade', () => {
     document.body.innerHTML = '';
   });
 
+  it('discards the ready partner when that track is removed', async () => {
+    const { player, fades, done } = await setup();
+    const fade = player.crossfadeTo(items[1]!, { duration: 1, source: 'auto-advance' });
+
+    await vi.waitFor(() => expect(fades).toHaveLength(1));
+    player.queueRemove('b');
+    fades[0]?.();
+    await fade;
+
+    expect(done).toEqual([]);
+    expect(player.item()?.id).toBe('a');
+  });
+
+  it('drops a partner removed while the fade is being requested', async () => {
+    const { player, backend, done } = await setup();
+
+    backend.crossfade = async () => {};
+    const fade = player.crossfadeTo(items[1]!, { duration: 1, source: 'auto-advance' });
+
+    player.queueRemove('b');
+    await fade;
+
+    expect(done).toEqual([]);
+    expect(player.item()?.id).toBe('a');
+  });
+
   it('ends the running automatic fade and starts the asked one', async () => {
     const { player, backend, fades, done } = await setup();
 

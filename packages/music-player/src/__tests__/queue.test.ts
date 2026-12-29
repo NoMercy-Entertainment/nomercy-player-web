@@ -13,8 +13,9 @@
  */
 
 import type { MusicPlaylistItem } from '../types';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMMusicPlayer } from '../index';
+import { makeFakeBackend } from './helpers/fakeTransitionBackend';
 
 const track = (id: string): MusicPlaylistItem => ({ id, name: `track ${id}` });
 
@@ -33,6 +34,75 @@ describe('NMMusicPlayer — queue', () => {
   });
 
   const setup = (): NMMusicPlayer => new NMMusicPlayer('test').setup({});
+
+  async function playing() {
+    const backend = makeFakeBackend();
+    const player = new NMMusicPlayer('test').setup({ backendFactory: () => backend });
+    const first = { ...track('a'), url: 'https://example.com/a.mp3' };
+    const next = { ...track('b'), url: 'https://example.com/b.mp3' };
+    const history: string[] = [];
+
+    backend.load = async (url) => { history.push(url); };
+    backend.play = async () => { history.push('play'); };
+    backend.stop = () => { history.push('stop'); };
+    await player.ready();
+    player.queue([first, next]);
+    await player.load(first);
+    await player.play();
+
+    return {
+      player,
+      first,
+      next,
+      history,
+    };
+  }
+
+  it('plays the next track after removing the playing track by id', async () => {
+    const { player, first, next, history } = await playing();
+    const told: string[] = [];
+
+    player.on('item', ({ item }) => { told.push(String(item?.id)); });
+    player.queueRemove('a');
+
+    await vi.waitFor(() => expect(history).toEqual([first.url, 'play', next.url, 'play']));
+    expect(told).toEqual(['b']);
+    expect(player.playState()).toBe('playing');
+  });
+
+  it('leaves the playing track alone until the last removal stops it', async () => {
+    const { player, first, history } = await playing();
+
+    player.queueAppend(track('c'));
+    player.queuePrepend(track('d'));
+    player.queueInsert(track('e'), 1);
+    player.queueRemove('c');
+    player.queueRemove('d');
+    player.queueRemove('e');
+    player.queueMove(0, 1);
+    player.queueShuffle();
+    player.queueSort((left, right) => String(left.id).localeCompare(String(right.id)));
+    player.queueRemove('b');
+    expect(player.item()?.id).toBe('a');
+    expect(history).toEqual([first.url, 'play']);
+    player.queueRemoveAt(0);
+
+    await vi.waitFor(() => expect(history).toEqual([first.url, 'play', 'stop']));
+    expect(player.playState()).toBe('stopped');
+    expect(player.item()).toBeUndefined();
+  });
+
+  it('keeps clear and queue replacement separate from playback', async () => {
+    const { player, first, next, history } = await playing();
+
+    player.queueClear();
+    expect(player.item()).toBeUndefined();
+    player.queue([next]);
+    await Promise.resolve();
+    expect(player.item()?.id).toBe(next.id);
+    expect(history).toEqual([first.url, 'play']);
+    expect(player.playState()).toBe('playing');
+  });
 
   describe('initial state', () => {
     it('queue() returns an empty array before any tracks are loaded', () => {
