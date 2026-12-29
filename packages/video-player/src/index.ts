@@ -273,6 +273,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** @internal */
   declare private _audioTrackApplied: ((index: number) => void) | undefined;
   /** @internal */
+  declare private _pendingAudioApply: { language?: string } | undefined;
+  /** @internal */
   declare _chapterLoader: ((item: BasePlaylistItem) => Promise<Chapter[]>) | undefined;
   /** @internal */
   declare _chapterSource: IChapterSource | undefined;
@@ -565,7 +567,14 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   }
 
   private _selectDefaultAudio(): void {
-    const audioLang = this.languageMemory.audioLanguage() ?? this.options?.defaultAudioLanguage;
+    const pendingPick = this._pendingAudioApply;
+
+    // A pick is remembered once it is applied; until then it goes before every default.
+    if (pendingPick && !pendingPick.language) return;
+
+    const audioLang = pendingPick?.language ??
+      this.languageMemory.audioLanguage() ??
+      this.options?.defaultAudioLanguage;
     const selectedIdx = this.audioTrackMode() === AudioTrackState.MANUAL
       ? this.audioTrack()?.index ?? null
       : null;

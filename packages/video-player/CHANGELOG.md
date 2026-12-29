@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- An audio track you pick while the title is still opening stays. Before, the player could go back to the file's default track.
 - Mobile seek indicators are centered vertically on the video.
 - When touch zones are enabled, only their grid handles taps on the video surface.
 - Invalid resume and start positions are ignored.

@@ -76,7 +76,12 @@ export interface MediaTracksState {
   _currentAudioTrackIdx: number | null;
 
   /** The audio pick a `reportsAudioTrackApplied` backend has not yet reported as applied. */
-  _pendingAudioApply?: { index: number; settle: (applied: boolean) => void };
+  _pendingAudioApply?: {
+    index: number;
+    /** Kept, because the index names another track once the list changes. */
+    language: string | undefined;
+    settle: (applied: boolean) => void;
+  };
 
   /** Currently-selected quality index or 'auto'. Written by `quality(idx)`. */
   _currentQualityIdx: number | 'auto';
@@ -223,6 +228,7 @@ function _awaitAudioApply(self: Internals, index: number): Promise<boolean> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const entry = {
       index,
+      language: mediaTracksMethods.audioTracks.call(self)[index]?.language,
       settle: (applied: boolean): void => {
         clearTimeout(timer);
 
