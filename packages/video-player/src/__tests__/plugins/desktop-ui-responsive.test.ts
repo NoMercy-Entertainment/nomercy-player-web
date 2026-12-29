@@ -409,32 +409,37 @@ describe('DesktopUiPlugin — progressive breakpoint system', () => {
   // ── Backwards compatibility ───────────────────────────────────────────────
 
   describe('backwards compatibility', () => {
-    it('consumer with only buttonPriority does not throw', () => {
-      expect(() =>
-        setup({
-          buttonPriority: [
-            'play',
-            'fullscreen',
-            'mute',
-            'settings',
-            'next',
-            'previous',
-            'seekBack',
-            'seekForward',
-            'chapterPrev',
-            'chapterNext',
-            'theater',
-            'pip',
-            'speed',
-            'quality',
-            'subtitles',
-            'audio',
-            'aspectRatio',
-            'playlist',
-            'volume',
-          ],
-        })).not.toThrow();
-    });
+    it('consumer with only buttonPriority does not throw', async () => {
+      const player = setup({
+        buttonPriority: [
+          'play',
+          'fullscreen',
+          'mute',
+          'settings',
+          'next',
+          'previous',
+          'seekBack',
+          'seekForward',
+          'chapterPrev',
+          'chapterNext',
+          'theater',
+          'pip',
+          'speed',
+          'quality',
+          'subtitles',
+          'audio',
+          'aspectRatio',
+          'playlist',
+          'volume',
+        ],
+      });
+
+      await player.ready();
+      simulateWidth(1200);
+
+      const container = document.getElementById('test')!;
+
+      expect(container.querySelector<HTMLButtonElement>('#playback')?.hidden).toBe(false);    });
 
     it('zero-config consumer: no layout:breakpoint event before any resize fires', async () => {
       const player = setup();

@@ -88,8 +88,11 @@ describe('DrmPlugin — lifecycle in jsdom (no EME)', () => {
     player.addPlugin(drmPlugin, { keySystem: 'com.widevine.alpha', licenseUrl: 'https://x/license' });
     await player.ready();
 
+    const dispose = vi.spyOn(player.getPlugin(DrmPlugin)!, 'dispose');
+
     player.removePlugin(DrmPlugin);
 
+    expect(dispose).toHaveReturned();
     expect(player.getPlugin(DrmPlugin)).toBeUndefined();
   });
 
