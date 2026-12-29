@@ -68,6 +68,62 @@ const EMPTY_REMOTE: FakeRemoteState = {
   mediaInfo: null,
 };
 
+export interface FakeTrack {
+  trackId: number;
+  type: 'AUDIO' | 'TEXT';
+  language?: string;
+  name?: string;
+}
+
+/** The media on the television, as `chrome.cast.media.Media` shows it. */
+export class FakeMediaSession {
+  readonly mediaSessionId = 7;
+  readonly media: { tracks: FakeTrack[] };
+  playbackRate = 1;
+  /** The television takes no track change. */
+  refuses = false;
+  /** Every track list the sender asked for. */
+  readonly edits: number[][] = [];
+  private readonly listeners = new Set<(alive: boolean) => void>();
+
+  constructor(tracks: FakeTrack[], public activeTrackIds: number[] = []) {
+    this.media = { tracks };
+  }
+
+  editTracksInfo(request: { activeTrackIds: number[] }, done: () => void, failed: (error: unknown) => void): void {
+    this.edits.push(request.activeTrackIds);
+
+    if (this.refuses) {
+      failed({ code: 'invalid_parameter' });
+
+      return;
+    }
+
+    done();
+    this.report({ activeTrackIds: request.activeTrackIds });
+  }
+
+  addUpdateListener(listener: (alive: boolean) => void): void {
+    this.listeners.add(listener);
+  }
+
+  removeUpdateListener(listener: (alive: boolean) => void): void {
+    this.listeners.delete(listener);
+  }
+
+  /** The television says what it plays now. */
+  report(state: {
+    activeTrackIds?: number[];
+    playbackRate?: number;
+  }): void {
+    Object.assign(this, state);
+
+    for (const listener of [...this.listeners]) {
+      listener(true);
+    }
+  }
+}
+
 export class FakeCastSession {
   readonly listeners: Array<{ namespace: string; listener: MessageListener }> = [];
   mediaSession: unknown = null;
@@ -383,6 +439,9 @@ export class FakeCastSender {
         },
         LoadRequest: class {
           constructor(readonly media: unknown) {}
+        },
+        EditTracksInfoRequest: class {
+          constructor(readonly activeTrackIds: number[]) {}
         },
         GenericMediaMetadata: class {},
       },

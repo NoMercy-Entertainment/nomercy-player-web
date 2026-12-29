@@ -343,6 +343,29 @@ describe('video cast sender: the receiver is the only output', () => {
     expect(player.playState()).toBe('paused');
   });
 
+  // cast-behavior 21
+  it('closes the skip region at the receiver\'s place, and a skip seeks the receiver', async () => {
+    const { cast, player } = await castingPlayer();
+    const closed: number[] = [];
+
+    player.on('segmentBoundary', ({ endSec }) => { closed.push(endSec); });
+
+    player.playSegment({
+      startSec: 0,
+      endSec: 90,
+      onEnd: 'advance',
+    });
+
+    await tick();
+
+    cast.remote.currentTime = 90;
+    cast.remoteEvent('CURRENT_TIME_CHANGED');
+    await player.time(120);
+
+    expect(closed).toEqual([90]);
+    expect(cast.remote.currentTime).toBe(120);
+  });
+
   it('resumes locally at the receiver position with its play state when the cast stops', async () => {
     const { local, cast, player } = await castingPlayer();
 

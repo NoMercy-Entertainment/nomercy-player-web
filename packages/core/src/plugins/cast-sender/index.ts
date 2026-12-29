@@ -17,6 +17,7 @@ import type {
   WithCurrentItem,
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
+import type { CastChoiceMedia, CastChoicesHost } from './choices';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import {
   askCastCredentials,
@@ -31,8 +32,9 @@ import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
 import { BrowserPolicyError, PlayerError } from '../../errors';
 import { PlayState } from '../../types';
-import { MediaSessionPlugin } from '../media-session';
 
+import { MediaSessionPlugin } from '../media-session';
+import { CastChoices } from './choices';
 import { CastError, CastErrorCodes, castStatus } from './errors';
 import enBundle from './i18n/en';
 import nlBundle from './i18n/nl';
@@ -213,10 +215,10 @@ interface CastSessionLike {
 }
 
 /** The slice of the SDK's `chrome.cast.media.Media` the now-playing follow-up reads. */
-interface CastMediaSessionLike {
+interface CastMediaSessionLike extends Omit<CastChoiceMedia, 'media'> {
   idleReason?: null | string;
   currentItemId?: number;
-  media?: {
+  media?: NonNullable<CastChoiceMedia['media']> & {
     contentId?: string;
     contentType?: string;
     streamType?: string;
@@ -356,6 +358,24 @@ export class CastSenderPlugin<
   private lastTime: number = 0;
   private lastPaused: boolean = true;
   private contextListeners: Array<{ event: string; handler: CastContextEventHandler }> = [];
+  private readonly choices: CastChoices = new CastChoices({
+    // Generic mixin surface not visible on IPlayer — narrowed to the calls the choices make.
+    player: () => this.player as unknown as ReturnType<CastChoicesHost['player']>,
+    media: () =>
+      this.loading
+        ? null
+        : this.castContext()?.getCurrentSession?.()
+          ?.getMediaSession?.() ?? null,
+    editRequest: (trackIds) => {
+      const Request = this.chromeCastMedia()?.['EditTracksInfoRequest'] as new (ids: number[]) => unknown;
+
+      return new Request(trackIds);
+    },
+    send: (namespace, message) => this.castContext()?.getCurrentSession?.()
+      ?.sendMessage?.(namespace, message),
+    refused: (reason) => { this.fail(CastErrorCodes.REFUSED, reason); },
+    wait: (done, ms) => { this.timeout(done, ms); },
+  });
 
   /**
    * Return the current playlist item from the player, or `undefined`.
@@ -436,6 +456,27 @@ export class CastSenderPlugin<
       if (!this.isConnected() || this.applyingFromRemote) return;
 
       this.forwardMute(!!payload?.['muted']);
+    });
+
+    this.on('subtitle', (eventData) => {
+      const payload = eventData as Record<string, unknown> | undefined;
+
+      // A new item clears the subtitle itself; nobody picked that.
+      if (this.isConnected() && !payload?.['itemChange']) {
+        this.choices.chose('subtitle');
+      }
+    });
+
+    this.on('audioTrack', () => {
+      if (this.isConnected()) {
+        this.choices.chose('audio');
+      }
+    });
+
+    this.on('playbackRate', () => {
+      if (this.isConnected()) {
+        this.choices.chose('rate');
+      }
     });
 
     void this.prepareSdk();
@@ -912,6 +953,7 @@ export class CastSenderPlugin<
     this.lastTime = 0;
     this.lastPaused = true;
     this.attachRemoteListeners();
+    this.choices.reset(resumed);
     this.mirrorVolume(session?.getVolume?.() ?? this.remotePlayer?.volumeLevel);
     this.emit('cast:connected', { deviceName: this.device });
     this.listenToReceiver(session);
@@ -926,6 +968,7 @@ export class CastSenderPlugin<
       if (!this.connected) return;
 
       await this.followReceiver();
+      this.choices.watch();
     }
 
     if (!this.routed) {
@@ -1166,6 +1209,13 @@ export class CastSenderPlugin<
         }
       });
 
+      // The media session, with its tracks and speed, appears or changes with these.
+      for (const event of [ev.IS_MEDIA_LOADED_CHANGED, ev.MEDIA_INFO_CHANGED, ev.CURRENT_TIME_CHANGED]) {
+        subscribe(event, () => {
+          this.choices.watch();
+        });
+      }
+
       if (this.routed) return;
 
       if (ev.PLAYER_STATE_CHANGED) {
@@ -1241,6 +1291,8 @@ export class CastSenderPlugin<
 
   /** Unsubscribes every registered RemotePlayerController listener and clears the remote player references. */
   private detachRemoteListeners(): void {
+    this.choices.reset();
+
     try {
       this.stopListening?.();
     } catch { /* receiver gone — drop. */ }
@@ -1515,6 +1567,7 @@ export class CastSenderPlugin<
 
       this.lastSentContentId = url;
       this.endReported = false;
+      this.choices.reset();
 
       await withinCastWait(Promise.resolve(session.loadMedia(request)), () =>
         new CastError(CastErrorCodes.NO_ANSWER, 'Cast load got no answer'));
@@ -1522,6 +1575,7 @@ export class CastSenderPlugin<
       if (passed()) return;
 
       this.loading = false;
+      this.choices.watch();
 
       if (this.pendingSeek !== null) {
         this.forwardSeek(this.pendingSeek);
