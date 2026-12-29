@@ -10,6 +10,7 @@
 
 import type { CDPSession, Page } from '@playwright/test';
 import type { NMVideoPlayer } from '../src/index';
+import { expect } from '@playwright/test';
 
 declare global {
   interface Window {
@@ -17,6 +18,9 @@ declare global {
     __playerReady: boolean;
   }
 }
+
+/** Holds every version. An open line measures so fast that a slow one is noticed minutes later. */
+const START_BITS_PER_SECOND = 1_500_000;
 
 export const SLOW_BITS_PER_SECOND = 550_000;
 export const FAST_BITS_PER_SECOND = 20_000_000;
@@ -47,6 +51,16 @@ export async function openLine(page: Page): Promise<CDPSession> {
   await line.send('Network.setCacheDisabled', { cacheDisabled: true });
 
   return line;
+}
+
+/** Opens the page with a player that has no source yet. Only the media goes over the limited line. */
+export async function openPlayer(page: Page, line?: CDPSession): Promise<void> {
+  await page.goto('/e2e/fixture.html');
+  await page.waitForFunction(() => window.__playerReady);
+
+  if (line) {
+    await limitLine(line, START_BITS_PER_SECOND);
+  }
 }
 
 export async function limitLine(line: CDPSession, bitsPerSecond: number): Promise<void> {
@@ -94,4 +108,21 @@ export async function jumpPastLoaded(page: Page): Promise<void> {
       await player.time(loadedTo + 20);
     }
   });
+}
+
+/** Plays on until the picture has this height, on the line as it is now. */
+export async function playToHeight(page: Page, height: number): Promise<void> {
+  const pictureHeight = (): Promise<number> =>
+    page.evaluate(() => window.player.videoElement.videoHeight);
+
+  await expect.poll(async () => {
+    if (await pictureHeight() !== height) {
+      await jumpPastLoaded(page);
+    }
+
+    return pictureHeight();
+  }, {
+    timeout: 45_000,
+    intervals: [2_000],
+  }).toBe(height);
 }

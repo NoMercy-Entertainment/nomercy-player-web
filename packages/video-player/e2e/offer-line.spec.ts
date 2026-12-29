@@ -14,13 +14,15 @@
  * offer leaves out is never fetched.
  */
 
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import {
   FAST_BITS_PER_SECOND,
   jumpPastLoaded,
   limitLine,
   openLine,
+  openPlayer,
+  playToHeight,
   servePlaylists,
   SLOW_BITS_PER_SECOND,
 } from './hls-line';
@@ -44,9 +46,8 @@ const MASTER = [
   'closed/offer.m3u8',
 ] as const satisfies string[];
 
-async function openOffer(page: Page): Promise<void> {
-  await page.goto('/e2e/fixture.html');
-  await page.waitForFunction(() => window.__playerReady);
+async function openOffer(page: Page, line: CDPSession): Promise<void> {
+  await openPlayer(page, line);
 
   await page.evaluate(async (url) => {
     const { player } = window;
@@ -95,20 +96,25 @@ async function openOffer(page: Page): Promise<void> {
   }, PLAYLIST);
 }
 
+/** Compares all that was told, so a failure shows each change and not only the last. */
 async function playTo(page: Page, change: string): Promise<void> {
-  const lastTold = (): Promise<string | undefined> =>
-    page.evaluate(() => window.told.at(-1));
+  const told = (): Promise<string[]> =>
+    page.evaluate(() => window.told);
+
+  await page.evaluate(() => {
+    window.told = [];
+  });
 
   await expect.poll(async () => {
-    if (await lastTold() !== change) {
+    if (!(await told()).includes(change)) {
       await jumpPastLoaded(page);
     }
 
-    return lastTold();
+    return told();
   }, {
     timeout: 45_000,
     intervals: [2_000],
-  }).toBe(change);
+  }).toContain(change);
 }
 
 test('a playlist of an offer steps down and up with the line', async ({ page }) => {
@@ -122,9 +128,9 @@ test('a playlist of an offer steps down and up with the line', async ({ page }) 
 
   await servePlaylists(page, PLAYLIST, MASTER, '**/ep1/*/offer.m3u8');
 
-  await openOffer(page);
-  await expect.poll(() => page.evaluate(() => window.told.length)).toBeGreaterThan(0);
-  await expect.poll(() => page.evaluate(() => window.player.videoElement.videoHeight)).toBe(360);
+  await openOffer(page, line);
+  await playToHeight(page, 360);
+  expect(await page.evaluate(() => window.told[0])).toMatch(/^chosen /);
 
   await limitLine(line, SLOW_BITS_PER_SECOND);
   await playTo(page, 'switched h264-360 h264-180');
