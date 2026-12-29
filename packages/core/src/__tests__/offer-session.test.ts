@@ -486,6 +486,47 @@ describe('the walk through an offer', () => {
     ]);
   });
 
+  it.each([
+    { id: 'offer-2', file: { url: HEVC.url } },
+    { id: 'offer-1', file: { url: HEVC.url } },
+    { id: 'offer-2', file: { url: 'https://media.example.com/new.mp4', fileId: 'film' } },
+  ])('skips the failed file under a fresh version id in $id at $file.url', async ({ id, file }) => {
+    const original = { ...HEVC, fileId: 'film' };
+    const repeated = {
+      ...HEVC,
+      id: 'v:again',
+      ...file,
+    };
+    const walk = session(offerOf([original], [FIRST]), async () => ({
+      refused: 'offer_stale',
+      offer: { ...offerOf([repeated, H264]), id },
+    }));
+
+    if ('fileId' in file) {
+      walk.fail(original.id, 'measured_decode_error', 10);
+    } else {
+      walk.close(original.url);
+    }
+
+    expect((await walk.next())?.id).toBe(H264.id);
+  });
+
+  it('keeps a different variant of a failed file available after refresh', async () => {
+    const alternative = {
+      ...HEVC,
+      id: 'v:other',
+      variantUri: 'other.m3u8',
+    };
+    const walk = session(offerOf([HEVC], [FIRST]), async () => ({
+      refused: 'offer_stale',
+      offer: { ...offerOf([alternative]), id: 'offer-2' },
+    }));
+
+    walk.fail(HEVC.id, 'measured_decode_error', 10);
+
+    expect((await walk.next())?.id).toBe(alternative.id);
+  });
+
   it('ranks a fresh offer one time and asks for nothing after a second refusal', async () => {
     const walk = session(offerOf([], [FIRST, SECOND]), async () => ({
       refused: 'offer_stale',

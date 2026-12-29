@@ -12,7 +12,7 @@
  */
 
 import type { VideoPlaylistItem } from '../types';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../index';
 
 const item = (id: string): VideoPlaylistItem => ({ id, title: `episode ${id}` } as VideoPlaylistItem);
@@ -32,6 +32,27 @@ describe('NMVideoPlayer — queue', () => {
   });
 
   const setup = (): NMVideoPlayer => new NMVideoPlayer('test').setup({});
+
+  it('opens the successor paused when the paused film is removed by index', async () => {
+    const player = setup();
+    const first = { id: 'a', url: 'https://example.com/a.mp4' };
+    const next = { id: 'b', url: 'https://example.com/b.mp4' };
+    const opened: string[] = [];
+
+    await player.ready();
+
+    vi.spyOn(player.backend(), 'load').mockImplementation(async (url) => {
+      opened.push(url);
+    });
+
+    player.queue([first, next]);
+    await player.load(first);
+    player.queueRemoveAt(0);
+
+    await vi.waitFor(() => expect(opened).toEqual([first.url, next.url]));
+    expect(player.playState()).toBe('paused');
+    expect(player.item()?.id).toBe(next.id);
+  });
 
   describe('initial state', () => {
     it('queue() empty initially', () => {

@@ -185,6 +185,33 @@ describe.each(['webaudio', 'audio-element'] as const)('load into the next slot o
     document.body.innerHTML = '';
   });
 
+  it('takes over the prepared track once when the playing track is removed', async () => {
+    await player.load(track('b'), { slot: 'next' });
+    player.queueRemove('a');
+    await settle();
+
+    expect(sounding()).toEqual(['/b.mp3']);
+    expect(loads()).toEqual(['/a.mp3', '/b.mp3']);
+    expect(player.playState()).toBe('playing');
+  });
+
+  it('opens only the surviving track after two immediate removals', async () => {
+    player.queueRemove('a');
+    player.queueRemove('b');
+
+    await vi.waitFor(() => expect(sounding()).toEqual(['/c.mp3']));
+    expect(loads()).toEqual(['/a.mp3', '/c.mp3']);
+  });
+
+  it('skips a removed partner at the end of the playing track', async () => {
+    await player.load(track('b'), { slot: 'next' });
+    player.queueRemoveAt(1);
+    expect(sounding()).toEqual(['/a.mp3']);
+    await endTrack();
+
+    expect(sounding()).toEqual(['/c.mp3']);
+  });
+
   it('leaves the playing track alone and stays silent beside it', async () => {
     await player.load(track('b'), { slot: 'next' });
 

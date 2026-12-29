@@ -122,6 +122,15 @@ function identityOf(
   };
 }
 
+function sameFile(previous: SourceVersion, fresh: SourceVersion): boolean {
+  if (previous.variantUri !== fresh.variantUri)
+    return false;
+
+  const sameId = Boolean(previous.fileId?.trim()) && previous.fileId === fresh.fileId;
+
+  return previous.url === fresh.url || sameId;
+}
+
 /** Walks through the offer of one item: the best source, and the next one after a failure. */
 export class OfferSession {
   /** Where the next source starts. A seek during a request moves it. */
@@ -559,9 +568,17 @@ export class OfferSession {
       return;
     }
 
+    const failed = this._offer.versions.filter(({ id }) => this._failed.has(id));
+
     // An id only has a meaning inside its own offer.
     if (offer.id !== this._offer.id) {
       [this._failed, this._stuttered, this._told, this._known].forEach((ids) => ids.clear());
+    }
+
+    for (const version of offer.versions) {
+      if (failed.some((previous) => sameFile(previous, version))) {
+        this._failed.add(version.id);
+      }
     }
 
     this._offer = offer;

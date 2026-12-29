@@ -387,6 +387,7 @@ export interface MixinSurface {
   seekStep(): number;
   play(opts?: ActionOptions): Promise<void>;
   pause(opts?: ActionOptions): Promise<void>;
+  stop(opts?: ActionOptions): Promise<void>;
 
   // volumeMethods (see mixins/volume.ts)
   mute(): Promise<void>;
