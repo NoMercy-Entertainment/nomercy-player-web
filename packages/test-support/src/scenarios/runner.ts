@@ -216,13 +216,21 @@ export async function runScenario(
 	const told: Told[] = [];
 
 	try {
+		let isStepping = false;
+
+		// A viewer sees a failure or a warning of the opening too; the rest starts at the first step.
+		player.onAll((name, data) => {
+			if (isStepping || ['itemFailed', 'error', 'warning'].includes(name)) {
+				told.push({
+					name,
+					data,
+				});
+			}
+		});
+
 		await player.open(itemsOf(scenario.queue));
 		await settle();
-
-		player.onAll((name, data) => told.push({
-			name,
-			data,
-		}));
+		isStepping = true;
 
 		for (const { name } of scenario.then.events.filter((event) => event.name.startsWith('before'))) {
 			player.on(name, (data) =>
