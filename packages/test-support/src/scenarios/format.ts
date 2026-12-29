@@ -46,6 +46,10 @@ export interface State {
 	subtitle?: string;
 	/** Language of the sound track that is on, or `off`. */
 	audio?: string;
+	/** Labels of the subtitle rows, in order. */
+	subtitles?: string[];
+	/** Titles of the chapter entries, in order. */
+	chapterTitles?: string[];
 	/** Only the named fields of the current item are compared. */
 	fields?: Readonly<Record<string, string | number | boolean>>;
 }

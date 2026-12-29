@@ -144,7 +144,12 @@ export function fakeEngine(
 			hls.levels = HDR_LEVELS;
 		}
 
-		hls.audioTracks = (item?.sound ?? []).map((lang, index) => ({ lang, name: lang, default: index === 0 }));
+		hls.audioTracks = (item?.sound ?? []).map((lang, index) => ({
+			lang,
+			name: lang,
+			default: index === 0,
+		}));
+
 		hls.audioTrack = 0;
 
 		ask(url, () => {

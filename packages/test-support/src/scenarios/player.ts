@@ -45,7 +45,7 @@ export interface Playable<Item> {
 	rewind: () => Done;
 	forward: () => Done;
 	previousChapter: () => void;
-	chapters: () => ReadonlyArray<object>;
+	chapters: () => ReadonlyArray<{ title: string }>;
 	duration: () => number;
 	seekToIndex: (position: number) => Done;
 	load: (item: Item) => Done;
@@ -165,7 +165,11 @@ export function scenarioSteps<Item>(
 		},
 		async open(given, early, { signedIn }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
-			player.setup(signedIn ? { auth: { bearerToken: SIGN_IN } } : {});
+
+			player.setup(signedIn
+				? { auth: { bearerToken: SIGN_IN } }
+				: {});
+
 			player.queue(all(given));
 			early();
 			await player.ready();
@@ -182,6 +186,8 @@ export function scenarioSteps<Item>(
 			chapters: player.chapters().length,
 			subtitle: selectedSubtitle(player),
 			audio: selectedSound(player),
+			subtitles: player.subtitles?.().map(({ label }) => label) ?? [],
+			chapterTitles: player.chapters().map(({ title }) => title),
 			fields: { ...player.item() },
 			waiting: container.classList.contains('buffering'),
 		}),
