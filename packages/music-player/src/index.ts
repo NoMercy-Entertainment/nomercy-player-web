@@ -177,6 +177,11 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   private _fadeIsAutomatic = false;
   private _automaticCrossfadeWired = false;
 
+  /** @internal */
+  _hasBackend(): boolean {
+    return this._backend !== undefined;
+  }
+
   private _createBackend(kind: AudioBackendKind, opts: MusicPlayerConfig<T> | undefined): IAudioBackend {
     const factory = opts?.backendFactory;
 

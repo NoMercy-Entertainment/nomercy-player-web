@@ -30,7 +30,7 @@ import { PlayState, QualityState } from '../types';
 import { emitItemFailed, itemError, reasonOfCause } from './item-failure';
 import { normalizeLanguage } from './mixins/sidecar-util';
 import { PlayingSource } from './playing-source';
-import { forgetAudioPick, ViewerChoice } from './viewer-choice';
+import { forgetAudioPick, pickedAudioTrack, ViewerChoice } from './viewer-choice';
 
 /** The part the engine named, so a refusal never picks another. */
 function namedPart(cause: unknown): Part | undefined {
@@ -359,9 +359,9 @@ export class OfferedItem {
     }
   };
 
-  /** The language the viewer hears, as `tracks` spell it. */
+  /** The language the viewer chose, as `tracks` spell it. */
   private _soundLanguage(tracks: ReadonlyArray<SoundFacts>): string | undefined {
-    const wanted = this.viewer?.soundLanguage ?? this._player.audioTrack()?.track.language;
+    const wanted = this.viewer?.soundLanguage ?? pickedAudioTrack(this._player)?.track.language;
 
     return wanted
       ? tracks.find(({ language }) =>

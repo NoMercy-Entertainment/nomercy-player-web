@@ -76,6 +76,7 @@ import {
 } from './player/track-language-memory';
 import { titleTokenTranslations } from './plugins/desktop-ui/i18n/token-bundle';
 import {
+  AudioTrackState,
   FullscreenState,
   paintedRect,
   PipState,
@@ -565,7 +566,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   private _selectDefaultAudio(): void {
     const audioLang = this.languageMemory.audioLanguage() ?? this.options?.defaultAudioLanguage;
-    const selectedIdx = this.audioTrack()?.index ?? null;
+    const selectedIdx = this.audioTrackMode() === AudioTrackState.MANUAL
+      ? this.audioTrack()?.index ?? null
+      : null;
 
     // Nothing to honour and no selection that could have gone stale — leave
     // the backend alone rather than reading its track list for no reason.
@@ -610,6 +613,11 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   // ── Backend ──
   private _backend: IVideoBackend | undefined;
+
+  /** @internal */
+  _hasBackend(): boolean {
+    return this._backend !== undefined;
+  }
 
   live(): boolean {
     return this._backend?.isLive?.() ?? false;

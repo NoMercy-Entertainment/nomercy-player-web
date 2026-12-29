@@ -1460,6 +1460,10 @@ export const mediaTracksMethods = {
    */
   audioTrack(this: Internals, idx?: number): CurrentAudioTrackSelection | null | Promise<void> {
     if (idx === undefined) {
+      // Asking for the list would build the engine, and before that nothing plays.
+      if (this._hasBackend?.() === false)
+        return null;
+
       const trackList = mediaTracksMethods.audioTracks.call(this);
       const index = this._currentAudioTrackIdx ?? Math.max(
         0,

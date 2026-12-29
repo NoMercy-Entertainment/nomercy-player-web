@@ -12,6 +12,7 @@
  */
 
 import type { CurrentAudioTrackSelection, CurrentSubtitleSelection } from '../../types';
+import { AudioTrackState } from '../../types';
 import { CastErrorCodes, castStatus } from './errors';
 import { subtitleFormat } from './sidecar';
 
@@ -55,6 +56,7 @@ interface ChoicePlayer {
     (): CurrentAudioTrackSelection | null;
     (index: number): Promise<void>;
   };
+  audioTrackMode: () => AudioTrackState;
   audioTracks: () => ReadonlyArray<LocalTrack>;
   playbackRate: {
     (): number;
@@ -158,7 +160,9 @@ export class CastChoices {
     if (choice === 'subtitle')
       return player.subtitle()?.index ?? null;
 
-    return player.audioTrack()?.index;
+    return player.audioTrackMode() === AudioTrackState.MANUAL
+      ? player.audioTrack()?.index
+      : undefined;
   }
 
   private tvTracks(choice: 'subtitle' | 'audio'): Array<LocalTrack & { id: number }> {

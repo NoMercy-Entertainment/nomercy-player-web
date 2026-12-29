@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { AudioTrack, SubtitleTrack } from '../types';
+import type { AudioTrack, CurrentAudioTrackSelection, SubtitleTrack } from '../types';
 import type { Internals } from './state';
 import { AudioTrackState, PlayState } from '../types';
 import { normalizeLanguage } from './mixins/sidecar-util';
@@ -24,6 +24,13 @@ function indexOfTrack(tracks: ReadonlyArray<NamedTrack>, wanted: NamedTrack): nu
   return exact === -1 && language
     ? tracks.findIndex(isSameLanguage)
     : exact;
+}
+
+/** The sound the viewer picked; `audioTrack()` also names a default that nobody chose. */
+export function pickedAudioTrack(player: Internals): CurrentAudioTrackSelection | null {
+  return player._currentAudioTrackIdx === null
+    ? null
+    : player.audioTrack();
 }
 
 /** The new file plays its own default sound, so an index of the old file means nothing. */

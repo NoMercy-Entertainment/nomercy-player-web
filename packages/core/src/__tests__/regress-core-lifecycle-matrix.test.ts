@@ -168,9 +168,9 @@ afterEach(() => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // AUDIO — load() clears the last item's audio pick (42612f74)
-// Invariant: after load() mounts an item, audioTrack() is null and the state is
-// DEFAULT, however the load was reached. A load that never started the item
-// (prevented, URL throw) keeps the playing item's pick.
+// Invariant: after load() mounts an item, audioTrack() names that item's default
+// (track 0 here; the pick is 1) and the state is DEFAULT, however the load was
+// reached. A load that never started the item keeps the playing item's pick.
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('AUDIO: load() and the last item\'s audio pick', () => {
@@ -189,32 +189,32 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
 
   it('AUDIO-1 a direct load() leaves no pick and state default at mediaReady', async () => {
     const player = await playerWithPick();
-    let atReady: unknown = 'unset';
+    let atReady: number | undefined;
 
     player.on('mediaReady' as keyof BaseEventMap, (() => {
-      atReady = player.audioTrack();
+      atReady = player.audioTrack()?.index;
     }) as never);
 
     await player.load(ITEM_B);
 
-    expect(atReady).toBeNull();
+    expect(atReady).toBe(0);
     expect(audioState(player)).toBe('default');
   });
 
   it('AUDIO-2 the pick is already cleared when the backend starts loading the new file', async () => {
     const player = await playerWithPick();
-    let atBackendLoad: unknown = 'unset';
+    let atBackendLoad: number | undefined;
 
     wire(player, {
       audioTracks: () => AUDIO_TRACKS,
       load: async (): Promise<void> => {
-        atBackendLoad = player.audioTrack();
+        atBackendLoad = player.audioTrack()?.index;
       },
     });
 
     await player.load(ITEM_B);
 
-    expect(atBackendLoad).toBeNull();
+    expect(atBackendLoad).toBe(0);
   });
 
   it('AUDIO-3 next() clears the pick', async () => {
@@ -228,7 +228,7 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
 
     await player.next();
 
-    expect(player.audioTrack()).toBeNull();
+    expect(player.audioTrack()?.index).toBe(0);
     expect(audioState(player)).toBe('default');
   });
 
@@ -246,7 +246,7 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
     player.item(ITEM_B);
     await ready;
 
-    expect(player.audioTrack()).toBeNull();
+    expect(player.audioTrack()?.index).toBe(0);
     expect(audioState(player)).toBe('default');
   });
 
@@ -270,7 +270,7 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
     await player.load(ITEM_B);
 
     expect(states).toEqual([]);
-    expect(player.audioTrack()).toBeNull();
+    expect(player.audioTrack()?.index).toBe(0);
   });
 
   it('AUDIO-7 a load whose URL resolution throws keeps the pick of the item that still plays', async () => {
@@ -306,7 +306,7 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
 
     await expect(player.load(ITEM_B)).rejects.toThrow('backend failed');
 
-    expect(player.audioTrack()).toBeNull();
+    expect(player.audioTrack()?.index).toBe(0);
   });
 
   it('AUDIO-10 two loads in a row leave no pick, and a pick made after the second load is kept', async () => {
@@ -314,7 +314,7 @@ describe('AUDIO: load() and the last item\'s audio pick', () => {
 
     await player.load(ITEM_B);
     await player.load(ITEM_A);
-    expect(player.audioTrack()).toBeNull();
+    expect(player.audioTrack()?.index).toBe(0);
 
     await player.audioTrack(0);
 
@@ -1108,7 +1108,7 @@ describe('APPLY: audioTrack event timing', () => {
     await pending;
 
     expect(order.filter((entry) => entry === 'audioTrack:1')).toEqual([]);
-    expect(player.audioTrack()).toBeNull();
+    expect(player.audioTrack()?.index).toBe(0);
   });
 });
 
