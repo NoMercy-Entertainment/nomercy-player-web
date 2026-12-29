@@ -57,6 +57,11 @@ export class StallWatch {
     request.addEventListener('loadend', () => { this._open.delete(request); });
   }
 
+  /** The server answered, if not with bytes: the line is there. */
+  heard(): void {
+    this._lastByteAt = Date.now();
+  }
+
   start(): void {
     this.stop();
     this._timer = setInterval(() => this._tick(), TICK_MS);

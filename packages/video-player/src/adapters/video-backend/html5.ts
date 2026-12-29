@@ -810,6 +810,7 @@ export class Html5VideoBackend
     hls: () => this.hls,
     url: () => this.currentUrl ?? '',
     isLoading: () => this._state === 'loading',
+    isGrowing: () => this.isLive(),
     escalate: (code, reason, message) => {
       this.hls?.stopLoad();
       this._escalateHlsError(code, message, { reason });

@@ -18,6 +18,8 @@ import { StallWatch } from './stall-watch';
 const EMPTY_PLAYLIST = 'core:media/empty-playlist';
 /** While a new sign-in is under way, loading is tried again this often. */
 const SIGN_IN_RETRY_MS = 5_000;
+/** A piece that is still being made is asked for again this often. */
+const MADE_PIECE_RETRY_MS = 2_000;
 const PLAYLIST_FAILURE = /^(?:manifest|level|audioTrack)(?:Load|Parsing)(?:Error|TimeOut)$/;
 
 export interface HlsFailure {
@@ -41,6 +43,8 @@ export interface HlsFaultHost {
   hls: () => { loadSource: (url: string) => void; startLoad: (startPosition?: number) => void } | undefined;
   url: () => string;
   isLoading: () => boolean;
+  /** `true` while the playlist has no end mark yet. */
+  isGrowing?: () => boolean;
   escalate: (code: string, reason: ReasonCode, message: string) => void;
   warn: (error: PlayerError) => void;
   retrying?: (details: string, attempt: number, maxAttempts: number) => void;
@@ -54,6 +58,9 @@ export class HlsFaultRecovery {
   /** Pieces hls.js was left to try once more, in another rendition if it has one. */
   private readonly _triedAgain = new Set<string>();
   private readonly _leftOut = new Set<string>();
+  /** When each piece that is still being made was missed first. */
+  private readonly _awaited = new Map<string, number>();
+  private _awaitTimer: ReturnType<typeof setTimeout> | undefined;
   private _playlistTries = 0;
   /** The source was given up; what still fails after that says nothing new. */
   private _isOver = false;
@@ -98,6 +105,7 @@ export class HlsFaultRecovery {
     this._isOver = false;
     clearTimeout(this._retryTimer);
     this._retryTimer = undefined;
+    this._endWait();
     this._endSignIn();
   }
 
@@ -107,6 +115,7 @@ export class HlsFaultRecovery {
     this._triedAgain.clear();
     this._playlistTries = 0;
     this._isOver = false;
+    this._endWait();
     this._endSignIn();
   }
 
@@ -128,7 +137,7 @@ export class HlsFaultRecovery {
 
     // hls.js never calls a missing piece fatal when it has one rendition, and asks for it forever.
     if (failure.details === 'fragLoadError' && (status === 404 || status === 410))
-      return this._absentPiece(failure);
+      return this._absentPiece(failure, status);
 
     if (!failure.fatal)
       return false;
@@ -140,8 +149,12 @@ export class HlsFaultRecovery {
     return false;
   }
 
-  private _absentPiece(failure: HlsFailure): boolean {
+  private _absentPiece(failure: HlsFailure, status: number): boolean {
     const piece = `${failure.frag?.type}:${failure.frag?.sn}`;
+
+    // 404 is "not made yet"; 410 says it is gone for good.
+    if (status === 404 && this._isStillMade(piece))
+      return this._awaitPiece(failure.fatal);
 
     if (!failure.fatal && !this._triedAgain.has(piece)) {
       this._triedAgain.add(piece);
@@ -150,6 +163,38 @@ export class HlsFaultRecovery {
     }
 
     return this._skipPiece(failure);
+  }
+
+  private _isStillMade(piece: string): boolean {
+    if (!this._options.isMadeNow?.() && !this._host.isGrowing?.())
+      return false;
+
+    const since = this._awaited.get(piece) ?? Date.now();
+
+    this._awaited.set(piece, since);
+
+    return Date.now() - since < this.limits().noLineSeconds * 1_000;
+  }
+
+  /** hls.js asks again by itself until it calls the failure fatal. */
+  private _awaitPiece(isFatal: boolean): boolean {
+    this._watch.heard();
+
+    if (!isFatal)
+      return false;
+
+    this._awaitTimer ??= setTimeout(() => {
+      this._awaitTimer = undefined;
+      this._host.hls()?.startLoad();
+    }, MADE_PIECE_RETRY_MS);
+
+    return true;
+  }
+
+  private _endWait(): void {
+    this._awaited.clear();
+    clearTimeout(this._awaitTimer);
+    this._awaitTimer = undefined;
   }
 
   private _end(code: string, reason: ReasonCode, message: string): void {

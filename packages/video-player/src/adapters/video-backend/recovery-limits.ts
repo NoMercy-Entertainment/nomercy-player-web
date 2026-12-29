@@ -42,5 +42,7 @@ export interface FaultRecoveryOptions {
   retryPolicy?: IRetryPolicy | undefined;
   /** Asks the app for a new sign-in. */
   renewSignIn?: (() => Promise<void>) | undefined;
+  /** `true` while the server still writes the source that plays; a missing piece is waited for. */
+  isMadeNow?: (() => boolean) | undefined;
   fetch?: IFetch | undefined;
 }
