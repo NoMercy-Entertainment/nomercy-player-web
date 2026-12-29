@@ -14,7 +14,12 @@ function originOf(url: string): string | undefined {
       ? undefined
       : location.href;
 
-    return new URL(url, base).origin;
+    const { origin } = new URL(url, base);
+
+    // `data:`, `blob:` and `file:` addresses have no origin and must not match each other.
+    return origin === 'null'
+      ? undefined
+      : origin;
   } catch {
     return undefined;
   }
@@ -38,8 +43,22 @@ function listedOrigins(cfg: AuthConfig): string[] {
 }
 
 // Origins are compared after parsing: a host that merely ends in a listed one
-// does not match, and an unparseable url is a stranger. An async token yields
-// nothing because media headers are resolved synchronously.
+// does not match, and an unparseable url is a stranger.
+function isListedOrigin(cfg: AuthConfig, url: string, baseUrl?: string): boolean {
+  const target = originOf(url);
+
+  if (!target)
+    return false;
+
+  return listedOrigins(cfg).includes(target) || (baseUrl !== undefined && originOf(baseUrl) === target);
+}
+
+/** Whether a fetch of the player may carry the token. Without `mediaOrigins` every address may. */
+export function mayCarryToken(cfg: AuthConfig | undefined, url: string, baseUrl?: string): boolean {
+  return cfg?.mediaOrigins === undefined || isListedOrigin(cfg, url, baseUrl);
+}
+
+// An async token yields nothing because media headers are resolved synchronously.
 export function authorizeMediaOrigin(cfg: AuthConfig | undefined, url: string): string | undefined {
   if (!cfg || cfg.mediaOrigins === undefined || cfg.bearerToken === undefined)
     return undefined;
@@ -51,9 +70,7 @@ export function authorizeMediaOrigin(cfg: AuthConfig | undefined, url: string): 
   if (typeof token !== 'string' || token === '')
     return undefined;
 
-  const target = originOf(url);
-
-  if (!target || !listedOrigins(cfg).includes(target))
+  if (!isListedOrigin(cfg, url))
     return undefined;
 
   return `Bearer ${token}`;

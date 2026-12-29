@@ -23,6 +23,8 @@ import type { AuthConfig, AuthHeaderValue } from '../../types';
 export interface AuthFetchBase {
   url: string;
   auth?: AuthConfig;
+  /** Its origin gets the token also when `auth.mediaOrigins` does not list it. */
+  baseUrl?: string;
   /** Re-read after `auth.refreshOnUnauthenticated` so a token stored through `player.auth()` reaches the retry. */
   liveAuth?: () => AuthConfig | undefined;
   /** Transport for the built request. Default: the global `fetch`. */
@@ -112,6 +114,7 @@ export interface AttemptCtx<T> {
   url: string;
   signal: AbortSignal;
   auth: AuthConfig | undefined;
+  baseUrl: string | undefined;
   liveAuth: (() => AuthConfig | undefined) | undefined;
   fetch: IFetch | undefined;
   pluginId: string | undefined;

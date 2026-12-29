@@ -170,7 +170,7 @@ async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...transportOptions(self.options),
+      ...transportOptions(self.options, self._baseUrl),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -328,7 +328,7 @@ async function _startSidecarSubtitle(
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...transportOptions(self.options),
+      ...transportOptions(self.options, self._baseUrl),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -721,7 +721,7 @@ async function _startNativeSubtitle(self: Internals, track: {
           ...(self._authConfig !== undefined
             ? { auth: self._authConfig }
             : {}),
-          ...transportOptions(self.options),
+          ...transportOptions(self.options, self._baseUrl),
           liveAuth: () => self._authConfig,
           signal: native.abort.signal,
           responseType: 'text',

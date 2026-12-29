@@ -492,7 +492,7 @@ export const loadingMethods = {
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...transportOptions(config),
+        ...transportOptions(config, this._baseUrl),
         liveAuth: () => this._authConfig ?? config.auth,
         parser: parser ?? ((raw: string): T[] => JSON.parse(raw)),
         emit: (event: string, data: unknown) => this.emit(event, data),
