@@ -52,8 +52,25 @@ class FakeHls {
     this._listeners.get(event)!.push(fn);
   }
 
-  attachMedia(_el: HTMLVideoElement): void { /* stub */ }
-  loadSource(_url: string): void { /* stub */ }
+  /** Set by the scenarios' fake engine; the other tests leave it out. */
+  static onLoadSource: ((hls: FakeHls, url: string) => void) | undefined;
+
+  media: HTMLVideoElement | undefined;
+
+  fire(event: string | undefined, data: unknown = {}): void {
+    for (const listener of this._listeners.get(String(event)) ?? []) {
+      listener(String(event), data);
+    }
+  }
+
+  attachMedia(element: HTMLVideoElement): void {
+    this.media = element;
+  }
+
+  loadSource(url: string): void {
+    FakeHls.onLoadSource?.(this, url);
+  }
+
   detachMedia(): void { /* stub */ }
   destroy(): void { /* stub */ }
   startLoad(): void { /* stub */ }

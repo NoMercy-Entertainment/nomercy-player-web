@@ -1,0 +1,188 @@
+/** Plays one scenario on a real player over the fake engine and tells what does not fit. */
+import type { FakeEngine } from './engine';
+import type { ExpectedEvent, Failure, Outcome, Scenario, ScenarioItem, State, Step } from './format';
+
+import items from '../../../core/scenarios/player/items.json';
+import { fakeEngine } from './engine';
+
+const SETTLE_TURNS = 10;
+
+type Listener = (data: unknown) => void;
+type Told = { name: string; data: unknown };
+
+/** What a runner needs of a player; both players have it. */
+export interface ScenarioPlayer {
+	on: (event: string, listener: Listener) => void;
+	onAll: (listener: (name: string, data: unknown) => void) => void;
+	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => unknown>>;
+	element: () => HTMLMediaElement | undefined;
+	open: (given: ScenarioItem[]) => Promise<void>;
+	state: () => Required<State>;
+	dispose: () => Promise<void>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null;
+}
+
+function itemsOf(ids: readonly string[]): ScenarioItem[] {
+	return ids.map((id) => {
+		const found = items.find((item) => item.id === id);
+
+		if (!found)
+			throw new TypeError(`items.json has no item ${id}`);
+
+		return found;
+	});
+}
+
+async function settle(): Promise<void> {
+	for (let turn = 0; turn < SETTLE_TURNS; turn++) {
+		await new Promise((resolve) => {
+			setTimeout(resolve, 0);
+		});
+	}
+}
+
+function fits(expected: ExpectedEvent, told: Told): boolean {
+	const { data } = told;
+	const wanted = Object.entries(expected.with ?? {});
+
+	return expected.name === told.name &&
+		wanted.every(([key, value]) => isRecord(data) && data[key] === value);
+}
+
+/** The first event that did not come in this order, or nothing. */
+function missingEvent(expected: readonly ExpectedEvent[], told: readonly Told[]): string[] {
+	let from = 0;
+
+	for (const event of expected) {
+		const at = told.findIndex((one, place) => place >= from && fits(event, one));
+
+		if (at < 0) {
+			const same = told.filter(({ name }) => name === event.name).map(({ data }) => JSON.stringify(data));
+
+			return [`event ${JSON.stringify(event)} did not come in order; "${event.name}" came with [${same.join(', ')}]`];
+		}
+		from = at + 1;
+	}
+
+	return [];
+}
+
+function failureOf({ data }: Told): Failure | undefined {
+	const error = isRecord(data)
+		? data.error
+		: undefined;
+
+	if (!isRecord(error))
+		return undefined;
+
+	return {
+		code: String(error.code),
+		reason: String(error.reason),
+		part: String(error.part),
+	};
+}
+
+function wrongFailure(name: string, expected: Failure | undefined, told: readonly Told[]): string[] {
+	if (!expected)
+		return [];
+
+	const found = told.filter((one) => one.name === name).map(failureOf);
+	const isThere = found.some((one) => JSON.stringify(one) === JSON.stringify({
+		code: expected.code,
+		reason: expected.reason,
+		part: expected.part,
+	}));
+
+	return isThere
+		? []
+		: [`${name} should be ${JSON.stringify(expected)}, got ${JSON.stringify(found)}`];
+}
+
+function wrongValues(expected: State, state: Required<State>): string[] {
+	const now = new Map(Object.entries(state));
+
+	return Object.entries(expected)
+		.filter(([key, value]) => JSON.stringify(now.get(key)) !== JSON.stringify(value))
+		.map(([key, value]) => `${key} should be ${JSON.stringify(value)}, is ${JSON.stringify(now.get(key))}`);
+}
+
+function wrongOpened(expected: readonly string[] | undefined, opened: readonly string[]): string[] {
+	if (!expected)
+		return [];
+
+	const wanted = itemsOf(expected).map(({ url }) => url);
+
+	return JSON.stringify(wanted) === JSON.stringify(opened)
+		? []
+		: [`should have opened ${wanted.join(', ')}, opened ${opened.join(', ')}`];
+}
+
+function wrongs(then: Outcome, told: readonly Told[], state: Required<State>, opened: readonly string[]): string[] {
+	const names = new Set(told.map(({ name }) => name));
+
+	return [
+		...missingEvent(then.events, told),
+		...(then.never ?? []).filter((name) => names.has(name)).map((name) => `"${name}" came and should not`),
+		...wrongFailure('error', then.error, told),
+		...wrongFailure('warning', then.warning, told),
+		...wrongValues(then.state, state),
+		...wrongOpened(then.opened, opened),
+	];
+}
+
+function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): unknown {
+	if (step.refuse) {
+		player.on(step.refuse, (event) => {
+			if (isRecord(event) && typeof event.preventDefault === 'function')
+				event.preventDefault();
+		});
+		return undefined;
+	}
+
+	if (step.engine)
+		return engine.tell(step);
+
+	const call = player.calls[step.call ?? ''];
+
+	if (!call)
+		throw new TypeError(`This runner has no step ${JSON.stringify(step)}`);
+
+	return call(step, itemsOf(step.items ?? []));
+}
+
+/** Every way in which the player did not keep the promise; an empty list is a pass. */
+export async function runScenario(scenario: Scenario, build: () => ScenarioPlayer): Promise<string[]> {
+	const player = build();
+	const failsToOpen = scenario.steps.some(({ what }) => what === 'playlist' || what === 'empty_playlist');
+	const engine = fakeEngine(player.element, failsToOpen);
+	const told: Told[] = [];
+
+	try {
+		await player.open(itemsOf(scenario.queue));
+		player.onAll((name, data) => told.push({
+			name,
+			data,
+		}));
+		for (const { name } of scenario.then.events.filter((event) => event.name.startsWith('before'))) {
+			player.on(name, (data) => told.push({
+				name,
+				data,
+			}));
+		}
+
+		for (const step of scenario.steps) {
+			// Not awaited: a play on a source that fails may answer only after the next step.
+			void Promise.resolve(takeStep(player, engine, step)).catch(() => undefined);
+			await settle();
+		}
+
+		return wrongs(scenario.then, told, player.state(), engine.opened);
+	}
+	finally {
+		await player.dispose();
+		engine.remove();
+	}
+}
