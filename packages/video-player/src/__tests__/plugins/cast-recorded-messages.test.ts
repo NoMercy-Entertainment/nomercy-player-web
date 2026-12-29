@@ -114,7 +114,7 @@ describe('cast-behavior 42: the recorded cast messages', () => {
       .digest('hex')).toBe(RECORDED_SHA256);
   });
 
-  it('cast-behavior 42: an episode loads with its series, season, episode and subtitle', async () => {
+  it('cast-behavior 57: an episode loads with its series, season, episode and subtitle', async () => {
     await cast(EPISODE);
 
     const { episode } = JSON.parse(RECORDED) as { episode: { media: unknown } };
