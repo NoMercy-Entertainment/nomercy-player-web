@@ -1500,6 +1500,27 @@ describe('isLive()', () => {
     expect(seen).toEqual([true]);
   });
 
+  it('asks again for a missing piece of a source that is still growing', async () => {
+    await loadHls();
+    _hlsRegistry.lastInstance!.fire('hlsLevelLoaded', { details: { live: true } });
+    const frag = {
+      sn: 7,
+      type: 'main',
+      gap: false,
+      tagList: [] as string[][],
+    };
+
+    _hlsRegistry.lastInstance!.fire('hlsError', {
+      fatal: true,
+      type: 'networkError',
+      details: 'fragLoadError',
+      response: { code: 404 },
+      frag,
+    });
+
+    expect(frag.gap).toBe(false);
+  });
+
   it('stays false for a recorded playlist and emits nothing', async () => {
     await loadHls();
     const seen: boolean[] = [];
