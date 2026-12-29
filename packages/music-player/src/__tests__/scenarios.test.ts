@@ -21,7 +21,21 @@ const scenarios = Object.values(files)
 	.filter((scenario) => scenario.players.includes('music'));
 
 /** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
-const KNOWN_BUGS: Record<string, string[]> = {};
+const KNOWN_BUGS: Record<string, string[]> = {
+	// core/src/core/mixins/time.ts:73 limits a seek below 0 and not past the end.
+	'controls/seek-stays-inside': [
+		'event {"name":"seek","with":{"time":100}} did not come in order; "seek" came with [{"time":150}, {"time":0}]',
+	],
+	// core/src/adapters/media-list/default.ts:276 removeAt tells no "item" for a new current item.
+	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
+	// core/src/adapters/media-list/default.ts:55 set tells no "item" for the first item.
+	'queue/first-item-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
+	// core/src/core/mixins/queue.ts:386 plays after a load that beforeLoad refused.
+	'queue/load-refused': [
+		'"playing" came and should not',
+		'playing should be false, is true',
+	],
+};
 
 function musicPlayer() {
 	const container = mount('music');

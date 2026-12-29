@@ -18,8 +18,17 @@ class FakeHls {
   levels: unknown[] = [];
   audioTracks: unknown[] = [];
   subtitleTracks: unknown[] = [];
-  audioTrack = 0;
+  private _audioTrack = 0;
   subtitleTrack = -1;
+
+  get audioTrack(): number {
+    return this._audioTrack;
+  }
+
+  set audioTrack(index: number) {
+    this._audioTrack = index;
+    queueMicrotask(() => this.fire(FakeHls.Events['AUDIO_TRACK_SWITCHED']));
+  }
   currentLevel = -1;
   loadLevel = -1;
   nextLevel = -1;
@@ -38,6 +47,8 @@ class FakeHls {
     LEVEL_SWITCHING: 'hlsLevelSwitching',
     LEVEL_SWITCHED: 'hlsLevelSwitched',
     FRAG_CHANGED: 'hlsFragChanged',
+    AUDIO_TRACKS_UPDATED: 'hlsAudioTracksUpdated',
+    AUDIO_TRACK_SWITCHED: 'hlsAudioTrackSwitched',
   };
 
   static ErrorTypes: Record<string, string> = {

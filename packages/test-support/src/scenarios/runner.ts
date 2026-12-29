@@ -1,11 +1,13 @@
 /** Plays one scenario on a real player over the fake engine and tells what does not fit. */
 import type { FakeEngine } from './engine';
 import type {
+	Asked,
 	ExpectedEvent,
 	Failure,
 	Outcome,
 	Scenario,
 	ScenarioItem,
+	Setup,
 	State,
 	Step,
 	Value,
@@ -26,7 +28,7 @@ export interface ScenarioPlayer {
 	onAll: (listener: (name: string, data: Value) => void) => void;
 	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Value>>;
 	element: () => HTMLMediaElement | undefined;
-	open: (given: ScenarioItem[], early: () => void) => Promise<void>;
+	open: (given: ScenarioItem[], early: () => void, setup: Setup) => Promise<void>;
 	/** `cues` is counted by the runner from the cue events. */
 	state: () => Required<Omit<State, 'cues' | 'fields'>> & { fields: object };
 	dispose: () => Promise<void>;
@@ -117,13 +119,13 @@ function wordsOf(cue: Value): string {
 
 /** What an expectation can name in an event: a cue is read by its words. */
 function heardData(name: string, data: Value): Value {
-	const cues = name === 'subtitleCue' && isRecord(data)
-		? data['cues']
-		: undefined;
+	if (name !== 'subtitleCue' || !isRecord(data) || !Array.isArray(data['cues']))
+		return data;
 
-	return Array.isArray(cues)
-		? { words: cues.map(wordsOf).join(' ') }
-		: data;
+	return {
+		...data,
+		words: data['cues'].map(wordsOf).join(' '),
+	};
 }
 
 /** A failed item is told with `itemFailed`; a fatal failure with `error` as well. */
@@ -192,6 +194,19 @@ function wrongOpened(expected: readonly string[] | undefined, opened: readonly s
 		: [`should have opened ${wanted.join(', ')}, opened ${opened.join(', ')}`];
 }
 
+function wrongAsked(expected: readonly Asked[] | undefined, asked: readonly Asked[]): string[] {
+	if (!expected)
+		return [];
+
+	const said = (all: readonly Asked[]): string => all
+		.map(({ address, signedIn }) => `${address}${signedIn ? ' signed in' : ''}`)
+		.join(', ');
+
+	return said(expected) === said(asked)
+		? []
+		: [`should have asked [${said(expected)}], asked [${said(asked)}]`];
+}
+
 function cameAndShouldNot(never: readonly string[], told: readonly Told[]): string[] {
 	const names = new Set(told.map(({ name }) => name));
 
@@ -204,7 +219,7 @@ function wrongs(
 	then: Outcome,
 	told: readonly Told[],
 	state: Reached,
-	opened: readonly string[],
+	{ opened, asked }: Pick<FakeEngine, 'opened' | 'asked'>,
 ): string[] {
 	return missingEvent(then.events, told).concat(
 		cameAndShouldNot(then.never ?? [], told),
@@ -212,6 +227,7 @@ function wrongs(
 		wrongFailure('warning', then.warning, told),
 		wrongValues(then.state, state),
 		wrongOpened(then.opened, opened),
+		wrongAsked(then.asked, asked),
 	);
 }
 
@@ -276,11 +292,13 @@ export async function runScenario(
 			}
 		});
 
-		await player.open(itemsOf(scenario.queue), () => {
+		const takeEarlySteps = (): void => {
 			for (const step of early) {
 				void Promise.resolve(takeStep(player, engine, step)).catch(() => undefined);
 			}
-		});
+		};
+
+		await player.open(itemsOf(scenario.queue), takeEarlySteps, scenario.setup ?? {});
 		await settle();
 		isStepping = true;
 
@@ -312,7 +330,7 @@ export async function runScenario(
 				...player.state(),
 				cues: cuesShowing(told),
 			},
-			engine.opened,
+			engine,
 		);
 	} finally {
 		await player.dispose();

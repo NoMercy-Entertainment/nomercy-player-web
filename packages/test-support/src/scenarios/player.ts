@@ -3,10 +3,11 @@ import type { ScenarioItem, Step, Value } from './format';
 import type { ScenarioPlayer } from './runner';
 
 import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
+import { SIGN_IN } from './engine';
 
 /** The public methods a scenario calls; both players have them. */
 export interface Playable {
-	setup: (config: Record<string, never>) => Value;
+	setup: (config: { auth?: { bearerToken: string } }) => Value;
 	ready: () => Promise<void>;
 	dispose: () => Value;
 	play: () => Value;
@@ -59,6 +60,18 @@ export interface Playable {
 	};
 	subtitles?: () => ReadonlyArray<{ label: string }>;
 	cycleSubtitles?: () => void;
+	audioTrack?: {
+		(): { index: number } | null | undefined;
+		(index: number): Value;
+	};
+	audioTracks?: () => ReadonlyArray<{ language?: string }>;
+}
+
+/** The language of the sound track that is on, or `off`. */
+function selectedSound(player: Playable): string {
+	const index = player.audioTrack?.()?.index ?? -1;
+
+	return player.audioTracks?.()[index]?.language ?? 'off';
 }
 
 /** The label of the selected subtitle track, or `off`. */
@@ -132,6 +145,7 @@ export function scenarioSteps(
 			transferTo: () => player.transferTo('cast'),
 			subtitle: ({ value }) => player.subtitle?.(Number(value)),
 			cycleSubtitles: () => player.cycleSubtitles?.(),
+			audioTrack: ({ value }) => player.audioTrack?.(Number(value)),
 			restart: () => player.restart(),
 			rewind: () => player.rewind(),
 			forward: () => player.forward(),
@@ -142,12 +156,12 @@ export function scenarioSteps(
 			queueAppend: (_step, given) => player.queueAppend(given),
 			queueInsert: ({ value }, given) => player.queueInsert(firstOf(given), Number(value)),
 			queueRemove: ({ value }) => player.queueRemove(String(value)),
-			repeat: ({ value }) => player.repeatState(repeatMode(value)),
+			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
 			dispose: () => player.dispose(),
 		},
-		async open(given, early) {
+		async open(given, early, { signedIn }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
-			player.setup({});
+			player.setup(signedIn ? { auth: { bearerToken: SIGN_IN } } : {});
 			player.queue(given);
 			early();
 			await player.ready();
@@ -163,7 +177,9 @@ export function scenarioSteps(
 			duration: player.duration(),
 			chapters: player.chapters().length,
 			subtitle: selectedSubtitle(player),
+			audio: selectedSound(player),
 			fields: { ...player.item() },
+			waiting: container.classList.contains('buffering'),
 		}),
 		async dispose() {
 			await player.dispose();
