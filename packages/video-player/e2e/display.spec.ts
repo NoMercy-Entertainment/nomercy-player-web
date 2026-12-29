@@ -109,20 +109,26 @@ test.describe('Aspect ratio', () => {
   });
 
   test('cycleAspectRatio() wraps around at end', async ({ page }) => {
-    const wrapped = await page.evaluate(() => {
+    const result = await page.evaluate(() => {
       const p = (window as any).player;
       const options = p.stretchOptions;
+      const start = p.aspect();
+      const seen: string[] = [];
 
-      // Cycle through all options
       for (let i = 0; i < options.length; i++) {
         p.cycleAspectRatio();
+        seen.push(p.aspect());
       }
 
-      // Should wrap back to first
-      return p.aspect() === options[0];
+      return {
+        start,
+        seen,
+        count: options.length,
+      };
     });
 
-    expect(wrapped).toBe(true);
+    expect(new Set(result.seen).size).toBe(result.count);
+    expect(result.seen.at(-1)).toBe(result.start);
   });
 });
 
@@ -162,27 +168,25 @@ test.describe('Fullscreen', () => {
 
 test.describe('Dimensions', () => {
   test('width() returns container width', async ({ page }) => {
-    const w = await page.evaluate(() => (window as any).player.width());
+    const [width, box] = await page.evaluate(() => {
+      const p = (window as any).player;
 
-    expect(w).toBeGreaterThan(0);
+      return [p.width(), p.element().getBoundingClientRect().width];
+    });
+
+    expect(box).toBeGreaterThan(0);
+    expect(width).toBeCloseTo(box, 0);
   });
 
   test('height() returns container height', async ({ page }) => {
-    const h = await page.evaluate(() => (window as any).player.height());
+    const [height, box] = await page.evaluate(() => {
+      const p = (window as any).player;
 
-    expect(h).toBeGreaterThan(0);
-  });
+      return [p.height(), p.element().getBoundingClientRect().height];
+    });
 
-  test('width() is a positive number', async ({ page }) => {
-    const w = await page.evaluate(() => (window as any).player.width());
-
-    expect(w).toBeGreaterThan(0);
-  });
-
-  test('height() is a positive number', async ({ page }) => {
-    const h = await page.evaluate(() => (window as any).player.height());
-
-    expect(h).toBeGreaterThan(0);
+    expect(box).toBeGreaterThan(0);
+    expect(height).toBeCloseTo(box, 0);
   });
 });
 

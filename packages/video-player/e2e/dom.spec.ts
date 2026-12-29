@@ -39,18 +39,27 @@ test.describe('displayMessage()', () => {
   });
 
   test('emits remove-message after timeout', async ({ page }) => {
-    const removed = await page.evaluate(async () => {
+    const result = await page.evaluate(async () => {
       const p = (window as any).player;
-      let removed: any = null;
+      let early = false;
+      const removed = new Promise((resolve) => {
+        p.on('remove-message', (d: unknown) => {
+          early = true;
+          resolve(d);
+        });
+      });
 
-      p.on('remove-message', (d: any) => { removed = d; });
       p.displayMessage('Timed msg', 100);
-      await new Promise((r) => setTimeout(r, 200));
+      const sentAtOnce = early;
 
-      return removed;
+      return {
+        sentAtOnce,
+        removed: await removed,
+      };
     });
 
-    expect(removed).toBe('Timed msg');
+    expect(result.sentAtOnce).toBe(false);
+    expect(result.removed).toBe('Timed msg');
   });
 });
 
@@ -69,18 +78,6 @@ test.describe('Utility methods', () => {
     });
 
     expect(result).toBe('helloWorld');
-  });
-
-  test('isMobile() returns a boolean', async ({ page }) => {
-    const result = await page.evaluate(() => typeof (window as any).player.isMobile());
-
-    expect(result).toBe('boolean');
-  });
-
-  test('isTv() returns a boolean', async ({ page }) => {
-    const result = await page.evaluate(() => typeof (window as any).player.isTv());
-
-    expect(result).toBe('boolean');
   });
 
   test('isMobile() returns false in Playwright Chromium', async ({ page }) => {

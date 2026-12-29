@@ -99,26 +99,25 @@ test.describe('Volume getter/setter', () => {
       return p.videoElement.volume;
     });
 
-    // The player uses a perceptual gain curve (position²), not a linear
-    // 1:100 map. perceptualGain(0.75) = 0.5625. Assert the element volume is
-    // in the valid 0..1 range and non-zero.
-    expect(elVol).toBeGreaterThan(0);
-    expect(elVol).toBeLessThanOrEqual(1);
+    // The player uses a perceptual gain curve (position squared), not a linear
+    // 1:100 map.
+    expect(elVol).toBeCloseTo(0.5625, 4);
   });
 
   test('volume change updates videoElement.volume', async ({ page }) => {
     const result = await page.evaluate(async () => {
       const p = (window as any).player;
 
-      await p.volume(60);
-      // Element volume is the perceptual gain value in 0..1, not the 0..100
-      // player scale. Assert it is a valid finite number in range.
-      const v = p.videoElement.volume;
+      await p.volume(100);
+      const before = p.videoElement.volume;
 
-      return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1;
+      await p.volume(60);
+
+      return [before, p.videoElement.volume];
     });
 
-    expect(result).toBe(true);
+    expect(result[0]).toBeCloseTo(1, 4);
+    expect(result[1]).toBeCloseTo(0.36, 4);
   });
 });
 
@@ -215,19 +214,6 @@ test.describe('Mute', () => {
     });
 
     expect(elMuted).toBe(true);
-  });
-
-  test('mute change updates videoElement.muted', async ({ page }) => {
-    const result = await page.evaluate(async () => {
-      const p = (window as any).player;
-
-      p.muted(true);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-
-      return p.videoElement.muted;
-    });
-
-    expect(result).toBe(true);
   });
 });
 

@@ -121,108 +121,119 @@ test.describe('Playback controls (no source)', () => {
   });
 
   test('togglePlayback() does not throw without source', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.togglePlayback();
+    const sent = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let sent = 0;
 
-        return false;
-      } catch {
-        return true;
-      }
+      p.on('beforePlay', () => { sent++; });
+      // Not awaited: with nothing loaded, play() does not settle.
+      void p.togglePlayback();
+      await Promise.resolve();
+
+      return sent;
     });
 
-    expect(threw).toBe(false);
+    expect(sent).toBe(1);
   });
 
   test('pause() does not throw without source', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.pause();
+    const sent = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let sent = 0;
 
-        return false;
-      } catch {
-        return true;
-      }
+      p.on('beforePause', () => { sent++; });
+      await p.pause();
+
+      return sent;
     });
 
-    expect(threw).toBe(false);
+    expect(sent).toBe(1);
   });
 
   test('stop() does not throw without source', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.stop();
+    const sent = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let sent = 0;
 
-        return false;
-      } catch {
-        return true;
-      }
+      p.on('stop', () => { sent++; });
+      await p.stop();
+
+      return sent;
     });
 
-    expect(threw).toBe(false);
+    expect(sent).toBe(1);
   });
 
   test('seek() sets time without source (no duration to clamp)', async ({ page }) => {
-    const result = await page.evaluate(() => {
-      const player = (window as any).player;
+    const target = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let target: number | undefined;
 
-      // Without a source, duration is NaN so no clamping occurs
-      return typeof player.seek(50);
+      p.on('beforeSeek', (event: any) => { target = event.data.time; });
+      await p.seek(50);
+
+      return target;
     });
 
-    expect(result).toBe('number');
+    expect(target).toBe(50);
   });
 
-  test('seek() returns a number for negative values', async ({ page }) => {
-    const result = await page.evaluate(() => {
-      const player = (window as any).player;
+  test('seek() with a negative value lands at the start', async ({ page }) => {
+    const landed = await page.evaluate(() => {
+      const p = (window as any).player;
 
-      return typeof player.seek(-10);
+      return new Promise((resolve) => {
+        p.on('seeked', (event: any) =>
+          resolve(event.time));
+        p.seek(-10);
+      });
     });
 
-    expect(result).toBe('number');
+    expect(landed).toBe(0);
   });
 
   test('rewind() does not throw', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.rewind(5);
+    const target = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let target: number | undefined;
 
-        return false;
-      } catch {
-        return true;
-      }
+      p.on('beforeSeek', (event: any) => { target = event.data.time; });
+      await p.rewind(5);
+
+      return target;
     });
 
-    expect(threw).toBe(false);
+    expect(target).toBe(-5);
   });
 
   test('forward() does not throw', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.forward(5);
+    const target = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let target: number | undefined;
 
-        return false;
-      } catch {
-        return true;
-      }
+      p.on('beforeSeek', (event: any) => { target = event.data.time; });
+      await p.forward(5);
+
+      return target;
     });
 
-    expect(threw).toBe(false);
+    expect(target).toBe(5);
   });
 
   test('restart() does not throw', async ({ page }) => {
-    const threw = await page.evaluate(() => {
-      try {
-        (window as any).player.restart();
+    const target = await page.evaluate(async () => {
+      const p = (window as any).player;
+      let target: number | undefined;
 
-        return false;
-      } catch {
-        return true;
-      }
+      p.on('beforeSeek', (event: any) => { target = event.data.time; });
+      // Not awaited: it ends in play(), which does not settle with nothing loaded.
+      void p.restart();
+      await new Promise((resolve) => { requestAnimationFrame(resolve); });
+
+      return target;
     });
 
-    expect(threw).toBe(false);
+    expect(target).toBe(0);
   });
 });
 
@@ -288,10 +299,11 @@ test.describe('Speed controls', () => {
 test.describe('Playlist without items', () => {
   test('playlistItem() returns an object', async ({ page }) => {
     const result = await page.evaluate(() => {
-      return typeof (window as any).player.playlistItem();
+      return (window as any).player.playlistItem();
     });
 
-    expect(result).toBe('object');
+    // The v1 shim answers an empty object, not undefined.
+    expect(result).toEqual({});
   });
 
   test('playlist() returns an array', async ({ page }) => {
@@ -347,16 +359,6 @@ test.describe('Dispose', () => {
     });
 
     expect(disposed).toBe(true);
-  });
-
-  test('clears container innerHTML', async ({ page }) => {
-    const html = await page.evaluate(async () => {
-      await (window as any).player.dispose();
-
-      return document.getElementById('player')?.innerHTML;
-    });
-
-    expect(html).toBe('');
   });
 
   test('container still exists after dispose but is empty', async ({ page }) => {

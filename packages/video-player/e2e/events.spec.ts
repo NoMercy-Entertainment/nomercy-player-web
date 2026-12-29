@@ -228,20 +228,6 @@ test.describe('Built-in events', () => {
     expect(emitted).toBe(true);
   });
 
-  test('displayMessage emits display-message event', async ({ page }) => {
-    const msg = await page.evaluate(() => {
-      const p = (window as any).player;
-      let received: any = null;
-
-      p.on('display-message', (d: any) => { received = d; });
-      p.displayMessage('Hello E2E');
-
-      return received;
-    });
-
-    expect(msg).toBe('Hello E2E');
-  });
-
   test('dispose emits dispose event exactly once', async ({ page }) => {
     const count = await page.evaluate(async () => {
       const p = (window as any).player;
