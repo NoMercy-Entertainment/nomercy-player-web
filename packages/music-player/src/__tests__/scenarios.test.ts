@@ -21,10 +21,7 @@ const scenarios = Object.values(files)
 	.filter((scenario) => scenario.players.includes('music'));
 
 /** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
-const KNOWN_BUGS: Record<string, string[]> = {
-	// core/src/core/mixins/transport.ts:250: queue() loads nothing, and play() then says 'playing'.
-	'lifecycle/play-after-new-queue': ['event {"name":"playing"} did not come in order; "playing" came with []'],
-};
+const KNOWN_BUGS: Record<string, string[]> = {};
 
 function musicPlayer() {
 	const container = mount('music');
