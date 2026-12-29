@@ -17,6 +17,7 @@ import { mediaFormatError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { DEFAULT_RECOVERY_LIMITS } from '../adapters/video-backend/recovery-limits';
+import { SOURCE_OUTAGE_BACKOFF_MS } from '../adapters/video-backend/source-outage';
 import { NMVideoPlayer } from '../index';
 
 interface FakeLevel {
@@ -996,6 +997,26 @@ describe('what the viewer does while the same source opens again', () => {
 });
 
 describe('a failure after the first load reaches the app one time, with its reason', () => {
+  it('reports an origin outage during playback as a server error', async () => {
+    const hls = await openPlaylist([level(H264)]);
+    const appErrors = vi.fn();
+
+    player.on('itemFailed', appErrors);
+    await watch(1);
+
+    for (const delay of SOURCE_OUTAGE_BACKOFF_MS) {
+      fail(hls, 'networkError', 'fragLoadError', { status: 530 });
+      expect(backend.isRecoveringFromOutage).toBe(true);
+      await vi.advanceTimersByTimeAsync(delay);
+    }
+
+    expect(appErrors).not.toHaveBeenCalled();
+    fail(hls, 'networkError', 'fragLoadError', { status: 530 });
+
+    expect(failures).toEqual(['server_error']);
+    expect(refusals).toEqual([]);
+  });
+
   it.each([
     [1, 'stopped_by_user', 0],
     [2, 'network_unreachable', 0],

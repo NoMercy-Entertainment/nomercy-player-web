@@ -989,7 +989,7 @@ export class Html5VideoBackend
   private _live = false;
 
   isLive(): boolean {
-    return this._live;
+    return this._live || (!this.hls && this.element.duration === Number.POSITIVE_INFINITY);
   }
 
   private _setLive(live: boolean): void {
@@ -2268,6 +2268,7 @@ export class Html5VideoBackend
     // is healthy again, so prior retry attempts shouldn't count toward the cap.
     this.hls.on(Hls.Events.FRAG_LOADED, () => {
       this._recovery.loaded();
+      this._recoveringFromOutage = false;
 
       if (this._netRetryCount > 0) {
         this._netRetryCount = 0;
@@ -2317,7 +2318,7 @@ export class Html5VideoBackend
   });
 
   private _watchedSource(): WatchedSource | undefined {
-    if (!this._isOpen || this._isStopped || this._switch)
+    if (!this._isOpen || this._isStopped || this._switch || this._recoveringFromOutage)
       return undefined;
 
     const { index, videoCodec, soundCodecs } = this._playingVariant();

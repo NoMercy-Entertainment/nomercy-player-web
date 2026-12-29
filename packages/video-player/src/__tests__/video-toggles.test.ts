@@ -255,6 +255,52 @@ describe('NMVideoPlayer — video toggles (theater / fullscreen / pip)', () => {
 
       expect(events).toEqual([true, false]);
     });
+
+    it('can leave picture-in-picture after a platform request rejects in the background', async () => {
+      const fake = buildFakePlatform();
+      const refusal = new DOMException('Gesture required', 'NotAllowedError');
+      const controller = fake.platform.pip;
+
+      if (!controller)
+        throw new Error('Missing picture-in-picture controller');
+
+      controller.enter = () => Promise.reject(refusal);
+      const player = new NMVideoPlayer('test').setup({ platform: fake.platform });
+      const unhandled: Error[] = [];
+
+      const record = (reason: Error): void => {
+        if (reason === refusal) {
+          unhandled.push(reason);
+        }
+      };
+
+      await player.ready();
+      process.on('unhandledRejection', record);
+
+      try {
+        player.pip(true);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        player.pip(false);
+
+        expect(player.pip()).toBe(PipState.OFF);
+      } finally {
+        process.off('unhandledRejection', record);
+        await player.dispose();
+      }
+
+      expect(unhandled).toEqual([]);
+    });
+  });
+
+  it('leaves quality in auto when there are no levels to select yet', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.ready();
+    player.backend();
+    player.quality(0);
+
+    expect(player.quality()).toBe('auto');
+    await player.dispose();
   });
 
   // ── aspectRatio ──

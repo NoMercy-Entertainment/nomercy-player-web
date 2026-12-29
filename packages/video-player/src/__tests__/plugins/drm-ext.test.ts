@@ -218,34 +218,34 @@ describe('DrmPlugin — fetchLicense transformers', () => {
     vi.restoreAllMocks();
   });
 
-  it('fetchLicense applies transformLicenseRequest before sending', async () => {
+  it('posts the transformed challenge and returns the license bytes', async () => {
     const transformedChallenge = new ArrayBuffer(4);
-    let capturedBody: BodyInit | undefined;
+    const license = new Uint8Array([9, 9]).buffer;
+    const fetch = vi.fn(async () => license);
+    const licenseUrl = 'https://example.test/license';
 
     const player = new NMVideoPlayer('test').setup({});
 
     player.addPlugin(drmPlugin, {
       keySystem: 'com.widevine.alpha',
-      licenseUrl: 'https://example.test/license',
-      transformLicenseRequest: async (_c: ArrayBuffer) => transformedChallenge,
+      licenseUrl,
+      transformLicenseRequest: async () => transformedChallenge,
     });
 
     await player.ready();
 
     const inst = player.getPlugin(DrmPlugin)!;
 
-    // Override the plugin's fetch so we can inspect what body was sent
-    Object.assign(inst, {
-      fetch: async (_url: string, opts: { body?: BodyInit }) => {
-        capturedBody = opts.body;
+    Object.assign(inst, { fetch });
+    const result = await inst.fetchLicense(new ArrayBuffer(16));
 
-        return new ArrayBuffer(8);
-      },
+    expect(fetch).toHaveBeenCalledWith(licenseUrl, {
+      method: 'POST',
+      body: transformedChallenge,
+      responseType: 'arrayBuffer',
     });
 
-    await inst.fetchLicense(new ArrayBuffer(16)).catch(() => {});
-
-    expect(capturedBody).toBe(transformedChallenge);
+    expect(result).toBe(license);
   });
 
   it('fetchLicense applies transformLicenseResponse after receiving', async () => {
@@ -456,6 +456,28 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(fetchLicense).toHaveBeenCalledWith(challenge);
     expect(session.update).toHaveBeenCalledWith(new Uint8Array([9, 9]).buffer);
+  });
+
+  it('reports an empty license without updating the key session', async () => {
+    const { player, video, session, fetchLicense } = await setupEme();
+    const onError = vi.fn();
+
+    (player as EventBusLike).on('plugin:drm:key:error', onError);
+    fetchLicense.mockResolvedValue(new ArrayBuffer(0));
+    await loadDrmItem(player);
+
+    const initData = new Uint8Array([1, 2, 3]).buffer;
+    const challenge = new Uint8Array([7]).buffer;
+
+    video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData }));
+    session.dispatchEvent(Object.assign(new Event('message'), { message: challenge }));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(session.update).not.toHaveBeenCalled();
+
+    const emptyLicense = expect.objectContaining({ code: 'core:drm/license-empty' });
+
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ error: emptyLicense }));
   });
 
   describe('when the screen refuses protected video', () => {
