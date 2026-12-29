@@ -11,10 +11,8 @@ import type {
   AuthConfig,
   BasePlaylistItem,
   BufferState,
-  CanPlayResult,
   CastState,
   CastTarget,
-  CurrentQualitySelection,
   DeviceCapabilities,
   ICueParser,
   IPlatform,
@@ -24,30 +22,25 @@ import type {
   IUrlResolver,
   LoadOptions,
   NetworkState,
-  PlaybackCapabilities,
   PlaybackMetrics,
   PlayerExperimental,
   PlayerReport,
   Plugin,
   PluginCtorWithId,
-  QualityLevel,
-  QualityState,
-  RequestableSource,
   ResolvedUrl,
   SetupState,
-  SourceVersion,
   Translations,
   UrlCategory,
-  Verdicts,
   VisibilityState,
 } from '../index';
 import type { PlaybackMethods } from './playback-methods';
+import type { QualityMethods } from './quality-methods';
 import type { QueueMethods } from './queue-methods';
 import type { TrackMethods } from './track-methods';
 
 /** Type-only view of what `playerCoreMethods` composes onto a player; a per-library class merges it with an interface of its own name. */
 export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem>
-  extends PlaybackMethods, QueueMethods<T>, TrackMethods {
+  extends PlaybackMethods, QueueMethods<T>, TrackMethods, QualityMethods {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
 
@@ -115,46 +108,16 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   networkState: () => NetworkState;
   streamState: () => string;
   visibilityState: () => VisibilityState;
-  qualityMode: {
-    (): QualityState;
-    (target: number | 'auto'): void;
-  };
-
   isTv: () => boolean;
   isMobile: () => boolean;
   isDesktop: () => boolean;
   device: () => DeviceCapabilities;
-
-  canPlay: (profile: {
-    contentType: string;
-    width?: number;
-    height?: number;
-    bitrate?: number;
-    framerate?: number;
-  }) => Promise<CanPlayResult>;
-  capabilities: () => Promise<PlaybackCapabilities>;
-  judge: (source: SourceVersion | RequestableSource) => Promise<Verdicts>;
-  bandwidth: () => number;
-  bandwidthEstimator: {
-    (): (() => number) | undefined;
-    (fn: () => number): void;
-  };
 
   audioOutputs: () => Promise<MediaDeviceInfo[]>;
   selectAudioOutput: () => Promise<MediaDeviceInfo | null>;
   audioOutput: {
     (): Promise<string | null>;
     (deviceId: string): Promise<void>;
-  };
-
-  qualityLevels: {
-    (): QualityLevel[];
-    (opts: { includeUnsupported: true }): QualityLevel[];
-  };
-
-  quality: {
-    (): CurrentQualitySelection | 'auto';
-    (idx: number | 'auto'): void;
   };
 
   castState: () => CastState;
