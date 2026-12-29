@@ -71,4 +71,44 @@ describe('playbackCapabilities gives a reason per name', () => {
   ] as const)('%s', async (part, reasons) => {
     expect(await reasonsOf(part)).toMatchObject(reasons);
   });
+
+  it('distinguishes HEVC Main10 from AVC High10 when judging 10-bit sources', async () => {
+    const judge = new SourceJudge({
+      host: () => ({
+        ...HOST,
+        decodingInfo: async ({ video }) => ({
+          supported: /"(?:hvc1\.[12]\.|avc1\.6400)/.test(video?.contentType ?? ''),
+          smooth: true,
+        }),
+      }),
+      needsChip: false,
+    });
+    const { video } = await playbackCapabilities(judge);
+
+    expect(video).toMatchObject({
+      H265: { answer: 'plays_well' },
+      H264: { answer: 'plays_well' },
+    });
+
+    const answers = await Promise.all(['H265', 'H264'].map(async (codec) => {
+      const { verdicts } = await judge.judge({
+        id: codec,
+        url: `https://media.example.com/${codec}.mp4`,
+        container: 'mp4',
+        sound: [],
+        video: {
+          codec,
+          bitDepth: 10,
+          width: 1920,
+          height: 1080,
+          frameRate: 24,
+          range: 'sdr',
+        },
+      });
+
+      return verdicts.video_decoder?.answer;
+    }));
+
+    expect(answers).toEqual(['plays_well', 'no']);
+  });
 });

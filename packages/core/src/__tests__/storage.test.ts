@@ -65,6 +65,16 @@ describe('LocalStorageBackend', () => {
   });
 
   describe('getJSON / setJSON', () => {
+    it('reads the saved settings from a new storage backend', async () => {
+      const settings = { volume: 0.5, muted: true };
+
+      backend.setJSON('config', settings);
+
+      const restarted = new LocalStorageBackend();
+
+      expect(await restarted.getJSON('config')).toEqual(settings);
+    });
+
     it('round-trips a plain object', async () => {
       backend.setJSON('config', { volume: 0.5, muted: true });
       expect(await backend.getJSON('config')).toEqual({ volume: 0.5, muted: true });

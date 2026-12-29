@@ -18,11 +18,14 @@ interface Payload extends MinimalBackendEventPayload {
 interface Rig {
   pause: (data?: Event) => void;
   told: string[];
+  playState: () => 'playing' | 'paused';
+  playbackEvents: string[];
 }
 
 function rig(isVisible: boolean, config: BasePlayerConfig = {}): Rig {
   const listeners: Array<(data?: Event) => void> = [];
   const told: string[] = [];
+  const playbackEvents: string[] = [];
   let isPlaying = true;
 
   bridgeBackendPlayState<Payload>({
@@ -38,7 +41,9 @@ function rig(isVisible: boolean, config: BasePlayerConfig = {}): Rig {
     },
     onPlay: () => {},
     onPlaying: () => {},
-    onPause: () => {},
+    onPause: () => {
+      playbackEvents.push('pause');
+    },
     onReset: () => {},
     hidden: {
       config: {
@@ -58,6 +63,11 @@ function rig(isVisible: boolean, config: BasePlayerConfig = {}): Rig {
   return {
     pause: (data) => listeners.forEach((listener) => listener(data)),
     told,
+    playState: () =>
+      isPlaying
+        ? 'playing'
+        : 'paused',
+    playbackEvents,
   };
 }
 
@@ -76,6 +86,18 @@ function elementPause(state: { ended?: boolean } = {}): Event {
 const STOPPED = 'core:policy/pausedWhileHidden';
 
 describe('playing on in the background', () => {
+  it('pauses and reports one pause when the local element pauses on its own', () => {
+    const { pause, playState, playbackEvents } = rig(true);
+
+    expect(playState()).toBe('playing');
+
+    pause(elementPause());
+    pause(elementPause());
+
+    expect(playState()).toBe('paused');
+    expect(playbackEvents).toEqual(['pause']);
+  });
+
   it('tells that the browser paused a hidden page', () => {
     const { pause, told } = rig(false);
 

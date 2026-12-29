@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Clear the buffering indicator when playback fails or the player is disposed.
 - `play()` while a title is still loading waits for it. Before, a `play()` right after `ready()` could be refused by the browser and leave the player paused. A `pause()` or `stop()` during the wait wins.
 - `backend:waiting` and `backend:stalled` are now emitted, so `rebufferRatio` counts the time the player ran dry. It was always 0. The wait of a new item or a seek does not count.
 - `duration()` no longer stays `Infinity` or `NaN` when the browser learns the length after the title opened. The `duration` event follows the browser, also before play. A custom backend can emit `durationchange`.
