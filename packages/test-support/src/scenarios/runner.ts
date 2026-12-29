@@ -18,6 +18,9 @@ import { fakeEngine } from './engine';
 
 const SETTLE_TURNS = 10;
 
+/** What a step's call gives back: nothing, or the end of its work. */
+export type Done = Promise<void> | void;
+
 type Listener = (data: Value) => void;
 type Told = { name: string; data: Value };
 type Reached = ReturnType<ScenarioPlayer['state']> & { cues: number };
@@ -26,7 +29,7 @@ type Reached = ReturnType<ScenarioPlayer['state']> & { cues: number };
 export interface ScenarioPlayer {
 	on: (event: string, listener: Listener) => void;
 	onAll: (listener: (name: string, data: Value) => void) => void;
-	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Value>>;
+	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Done>>;
 	element: () => HTMLMediaElement | undefined;
 	open: (given: ScenarioItem[], early: () => void, setup: Setup) => Promise<void>;
 	/** `cues` is counted by the runner from the cue events. */
@@ -236,7 +239,7 @@ function wrongs(
 	);
 }
 
-function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): Value {
+function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): Done {
 	if (step.refuse) {
 		player.on(step.refuse, (event) => {
 			if (isRecord(event) && typeof event['preventDefault'] === 'function') {

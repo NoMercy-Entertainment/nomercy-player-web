@@ -2,7 +2,6 @@
 import type { ScenarioFile } from '@nomercy-entertainment/test-support/scenarios/format';
 import type { ScenarioPlayer } from '@nomercy-entertainment/test-support/scenarios/runner';
 
-import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { isValue, mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
 import { runScenario } from '@nomercy-entertainment/test-support/scenarios/runner';
 import { describe, expect, it } from 'vitest';
@@ -43,14 +42,11 @@ function musicPlayer() {
 	const player = new NMMusicPlayer(container.id);
 
 	return {
-		...scenarioSteps(player, container, {
-			repeatModes: Object.values(RepeatState),
-			// A music item must have a name; a scenario item only has a title.
-			asItem: (given) => ({
-				...given,
-				name: given.title,
-			}),
-		}),
+		// A music item names itself `name`; a shared scenario item has a `title`.
+		...scenarioSteps(player, container, (item) => ({
+			...item,
+			name: item.title,
+		})),
 		on: (event, listener) => void player.on(event, listener),
 		onAll: (listener) => void player.on('all', (name, data) =>
 			listener(name, isValue(data)

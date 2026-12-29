@@ -2,7 +2,6 @@
 import type { ScenarioFile } from '@nomercy-entertainment/test-support/scenarios/format';
 import type { ScenarioPlayer } from '@nomercy-entertainment/test-support/scenarios/runner';
 
-import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { isValue, mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
 import { FAKE_ENGINE, runScenario, runsWith } from '@nomercy-entertainment/test-support/scenarios/runner';
 import { describe, expect, it } from 'vitest';
@@ -54,17 +53,16 @@ function videoPlayer() {
 	const player = new NMVideoPlayer(container.id);
 
 	return {
-		...scenarioSteps(player, container, {
-			repeatModes: Object.values(RepeatState),
-			// A video item names each subtitle track; a scenario only gives its address.
-			asItem: ({ subtitles = [], ...given }) => ({
-				...given,
-				subtitles: subtitles.map((track) => ({
-					...track,
-					id: track.url,
+		// The public item type asks an `id` per subtitle file; the shared items name none.
+		...scenarioSteps(player, container, ({ subtitles, ...item }) => ({
+			...item,
+			...(subtitles && {
+				subtitles: subtitles.map((file) => ({
+					...file,
+					id: file.url,
 				})),
 			}),
-		}),
+		})),
 		on: (event, listener) => void player.on(event, listener),
 		onAll: (listener) => void player.on('all', (name, data) =>
 			listener(name, isValue(data)
