@@ -15,6 +15,8 @@
 - A seek past the end of a title whose length is known lands on the end. A live stream is not limited.
 - A load that a `beforeLoad` listener refuses no longer starts playback of the media that was there before.
 - `item` now comes for the first item of a queue: after setup, a `queue()` that changes the current item tells it in a microtask, and a pick in the same turn is the only one told.
+- `playState()` is no longer `playing` after an item ended. No `pause` event comes for it.
+- A chosen subtitle or description file that does not load gives the warning `subtitle:sidecar-load-failed` with the reason. It stays chosen and the item plays on.
 - A title that gives up while it plays no longer leaves `playState()` at `playing`. The player emits `pause` before `itemFailed`, and `play` again if the line returns and the picture plays on.
 
 ## [2.17.0] — 2026-12-29
