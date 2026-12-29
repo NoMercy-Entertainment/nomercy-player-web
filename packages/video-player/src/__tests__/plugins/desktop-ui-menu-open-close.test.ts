@@ -367,21 +367,13 @@ describe('DesktopUiPlugin — plugin event: opts:changed', () => {
     await player.addPlugin(desktopUiPlugin, { hideTitle: false }).ready();
     const container = player.container;
 
-    const plugin = player.getPlugin(DesktopUiPlugin)!;
+    const topBarRight = container.querySelector<HTMLElement>('.top-bar-right');
 
-    // The right column in the top bar
-    const topBarRight = container.querySelector<HTMLElement>('.top-bar-right') ?? container.querySelector<HTMLElement>('.top-right');
+    expect(topBarRight?.hidden).toBe(false);
 
-    // Emit opts:changed scoped event
     player.emit('plugin:desktop-ui:opts:changed', { hideTitle: true });
 
-    // If we found the right column, it should now be hidden
-    if (topBarRight) {
-      expect(topBarRight.hidden).toBe(true);
-    } else {
-      // Verify the plugin is at least alive after the event
-      expect(plugin).toBeInstanceOf(DesktopUiPlugin);
-    }
+    expect(topBarRight?.hidden).toBe(true);
   });
 });
 

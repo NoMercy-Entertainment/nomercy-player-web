@@ -95,13 +95,14 @@ describe('VttSpriteThumbnailSource.load()', () => {
 
     await source.load({ id: 1, previewSpriteUrl: 'https://cdn.example.com/s1.vtt' } as never);
 
-    // Second load — spy resets the cache; lookupCue should work with new set.
-    const fakeSet2 = { cues: [], imageUrl: 'https://cdn.example.com/s2.webp' };
-
-    mockLoadSpriteSet.mockResolvedValue(fakeSet2);
+    // The next item has no sprite set: the first item's frames must be gone.
+    mockLoadSpriteSet.mockResolvedValue(null);
+    mockLookupCue.mockReturnValue({
+      url: 'https://cdn.example.com/sprites.webp', x: 0, y: 0, w: 160, h: 90, start: 0, end: 10,
+    });
     await source.load({ id: 2, previewSpriteUrl: 'https://cdn.example.com/s2.vtt' } as never);
 
-    expect(mockLoadSpriteSet).toHaveBeenCalledTimes(2);
+    expect(source.lookup(5)).toBeNull();
   });
 });
 
