@@ -9,5 +9,5 @@
 // Generated from the player contract (nomercy-player-conformance, contract/source).
 // Do not edit: change the source and run `yarn generate:code`.
 
-/** Rewind, forward and every control that skips move this many seconds without a number. */
+/** The initial relative seek distance in seconds when setup omits a valid step. */
 export const SKIP_SECONDS = 10;

@@ -10,12 +10,17 @@ import type {
 } from '../index';
 import type { playerCoreMethods } from './index';
 
-/** Rewind, forward and every control that skips move this many seconds without a number. */
+/** The initial relative seek distance in seconds when setup omits a valid step. */
 export const SKIP_SECONDS = 10;
 /** Volume up and down move this many points without a step. */
 export const VOLUME_STEP = 5;
 /** A crossfade a person starts without a length takes this many seconds. */
 export const CROSSFADE_SECONDS = 3;
+
+export interface PlaybackSettings {
+  /** Positive finite seconds for rewind and forward. Otherwise use SKIP_SECONDS at setup. */
+  seekStep?: number;
+}
 
 /** Play, pause, stop, seek, position, duration, rate, volume, mute and state. */
 export interface PlaybackMethods {
@@ -29,9 +34,14 @@ export interface PlaybackMethods {
   togglePlayback: (opts?: ActionOptions) => Promise<void>;
   /** Go to the start and play. */
   restart: (opts?: ActionOptions) => Promise<void>;
-  /** Seek back by a number of seconds. */
+  /** Read the step in seconds or set it. Only positive finite numbers are accepted. */
+  seekStep: {
+    (): number;
+    (seconds: number): void;
+  };
+  /** Seek back by the given seconds or seekStep(). */
   rewind: (seconds?: number, opts?: ActionOptions) => Promise<void>;
-  /** Seek ahead by a number of seconds. */
+  /** Seek ahead by the given seconds or seekStep(). */
   forward: (seconds?: number, opts?: ActionOptions) => Promise<void>;
   /** The position in seconds; with a value, seek to it. */
   time: {

@@ -135,6 +135,8 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   previous: ActionOptions;
   /** The item played to its end. */
   ended: void;
+  /** Only a changed step emits its value. Setup, repeats and invalid writes are silent. */
+  seekStep: { seconds: number };
   /** A seek was asked for this time. */
   seek: { time: number; source?: ActionSource };
   /**
