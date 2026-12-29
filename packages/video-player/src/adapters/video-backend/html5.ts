@@ -422,6 +422,7 @@ export class Html5VideoBackend
     this._isOpen = false;
     this._isStopped = false;
     this._stoppedWhileLoading = undefined;
+    this._isScreenRefused = false;
     this._reopenedAt = undefined;
     this._pickedLevel = undefined;
     this._restart.forget();
@@ -687,7 +688,8 @@ export class Html5VideoBackend
     this._offered?.match(hls.levels);
     await this._prepareLevels(hls);
 
-    if (this.hls !== hls) return;
+    // A source that the screen refuses loads nothing.
+    if (this.hls !== hls || this._isScreenRefused) return;
 
     if (!this._switch && !this._offered) {
       refusedLevels(this._judgedLevels()).forEach((refused) => {
@@ -2152,7 +2154,14 @@ export class Html5VideoBackend
     this._hadError = true;
     this._state = 'error';
     this.emit('stream:error', failure);
-    this._stop(hlsFatalError(failure), place);
+    const error = hlsFatalError(failure);
+
+    // A refusal while the source opens has no one to stop; its load() tells it.
+    if (!this._isOpen && this._isScreenRefused) {
+      this._stoppedWhileLoading = error;
+    }
+
+    this._stop(error, place);
 
     // Construct a synthetic error event so the `error` channel stays
     // typed as `Event` (BackendEventPayload contract). Consumers that
@@ -2282,6 +2291,7 @@ export class Html5VideoBackend
   private _isOpen = false;
   private _isStopped = false;
   private _stoppedWhileLoading: PlayerError | undefined;
+  private _isScreenRefused = false;
   /** Where the source was opened again after broken data; the same place twice is the source. */
   private _reopenedAt: number | undefined;
   private _parsedLevels: HlsLevel[] = [];
@@ -2908,6 +2918,8 @@ export class Html5VideoBackend
           'Every rendition in this manifest is HDR and the active display cannot render HDR.',
         );
 
+        this._isScreenRefused = true;
+        this.hls.stopLoad();
         this._escalateHlsError(err.code, err.message, { reason: 'screen_no_hdr' });
         break;
       }
