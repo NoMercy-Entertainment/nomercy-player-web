@@ -33,7 +33,7 @@ import type {
 import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
-import { stateError } from '../../errors';
+import { makePlayerErrorEvent, PlayerError, stateError } from '../../errors';
 import { failureType } from '../../errors/failure-type';
 import { AudioTrackState, QualityState } from '../../types';
 
@@ -303,6 +303,40 @@ const DESCRIPTION_CHANNEL: SidecarChannel = {
   trackerId: 'description-sidecar',
 };
 
+/** A chosen text file that never arrived: the item plays on and the choice stays. */
+function _warnSidecarNotLoaded(
+  self: Internals,
+  file: { url: string; language: string | undefined },
+  cause: unknown,
+): void {
+  const failure = cause instanceof PlayerError
+    ? cause
+    : undefined;
+  const status = failure?.context?.['httpStatus'];
+  const error = new PlayerError({
+    code: 'subtitle:sidecar-load-failed',
+    severity: 'warning',
+    scope: {
+      kind: 'cue',
+      id: 'vtt',
+    },
+    message: `subtitle file did not load (${failure?.message ?? 'unknown'}): ${file.url}`,
+    cause,
+    ...(failure?.reason !== undefined
+      ? { reason: failure.reason }
+      : {}),
+    context: {
+      url: file.url,
+      language: file.language,
+      ...(status !== undefined
+        ? { httpStatus: status }
+        : {}),
+    },
+  });
+
+  self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
+}
+
 /**
  * Fetch + parse a sidecar VTT and start a `CueTracker` whose `enter` /
  * `exit` events feed the player-level `subtitleCue` channel. Active cue
@@ -334,10 +368,15 @@ async function _startSidecarSubtitle(
       signal: ctrl.signal,
       responseType: 'text',
     });
-  } catch {
+  } catch (cause) {
     ctrl.abort();
 
     if ((self[channel.epoch] ?? 0) !== epoch) return;
+
+    _warnSidecarNotLoaded(self, {
+      url: track.url,
+      language: track.language,
+    }, cause);
 
     self.emit(channel.event, {
       cues: [],
