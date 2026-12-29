@@ -153,29 +153,46 @@ describe('AudioElementBackend — ensureSourceGraph baseline wiring', () => {
     expect(analyserTap).toBe(analyserNode);
   });
 
+  function recordBuiltContexts(): MockAudioContext[] {
+    const built: MockAudioContext[] = [];
+
+    class RecordingAudioContext extends MockAudioContext {
+      constructor() {
+        super();
+        built.push(this);
+      }
+    }
+
+    (globalThis as unknown as { AudioContext: typeof MockAudioContext }).AudioContext = RecordingAudioContext;
+
+    return built;
+  }
+
   it('does NOT call createMediaElementSource at construction (graph is opt-in)', () => {
+    const built = recordBuiltContexts();
     const container = document.createElement('div');
 
     document.body.appendChild(container);
 
     const backend = new AudioElementBackend(container);
-    const ctx = new MockAudioContext() as unknown as AudioContext;
 
-    // Construction alone must not touch Web Audio.
-    expect(ctx.createMediaElementSource).not.toHaveBeenCalled();
+    // Without a context there is no way to route the element into Web Audio.
+    expect(built).toHaveLength(0);
 
     void backend;
   });
 
-  it('does NOT call createMediaElementSource unless outputNode() or analyserSource() is invoked', () => {
+  it('does NOT call createMediaElementSource unless outputNode() or analyserSource() is invoked', async () => {
+    const built = recordBuiltContexts();
     const container = document.createElement('div');
 
     document.body.appendChild(container);
 
     const backend = new AudioElementBackend(container);
-    const ctx = new MockAudioContext() as unknown as AudioContext;
 
     // Transport calls must not build the graph.
+    await backend.play();
+    backend.pause();
     backend.volume(0.8);
     backend.playbackRate(1.0);
     backend.mute();
@@ -184,8 +201,6 @@ describe('AudioElementBackend — ensureSourceGraph baseline wiring', () => {
     backend.buffered();
     backend.duration();
 
-    expect(ctx.createMediaElementSource).not.toHaveBeenCalled();
-
-    void backend;
+    expect(built).toHaveLength(0);
   });
 });
