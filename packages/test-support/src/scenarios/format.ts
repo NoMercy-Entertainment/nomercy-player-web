@@ -9,14 +9,17 @@ export interface Step {
 	level?: number;
 	what?: string;
 	status?: number;
-	wait_seconds?: number; }
+	wait_seconds?: number;
+	/** The call runs after `queue()` and before the player is ready. */
+	before_ready?: boolean;
+}
 
 /** What a player passes with an event, or answers on a call. */
 export type Value = string | number | boolean | object | null | undefined;
 
 export interface ExpectedEvent {
 	name: string;
-	with?: Readonly<Record<string, string | number | boolean>>;
+	with?: Readonly<Record<string, string | number | boolean | null>>;
 }
 
 export interface Failure {
@@ -33,6 +36,15 @@ export interface State {
 	muted?: boolean;
 	rate?: number;
 	queue?: string[];
+	duration?: number;
+	/** Chapter marks of the current item. */
+	chapters?: number;
+	/** Cues in the last subtitle cue event. */
+	cues?: number;
+	/** Label of the selected subtitle track, or `off`. */
+	subtitle?: string;
+	/** Only the named fields of the current item are compared. */
+	fields?: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface Outcome {
@@ -76,6 +88,13 @@ export interface ScenarioItem {
 	/** `hdr`: every quality of the stream has high dynamic range. */
 	range?: string;
 	subtitles?: SubtitleFile[];
+	/** The engine gives no data of this item until a `ready` step. */
+	slow?: boolean;
+	progress?: {
+		time: number;
+		percentage: number;
+		timestamp: number;
+	};
 }
 
 export interface SubtitleFile {

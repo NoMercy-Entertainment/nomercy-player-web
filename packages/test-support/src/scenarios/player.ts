@@ -1,6 +1,8 @@
 /** The part of a scenario player that is the same for every player library. */
-import type { ScenarioItem, Value } from './format';
+import type { ScenarioItem, Step, Value } from './format';
 import type { ScenarioPlayer } from './runner';
+
+import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 
 /** The public methods a scenario calls; both players have them. */
 export interface Playable {
@@ -31,12 +33,57 @@ export interface Playable {
 		(): ReadonlyArray<{ id: string | number }>;
 		(items: ScenarioItem[]): Value;
 	};
-	item: () => { id?: string | number } | undefined;
+	item: {
+		(): { id?: string | number } | undefined;
+		(target: string | number): Value;
+	};
 	playState: () => string;
 	transferTo: (target: 'cast') => Value;
-	/** Only the video player has subtitles. */
-	subtitle?: (index: number) => Value;
 	volumeState: () => string;
+	restart: () => Value;
+	rewind: () => Value;
+	forward: () => Value;
+	previousChapter: () => void;
+	chapters: () => ReadonlyArray<object>;
+	duration: () => number;
+	seekToIndex: (position: number) => Value;
+	load: (item: ScenarioItem) => Value;
+	queueAppend: (items: ScenarioItem[]) => Value;
+	queueInsert: (item: ScenarioItem, index: number) => Value;
+	queueRemove: (id: string) => Value;
+	repeatState: (state: RepeatState) => Value;
+	/** Only the video player has subtitles. */
+	subtitle?: {
+		(): { index: number } | null | undefined;
+		(index: number): Value;
+	};
+	subtitles?: () => ReadonlyArray<{ label: string }>;
+	cycleSubtitles?: () => void;
+}
+
+/** The label of the selected subtitle track, or `off`. */
+function selectedSubtitle(player: Playable): string {
+	const index = player.subtitle?.()?.index ?? -1;
+
+	return player.subtitles?.()[index]?.label ?? 'off';
+}
+
+function firstOf(items: ScenarioItem[]): ScenarioItem {
+	const [first] = items;
+
+	if (!first)
+		throw new TypeError('This step needs an item');
+
+	return first;
+}
+
+function repeatMode(value: Step['value']): RepeatState {
+	const mode = Object.values(RepeatState).find((state) => state === value);
+
+	if (!mode)
+		throw new TypeError(`There is no repeat mode ${String(value)}`);
+
+	return mode;
 }
 
 /** A player types what `all` carries as anything; an event never carries more than a value. */
@@ -84,11 +131,25 @@ export function scenarioSteps(
 			// `cast` is the only other screen a scenario names so far.
 			transferTo: () => player.transferTo('cast'),
 			subtitle: ({ value }) => player.subtitle?.(Number(value)),
+			cycleSubtitles: () => player.cycleSubtitles?.(),
+			restart: () => player.restart(),
+			rewind: () => player.rewind(),
+			forward: () => player.forward(),
+			previousChapter: () => void player.previousChapter(),
+			seekToIndex: ({ value }) => player.seekToIndex(Number(value)),
+			item: ({ value }) => player.item(String(value)),
+			load: (_step, given) => player.load(firstOf(given)),
+			queueAppend: (_step, given) => player.queueAppend(given),
+			queueInsert: ({ value }, given) => player.queueInsert(firstOf(given), Number(value)),
+			queueRemove: ({ value }) => player.queueRemove(String(value)),
+			repeat: ({ value }) => player.repeatState(repeatMode(value)),
+			dispose: () => player.dispose(),
 		},
-		async open(given) {
+		async open(given, early) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
 			player.setup({});
 			player.queue(given);
+			early();
 			await player.ready();
 		},
 		state: () => ({
@@ -99,11 +160,17 @@ export function scenarioSteps(
 			muted: player.volumeState() === 'muted',
 			rate: player.playbackRate(),
 			queue: player.queue().map(({ id }) => String(id)),
+			duration: player.duration(),
+			chapters: player.chapters().length,
+			subtitle: selectedSubtitle(player),
+			fields: { ...player.item() },
 		}),
 		async dispose() {
 			await player.dispose();
 			Reflect.deleteProperty(globalThis, 'cast');
 			container.remove();
+			// What a viewer picked in one scenario is not there in the next.
+			localStorage.clear();
 		},
 	} as const satisfies Pick<ScenarioPlayer, 'calls' | 'open' | 'state' | 'dispose'>;
 }

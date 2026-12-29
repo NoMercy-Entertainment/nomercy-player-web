@@ -98,16 +98,19 @@ export function fakeEngine(
 ) {
 	const opened: string[] = [];
 	let isHeld = holdsFirstItem;
-	let arrive: (() => void) | undefined;
+	const held: Array<() => void> = [];
 	let stream: FakeHls | undefined;
 
 	function ask(url: string, ready: () => void): void {
 		opened.push(url);
-		arrive = ready;
 
-		if (!isHeld) {
-			queueMicrotask(ready);
+		if (isHeld || items.find((item) => item.url === url)?.slow) {
+			held.push(ready);
+
+			return;
 		}
+
+		queueMicrotask(ready);
 	}
 
 	const elements = fakeElements((loading) => {
@@ -167,7 +170,12 @@ export function fakeEngine(
 			switch (step.engine) {
 				case 'ready':
 					isHeld = false;
-					arrive?.();
+
+					// In the order they were asked, so an older item's data can come late.
+					for (const arrive of held.splice(0)) {
+						arrive();
+					}
+
 					break;
 				case 'time':
 					elements.moveTo(playing, step.seconds ?? 0);

@@ -1162,11 +1162,45 @@ describe('a failure after the first load reaches the app one time, with its reas
     await player.dispose();
     await setUp({ hdrOnSdr: 'refuse' });
     const opened = open(PLAYLIST).catch((error: unknown) => error);
+    const hls = await vi.waitUntil(() => created[0]);
 
-    await parse(await vi.waitUntil(() => created[0]), [hdr]);
+    hls.levels = [hdr];
+    hls.fire('manifestParsed');
     await opened;
 
     expect(failures).toEqual(['screen_no_hdr']);
+  });
+
+  it.each([
+    ['as the manifest is read', false],
+    ['after the metadata wait is over', true],
+  ] as const)('refused HDR %s tells the item failed, and loads none of it', async (_when, isLate) => {
+    const hdr = {
+      ...level(HEVC),
+      attrs: {
+        CODECS: `${HEVC},${SOUND}`,
+        'VIDEO-RANGE': 'PQ',
+      },
+    };
+
+    await player.dispose();
+    await setUp({ hdrOnSdr: 'refuse' });
+    const opened = open(PLAYLIST).catch((error: unknown) => error);
+    const hls = await vi.waitUntil(() => created[0]);
+
+    hls.levels = [{ ...hdr }];
+    hls.fire('manifestParsed');
+
+    if (isLate) {
+      element.dispatchEvent(new Event('loadedmetadata'));
+    }
+
+    await vi.advanceTimersByTimeAsync(0);
+
+    await opened;
+
+    expect(failures).toEqual(['screen_no_hdr']);
+    expect(hls.loads).toBe(0);
   });
 
   it.each([

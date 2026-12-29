@@ -12,6 +12,7 @@ import type { Internals } from './state';
 import { MediaFormatError, PlayerError } from '../errors';
 import { reasonOfError, reasonOfStatus } from '../errors/reason';
 import { appendAuthTokenParam } from './append-auth-token-param';
+import { PlayState } from './state';
 
 const LOAD_FAILED = 'core:media/load-failed';
 const SOURCE_NOT_SUPPORTED = 4;
@@ -60,12 +61,31 @@ export function itemError(
       });
 }
 
+// The backend is not paused here: a line that comes back still plays on by itself.
+function stopSayingPlaying(self: Internals): void {
+  if (self._playState !== PlayState.PLAYING) return;
+
+  const epoch = self._loadEpoch;
+
+  self._playState = PlayState.PAUSED;
+  self.emit('pause', {});
+
+  self.once('playing', () => {
+    if (self._loadEpoch !== epoch || self._playState !== PlayState.PAUSED) return;
+
+    self._playState = PlayState.PLAYING;
+    self.emit('play', {});
+  });
+}
+
 export function emitItemFailed(
   self: Internals,
   item: BasePlaylistItem,
   cause: unknown,
   reason?: ReasonCode,
 ): void {
+  stopSayingPlaying(self);
+
   self.emit('itemFailed', {
     item,
     error: itemError(item, cause, reason),

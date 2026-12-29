@@ -56,18 +56,24 @@ describe('what playback showed on this device', () => {
   });
 
   it.each([
-    ['is known to the next player with the storage of the app', true, 'measured_decode_error'],
-    ['ends with the player when the app gives no storage', false, undefined],
-  ])('%s', async (_name, hasStorage, expected) => {
+    ['is known to the next player with the storage of the app', true, true, 'measured_decode_error'],
+    ['ends with the player when the app gives no storage', false, true, undefined],
+    ['is damage of a file when it did not fail from the start', true, false, undefined],
+  ])('%s', async (_name, hasStorage, isFromStart, expected) => {
     const config = hasStorage
       ? { storage: new MemoryStorageBackend() }
       : {};
     const first = await hostStateOf(config);
 
-    await first?.memory.add(FILM, {
-      reason: 'measured_decode_error',
-      atSeconds: 312,
-    });
+    for (const url of ['https://example.com/one.m3u8', 'https://example.com/two.m3u8']) {
+      await first?.memory.add({ ...FILM, url }, {
+        reason: 'measured_decode_error',
+        atSeconds: isFromStart
+          ? 0
+          : 312,
+        isFromStart,
+      });
+    }
 
     const next = await hostStateOf(config);
 

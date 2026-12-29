@@ -81,7 +81,12 @@ import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
 import { damagedPartOf, PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
-import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
+import {
+  definiteFailureCode,
+  hlsErrorCode,
+  SOURCE_OUTAGE_BACKOFF_MS,
+  sourceOutageRetryLimit,
+} from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */
@@ -216,10 +221,18 @@ function humanCodec(raw: string): string {
 }
 
 function hlsFatalError(failure: BackendEventPayload['stream:error']): StreamError {
-  const { details, status, reason } = failure;
+  const {
+    details,
+    status,
+    reason,
+    part,
+  } = failure;
 
   return new StreamError({
-    code: details,
+    code: hlsErrorCode(details, reason, status),
+    ...(part === undefined
+      ? {}
+      : { part }),
     severity: 'error',
     scope: {
       kind: 'stream',
@@ -409,6 +422,7 @@ export class Html5VideoBackend
     this._isOpen = false;
     this._isStopped = false;
     this._stoppedWhileLoading = undefined;
+    this._isScreenRefused = false;
     this._reopenedAt = undefined;
     this._pickedLevel = undefined;
     this._restart.forget();
@@ -674,7 +688,8 @@ export class Html5VideoBackend
     this._offered?.match(hls.levels);
     await this._prepareLevels(hls);
 
-    if (this.hls !== hls) return;
+    // A source that the screen refuses loads nothing.
+    if (this.hls !== hls || this._isScreenRefused) return;
 
     if (!this._switch && !this._offered) {
       refusedLevels(this._judgedLevels()).forEach((refused) => {
@@ -2127,7 +2142,7 @@ export class Html5VideoBackend
   private _escalateHlsError(
     details: string,
     message: string,
-    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason'>,
+    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason' | 'part'>,
     place?: StoppedPlace,
   ): void {
     const failure = {
@@ -2139,7 +2154,14 @@ export class Html5VideoBackend
     this._hadError = true;
     this._state = 'error';
     this.emit('stream:error', failure);
-    this._stop(hlsFatalError(failure), place);
+    const error = hlsFatalError(failure);
+
+    // A refusal while the source opens has no one to stop; its load() tells it.
+    if (!this._isOpen && this._isScreenRefused) {
+      this._stoppedWhileLoading = error;
+    }
+
+    this._stop(error, place);
 
     // Construct a synthetic error event so the `error` channel stays
     // typed as `Event` (BackendEventPayload contract). Consumers that
@@ -2269,6 +2291,7 @@ export class Html5VideoBackend
   private _isOpen = false;
   private _isStopped = false;
   private _stoppedWhileLoading: PlayerError | undefined;
+  private _isScreenRefused = false;
   /** Where the source was opened again after broken data; the same place twice is the source. */
   private _reopenedAt: number | undefined;
   private _parsedLevels: HlsLevel[] = [];
@@ -2492,6 +2515,9 @@ export class Html5VideoBackend
       if (reason) {
         this._escalateHlsError(details, `HLS media error unrecoverable: ${details}`, {
           reason,
+          ...(part
+            ? { part }
+            : {}),
         }, { atSeconds });
       }
 
@@ -2892,6 +2918,8 @@ export class Html5VideoBackend
           'Every rendition in this manifest is HDR and the active display cannot render HDR.',
         );
 
+        this._isScreenRefused = true;
+        this.hls.stopLoad();
         this._escalateHlsError(err.code, err.message, { reason: 'screen_no_hdr' });
         break;
       }

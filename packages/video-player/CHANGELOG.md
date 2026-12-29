@@ -15,6 +15,7 @@
 - `source:switched` tells every change of level or version that you did not pick, with `because`.
 - A file the player cannot play ends with its reason and the part that failed, within a known time.
 - Styled subtitles can load in time windows: only the header and the lines around the picture. A track says so with `windows`. When that fails you get `video:subtitles/windows-failed`, and the whole file is used up to 10 MiB.
+- `wholeFileLimitBytes`, when you set it, holds for every whole read of a styled subtitle file. A larger one is told as `video:subtitles/too-large` with `url`, `sizeBytes` and `limitBytes`, and so is a file the device has no memory for. The film plays on.
 - During a cast the item's subtitle files go along, and subtitles, the audio track and the speed work on the TV.
 
 ### Fixed
@@ -22,6 +23,9 @@
 - A damaged plain file is loaded again a second further on, with a warning. It ends with `measured_decode_error` when that does not help, and no longer jumps to its end as if it played out.
 - A dead line ends with `network_unreachable` after the same time each run. A slow line warns once with `line_too_slow`.
 - A missing piece is tried again and then skipped with a warning. Three in a row end the source.
+- A fatal hls.js error has a code of the player, such as `core:auth/forbidden` or `core:media/decode-fatal-all`, and its part. It carried the word of hls.js.
+- `play()` after a new `queue(items)` loads and plays its first item.
+- With `hdrOnSdr: 'refuse'`, a source that is only HDR loads nothing, and its load tells why.
 - A sign-in that runs out during playback is asked for again before the source ends.
 - A cut-off file ends with `source_corrupt`, and a protected file without keys with `source_protected`.
 - A subtitle that the player chose by itself is no longer saved as the pick of the viewer.

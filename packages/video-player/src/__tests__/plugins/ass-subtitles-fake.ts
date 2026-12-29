@@ -31,6 +31,19 @@ export function holdAt(name: string) {
 	return release;
 }
 
+// A test sets `on` to make a whole load ask for its file as the real engine does.
+export const reading: { on: boolean; fails?: Error } = { on: false };
+
+async function readWhole(track: Libass.TrackInput, fetch: Libass.LibassEngineOptions['fetch']) {
+	if (!reading.on || track.source.kind !== 'url') return;
+
+	await fetch?.(track.source.url, 'subtitle', new AbortController().signal);
+
+	if (reading.fails) {
+		throw reading.fails;
+	}
+}
+
 /** Every track that was opened, and the line numbers it holds. */
 export const loads: { kind: string }[] = [];
 export const renders = { count: 0 };
@@ -48,6 +61,8 @@ export function resetFake() {
 	open.renderers = 0;
 	open.overlays = 0;
 	delete failure.code;
+	reading.on = false;
+	delete reading.fails;
 }
 
 function emitError(error: Error) {
@@ -59,10 +74,20 @@ function emitError(error: Error) {
 }
 
 export function fakeLibass(api: typeof Libass) {
+	let fetch: Libass.LibassEngineOptions['fetch'];
+
 	async function loadTrack(track: Libass.TrackInput) {
 		loads.push({ kind: track.source.kind });
 		lines.clear();
 		await step('loadTrack');
+
+		// The real engine wraps a failed read in its own error, and tells it.
+		await readWhole(track, fetch).catch((cause) => {
+			const error = new api.RendererError('libass:track/invalid', cause);
+
+			emitError(error);
+			throw error;
+		});
 
 		if (!failure.code) return;
 
@@ -88,7 +113,8 @@ export function fakeLibass(api: typeof Libass) {
 				open.overlays--;
 			};
 		},
-		async createLibassEngine() {
+		async createLibassEngine(options?: Libass.LibassEngineOptions) {
+			fetch = options?.fetch;
 			await step('create');
 			open.renderers++;
 

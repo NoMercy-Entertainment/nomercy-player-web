@@ -673,7 +673,7 @@ function _wireWakeLockPolicy(self: Internals): void {
  *                       Single-shot; only the first play→frame pair counts.
  *  - `joinTime`       — milliseconds from setup() to first `firstFrame`.
  *  - `rebufferRatio`  — cumulative stall time ÷ session duration. Stall starts
- *                       on `backend:waiting`, ends on `backend:loaded` or `play`.
+ *                       on `backend:waiting`, ends when the player plays again.
  *
  * On a non-zero `options.metricsIntervalMs` (default 10s), `playback:metrics`
  * fires periodically carrying the current snapshot (with `sessionDurationMs`
@@ -745,38 +745,12 @@ function _wireMetrics(self: Internals): void {
   self.on('play', onPlay);
   self.on('firstFrame', onFirstFrame);
 
-  let stallStartTs = 0;
-  let cumulativeStallMs = 0;
-
-  const onWaiting = (): void => {
-    if (stallStartTs === 0) {
-      stallStartTs = Date.now();
-    }
-  };
-
-  const onResume = (): void => {
-    if (stallStartTs > 0) {
-      cumulativeStallMs += Date.now() - stallStartTs;
-      stallStartTs = 0;
-      const sessionMs = Date.now() - self._metricsStartedAt;
-
-      if (sessionMs > 0) {
-        self._metrics.rebufferRatio = cumulativeStallMs / sessionMs;
-      }
-    }
-  };
-
-  self.on('backend:waiting', onWaiting);
-  self.on('backend:loaded', onResume);
-  self.on('play', onResume);
-
   self._policyCleanup.push(() => {
     self.off('play', onPlay);
     self.off('firstFrame', onFirstFrame);
-    self.off('backend:waiting', onWaiting);
-    self.off('backend:loaded', onResume);
-    self.off('play', onResume);
   });
+
+  _wireStalls(self);
 
   const interval = self.options.metricsIntervalMs ?? 10_000;
 
@@ -793,6 +767,60 @@ function _wireMetrics(self: Internals): void {
 
       self._metricsTimer = undefined;
     });
+  }
+}
+
+/** Says `backend:waiting` / `backend:stalled`, and counts the time a playing item runs dry. */
+function _wireStalls(self: Internals): void {
+  let since = 0;
+  let total = 0;
+  // A load and a seek wait too; that is no stall.
+  let isAsked = false;
+
+  const begin = (): void => {
+    if (!isAsked && since === 0) {
+      since = Date.now();
+    }
+  };
+
+  const end = (): void => {
+    const session = Date.now() - self._metricsStartedAt;
+
+    if (since === 0 || session <= 0) return;
+
+    total += Date.now() - since;
+    since = 0;
+    self._metrics.rebufferRatio = total / session;
+  };
+
+  const ask = (): void => {
+    end();
+    isAsked = true;
+  };
+
+  const back = (): void => {
+    isAsked = false;
+    end();
+  };
+
+  const wiring = [
+    ['waiting', () => self.emit('backend:waiting')],
+    ['stalled', () => self.emit('backend:stalled', { time: self._internalCurrentTime })],
+    ['backend:waiting', begin],
+    ['backend:loaded', back],
+    ['canplay', back],
+    ['playing', back],
+    ['play', end],
+    ['pause', end],
+    ['ended', end],
+    ['item', ask],
+    ['seek', ask],
+    ['stop', ask],
+  ] as const;
+
+  for (const [event, listener] of wiring) {
+    self.on(event, listener);
+    self._policyCleanup.push(() => { self.off(event, listener); });
   }
 }
 

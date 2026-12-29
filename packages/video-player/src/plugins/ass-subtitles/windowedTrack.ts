@@ -1,5 +1,6 @@
 /** Joins the window requests of one track to the engine that draws it. */
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import { DEFAULT_WHOLE_FILE_LIMIT_BYTES } from './option-values';
 import { trackInput } from './track';
 import type { ServerAnswer } from './windowParts';
 import { SubtitleWindows } from './windows';
@@ -26,8 +27,11 @@ export class WholeFileFallback {
 	private readonly unsized = new Set<string>();
 
 	constructor(
-		private readonly limit: () => number,
+		/** The limit the app set; a plain whole read has no other. */
+		private readonly limit: () => number | undefined,
 		private readonly tell: (url: string, fallback: Fallback, cause: Error) => void,
+		private readonly refuse: (url: string, sizeBytes: number, limitBytes: number,
+			cause: Error) => void = () => {},
 	) {}
 
 	has(url: string): boolean {
@@ -35,8 +39,11 @@ export class WholeFileFallback {
 	}
 
 	take(url: string, cause: Error, fileBytes: number | undefined): boolean {
-		if (fileBytes !== undefined && fileBytes > this.limit()) {
+		const most = this.limit() ?? DEFAULT_WHOLE_FILE_LIMIT_BYTES;
+
+		if (fileBytes !== undefined && fileBytes > most) {
 			this.tell(url, 'too-large', cause);
+			this.refuse(url, fileBytes, most, cause);
 
 			return false;
 		}
@@ -52,13 +59,23 @@ export class WholeFileFallback {
 		return true;
 	}
 
-	/** Throws for a file of unknown size that turns out to be over the limit. */
+	/** Throws for a whole file that turns out to be over the limit. */
 	accept(url: string, bytes: number): void {
-		if (!this.unsized.has(url) || bytes <= this.limit()) return;
+		// A file taken after its windows failed has a limit even when the app set none.
+		const fallback = this.unsized.has(url);
+		const most = this.limit() ?? (fallback
+			? DEFAULT_WHOLE_FILE_LIMIT_BYTES
+			: undefined);
+
+		if (most === undefined || bytes <= most) return;
 
 		const error = new Error('subtitle file is over the whole-file limit');
 
-		this.tell(url, 'too-large', error);
+		if (fallback) {
+			this.tell(url, 'too-large', error);
+		}
+
+		this.refuse(url, bytes, most, error);
 
 		throw error;
 	}
