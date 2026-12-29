@@ -612,6 +612,11 @@ function _dedupedSidecarSubtitles(self: Internals): SubtitleTrack[] {
   });
 }
 
+/** The subtitle files of the active item, for a plugin that hands them to another device. */
+export function itemSubtitleFiles(player: object): SubtitleTrack[] {
+  return _dedupedSidecarSubtitles(player as Internals);
+}
+
 /**
  * The raw typed `subtitles` field on an item, unreshaped — the append target
  * for `addSubtitleTrack()` and the removal target for `removeSubtitleTrack()`.

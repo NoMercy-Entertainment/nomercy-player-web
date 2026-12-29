@@ -18,6 +18,7 @@ import type {
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
 import type { CastChoiceMedia, CastChoicesHost } from './choices';
+import type { CastSubtitleTracks } from './sidecar';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import {
   askCastCredentials,
@@ -28,6 +29,7 @@ import {
   withinCastWait,
 } from '../../core/cast-start';
 import { ensureCastSdkLoaded } from '../../core/mixins/cast';
+import { itemSubtitleFiles } from '../../core/mixins/media-tracks';
 import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
 import { BrowserPolicyError, PlayerError } from '../../errors';
@@ -38,6 +40,7 @@ import { CastChoices } from './choices';
 import { CastError, CastErrorCodes, castStatus } from './errors';
 import enBundle from './i18n/en';
 import nlBundle from './i18n/nl';
+import { addSubtitles, castSubtitleTracks, keepSubtitles } from './sidecar';
 
 export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
 
@@ -223,6 +226,7 @@ interface CastMediaSessionLike extends Omit<CastChoiceMedia, 'media'> {
     contentType?: string;
     streamType?: string;
     duration?: number | null;
+    customData?: unknown;
   };
   queueUpdateItems?: (request: unknown, onSuccess: () => void, onError: (error: { description?: null | string }) => void) => void;
 }
@@ -373,7 +377,7 @@ export class CastSenderPlugin<
     },
     send: (namespace, message) => this.castContext()?.getCurrentSession?.()
       ?.sendMessage?.(namespace, message),
-    refused: (reason) => { this.fail(CastErrorCodes.REFUSED, reason); },
+    refused: (reason, code) => { this.fail(code ?? CastErrorCodes.REFUSED, reason); },
     wait: (done, ms) => { this.timeout(done, ms); },
   });
 
@@ -1395,6 +1399,19 @@ export class CastSenderPlugin<
     return (await this.resolveUrl(url, 'cast')).href;
   }
 
+  /** The item's subtitle files, at the addresses the receiver fetches. */
+  private subtitleTracks(): Promise<CastSubtitleTracks> {
+    // Generic mixin surface not visible on IPlayer, narrowed as for the choices.
+    const player = this.player as unknown as ReturnType<CastChoicesHost['player']>;
+    const index = player.subtitle?.()?.index;
+    const chosen = index === undefined
+      ? undefined
+      : player.subtitles()[index]?.url;
+
+    return castSubtitleTracks(itemSubtitleFiles(this.player), chosen, (url) =>
+      this.receiverUrl(url));
+  }
+
   /** The item's own type, else the stream type its path names, else the library default. */
   private receiverContentType(item: {
     url?: string;
@@ -1470,11 +1487,7 @@ export class CastSenderPlugin<
       info.streamType = playing.streamType ?? ctors.StreamType.BUFFERED;
       info['duration'] = playing.duration;
 
-      const customData = this.receiverCustomData(meta);
-
-      if (customData) {
-        info['customData'] = customData;
-      }
+      keepSubtitles(info, playing, this.receiverCustomData(meta));
 
       const item = new QueueItem(info);
 
@@ -1535,17 +1548,15 @@ export class CastSenderPlugin<
 
       mediaInfo.metadata = metadata;
 
-      const customData = this.receiverCustomData(item as { backdrop?: string; themeColor?: string });
-
-      if (customData) {
-        mediaInfo['customData'] = customData;
-      }
+      const subtitles = await this.subtitleTracks();
 
       mediaInfo.streamType = opts.live
         ? ctors.StreamType.LIVE
         : ctors.StreamType.BUFFERED;
 
       const request = new ctors.LoadRequest(mediaInfo);
+
+      addSubtitles(mediaInfo, request, this.receiverCustomData(item as { backdrop?: string; themeColor?: string }), subtitles);
 
       if (startTime) {
         request['currentTime'] = startTime;

@@ -12,7 +12,8 @@
  */
 
 import type { CurrentAudioTrackSelection, CurrentSubtitleSelection } from '../../types';
-import { castStatus } from './errors';
+import { CastErrorCodes, castStatus } from './errors';
+import { subtitleFormat } from './sidecar';
 
 /** The Cast media channel; the browser SDK has no call of its own for the speed. */
 export const CAST_MEDIA_NAMESPACE = 'urn:x-cast:com.google.cast.media';
@@ -41,6 +42,7 @@ export interface CastChoiceMedia {
 interface LocalTrack {
   language?: string;
   label: string;
+  url?: string;
 }
 
 interface ChoicePlayer {
@@ -65,7 +67,7 @@ export interface CastChoicesHost {
   media: () => CastChoiceMedia | null;
   editRequest: (trackIds: number[]) => unknown;
   send: (namespace: string, message: unknown) => Promise<unknown> | void;
-  refused: (reason: string) => void;
+  refused: (reason: string, code?: string) => void;
   wait: (done: () => void, ms: number) => void;
 }
 
@@ -244,10 +246,10 @@ export class CastChoices {
   }
 
   /** The television keeps what it had, and the player goes back to it. */
-  private keep(choice: CastChoice, reason: string): void {
+  private keep(choice: CastChoice, reason: string, code?: string): void {
     const value = this.reported[choice];
 
-    this.host.refused(reason);
+    this.host.refused(reason, code);
 
     if (value === undefined) return;
 
@@ -285,7 +287,7 @@ export class CastChoices {
       }
 
       if (choice === changed) {
-        this.keep(changed, 'cast-tracks-failed-no-track');
+        this.noTrack(changed, value);
 
         return;
       }
@@ -305,6 +307,21 @@ export class CastChoices {
     }
 
     this.watched.editTracksInfo(this.host.editRequest(ids), () => {}, refuse);
+  }
+
+  /** A subtitle file the receiver cannot draw is another answer than a missing track. */
+  private noTrack(choice: 'subtitle' | 'audio', value: number | undefined): void {
+    const url = value === undefined
+      ? undefined
+      : this.localTracks(choice)[value]?.url;
+
+    if (choice === 'subtitle' && url && subtitleFormat(url) !== 'vtt') {
+      this.keep(choice, 'cast-tracks-failed-unsupported-kind', CastErrorCodes.UNSUPPORTED);
+
+      return;
+    }
+
+    this.keep(choice, 'cast-tracks-failed-no-track');
   }
 
   private askRate(rate: number): void {
