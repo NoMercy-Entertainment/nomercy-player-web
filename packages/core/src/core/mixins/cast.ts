@@ -157,10 +157,14 @@ function _ensureCastLoaded(cfg: CastConfig | undefined, elements: IElementFactor
     script.src = scriptUrl;
     script.async = true;
 
-    script.onerror = () => finish(false, browserPolicyError(
-      'core:policy/castScriptLoadFailed',
-      'Cast SDK script failed to load — check network and any Content-Security-Policy blocking gstatic.com',
-    ));
+    script.onerror = () => {
+      // A failed tag left in the page would make the next call skip the injection.
+      script.remove();
+      finish(false, browserPolicyError(
+        'core:policy/castScriptLoadFailed',
+        'Cast SDK script failed to load — check network and any Content-Security-Policy blocking gstatic.com',
+      ));
+    };
 
     document.head.appendChild(script);
   });
