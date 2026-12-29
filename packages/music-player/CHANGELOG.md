@@ -12,6 +12,7 @@
 
 ### Fixed
 
+- `play()` after a new `queue(items)` loads and plays its first item.
 - A next song that cannot be fetched ahead is told: `preloadError` and the warning `core:media/preload-failed`.
 - `waiting` and `stalled` are sent, a crossfade that a person starts wins, and a dropped load is settled.
 - When the browser pauses a hidden page, you get the warning `core:policy/pausedWhileHidden`.

@@ -25,6 +25,7 @@ class FakeHls {
   nextLevel = -1;
   autoLevelCapping = -1;
   bandwidthEstimate = 0;
+  config: Record<string, unknown> = {};
 
   private _listeners = new Map<string, HlsListener[]>();
 
@@ -52,10 +53,39 @@ class FakeHls {
     this._listeners.get(event)!.push(fn);
   }
 
-  attachMedia(_el: HTMLVideoElement): void { /* stub */ }
-  loadSource(_url: string): void { /* stub */ }
-  detachMedia(): void { /* stub */ }
-  destroy(): void { /* stub */ }
+  /** Set by the scenarios' fake engine; the other tests leave it out. */
+  static onLoadSource: ((hls: FakeHls, url: string) => void) | undefined;
+
+  media: HTMLVideoElement | undefined;
+
+  fire(event: string | undefined, data: unknown = {}): void {
+    for (const listener of this._listeners.get(String(event)) ?? []) {
+      listener(String(event), data);
+    }
+  }
+
+  attachMedia(element: HTMLVideoElement): void {
+    this.media = element;
+  }
+
+  loadSource(url: string): void {
+    FakeHls.onLoadSource?.(this, url);
+  }
+
+  /** Set by the scenarios' fake engine: hls.js empties the element it lets go of. */
+  static onDetach: ((media: HTMLVideoElement) => void) | undefined;
+
+  detachMedia(): void { this.release(); }
+  destroy(): void { this.release(); }
+
+  private release(): void {
+    if (this.media) {
+      FakeHls.onDetach?.(this.media);
+    }
+
+    this.media = undefined;
+  }
+
   startLoad(): void { /* stub */ }
   stopLoad(): void { /* stub */ }
   recoverMediaError(): void { /* stub */ }

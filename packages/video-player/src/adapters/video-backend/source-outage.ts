@@ -18,6 +18,8 @@
  * for a reason nobody chose.
  */
 
+import type { ReasonCode } from '@nomercy-entertainment/nomercy-player-core';
+
 /**
  * Backoff for re-loading after the server drops out mid-playback. Starts tight
  * so a momentary blip is invisible, then settles to a steady 15 s poll — long
@@ -138,6 +140,43 @@ export const SERVER_ERROR = 'core:stream/server-error';
 
 /** The media request was refused with 401; the player refreshes the token once. */
 export const UNAUTHENTICATED = 'core:auth/unauthenticated';
+
+/** The server knows the viewer and says no to this file. */
+const FORBIDDEN = 'core:auth/forbidden';
+
+/** A piece of the media did not arrive. */
+const FRAGMENT_FAILED = 'core:stream/fragment-failed';
+
+const DECODE_FATAL = 'core:media/decode-fatal-all';
+
+const CODE_OF_REASON = new Map<ReasonCode, string>([
+  ['source_missing', MEDIA_ABSENT],
+  ['server_error', SERVER_ERROR],
+  ['measured_decode_error', DECODE_FATAL],
+  ['container_codec_pair_unsupported', DECODE_FATAL],
+]);
+
+const CODE_OF_HLS_WORD: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^(?:manifest|level|audioTrack|subtitle)/, 'core:stream/playlist'],
+  [/^(?:frag|keyLoad)/, FRAGMENT_FAILED],
+  [/^(?:buffer|mediaSource|attachMedia|remux)/, DECODE_FATAL],
+];
+
+/** Our code for a fatal hls.js failure: its own words are a detail, never a code. */
+export function hlsErrorCode(details: string, reason?: ReasonCode, status?: number): string {
+  if (details.includes(':'))
+    return details;
+
+  if (reason === 'access_denied') {
+    return status === 401
+      ? UNAUTHENTICATED
+      : FORBIDDEN;
+  }
+
+  const known = reason && CODE_OF_REASON.get(reason);
+
+  return known ?? CODE_OF_HLS_WORD.find(([word]) => word.test(details))?.[1] ?? 'core:media/load-failed';
+}
 
 /** The code for a failure no retry changes, else `undefined`. */
 export function definiteFailureCode(httpStatus: number, loading: boolean): string | undefined {

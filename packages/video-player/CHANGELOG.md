@@ -22,6 +22,9 @@
 - A damaged plain file is loaded again a second further on, with a warning. It ends with `measured_decode_error` when that does not help, and no longer jumps to its end as if it played out.
 - A dead line ends with `network_unreachable` after the same time each run. A slow line warns once with `line_too_slow`.
 - A missing piece is tried again and then skipped with a warning. Three in a row end the source.
+- A fatal hls.js error has a code of the player, such as `core:auth/forbidden` or `core:media/decode-fatal-all`, and its part. It carried the word of hls.js.
+- `play()` after a new `queue(items)` loads and plays its first item.
+- With `hdrOnSdr: 'refuse'`, a source that is only HDR loads nothing, and its load tells why.
 - A sign-in that runs out during playback is asked for again before the source ends.
 - A cut-off file ends with `source_corrupt`, and a protected file without keys with `source_protected`.
 - A subtitle that the player chose by itself is no longer saved as the pick of the viewer.
