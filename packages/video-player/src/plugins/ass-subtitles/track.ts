@@ -27,7 +27,26 @@ export function withBase(file: string, baseUrl?: string) {
 		: file;
 }
 
-export function trackInput(url: string, files: string[], baseUrl?: string) {
+/** Where the server gives this track in time windows; nothing when it cannot. */
+export function windowsUrl(item: VideoPlaylistItem | null | undefined, address: string,
+	baseUrl?: string): string | undefined {
+	const tracks = item && 'tracks' in item && Array.isArray(item.tracks)
+		? item.tracks
+		: [];
+
+	for (const track of tracks) {
+		if (!('file' in track) || !('windows' in track)) continue;
+
+		const { file, windows } = track;
+
+		if (typeof file !== 'string' || typeof windows !== 'string' || !windows) continue;
+
+		if (withBase(file, baseUrl) === address)
+			return withBase(windows, baseUrl);
+	}
+}
+
+export function trackInput(url: string, files: string[], baseUrl?: string, header?: string) {
 	const manifest = (file: string) => /\.json(?:[?#]|$)/iu.test(file);
 	const addresses = files.map((file) => withBase(file, baseUrl));
 	const manifestUrl = addresses.find(manifest);
@@ -35,10 +54,15 @@ export function trackInput(url: string, files: string[], baseUrl?: string) {
 
 	return {
 		id: url,
-		source: {
-			kind: 'url',
-			url,
-		},
+		source: header === undefined
+			? {
+					kind: 'url',
+					url,
+				}
+			: {
+					kind: 'header',
+					header,
+				},
 		fonts: {
 			urls,
 			...(manifestUrl

@@ -1,6 +1,12 @@
 import type { MaskCompositor, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import { MediaFrames } from '../../media-frames';
 
+/** Who else follows the picture: told its position, and every seek. */
+export interface PictureClock {
+	tick(positionMs: number): void;
+	seek(positionMs: number): void;
+}
+
 export class SubtitlePlayback {
 	private frames?: MediaFrames;
 	private revision = 0;
@@ -13,6 +19,7 @@ export class SubtitlePlayback {
 		private engine: TrackRenderer,
 		private overlay: MaskCompositor,
 		private failure: (error: Error) => void,
+		private clock?: PictureClock,
 	) {
 		this.unsubscribe = engine.on('fontsReady', () => {
 			void this.frames?.refresh();
@@ -51,11 +58,18 @@ export class SubtitlePlayback {
 		this.force = true;
 		delete this.pending;
 		this.overlay.clear();
+
+		const video = this.frames?.video;
+
+		if (video?.seeking) {
+			this.clock?.seek(video.currentTime * 1000);
+		}
 	};
 
 	// Keep only the newest callback while the subtitle worker is busy.
 	private render = async (seconds: number): Promise<void> => {
 		this.pending = seconds;
+		this.clock?.tick(seconds * 1000);
 
 		if (this.painting) return;
 

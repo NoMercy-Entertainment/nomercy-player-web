@@ -1,10 +1,19 @@
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { PictureClock } from './playback';
 import type { View } from './surface';
+import type { WholeFileFallback } from './windowedTrack';
+import type { ServerAnswer } from './windowParts';
+import type { SubtitleWindows } from './windows';
 import { MaskCompositor, RendererError } from '@nomercy-entertainment/nomercy-libass';
 import { SubtitleSurface } from './surface';
 import { trackInput } from './track';
+import { windowedTrack } from './windowedTrack';
 
 interface Hooks {
+	/** Where the server gives the track in time windows, if it does. */
+	windows(url: string): string | undefined;
+	read(url: string, signal: AbortSignal): Promise<ServerAnswer>;
+	whole: WholeFileFallback;
 	view(): View;
 	create(): Promise<TrackRenderer>;
 	resolve(url: string): Promise<string | undefined>;
@@ -29,6 +38,7 @@ export class SubtitleSession {
 	private pending: Promise<TrackRenderer> | undefined;
 	private stopped = false;
 	private cancelInitial?: () => void;
+	private feed: SubtitleWindows | undefined;
 
 	get active(): string | null {
 		return this.selection?.url ?? this.loaded;
@@ -108,6 +118,7 @@ export class SubtitleSession {
 		this.loaded = null;
 		this.controller.abort();
 		this.controller = new AbortController();
+		this.closeFeed();
 		this.stopClock();
 		this.overlay?.clear();
 
@@ -138,6 +149,17 @@ export class SubtitleSession {
 		signal: AbortSignal): Promise<boolean> {
 		this.overlay ??= new MaskCompositor(this.hooks.view().container);
 
+		const windows = this.hooks.whole.has(url)
+			? undefined
+			: this.hooks.windows(url);
+
+		if (windows) {
+			const opened = await this.openWindows(engine, url, windows, signal);
+
+			if (opened !== 'whole')
+				return opened === 'windows';
+		}
+
 		try {
 			const input = trackInput(url, this.hooks.files(), this.hooks.baseUrl());
 
@@ -152,12 +174,85 @@ export class SubtitleSession {
 		return true;
 	}
 
+	private async openWindows(engine: TrackRenderer, url: string, windows: string,
+		signal: AbortSignal): Promise<'windows' | 'whole' | 'none'> {
+		let refused = false;
+		const feed = windowedTrack({
+			engine,
+			url,
+			windows,
+			signal,
+			fonts: this.hooks.files(),
+			baseUrl: this.hooks.baseUrl(),
+			read: this.hooks.read,
+			shown: () => this.surface?.redraw(),
+			failed: (error) => {
+				if (signal.aborted || refused) return;
+
+				refused = !this.hooks.whole.take(url, error, feed.fileBytes);
+
+				if (!refused) {
+					void this.select(url, true).catch(this.hooks.failure);
+				}
+			},
+		});
+
+		this.feed = feed;
+
+		try {
+			await feed.start((this.hooks.view().videoElement?.currentTime ?? 0) * 1000);
+
+			return signal.aborted
+				? 'none'
+				: 'windows';
+		} catch (error) {
+			if (signal.aborted)
+				return 'none';
+
+			const cause = error instanceof Error
+				? error
+				: new Error(String(error));
+
+			return this.afterFailedStart(engine, url, cause);
+		}
+	}
+
+	private async afterFailedStart(engine: TrackRenderer, url: string,
+		cause: Error): Promise<'whole' | 'none'> {
+		const bytes = this.feed?.fileBytes;
+
+		this.closeFeed();
+
+		if (this.hooks.whole.take(url, cause, bytes))
+			return 'whole';
+
+		await engine.clearTrack();
+
+		return 'none';
+	}
+
+	private closeFeed(): void {
+		this.feed?.close();
+		this.feed = undefined;
+	}
+
+	private clock(): PictureClock | undefined {
+		const feed = this.feed;
+
+		return feed && {
+			tick: (positionMs) => void feed.time(positionMs),
+			seek: (positionMs) => void feed.seek(positionMs),
+		};
+	}
+
 	private async start(engine: TrackRenderer, url: string, signal: AbortSignal): Promise<void> {
 		if (!this.overlay) return;
 
 		const view = this.hooks.view();
 
-		this.surface = new SubtitleSurface(view, engine, this.overlay, this.hooks.failure);
+		const clock = this.clock();
+
+		this.surface = new SubtitleSurface(view, engine, this.overlay, this.hooks.failure, clock);
 		this.loaded = url;
 		this.hooks.view().container.setAttribute('data-ass-active', '');
 		this.hooks.ready(url);
@@ -188,6 +283,8 @@ export class SubtitleSession {
 		this.selection = undefined;
 		this.pending = undefined;
 		this.controller.abort();
+		this.closeFeed();
+		this.hooks.whole.clear();
 		this.stopClock();
 		this.removeError?.();
 		delete this.removeError;

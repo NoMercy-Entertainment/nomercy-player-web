@@ -21,6 +21,7 @@ export async function step(name: string) {
 
 export function holdAt(name: string) {
 	let release = () => {};
+
 	const held = new Promise<void>((resolve) => {
 		release = resolve;
 	});
@@ -30,7 +31,17 @@ export function holdAt(name: string) {
 	return release;
 }
 
+/** Every track that was opened, and the line numbers it holds. */
+export const loads: { kind: string }[] = [];
+export const renders = { count: 0 };
+const lines = new Set<number>();
+
+export const tracked = () => [...lines].sort((left, right) => left - right);
+
 export function resetFake() {
+	loads.length = 0;
+	renders.count = 0;
+	lines.clear();
 	holds.clear();
 	handlers.clear();
 	reached.length = 0;
@@ -48,7 +59,9 @@ function emitError(error: Error) {
 }
 
 export function fakeLibass(api: typeof Libass) {
-	async function loadTrack() {
+	async function loadTrack(track: Libass.TrackInput) {
+		loads.push({ kind: track.source.kind });
+		lines.clear();
 		await step('loadTrack');
 
 		if (!failure.code) return;
@@ -91,7 +104,15 @@ export function fakeLibass(api: typeof Libass) {
 					return () => handlers.delete(handler);
 				},
 				setSurface: () => {},
+				async addEvents(events: readonly { number: number }[]) {
+					events.forEach((event) => lines.add(event.number));
+				},
+				async dropEventsBefore() {},
+				async clearEvents() {
+					lines.clear();
+				},
 				async render() {
+					renders.count++;
 					await step('initialFrame');
 
 					return {

@@ -2,7 +2,7 @@
  * Subtitles in time windows: what to ask the server, and when.
  * No engine and no DOM here, so that the native players port it one to one.
  */
-import type { WindowPart } from './windowParts';
+import type { ServerAnswer, WindowPart } from './windowParts';
 import { headerPart, windowPart } from './windowParts';
 
 /** One line, as the engine takes it. */
@@ -23,12 +23,12 @@ export interface SubtitleLines {
 
 export interface SubtitleWindowPorts {
 	/** The header part without an argument, the window from a position with one. */
-	read(fromMs?: number): Promise<unknown>;
+	read(fromMs?: number): Promise<ServerAnswer>;
 	lines: SubtitleLines;
 	/** Lines were added: a paused picture must be drawn again. */
 	shown(): void;
 	/** A later request failed. The track keeps the lines it holds. */
-	failed(error: unknown): void;
+	failed(error: Error): void;
 }
 
 /** The next window is asked this long before the end of this one, at most half a window before. */
@@ -65,7 +65,7 @@ export class SubtitleWindows {
 		const generation = this.generation;
 
 		await this.open();
-		await this.load({ from: whole(positionMs), position: positionMs, jump: true }, generation);
+		await this.load(jumpTo(positionMs), generation);
 	}
 
 	/** The position of the picture, on every frame or tick. */
@@ -74,17 +74,22 @@ export class SubtitleWindows {
 			return Promise.resolve();
 
 		if (!this.covers(positionMs))
-			return this.ask({ from: whole(positionMs), position: positionMs, jump: true });
+			return this.ask(jumpTo(positionMs));
 
 		if (positionMs < this.until - this.lead)
 			return Promise.resolve();
 
-		return this.ask({ from: this.until, position: positionMs, jump: false });
+		return this.ask({
+			from: this.until,
+			position: positionMs,
+			jump: false,
+		});
 	}
 
 	/** A seek: whatever is still on its way is for the old place. */
 	seek(positionMs: number): Promise<void> {
-		if (this.closed) return Promise.resolve();
+		if (this.closed)
+			return Promise.resolve();
 
 		this.failedAt = undefined;
 		this.generation++;
@@ -117,10 +122,16 @@ export class SubtitleWindows {
 		} catch (error) {
 			if (generation !== this.generation) return;
 
+			const cause = error instanceof Error
+				? error
+				: new Error(String(error));
+
 			this.failedAt = request.position;
-			this.ports.failed(error);
+			this.ports.failed(cause);
 		} finally {
-			if (generation === this.generation) this.asking = false;
+			if (generation === this.generation) {
+				this.asking = false;
+			}
 		}
 	}
 
@@ -158,25 +169,44 @@ export class SubtitleWindows {
 
 	private async feed(part: WindowPart, { position, jump }: Request): Promise<void> {
 		const { lines } = this.ports;
-		const added = part.events.map(event => ({
+		const added = part.events.map((event) => ({
 			number: event.number,
 			startMs: event.start_ms,
 			durationMs: event.duration_ms,
 			data: event.data,
 		}));
 
-		this.from = jump ? part.from_ms : position;
-		this.until = part.more ? part.to_ms : Number.POSITIVE_INFINITY;
-		this.lead = Math.min(NEXT_WINDOW_LEAD_MS, (part.to_ms - part.from_ms) / 2);
-		// Both calls go out at once, so that a newer answer cannot land between them.
-		await Promise.all(jump
-			? [lines.clear(), lines.add(added)]
-			: [lines.add(added), lines.dropBefore(whole(position))]);
+		this.from = jump
+			? part.from_ms
+			: position;
 
-		if (added.length > 0 && !this.closed) this.ports.shown();
+		this.until = part.more
+			? part.to_ms
+			: Number.POSITIVE_INFINITY;
+
+		this.lead = Math.min(NEXT_WINDOW_LEAD_MS, (part.to_ms - part.from_ms) / 2);
+
+		// Both calls go out at once, so that a newer answer cannot land between them.
+		const changes = jump
+			? [lines.clear(), lines.add(added)]
+			: [lines.add(added), lines.dropBefore(whole(position))];
+
+		await Promise.all(changes);
+
+		if (added.length > 0 && !this.closed) {
+			this.ports.shown();
+		}
 	}
 }
 
 function whole(positionMs: number): number {
 	return Math.max(0, Math.floor(positionMs));
+}
+
+function jumpTo(positionMs: number): Request {
+	return {
+		from: whole(positionMs),
+		position: positionMs,
+		jump: true,
+	};
 }

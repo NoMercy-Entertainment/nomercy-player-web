@@ -8,7 +8,14 @@ interface Answer {
 	to_ms: number;
 	more: boolean;
 	over_cap: boolean;
-	events: { number: number; start_ms: number; duration_ms: number; data: string }[];
+	events: Event[];
+}
+
+interface Event {
+	number: number;
+	start_ms: number;
+	duration_ms: number;
+	data: string;
 }
 
 // What libass keeps: one line for each number, until the player drops it.
@@ -23,13 +30,17 @@ class Held implements SubtitleLines {
 
 	async add(events: readonly SubtitleLine[]) {
 		for (const line of events) {
-			if (!this.lines.has(line.number)) this.lines.set(line.number, line);
+			if (!this.lines.has(line.number)) {
+				this.lines.set(line.number, line);
+			}
 		}
 	}
 
 	async dropBefore(positionMs: number) {
 		for (const line of this.lines.values()) {
-			if (line.startMs + line.durationMs < positionMs) this.lines.delete(line.number);
+			if (line.startMs + line.durationMs < positionMs) {
+				this.lines.delete(line.number);
+			}
 		}
 	}
 
@@ -60,12 +71,20 @@ function answer(from: number, to: number, more: boolean, numbers: [number, numbe
 		to_ms: to,
 		more,
 		over_cap: false,
-		events: numbers.map(([number, start, duration]) =>
-			({ number, start_ms: start, duration_ms: duration, data: `${number},0,Default,,0,0,0,,line` })),
+		events: numbers.map(entry),
 	};
 }
 
-function server(windows: Record<number, unknown>, head: unknown = header) {
+function entry([number, start, duration]: [number, number, number]) {
+	return {
+		number,
+		start_ms: start,
+		duration_ms: duration,
+		data: `${number},0,Default,,0,0,0,,line`,
+	} as const satisfies Event;
+}
+
+function server(windows: Record<number, object>, head: object = header) {
 	const asked: (number | 'header')[] = [];
 	const held = new Held();
 	const failures: unknown[] = [];
@@ -77,12 +96,16 @@ function server(windows: Record<number, unknown>, head: unknown = header) {
 		async read(fromMs) {
 			asked.push(fromMs ?? 'header');
 
-			if (fromMs === undefined) return state.head;
+			if (fromMs === undefined)
+				return state.head;
 
 			await gates.get(fromMs);
+
 			const found = answers[fromMs];
 
-			if (found === undefined || found instanceof Error) throw found ?? new Error(`no answer for ${fromMs}`);
+			if (found === undefined || found instanceof Error) {
+				throw found ?? new Error(`no answer for ${fromMs}`);
+			}
 
 			return found;
 		},
@@ -90,43 +113,65 @@ function server(windows: Record<number, unknown>, head: unknown = header) {
 		shown: () => {
 			shown++;
 		},
-		failed: error => failures.push(error),
+		failed: (error) => failures.push(error),
 	});
 
 	function hold(from: number) {
 		let release = () => {};
 
-		gates.set(from, new Promise<void>((resolve) => {
+		const gate = new Promise<void>((resolve) => {
 			release = resolve;
-		}));
+		});
+
+		gates.set(from, gate);
 
 		return release;
 	}
 
-	return { feed, held, asked, failures, answers, state, hold, shown: () => shown };
+	return {
+		feed,
+		held,
+		asked,
+		failures,
+		answers,
+		state,
+		hold,
+		shown: () => shown,
+	};
 }
 
 describe('subtitle windows: the shared cases', () => {
 	it.each(shared.cases)('$name', async (row) => {
-		const windows: Answer[] = row.windows.map(entry => entry.answer);
-		const served = server(
-			Object.fromEntries(row.windows.map(entry => [entry.from, { ...entry.answer, version: 'v1' }])),
-			{ ...header, ...row.header },
-		);
-		const events = windows.flatMap(window => window.events);
+		const windows: Answer[] = row.windows.map((item) => item.answer);
+		const answers = row.windows.map((item) => {
+			const body = {
+				...item.answer,
+				version: 'v1',
+			};
+
+			return [item.from, body] as const;
+		});
+		const head = {
+			...header,
+			...row.header,
+		};
+		const served = server(Object.fromEntries(answers), head);
+		const events = windows.flatMap((window) => window.events);
 		const last = windows.at(-1);
-		const end = !last || last.more ? (last?.to_ms ?? 0) / 2 : last.to_ms;
+		const end = !last || last.more
+			? (last?.to_ms ?? 0) / 2
+			: last.to_ms;
 
 		await served.feed.start(0);
 
 		for (let at = 0; at < end; at += 500) {
 			await served.feed.time(at);
 
-			const onScreen = events.filter(event => event.start_ms <= at && at < event.start_ms + event.duration_ms);
+			const onScreen = events.filter((event) =>
+				event.start_ms <= at && at < event.start_ms + event.duration_ms);
+			const expected = onScreen.map((event) => event.number);
 
-			expect(served.held.numbers(), `at ${at}`).toEqual(
-				expect.arrayContaining(onScreen.map(event => event.number)),
-			);
+			expect(served.held.numbers(), `at ${at}`).toEqual(expect.arrayContaining(expected));
 		}
 
 		expect(served.failures).toEqual([]);
@@ -221,8 +266,18 @@ describe('subtitle windows: asking', () => {
 		const served = server(film);
 
 		await served.feed.start(0);
-		served.state.head = { ...header, version: 'v2', header: '[Events]\nnew' };
-		served.answers[60_000] = { ...answer(60_000, 120_000, false, [[1, 61_000, 2000]]), version: 'v2' };
+
+		served.state.head = {
+			...header,
+			version: 'v2',
+			header: '[Events]\nnew',
+		};
+
+		served.answers[60_000] = {
+			...answer(60_000, 120_000, false, [[1, 61_000, 2000]]),
+			version: 'v2',
+		};
+
 		await served.feed.time(50_000);
 
 		expect(served.asked).toEqual(['header', 0, 60_000, 'header', 60_000]);

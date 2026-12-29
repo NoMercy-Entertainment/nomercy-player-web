@@ -25,36 +25,52 @@ export interface WindowPart {
 
 const CONTRACT = 1;
 
-function record(value: unknown): value is Record<string, unknown> {
+/** A JSON body from the server, not yet checked. */
+export type ServerAnswer = object | null | undefined;
+
+function record<K extends string>(value: unknown): value is Record<K, unknown> {
 	return typeof value === 'object' && value !== null;
 }
 
 function event(value: unknown): value is WindowEvent {
-	return record(value) && typeof value.number === 'number' && typeof value.start_ms === 'number'
-		&& typeof value.duration_ms === 'number' && typeof value.data === 'string';
+	return record<keyof WindowEvent>(value) &&
+		typeof value.number === 'number' &&
+		typeof value.start_ms === 'number' &&
+		typeof value.duration_ms === 'number' &&
+		typeof value.data === 'string';
 }
 
 function header(value: unknown): value is HeaderPart {
-	return record(value) && value.contract === CONTRACT && typeof value.version === 'string'
-		&& typeof value.header === 'string' && typeof value.bytes === 'number';
+	return record<keyof HeaderPart | 'contract'>(value) &&
+		value.contract === CONTRACT &&
+		typeof value.version === 'string' &&
+		typeof value.header === 'string' &&
+		typeof value.bytes === 'number';
 }
 
 function timeWindow(value: unknown): value is WindowPart {
-	return record(value) && value.contract === CONTRACT && typeof value.version === 'string'
-		&& typeof value.from_ms === 'number' && typeof value.to_ms === 'number'
-		&& typeof value.more === 'boolean' && Array.isArray(value.events) && value.events.every(event);
+	return record<keyof WindowPart | 'contract'>(value) &&
+		value.contract === CONTRACT &&
+		typeof value.version === 'string' &&
+		typeof value.from_ms === 'number' &&
+		typeof value.to_ms === 'number' &&
+		typeof value.more === 'boolean' &&
+		Array.isArray(value.events) &&
+		value.events.every(event);
 }
 
-export function headerPart(value: unknown): HeaderPart {
-	if (!header(value))
+export function headerPart(value: ServerAnswer): HeaderPart {
+	if (!header(value)) {
 		throw new Error('subtitle header part is not one this player reads');
+	}
 
 	return value;
 }
 
-export function windowPart(value: unknown): WindowPart {
-	if (!timeWindow(value))
+export function windowPart(value: ServerAnswer): WindowPart {
+	if (!timeWindow(value)) {
 		throw new Error('subtitle window part is not one this player reads');
+	}
 
 	return value;
 }

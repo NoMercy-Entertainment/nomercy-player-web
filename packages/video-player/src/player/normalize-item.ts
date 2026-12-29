@@ -32,6 +32,8 @@ export interface LegacyTrackEntry {
   label?: string;
   language?: string;
   type?: string;
+  /** Where the server gives a subtitle in time windows. */
+  windows?: string;
 }
 
 interface LegacyChapterEntry {

@@ -1,15 +1,17 @@
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { NMVideoPlayer } from '../../index';
 import type { AssSubtitlesOptions } from './options';
+import type { ServerAnswer } from './windowParts';
 import {
 	createLibassEngine,
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
-import { engineOptions } from './options';
+import { DEFAULT_WHOLE_FILE_LIMIT_BYTES, engineOptions } from './options';
 import { rendererFetch } from './rendererFetch';
 import { SubtitleSession } from './session';
-import { fontFiles, withBase } from './track';
+import { fontFiles, windowsUrl, withBase } from './track';
+import { WholeFileFallback } from './windowedTrack';
 
 export type { AssSubtitlesOptions } from './options';
 
@@ -25,7 +27,27 @@ export class AssSubtitlesPlugin
 	static override readonly description = 'ASS and SSA subtitle overlay';
 
 	private stopped = false;
+	private readonly whole = new WholeFileFallback(
+		() => this.opts.wholeFileLimitBytes ?? DEFAULT_WHOLE_FILE_LIMIT_BYTES,
+		(url, fallback, cause) => this.report({
+			code: 'video:subtitles/windows-failed',
+			severity: 'warning',
+			context: { url, fallback },
+			cause,
+		}),
+	);
+
 	private readonly session = new SubtitleSession({
+		windows: (url) => windowsUrl(this.player.item?.(), url, this.player.baseUrl()),
+		read: async (url, signal) => {
+			const { href } = await this.resolveUrl(url, 'subtitle');
+
+			return this.fetch<ServerAnswer>(href, {
+				responseType: 'json',
+				signal,
+			});
+		},
+		whole: this.whole,
 		view: () => this.player,
 		create: () => this.create(),
 		resolve: async (url) => (await this.resolveUrl(url, 'subtitle')).ext ?? undefined,
@@ -181,6 +203,7 @@ export class AssSubtitlesPlugin
 					responseType: 'arrayBuffer',
 					signal,
 				}),
+				accept: (path, bytes) => this.whole.accept(path, bytes),
 			}),
 		});
 	}

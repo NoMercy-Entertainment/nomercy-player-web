@@ -3,6 +3,8 @@ import type { LibassEngineOptions } from '@nomercy-entertainment/nomercy-libass'
 interface Network {
 	resolve(path: string, kind: 'subtitle' | 'font'): Promise<string>;
 	read(href: string, signal: AbortSignal): Promise<ArrayBuffer>;
+	/** Refuses an answer this large by throwing. */
+	accept?(path: string, bytes: number): void;
 }
 
 /** The renderer's requests, sent through the player. A failed script is asked for once more. */
@@ -11,13 +13,15 @@ export function rendererFetch(network: Network): NonNullable<LibassEngineOptions
 		const href = await network.resolve(path, kind);
 		const read = async () => new Uint8Array(await network.read(href, signal));
 
-		try {
-			return await read();
-		} catch (error) {
+		const bytes = await read().catch((error: Error) => {
 			if (kind !== 'subtitle' || signal.aborted)
 				throw error;
 
 			return read();
-		}
+		});
+
+		network.accept?.(path, bytes.byteLength);
+
+		return bytes;
 	};
 }
