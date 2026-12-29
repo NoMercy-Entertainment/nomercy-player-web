@@ -10,6 +10,9 @@ import type {
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type {
+  NMVideoPlayer,
+} from './index';
+import type {
   SidecarTracksInput,
   SubtitleState,
 } from './types';
@@ -57,3 +60,8 @@ type NoneMissing<Missing extends never> = Missing;
 
 /** A method that no composed module gives is named in a compile error here. */
 export type VideoTrackMethodsProof = NoneMissing<Exclude<keyof VideoTrackMethods, Given<(typeof playerCoreMethods)[number]>>>;
+
+type Fits<Player extends VideoTrackCommands> = Player;
+
+/** A method the player class stops having, or has in another shape, is named in a compile error here. */
+export type VideoTrackCommandsProof = Fits<NMVideoPlayer>;
