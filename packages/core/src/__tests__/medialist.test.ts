@@ -573,6 +573,37 @@ describe('MediaList<T>', () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
+    describe('the current item is told', () => {
+      it('tells the item that takes the place of a removed current item', () => {
+        const told = vi.fn();
+
+        list.setCurrent(0);
+        list.on('item', told);
+        list.removeAt(0);
+        expect(told.mock.calls).toEqual([[{ item: expect.objectContaining({ id: 'b' }), index: 0 }]]);
+      });
+
+      it('tells that there is no item when the last one goes', () => {
+        const told = vi.fn();
+
+        list.removeAt(2);
+        list.removeAt(1);
+        list.on('item', told);
+        list.removeAt(0);
+        expect(told.mock.calls).toEqual([[{ item: undefined, index: -1 }]]);
+      });
+
+      it('says nothing when another item is removed', () => {
+        const told = vi.fn();
+
+        list.setCurrent(1);
+        list.on('item', told);
+        list.removeAt(0);
+        list.removeAt(1);
+        expect(told).not.toHaveBeenCalled();
+      });
+    });
+
     describe('cursor adjustment', () => {
       it('shifts cursor down by 1 when removing item before cursor', () => {
         list.setCurrent(2); // 'c'
