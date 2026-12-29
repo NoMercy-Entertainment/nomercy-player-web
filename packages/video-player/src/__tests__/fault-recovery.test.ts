@@ -192,6 +192,31 @@ describe('faults of a stream', () => {
     expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
   });
 
+  it('ends when the pieces that are missing are the last ones of the list', () => {
+    const { recovery, ends, hls } = setup();
+
+    const last = (sn: number) => {
+      const failure = pieceFailure(404, sn);
+
+      return {
+        ...failure,
+        frag: {
+          ...failure.frag,
+          level: 0,
+        },
+      };
+    };
+
+    Object.assign(hls, { levels: [{ details: { endSN: 3, live: false } }] });
+
+    recovery.takes(last(2));
+    expect(ends).toHaveLength(0);
+
+    recovery.takes(last(3));
+
+    expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+  });
+
   it('gives a piece hls.js can still try elsewhere one more try, then skips it', () => {
     const { recovery, warnings, ends } = setup();
     const piece = () => ({ ...pieceFailure(404, 2), fatal: false });

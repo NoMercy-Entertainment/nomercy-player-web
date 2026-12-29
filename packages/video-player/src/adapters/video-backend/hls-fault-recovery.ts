@@ -55,7 +55,11 @@ export interface HlsFaultHost {
   /** Loads the source once more and goes on at the viewer's place. */
   openAgain: () => void;
   element: () => Stallable;
-  hls: () => { loadSource: (url: string) => void; startLoad: (startPosition?: number) => void } | undefined;
+  hls: () => {
+    loadSource: (url: string) => void;
+    startLoad: (startPosition?: number) => void;
+    levels?: ReadonlyArray<{ details?: { endSN?: number; live?: boolean } }>;
+  } | undefined;
   url: () => string;
   isLoading: () => boolean;
   /** `true` while the playlist has no end mark yet. */
@@ -385,6 +389,13 @@ export class HlsFaultRecovery {
       return true;
     }
 
+    // Nothing is left to play on with, and the picture would stand at the gap.
+    if (this._isTailGone(frag.level ?? 0, frag.sn)) {
+      this._end(MEDIA_ABSENT, 'source_missing', 'The last pieces are missing.');
+
+      return true;
+    }
+
     // Without the tag hls.js takes the mark back and asks for the piece again.
     frag.gap = true;
     frag.tagList?.push(['GAP']);
@@ -397,6 +408,13 @@ export class HlsFaultRecovery {
       : undefined);
 
     return true;
+  }
+
+  /** The last two pieces of a finished list are both gone. */
+  private _isTailGone(level: number, sn: number): boolean {
+    const details = this._host.hls()?.levels?.[level]?.details;
+
+    return details?.live === false && details.endSN === sn && this._missing.has(sn - 1);
   }
 
   private _renewSignIn(): boolean {

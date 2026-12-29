@@ -61,7 +61,12 @@ export interface HlsLevel extends HlsLevelHealth {
   frameRate?: number;
   name?: string;
   /** Parsed playlist; present once hls.js has loaded this level. */
-  details?: { fragments?: PrefetchFragment[]; averagetargetduration?: number };
+  details?: {
+    fragments?: PrefetchFragment[];
+    averagetargetduration?: number;
+    endSN?: number;
+    live?: boolean;
+  };
   /** hls.js skips a level with `smooth: false`, and asks the browser itself without this. */
   supportedResult?: {
     supported: boolean;
