@@ -43,6 +43,8 @@ export interface SourceSwitched {
   fileId?: string;
   because: Verdict;
   atSeconds: number;
+  /** What the device had answered about the source of `to`. */
+  verdicts?: Verdicts;
 }
 
 const PARTS_WITHOUT_PICTURE = ['container', 'video_decoder', 'screen'] as const satisfies Part[];

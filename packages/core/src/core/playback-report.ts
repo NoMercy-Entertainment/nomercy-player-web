@@ -8,7 +8,12 @@
 
 import type { PlaybackCapabilities } from '../adapters/quality/playback-capabilities';
 import type { SourceChosen, SourceRefused, SourceSwitched } from '../adapters/quality/source-events';
-import type { ReasonCode, Verdict, Verdicts } from '../adapters/quality/verdicts';
+import type {
+  Part,
+  ReasonCode,
+  Verdict,
+  Verdicts,
+} from '../adapters/quality/verdicts';
 import type { PlayerErrorEvent } from '../errors/player';
 import type { PlaybackMetrics } from '../types';
 
@@ -56,6 +61,13 @@ const MEASURED = new Set<ReasonCode>([
   'measured_no_sound',
   'measured_dropped_frames',
 ]);
+
+/** The parts whose answer a measured reason disproves; a decode error alone names none. */
+const DISPROVED: Partial<Record<ReasonCode, readonly Part[]>> = {
+  measured_black_picture: ['video_decoder'],
+  measured_dropped_frames: ['video_decoder'],
+  measured_no_sound: ['sound_output', 'sound_decoder'],
+};
 
 const ADDRESS = /\b(?:https?|wss?|blob|file|data):[^\s'"()]+/gi;
 const QUERY = /\?[^\s'"()]+/g;
@@ -126,6 +138,7 @@ export class ReportLog {
   readonly switched: SourceSwitched[] = [];
   readonly lies: PlatformLie[] = [];
   chosen: SourceChosen | undefined;
+  private _playing: Pick<SourceChosen, 'id' | 'verdicts'> | undefined;
 
   note(name: string, data: unknown): void {
     const lower = name.toLowerCase();
@@ -142,6 +155,7 @@ export class ReportLog {
 
     if (name === 'source:chosen') {
       this.chosen = data as SourceChosen;
+      this._playing = this.chosen;
     } else if (name === 'source:refused') {
       this._refused(data as SourceRefused);
     } else if (name === 'source:switched') {
@@ -174,8 +188,8 @@ export class ReportLog {
 
     if (atSeconds === undefined || !MEASURED.has(verdict.reason)) return;
 
-    const answered = this.chosen?.id === id && part
-      ? this.chosen.verdicts[part]
+    const answered = this._playing?.id === id && part
+      ? this._playing.verdicts[part]
       : undefined;
 
     this._lie(id, verdict.reason, atSeconds, answered);
@@ -184,18 +198,26 @@ export class ReportLog {
   private _switched(move: SourceSwitched): void {
     const {
       from,
+      to,
       because,
       atSeconds,
     } = move;
+    const playing = this._playing;
 
     keep(this.switched, move, KEPT_FAILURES);
+
+    this._playing = {
+      id: to,
+      verdicts: move.verdicts ?? {},
+    };
 
     if (!MEASURED.has(because.reason)) return;
 
     if (this.lies.some((lie) => lie.sourceId === from && lie.happened === because.reason)) return;
 
-    const answered = this.chosen?.id === from
-      ? Object.values(this.chosen.verdicts)[0]
+    const part = DISPROVED[because.reason]?.find((name) => playing?.verdicts[name]);
+    const answered = playing?.id === from && part
+      ? playing.verdicts[part]
       : undefined;
 
     this._lie(from, because.reason, atSeconds, answered);

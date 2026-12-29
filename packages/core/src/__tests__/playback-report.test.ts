@@ -132,6 +132,70 @@ describe('playbackReport()', () => {
     expect(report.asText()).toContain('v1: measured_decode_error at 12 s, it had answered system_says_yes');
   });
 
+  it('gives a lie the verdict of the part that failed, not the first one', async () => {
+    const player = makePlayer();
+
+    player.emit('source:chosen', {
+      ...CHOSEN,
+      verdicts: {
+        container: {
+          ...YES,
+          reason: 'system_says_rough',
+        },
+        video_decoder: YES,
+      },
+    });
+
+    player.emit('source:switched', {
+      from: 'v1',
+      to: 'v2',
+      because: {
+        ...BROKE,
+        reason: 'measured_dropped_frames',
+      },
+      atSeconds: 12,
+    });
+
+    const report = await player.playbackReport();
+
+    expect(report.lies.map((lie) => lie.answered)).toEqual([YES]);
+  });
+
+  it('gives a lie the verdict of the source that played, after a switch too', async () => {
+    const player = makePlayer();
+    const second: Verdict = {
+      ...YES,
+      reason: 'system_says_smooth',
+    };
+
+    player.emit('source:chosen', CHOSEN);
+
+    player.emit('source:switched', {
+      from: 'v1',
+      to: 'v2',
+      because: BROKE,
+      atSeconds: 12,
+      verdicts: { video_decoder: second },
+    });
+
+    player.emit('source:switched', {
+      from: 'v2',
+      to: 'v3',
+      because: {
+        ...BROKE,
+        reason: 'measured_black_picture',
+      },
+      atSeconds: 30,
+    });
+
+    const report = await player.playbackReport();
+
+    expect(report.lies.at(-1)).toMatchObject({
+      sourceId: 'v2',
+      answered: second,
+    });
+  });
+
   it('counts one failure once and names no address or secret', async () => {
     const player = makePlayer();
     const error = failure();
