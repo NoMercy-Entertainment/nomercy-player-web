@@ -338,8 +338,8 @@ describe('token encapsulation — adversarial surface walk', () => {
 
   it('no own property of the player is a string that holds the sentinel', () => {
     const values: unknown[] = Object.getOwnPropertyNames(player)
-      .map(name => Object.getOwnPropertyDescriptor(player, name)?.value);
-    const leaks = values.filter(value => typeof value === 'string' && value.includes(SENTINEL));
+      .map((name) => Object.getOwnPropertyDescriptor(player, name)?.value);
+    const leaks = values.filter((value) => typeof value === 'string' && value.includes(SENTINEL));
 
     expect(values.length).toBeGreaterThan(0);
     expect(leaks).toEqual([]);
@@ -357,7 +357,7 @@ describe('token encapsulation — adversarial surface walk', () => {
       proto = Object.getPrototypeOf(proto) as object | null;
     }
 
-    const leaks = values.filter(value => typeof value === 'string' && value.includes(SENTINEL));
+    const leaks = values.filter((value) => typeof value === 'string' && value.includes(SENTINEL));
 
     expect(values.length).toBeGreaterThan(0);
     expect(leaks).toEqual([]);

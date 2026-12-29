@@ -298,7 +298,7 @@ describe('MixerPlugin extended', () => {
 
       mixer.dispose();
 
-      const removed = vi.mocked(graph.removeEffect).mock.calls.map((call) => call[0]);
+      const removed = vi.mocked(graph.removeEffect).mock.calls.map((call: unknown[]) => call[0]);
 
       expect(removed).toHaveLength(2);
       expect(removed).toEqual(expect.arrayContaining(nodes));

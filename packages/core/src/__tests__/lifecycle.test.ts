@@ -377,22 +377,27 @@ describe('LifecycleRegistry', () => {
 
       pending.clear();
 
-      for (const callback of due)
+      for (const callback of due) {
         callback(time);
+      }
     }
 
     beforeEach(() => {
       let nextId = 0;
 
-      pending = new Map();
-      vi.spyOn(performance, 'now').mockReturnValue(1000);
-      vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback): number => {
+      const requestFrame = (callback: FrameRequestCallback): number => {
         nextId += 1;
         pending.set(nextId, callback);
 
         return nextId;
-      });
-      vi.stubGlobal('cancelAnimationFrame', (id: number) => pending.delete(id));
+      };
+
+      const cancelFrame = (id: number): boolean => pending.delete(id);
+
+      pending = new Map();
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      vi.stubGlobal('requestAnimationFrame', requestFrame);
+      vi.stubGlobal('cancelAnimationFrame', cancelFrame);
     });
 
     afterEach(() => {

@@ -284,6 +284,7 @@ describe('SpectrumPlugin — deep behavioral coverage', () => {
 
       player.on('plugin:spectrum:frame' as never, (data: { frame: VisualizationFrame }) =>
         frames.push(data));
+
       plugin.registerBeatProvider(() => { throw new Error('beat fail'); });
       plugin.registerBeatProvider(() => ({ beat: true }));
       tickFn(16, 1);

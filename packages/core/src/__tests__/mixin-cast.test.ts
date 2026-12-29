@@ -517,6 +517,7 @@ describe('_initCastContext via transferTo("cast") with full Cast global', () => 
         },
       },
     } as CastGlobal['cast'];
+
     vi.stubGlobal('chrome', { cast: { AutoJoinPolicy: { ORIGIN_SCOPED: 'origin-scoped-value' } } });
 
     const player = setupPlayer({ cast: { autoLoad: false } });
@@ -529,6 +530,7 @@ describe('_initCastContext via transferTo("cast") with full Cast global', () => 
       resumeSavedSession: true,
       androidReceiverCompatible: false,
     });
+
     expect(setOptions.mock.invocationCallOrder[0]).toBeLessThan(requestSession.mock.invocationCallOrder[0]!);
     vi.unstubAllGlobals();
   });
@@ -641,7 +643,6 @@ describe('transferTo("cast") with autoLoad: true', () => {
     retryScript.onerror!(new Event('error'));
     await expect(second).rejects.toMatchObject({ code: 'core:policy/castScriptLoadFailed' });
   });
-
 });
 
 describe('the Cast SDK ready callback', () => {

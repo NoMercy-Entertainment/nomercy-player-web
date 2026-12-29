@@ -160,6 +160,7 @@ function _ensureCastLoaded(cfg: CastConfig | undefined, elements: IElementFactor
     script.onerror = () => {
       // A failed tag left in the page would make the next call skip the injection.
       script.remove();
+
       finish(false, browserPolicyError(
         'core:policy/castScriptLoadFailed',
         'Cast SDK script failed to load — check network and any Content-Security-Policy blocking gstatic.com',

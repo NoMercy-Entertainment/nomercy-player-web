@@ -510,6 +510,7 @@ describe('HlsStreamSource', () => {
 
       // The boundElementError listener fires; loadedmetadata never fires → rejection
       await expect(attachPromise).rejects.toMatchObject({ code: 4 });
+
       expect(errorEvents).toEqual([{
         code: 4,
         message: 'fake media error',

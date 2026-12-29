@@ -97,8 +97,13 @@ function stubAudioContext(): void {
 
 /** The plugin and everything it requires, dependencies first. */
 function withDependencies(ctor: typeof Plugin): Array<typeof Plugin> {
-  const required = (ctor.requires ?? []).flatMap((spec) =>
-    withDependencies((typeof spec === 'function' ? spec : spec.plugin) as unknown as typeof Plugin));
+  const required = (ctor.requires ?? []).flatMap((spec) => {
+    const dependency = typeof spec === 'function'
+      ? spec
+      : spec.plugin;
+
+    return withDependencies(dependency as unknown as typeof Plugin);
+  });
 
   return [...new Set([...required, ctor])];
 }
@@ -135,17 +140,22 @@ describe('Kit plugin leak-harness sweep', () => {
 
       let installed = false;
 
+      const setup = async (): Promise<void> => {
+        await addWithDependencies(player, ctor);
+        installed = player.getPlugin(ctor) !== undefined;
+      };
+
+      const teardown = async (): Promise<void> => {
+        for (const dependency of withDependencies(ctor).reverse()) {
+          player.removePlugin(dependency);
+        }
+      };
+
       const result = await assertNoListenerLeak({
         subjectId: `kit:${name}`,
         player: player as any,
-        setup: async () => {
-          await addWithDependencies(player, ctor);
-          installed = player.getPlugin(ctor) !== undefined;
-        },
-        teardown: async () => {
-          for (const dependency of withDependencies(ctor).reverse())
-            player.removePlugin(dependency);
-        },
+        setup,
+        teardown,
       });
 
       expect(installed).toBe(true);

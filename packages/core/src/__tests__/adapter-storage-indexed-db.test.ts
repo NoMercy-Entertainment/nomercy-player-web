@@ -179,8 +179,9 @@ describe('IndexedDBBackend (happy path — fake indexedDB)', () => {
   it('constructor is lazy — instantiation does not touch indexedDB', () => {
     const open = vi.spyOn(fakeFactory.factory, 'open');
 
-    new IndexedDBBackend();
+    const backend = new IndexedDBBackend();
 
+    expect(backend).toBeInstanceOf(IndexedDBBackend);
     expect(open).not.toHaveBeenCalled();
   });
 
