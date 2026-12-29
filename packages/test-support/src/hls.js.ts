@@ -29,6 +29,7 @@ class FakeHls {
     this._audioTrack = index;
     queueMicrotask(() => this.fire(FakeHls.Events['AUDIO_TRACK_SWITCHED']));
   }
+
   currentLevel = -1;
   loadLevel = -1;
   nextLevel = -1;

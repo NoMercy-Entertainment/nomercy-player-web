@@ -2,11 +2,16 @@
 import type { ScenarioItem, Step, Value } from './format';
 import type { ScenarioPlayer } from './runner';
 
-import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
 
+/** What differs per library: its repeat names, and the item it asks for. */
+export interface Library<Repeat, Item> {
+	repeatModes: readonly Repeat[];
+	asItem: (given: ScenarioItem) => Item;
+}
+
 /** The public methods a scenario calls; both players have them. */
-export interface Playable {
+export interface Playable<Repeat = string, Item = never> {
 	setup: (config: { auth?: { bearerToken: string } }) => Value;
 	ready: () => Promise<void>;
 	dispose: () => Value;
@@ -32,7 +37,7 @@ export interface Playable {
 	};
 	queue: {
 		(): ReadonlyArray<{ id: string | number }>;
-		(items: ScenarioItem[]): Value;
+		(items: Item[]): Value;
 	};
 	item: {
 		(): { id?: string | number } | undefined;
@@ -47,12 +52,12 @@ export interface Playable {
 	previousChapter: () => void;
 	chapters: () => ReadonlyArray<object>;
 	duration: () => number;
-	seekToIndex: (position: number) => Value;
-	load: (item: ScenarioItem) => Value;
-	queueAppend: (items: ScenarioItem[]) => Value;
-	queueInsert: (item: ScenarioItem, index: number) => Value;
-	queueRemove: (id: string) => Value;
-	repeatState: (state: RepeatState) => Value;
+	seekToIndex: (position: number) => void;
+	load: (item: Item) => Value;
+	queueAppend: (items: Item[]) => void;
+	queueInsert: (item: Item, index: number) => void;
+	queueRemove: (id: string) => void;
+	repeatState: (state: Repeat) => Value;
 	/** Only the video player has subtitles. */
 	subtitle?: {
 		(): { index: number } | null | undefined;
@@ -68,14 +73,14 @@ export interface Playable {
 }
 
 /** The language of the sound track that is on, or `off`. */
-function selectedSound(player: Playable): string {
+function selectedSound(player: Pick<Playable, 'audioTrack' | 'audioTracks'>): string {
 	const index = player.audioTrack?.()?.index ?? -1;
 
 	return player.audioTracks?.()[index]?.language ?? 'off';
 }
 
 /** The label of the selected subtitle track, or `off`. */
-function selectedSubtitle(player: Playable): string {
+function selectedSubtitle(player: Pick<Playable, 'subtitle' | 'subtitles'>): string {
 	const index = player.subtitle?.()?.index ?? -1;
 
 	return player.subtitles?.()[index]?.label ?? 'off';
@@ -90,8 +95,11 @@ function firstOf(items: ScenarioItem[]): ScenarioItem {
 	return first;
 }
 
-function repeatMode(value: Step['value']): RepeatState {
-	const mode = Object.values(RepeatState).find((state) => state === value);
+function repeatMode<Repeat>(
+	modes: readonly Repeat[],
+	value: Step['value'],
+): Repeat {
+	const mode = modes.find((state) => state === value);
 
 	if (!mode)
 		throw new TypeError(`There is no repeat mode ${String(value)}`);
@@ -123,9 +131,10 @@ export function mount(name: string): HTMLDivElement {
 	return container;
 }
 
-export function scenarioSteps(
-	player: Playable,
+export function scenarioSteps<Repeat, Item>(
+	player: Playable<Repeat, Item>,
 	container: HTMLElement,
+	{ repeatModes, asItem }: Library<Repeat, Item>,
 ) {
 	return {
 		calls: {
@@ -140,29 +149,44 @@ export function scenarioSteps(
 			time: ({ value }) => player.time(Number(value)),
 			volume: ({ value }) => player.volume(Number(value)),
 			playbackRate: ({ value }) => player.playbackRate(Number(value)),
-			queue: (_step, given) => player.queue(given),
+			queue: (_step, given) => player.queue(given.map(asItem)),
 			// `cast` is the only other screen a scenario names so far.
 			transferTo: () => player.transferTo('cast'),
 			subtitle: ({ value }) => player.subtitle?.(Number(value)),
-			cycleSubtitles: () => player.cycleSubtitles?.(),
+			cycleSubtitles: () => void player.cycleSubtitles?.(),
 			audioTrack: ({ value }) => player.audioTrack?.(Number(value)),
 			restart: () => player.restart(),
 			rewind: () => player.rewind(),
 			forward: () => player.forward(),
 			previousChapter: () => void player.previousChapter(),
-			seekToIndex: ({ value }) => player.seekToIndex(Number(value)),
+			seekToIndex: ({ value }) => void player.seekToIndex(Number(value)),
 			item: ({ value }) => player.item(String(value)),
-			load: (_step, given) => player.load(firstOf(given)),
-			queueAppend: (_step, given) => player.queueAppend(given),
-			queueInsert: ({ value }, given) => player.queueInsert(firstOf(given), Number(value)),
-			queueRemove: ({ value }) => player.queueRemove(String(value)),
-			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
+			load: (_step, given) => {
+				const item = asItem(firstOf(given));
+
+				return player.load(item);
+			},
+			queueAppend: (_step, given) => void player.queueAppend(given.map(asItem)),
+			queueInsert: ({ value }, given) => {
+				const item = asItem(firstOf(given));
+
+				player.queueInsert(item, Number(value));
+
+				return undefined;
+			},
+			queueRemove: ({ value }) => void player.queueRemove(String(value)),
+			repeatState: ({ value }) => player.repeatState(repeatMode(repeatModes, value)),
 			dispose: () => player.dispose(),
 		},
 		async open(given, early, { signedIn }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
-			player.setup(signedIn ? { auth: { bearerToken: SIGN_IN } } : {});
-			player.queue(given);
+			const signIn = { auth: { bearerToken: SIGN_IN } };
+
+			player.setup(signedIn
+				? signIn
+				: {});
+
+			player.queue(given.map(asItem));
 			early();
 			await player.ready();
 		},

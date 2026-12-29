@@ -157,7 +157,7 @@ function wrongFailure(
 
 /** How many cues the player last said are showing. */
 function cuesShowing(told: readonly Told[]): number {
-	const last = told.findLast(({ name }) => name === 'subtitleCue')?.data;
+	const last = told.filter(({ name }) => name === 'subtitleCue').at(-1)?.data;
 	const cues = isRecord(last)
 		? last['cues']
 		: undefined;
@@ -177,10 +177,13 @@ function wrongValues(expected: State, state: Reached): string[] {
 	const now = new Map<string, Value>(Object.entries(state));
 	const fields = new Map<string, Value>(Object.entries(state.fields));
 
-	return Object.entries(expected).flatMap(([key, value]) => key === 'fields' && isRecord(value)
-		? Object.entries(value).flatMap(([field, wanted]) =>
-			different(`fields.${field}`, wanted, fields.get(field)))
-		: different(key, value, now.get(key)));
+	const wrongFields = (wanted: object): string[] => Object.entries(wanted)
+		.flatMap(([field, value]) => different(`fields.${field}`, value, fields.get(field)));
+
+	return Object.entries(expected).flatMap(([key, value]) =>
+		key === 'fields' && isRecord(value)
+			? wrongFields(value)
+			: different(key, value, now.get(key)));
 }
 
 function wrongOpened(expected: readonly string[] | undefined, opened: readonly string[]): string[] {
@@ -198,9 +201,11 @@ function wrongAsked(expected: readonly Asked[] | undefined, asked: readonly Aske
 	if (!expected)
 		return [];
 
-	const said = (all: readonly Asked[]): string => all
-		.map(({ address, signedIn }) => `${address}${signedIn ? ' signed in' : ''}`)
-		.join(', ');
+	const line = ({ address, signedIn }: Asked): string =>
+		signedIn
+			? `${address} signed in`
+			: address;
+	const said = (all: readonly Asked[]): string => all.map(line).join(', ');
 
 	return said(expected) === said(asked)
 		? []
