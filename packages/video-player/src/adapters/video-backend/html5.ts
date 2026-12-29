@@ -117,6 +117,7 @@ interface BackendLoadOptions {
 interface StoppedPlace {
   atSeconds?: number;
   level?: number;
+  wasPlaying?: boolean;
 }
 
 interface NetworkFailure {
@@ -817,7 +818,9 @@ export class Html5VideoBackend
     url: () => this.currentUrl ?? '',
     limits: () => this._recovery.limits(),
     fetch: () => this._fetch ?? globalThis.fetch,
-    end: (reason, part) => {
+    isOffered: () => this._offered !== undefined,
+    isPlayWanted: () => this._restart.isPlayWanted,
+    end: (reason, part, wasPlaying) => {
       if (reason === 'measured_decode_error') {
         this._failSource({
           reason,
@@ -837,7 +840,7 @@ export class Html5VideoBackend
         message: 'This file does not play to its end here.',
         reason,
         part,
-      }));
+      }), { wasPlaying });
 
       if (this._decodeEvent) {
         this.emit('error', this._decodeEvent);
@@ -1872,8 +1875,8 @@ export class Html5VideoBackend
         return;
       }
 
-      // A plain file that stops decoding is looked at first: it may well go on. An offer has another source.
-      if (!this.hls && mediaErr?.code === 3 && this._isOpen && (!this._offered || this._plainFault.isProtected())) {
+      // A plain file that stops decoding is looked at first: it says why, and it may well go on.
+      if (!this.hls && mediaErr?.code === 3 && this._isOpen) {
         this._decodeEvent = event;
         void this._plainFault.decodeFailed(mediaErr.message ?? '');
 
@@ -2374,7 +2377,7 @@ export class Html5VideoBackend
   /** The source ends here: the player hears it once, whatever fails after it. */
   private _stop(
     cause: unknown,
-    { atSeconds = this.currentTime(), level = this.currentLevel() }: StoppedPlace = {},
+    { atSeconds = this.currentTime(), level = this.currentLevel(), wasPlaying }: StoppedPlace = {},
   ): void {
     if (!this._isOpen || this._isStopped) return;
 
@@ -2389,6 +2392,9 @@ export class Html5VideoBackend
       ...(id === undefined
         ? {}
         : { id }),
+      ...(wasPlaying === undefined
+        ? {}
+        : { wasPlaying }),
     });
   }
 

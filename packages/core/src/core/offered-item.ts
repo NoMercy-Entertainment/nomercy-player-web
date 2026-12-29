@@ -31,6 +31,8 @@ import { forgetAudioPick, ViewerChoice } from './viewer-choice';
 export interface SourcePlace {
   atSeconds?: number;
   id?: string;
+  /** The backend looked at the failure first, and the element had paused by then. */
+  wasPlaying?: boolean;
 }
 
 export interface SourceMeasured {
@@ -115,7 +117,7 @@ export class OfferedItem {
   }
 
   /** The source that plays cannot go on. */
-  async stopped(cause: unknown, { atSeconds, id }: SourcePlace = {}): Promise<void> {
+  async stopped(cause: unknown, { atSeconds, id, wasPlaying }: SourcePlace = {}): Promise<void> {
     const source = this._current;
 
     if (!source || this.viewer) return;
@@ -123,6 +125,7 @@ export class OfferedItem {
     const stoppedAt = atSeconds ?? this._player._internalCurrentTime;
     const viewer = new ViewerChoice(this._player).keepTracks();
 
+    viewer.isPlaying ||= wasPlaying === true;
     this.viewer = viewer;
     this._session.wantedSeconds = this._pendingSeek?.seconds ?? stoppedAt;
 

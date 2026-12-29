@@ -6,7 +6,7 @@ import type { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HlsFaultRecovery } from '../adapters/video-backend/hls-fault-recovery';
-import { isCutOffMp4 } from '../adapters/video-backend/plain-file-fault';
+import { mp4FactsOf } from '../adapters/video-backend/plain-file-fault';
 
 interface Escalation {
   code: string;
@@ -69,6 +69,7 @@ function pieceFailure(status: number, sn: number | string) {
       sn,
       type: 'main',
       gap: false,
+      tagList: [] as string[][],
     },
   };
 }
@@ -124,6 +125,8 @@ describe('faults of a stream', () => {
 
     expect(recovery.takes(first)).toBe(true);
     expect(first.frag.gap).toBe(true);
+    // Without the tag hls.js takes the mark back and asks for the piece again.
+    expect(first.frag.tagList).toEqual([['GAP']]);
     expect(warnings[0]!.reason).toBe('source_missing');
     expect(ends).toHaveLength(0);
 
@@ -131,6 +134,63 @@ describe('faults of a stream', () => {
     recovery.takes(pieceFailure(404, 4));
 
     expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+  });
+
+  it('gives a piece hls.js can still try elsewhere one more try, then skips it', () => {
+    const { recovery, warnings, ends } = setup();
+    const piece = () => ({ ...pieceFailure(404, 2), fatal: false });
+
+    expect(recovery.takes(piece())).toBe(false);
+    expect(recovery.takes(piece())).toBe(true);
+    expect(warnings[0]!.reason).toBe('source_missing');
+
+    const init = () => ({ ...pieceFailure(404, 'initSegment'), fatal: false });
+
+    recovery.takes(init());
+    expect(recovery.takes(init())).toBe(true);
+    expect(ends[0]!.reason).toBe('source_missing');
+  });
+
+  it('ends when a piece it left out is asked for again', () => {
+    const { recovery, ends } = setup();
+
+    // A missing init piece reaches the app under the number of the piece that needs it.
+    recovery.takes(pieceFailure(404, 0));
+    recovery.takes(pieceFailure(404, 0));
+
+    expect(ends[0]!.reason).toBe('source_missing');
+  });
+
+  it('starts after a missing first piece, where nothing is loaded yet', () => {
+    const { recovery, hls } = setup(true);
+    const first = pieceFailure(404, 0);
+
+    recovery.takes({
+      ...first,
+      frag: {
+        ...first.frag,
+        start: 0,
+        duration: 4,
+      },
+    });
+
+    expect(hls.startLoad).toHaveBeenCalledWith(4);
+  });
+
+  it('does not count a new request as bytes from the line', async () => {
+    const { recovery, ends, warnings } = setup();
+
+    for (let second = 0; second < 150; second++) {
+      const request = new EventTarget();
+
+      recovery.track(request);
+      request.dispatchEvent(new Event('progress'));
+      request.dispatchEvent(new Event('loadend'));
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+
+    expect(warnings).toHaveLength(0);
+    expect(ends[0]!.reason).toBe('network_unreachable');
   });
 
   it('ends a missing init piece at once', () => {
@@ -177,7 +237,7 @@ describe('faults of a stream', () => {
     recovery.track(request);
 
     for (let second = 0; second < 90; second++) {
-      request.dispatchEvent(new Event('progress'));
+      request.dispatchEvent(Object.assign(new Event('progress'), { loaded: second + 1 }));
       await vi.advanceTimersByTimeAsync(1_000);
     }
 
@@ -196,15 +256,35 @@ function box(type: string, size: number, length = size): Uint8Array {
 }
 
 describe('a plain file', () => {
-  const answer = (total: number, head: Uint8Array) => async () => new Response(head.slice(), {
-    status: 206,
-    headers: { 'Content-Range': `bytes 0-${head.length - 1}/${total}` },
-  });
+  const file = (bytes: Uint8Array) => async (_url: string, init?: RequestInit) => {
+    const from = Number(/bytes=(\d+)-/.exec(new Headers(init?.headers).get('range') ?? '')![1]);
+    const part = bytes.slice(from, from + 262_144);
+
+    return new Response(part, {
+      status: 206,
+      headers: { 'Content-Range': `bytes ${from}-${from + part.length - 1}/${bytes.length}` },
+    });
+  };
+
+  const factsOf = (...boxes: Uint8Array[]) => mp4FactsOf(
+    'https://example.invalid/a.mp4',
+    file(new Uint8Array(boxes.flatMap((one) => [...one]))),
+  );
 
   it('is cut off when a box runs past the end of the file', async () => {
-    const head = new Uint8Array([...box('ftyp', 16), ...box('mdat', 5_000, 16)]);
+    await expect(factsOf(box('ftyp', 16), box('mdat', 5_000, 16))).resolves
+      .toEqual({ isCutOff: true, isProtected: false });
 
-    await expect(isCutOffMp4('https://example.invalid/a.mp4', answer(100, head))).resolves.toBe(true);
-    await expect(isCutOffMp4('https://example.invalid/a.mp4', answer(5_016, head))).resolves.toBe(false);
+    await expect(factsOf(box('ftyp', 16), box('mdat', 16))).resolves
+      .toEqual({ isCutOff: false, isProtected: false });
+  });
+
+  it('is protected when its index names an encrypted track, also behind the media', async () => {
+    const index = box('moov', 24);
+
+    index.set([...'encv'].map((char) => char.charCodeAt(0)), 16);
+
+    await expect(factsOf(box('ftyp', 16), box('mdat', 300_000), index)).resolves
+      .toEqual({ isCutOff: false, isProtected: true });
   });
 });

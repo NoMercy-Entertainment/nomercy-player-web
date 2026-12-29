@@ -28,13 +28,17 @@ export interface HlsFailure {
   frag?: {
     sn?: number | string;
     type?: string;
+    level?: number;
+    start?: number;
+    duration?: number;
     gap?: boolean;
+    tagList?: string[][];
   };
 }
 
 export interface HlsFaultHost {
   element: () => Stallable;
-  hls: () => { loadSource: (url: string) => void; startLoad: () => void } | undefined;
+  hls: () => { loadSource: (url: string) => void; startLoad: (startPosition?: number) => void } | undefined;
   url: () => string;
   isLoading: () => boolean;
   escalate: (code: string, reason: ReasonCode, message: string) => void;
@@ -47,6 +51,9 @@ export class HlsFaultRecovery {
   private readonly _watch: StallWatch;
   private _options: FaultRecoveryOptions = {};
   private readonly _missing = new Set<number>();
+  /** Pieces hls.js was left to try once more, in another rendition if it has one. */
+  private readonly _triedAgain = new Set<string>();
+  private readonly _leftOut = new Set<string>();
   private _playlistTries = 0;
   /** The source was given up; what still fails after that says nothing new. */
   private _isOver = false;
@@ -85,6 +92,8 @@ export class HlsFaultRecovery {
   reset(): void {
     this._watch.stop();
     this._missing.clear();
+    this._triedAgain.clear();
+    this._leftOut.clear();
     this._playlistTries = 0;
     this._isOver = false;
     clearTimeout(this._retryTimer);
@@ -95,6 +104,7 @@ export class HlsFaultRecovery {
   /** A piece came in: the source is well again. */
   loaded(): void {
     this._missing.clear();
+    this._triedAgain.clear();
     this._playlistTries = 0;
     this._isOver = false;
     this._endSignIn();
@@ -116,6 +126,10 @@ export class HlsFaultRecovery {
     if (status === 401 && !this._host.isLoading())
       return this._renewSignIn();
 
+    // hls.js never calls a missing piece fatal when it has one rendition, and asks for it forever.
+    if (failure.details === 'fragLoadError' && (status === 404 || status === 410))
+      return this._absentPiece(failure);
+
     if (!failure.fatal)
       return false;
 
@@ -123,9 +137,19 @@ export class HlsFaultRecovery {
     if (PLAYLIST_FAILURE.test(failure.details))
       return this._host.isLoading() && this._retryPlaylist(failure.details, status);
 
-    const isAbsent = status === 404 || status === 410;
+    return false;
+  }
 
-    return isAbsent && failure.details === 'fragLoadError' && this._skipPiece(failure);
+  private _absentPiece(failure: HlsFailure): boolean {
+    const piece = `${failure.frag?.type}:${failure.frag?.sn}`;
+
+    if (!failure.fatal && !this._triedAgain.has(piece)) {
+      this._triedAgain.add(piece);
+
+      return false;
+    }
+
+    return this._skipPiece(failure);
   }
 
   private _end(code: string, reason: ReasonCode, message: string): void {
@@ -202,13 +226,17 @@ export class HlsFaultRecovery {
     if (!frag)
       return false;
 
-    // Without its init piece nothing of the source plays.
-    if (typeof frag.sn !== 'number') {
+    const place = `${frag.level}:${frag.type}:${frag.sn}`;
+
+    // Without its init piece nothing of the source plays. A piece that was left out and
+    // fails again is such a case too: hls.js names the piece that needs the init piece.
+    if (typeof frag.sn !== 'number' || this._leftOut.has(place)) {
       this._end(MEDIA_ABSENT, 'source_missing', 'A piece of the media is missing.');
 
       return true;
     }
 
+    this._leftOut.add(place);
     this._missing.add(frag.sn);
 
     if (this._missing.size >= this.limits().missingPiecesInARow) {
@@ -217,9 +245,16 @@ export class HlsFaultRecovery {
       return true;
     }
 
+    // Without the tag hls.js takes the mark back and asks for the piece again.
     frag.gap = true;
+    frag.tagList?.push(['GAP']);
     this._warn(MEDIA_ABSENT, 'source_missing', 'A piece of the media is missing; playback goes on after it.');
-    this._host.hls()?.startLoad();
+    // With nothing loaded yet hls.js waits at the gap, so it is told to start after it.
+    const isFirst = this._host.isLoading() && frag.start !== undefined && frag.duration !== undefined;
+
+    this._host.hls()?.startLoad(isFirst
+      ? frag.start! + frag.duration!
+      : undefined);
 
     return true;
   }

@@ -144,6 +144,8 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
     cause: unknown;
     atSeconds: number;
     id?: string;
+    /** The viewer was playing when the failure came, which a later pause may hide. */
+    wasPlaying?: boolean;
   };
   /** A version of an offer plays on, but it stutters or gives no sound. */
   'source:measured': { id?: string; result: MeasuredResult };

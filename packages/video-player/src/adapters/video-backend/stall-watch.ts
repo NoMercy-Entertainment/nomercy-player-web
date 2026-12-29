@@ -44,8 +44,14 @@ export class StallWatch {
   /** Follows one request, so that its bytes are seen. */
   track(request: EventTarget): void {
     this._open.add(request);
-    this._lastByteAt = Date.now();
-    request.addEventListener('progress', () => { this._lastByteAt = Date.now(); });
+
+    // Only bytes count: a new try, or the progress event of a failed one, says nothing of the line.
+    request.addEventListener('progress', (event) => {
+      if ('loaded' in event && Number(event.loaded) > 0) {
+        this._lastByteAt = Date.now();
+      }
+    });
+
     request.addEventListener('loadend', () => { this._open.delete(request); });
   }
 

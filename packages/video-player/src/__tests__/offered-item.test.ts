@@ -168,6 +168,10 @@ beforeEach(async () => {
 
   vi.stubGlobal('MediaSource', { isTypeSupported: () => true });
 
+  // A broken file is read over the network to name its cause; these servers give no parts.
+  vi.stubGlobal('fetch', async () =>
+    new Response(null, { status: 404 }));
+
   Object.defineProperty(navigator, 'mediaCapabilities', {
     configurable: true,
     value: {
@@ -263,6 +267,23 @@ describe('an item with an offer', () => {
     expect(told.at(-1)).toMatch(/^switched (?:hevc h264|h264 hevc)$/);
     expect(told[1]).toBe(first.replace('chosen', 'refused'));
     expect(seconds).toBe(42);
+    expect(player.playState()).toBe('playing');
+  });
+
+  it('still plays in the next version when the browser paused on the broken one', async () => {
+    await open([HEVC, H264]);
+    await player.play();
+
+    mediaError = {
+      code: 3,
+      message: 'the browser says so',
+    };
+
+    element.dispatchEvent(new Event('error'));
+    element.dispatchEvent(new Event('pause'));
+    mediaError = null;
+    await vi.waitUntil(() => told.length > 2);
+
     expect(player.playState()).toBe('playing');
   });
 

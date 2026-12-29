@@ -9,15 +9,32 @@
 import type { ErrorPart, IFetch, ReasonCode } from '@nomercy-entertainment/nomercy-player-core';
 import type { RecoveryLimits } from './recovery-limits';
 
-/** Enough to hold the box headers in front of the media of a file made for streaming. */
-const HEAD_BYTES = 262_144;
+/** Read in one go; holds the box headers in front of the media of a file made for streaming. */
+const CHUNK_BYTES = 262_144;
 const BOX_HEADER_BYTES = 8;
 const LARGE_HEADER_BYTES = 16;
 const PROBE_TIMEOUT_MS = 5_000;
+/** A file has a handful of top boxes; more than this is not worth reading on. */
+const TOP_BOXES = 32;
+/** The sample entries an encrypted picture or sound track carries. */
+const ENCRYPTED_ENTRIES = ['encv', 'enca'];
 
-async function headOf(url: string, ask: IFetch): Promise<{ bytes: Uint8Array; total: number } | undefined> {
+interface Chunk {
+  bytes: Uint8Array;
+  from: number;
+  total: number;
+}
+
+export interface Mp4Facts {
+  /** A box says it runs past the end of the file the server has. */
+  isCutOff: boolean;
+  /** The index names an encrypted track. */
+  isProtected: boolean;
+}
+
+async function chunkOf(url: string, ask: IFetch, from: number): Promise<Chunk | undefined> {
   const answer = await ask(url, {
-    headers: { Range: `bytes=0-${HEAD_BYTES - 1}` },
+    headers: { Range: `bytes=${from}-${from + CHUNK_BYTES - 1}` },
     signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
   });
   const total = Number(/\/(\d+)$/.exec(answer.headers.get('content-range') ?? '')?.[1]);
@@ -27,6 +44,7 @@ async function headOf(url: string, ask: IFetch): Promise<{ bytes: Uint8Array; to
 
   return {
     bytes: new Uint8Array(await answer.arrayBuffer()),
+    from,
     total,
   };
 }
@@ -40,32 +58,74 @@ function boxSize(view: DataView, place: number): number {
     : size;
 }
 
-/** `true` when an mp4 box says it runs past the end of the file the server has. */
-export async function isCutOffMp4(url: string, ask: IFetch): Promise<boolean> {
-  const head = await headOf(url, ask).catch(() => undefined);
+function typeAt(bytes: Uint8Array, place: number): string {
+  return String.fromCharCode(...bytes.subarray(place + 4, place + BOX_HEADER_BYTES));
+}
 
-  if (!head)
+function holds(bytes: Uint8Array, word: string): boolean {
+  return Array.from(bytes.keys())
+    .some((place) => [...word].every((char, step) => bytes[place + step] === char.charCodeAt(0)));
+}
+
+async function namesEncryptedTrack(chunk: Chunk, place: number, size: number, url: string, ask: IFetch): Promise<boolean> {
+  const isWhole = place - chunk.from + size <= chunk.bytes.length;
+  const index = isWhole
+    ? chunk
+    : await chunkOf(url, ask, place);
+
+  if (!index)
     return false;
 
-  const view = new DataView(head.bytes.buffer);
-  const type = String.fromCharCode(...head.bytes.slice(4, BOX_HEADER_BYTES));
+  const bytes = index.bytes.subarray(place - index.from, place - index.from + size);
 
-  if (type !== 'ftyp')
-    return false;
+  return ENCRYPTED_ENTRIES.some((entry) => holds(bytes, entry));
+}
 
-  for (let place = 0; place + BOX_HEADER_BYTES <= view.byteLength;) {
-    const size = boxSize(view, place);
+async function walkBoxes(first: Chunk, url: string, ask: IFetch): Promise<Mp4Facts> {
+  const facts: Mp4Facts = {
+    isCutOff: false,
+    isProtected: false,
+  };
+  let chunk: Chunk | undefined = first;
 
-    if (size < BOX_HEADER_BYTES)
-      return false;
+  for (let place = 0, box = 0; box < TOP_BOXES && place + BOX_HEADER_BYTES <= first.total; box++) {
+    if (place - chunk.from + LARGE_HEADER_BYTES > chunk.bytes.length) {
+      chunk = await chunkOf(url, ask, place);
+    }
 
-    if (place + size > head.total)
-      return true;
+    if (!chunk || place - chunk.from + BOX_HEADER_BYTES > chunk.bytes.length) break;
 
+    const size = boxSize(new DataView(chunk.bytes.buffer), place - chunk.from);
+
+    if (size < BOX_HEADER_BYTES) break;
+
+    if (typeAt(chunk.bytes, place - chunk.from) === 'moov') {
+      facts.isProtected = await namesEncryptedTrack(chunk, place, size, url, ask);
+    }
+
+    facts.isCutOff = place + size > first.total;
     place += size;
   }
 
-  return false;
+  return facts;
+}
+
+/** Reads what the boxes of an mp4 say, when the server gives parts of the file. */
+export async function mp4FactsOf(url: string, ask: IFetch): Promise<Mp4Facts> {
+  const nothing: Mp4Facts = {
+    isCutOff: false,
+    isProtected: false,
+  };
+
+  try {
+    const first = await chunkOf(url, ask, 0);
+
+    return first && typeAt(first.bytes, 0) === 'ftyp'
+      ? await walkBoxes(first, url, ask)
+      : nothing;
+  } catch {
+    return nothing;
+  }
 }
 
 /** Chromium names the stream it could not decode; without a name it is the picture decoder. */
@@ -77,7 +137,6 @@ export function damagedPartOf(message: string): ErrorPart {
 
 export interface PlainFileElement {
   currentTime: number;
-  readonly paused: boolean;
   readonly mediaKeys: unknown;
   load: () => void;
   play: () => Promise<void>;
@@ -88,7 +147,11 @@ export interface PlainFileHost {
   url: () => string;
   limits: () => RecoveryLimits;
   fetch: () => IFetch;
-  end: (reason: ReasonCode, part: ErrorPart) => void;
+  /** With an offer the next version is the way on, not a place further in this file. */
+  isOffered: () => boolean;
+  /** The browser pauses on a decode error, so the element does not tell this. */
+  isPlayWanted: () => boolean;
+  end: (reason: ReasonCode, part: ErrorPart, wasPlaying: boolean) => void;
   warn: (part: ErrorPart) => void;
 }
 
@@ -110,30 +173,31 @@ export class PlainFileFault {
     this._isEncrypted = true;
   }
 
-  /** The file asked for a key and nothing gave one. */
-  isProtected(): boolean {
-    return this._isEncrypted && !this._host.element().mediaKeys;
-  }
-
   async decodeFailed(message: string): Promise<void> {
     const element = this._host.element();
     const url = this._host.url();
-
-    if (this.isProtected()) {
-      this._host.end('source_protected', 'container');
-
-      return;
-    }
-
     const at = element.currentTime;
-    const isPlaying = !element.paused;
-    const isCutOff = await isCutOffMp4(url, this._host.fetch());
+    const isPlaying = this._host.isPlayWanted();
+    const facts = await mp4FactsOf(url, this._host.fetch());
 
     // Another source may be on the element by now.
     if (this._host.url() !== url) return;
 
-    if (isCutOff) {
-      this._host.end('source_corrupt', 'container');
+    // Chromium fires no `encrypted` event for a file it plays itself; the file says it too.
+    if ((this._isEncrypted || facts.isProtected) && !element.mediaKeys) {
+      this._host.end('source_protected', 'container', isPlaying);
+
+      return;
+    }
+
+    if (facts.isCutOff) {
+      this._host.end('source_corrupt', 'container', isPlaying);
+
+      return;
+    }
+
+    if (this._host.isOffered()) {
+      this._host.end('measured_decode_error', damagedPartOf(message), isPlaying);
 
       return;
     }
@@ -149,7 +213,7 @@ export class PlainFileFault {
     }
 
     if (this._skips >= damagedSkipsInARow) {
-      this._host.end('measured_decode_error', part);
+      this._host.end('measured_decode_error', part, isPlaying);
 
       return;
     }
