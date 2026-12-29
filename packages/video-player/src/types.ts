@@ -326,8 +326,8 @@ export interface SegmentOptions {
   startSec: number;
   /** End of the playback window, in seconds. Triggers `onEnd` behaviour. */
   endSec: number;
-  /** What to do when `endSec` is reached. */
-  onEnd: SegmentEndBehaviour;
+  /** What to do when `endSec` is reached. Without it: `'advance'`. */
+  onEnd?: SegmentEndBehaviour;
 }
 
 /**

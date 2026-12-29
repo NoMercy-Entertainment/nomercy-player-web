@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `playSegment()` no longer needs `onEnd`. Without it the segment ends with `'advance'`, as on the native apps.
+
 ### Fixed
 
 - Mobile seek indicators are centered vertically on the video.

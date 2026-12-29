@@ -1359,7 +1359,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   playSegment(opts: SegmentOptions): void {
     this._clearSegmentInternal();
 
-    const { startSec, endSec, onEnd } = opts;
+    const { startSec, endSec, onEnd = 'advance' } = opts;
 
     void this.time(startSec);
 

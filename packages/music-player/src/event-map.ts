@@ -16,7 +16,9 @@ export interface MusicEventMap<T extends MusicPlaylistItem = MusicPlaylistItem> 
    * Fires before `crossfadeTo(item, opts)` starts the dual-buffer fade.
    * `data` mirrors `crossfadeStart`'s payload (`from` is the outgoing item,
    * `duration` is already resolved from `opts.duration` /
-   * `options.crossfadeDefaults.duration` / the 5s fallback). A listener may
+   * `options.crossfadeDefaults.duration` / the 5s fallback). The unit of
+   * `duration` differs per platform (web: milliseconds, native: seconds); read
+   * `durationSeconds`, which is seconds on both. A listener may
    * `preventDefault()` to cancel — no buffers are touched, `from` keeps
    * playing, and `crossfadePrevented` fires instead of `crossfadeStart`.
    */
@@ -24,14 +26,19 @@ export interface MusicEventMap<T extends MusicPlaylistItem = MusicPlaylistItem> 
     from: T | null;
     to: T;
     duration: number;
+    readonly durationSeconds: number;
   }>;
   /** A listener refused the crossfade. */
   crossfadePrevented: { reason: PreventedReason; cause?: unknown };
-  /** A crossfade to the next item started. */
+  /**
+   * A crossfade to the next item started. The unit of `duration` differs per platform (web:
+   * milliseconds, native: seconds); `durationSeconds` is seconds on both.
+   */
   crossfadeStart: {
     from: T | null;
     to: T;
     duration: number;
+    readonly durationSeconds: number;
   };
   /** The crossfade is done. */
   crossfadeComplete: { item: T };
