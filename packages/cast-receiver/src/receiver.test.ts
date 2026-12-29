@@ -872,6 +872,17 @@ describe('cast receiver errors', () => {
 
     expect(mock.sent.map((entry) => entry.message)).toEqual([recorded.messages[3]!.data]);
   });
+
+  it('cast-behavior 46: takes the recorded load with subtitle tracks as it is', async () => {
+    const file = resolve(__dirname, '../../core/scenarios/cast-messages.json');
+    const { subtitled } = JSON.parse(readFileSync(file, 'utf8')) as { subtitled: object };
+    const mock = mockCast();
+
+    startReceiver(mock.cast, freshRoot(), { signIn: () => true });
+
+    await expect(mock.request(subtitled as never)).resolves.toBe(subtitled);
+    expect(mock.sent).toEqual([]);
+  });
 });
 
 describe('cast receiver sign-in', () => {

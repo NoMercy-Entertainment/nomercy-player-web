@@ -30,7 +30,7 @@ interface RecordedMessage {
 
 const RECORDED = readFileSync(resolve(__dirname, '../../../../core/scenarios/cast-messages.json'), 'utf8')
   .replaceAll('\r\n', '\n');
-const RECORDED_SHA256 = 'f08d5957bfe5880db0f518d539b3068b4a416459b200cb43634f92dfb9536c1b';
+const RECORDED_SHA256 = 'e2756859d20cb37a07cb77ad76db7a6ad3983758a43f8e05f348a4053f87f1bc';
 
 interface RecordedChoices {
   status: {
@@ -107,8 +107,26 @@ const EPISODE: VideoPlaylistItem = {
   image: 'https://example.test/still.jpg',
 };
 
+const SUBTITLED_EPISODE: VideoPlaylistItem = {
+  ...EPISODE,
+  subtitles: [
+    {
+      id: 's-en',
+      language: 'en',
+      label: 'English',
+      url: 'https://example.test/subs/en.vtt',
+    },
+    {
+      id: 's-nl',
+      language: 'nl',
+      label: 'Dutch',
+      url: 'https://example.test/subs/nl.ass',
+    },
+  ],
+};
+
 /** A video player plays the item at 90 seconds, then the user casts it. */
-async function cast(item: VideoPlaylistItem): Promise<void> {
+async function cast(item: VideoPlaylistItem, subtitle?: number): Promise<void> {
   // The connect takes the first answer, the load the second, the renewal the third.
   const signIns = ['first-sign-in', 'first-sign-in', 'second-sign-in'];
   const holder = document.createElement('div');
@@ -134,6 +152,11 @@ async function cast(item: VideoPlaylistItem): Promise<void> {
   player.queue([item]);
   await player.load(item);
   await player.play();
+
+  if (subtitle !== undefined) {
+    await player.subtitle(subtitle);
+  }
+
   local.time = 90;
   local.fire('timeupdate');
   await player.getPlugin(CastSenderPlugin)!.connect();
@@ -152,6 +175,16 @@ describe('cast-behavior 42: the recorded cast messages', () => {
     const { episode } = JSON.parse(RECORDED) as { episode: { media: unknown } };
 
     expect((wire(sdk.loads[0]) as { media: unknown }).media).toEqual(episode.media);
+  });
+
+  it('cast-behavior 19: the web sender loads the recorded subtitle files and the chosen one', async () => {
+    await cast(SUBTITLED_EPISODE, 0);
+
+    const { subtitled } = JSON.parse(RECORDED) as { subtitled: { media: unknown; activeTrackIds: number[] } };
+    const load = wire(sdk.loads[0]) as { media: unknown; activeTrackIds: number[] };
+
+    expect(load.media).toEqual(subtitled.media);
+    expect(load.activeTrackIds).toEqual(subtitled.activeTrackIds);
   });
 
   it('cast-behavior 42: the web sender loads the recorded message', async () => {
