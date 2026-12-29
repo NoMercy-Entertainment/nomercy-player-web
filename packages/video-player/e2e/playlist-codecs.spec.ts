@@ -13,12 +13,13 @@
  * of the device are faked: which codec has a chip, and whether the screen shows HDR.
  */
 
-import type { Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import {
-  jumpPastLoaded,
   limitLine,
   openLine,
+  openPlayer,
+  playToHeight,
   servePlaylists,
   SLOW_BITS_PER_SECOND,
 } from './hls-line';
@@ -79,7 +80,11 @@ async function useScreenThatTurnsHdr(page: Page): Promise<void> {
 }
 
 /** Plays the playlist, and gives the names of the media playlists in the order of fetching. */
-async function play(page: Page, main: ReadonlyArray<string>): Promise<string[]> {
+async function play(
+  page: Page,
+  main: ReadonlyArray<string>,
+  line?: CDPSession,
+): Promise<string[]> {
   const fetched: string[] = [];
 
   page.on('request', (request) => {
@@ -91,8 +96,7 @@ async function play(page: Page, main: ReadonlyArray<string>): Promise<string[]> 
   });
 
   await servePlaylists(page, PLAYLIST, main, MEDIA_PLAYLISTS);
-  await page.goto('/e2e/fixture.html');
-  await page.waitForFunction(() => window.__playerReady);
+  await openPlayer(page, line);
 
   await page.evaluate((url) => {
     window.player.setup({
@@ -159,22 +163,14 @@ test('after the move to HDR a slow line steps down in the same codec', async ({ 
     'v1/h264-hdr.m3u8',
     `#EXT-X-STREAM-INF:${LARGE},VIDEO-RANGE=PQ,CODECS="${AV1_HDR}"`,
     'v1/av1-hdr.m3u8',
-  ]);
+  ], line);
 
-  await expect.poll(() => pictureHeight(page)).toBe(360);
+  await playToHeight(page, 360);
   await page.evaluate(() => window.turnScreenToHdr());
   await expect.poll(() => fetched.at(-1)).toBe('v1/h264-hdr');
 
   await limitLine(line, SLOW_BITS_PER_SECOND);
-
-  await expect.poll(async () => {
-    await jumpPastLoaded(page);
-
-    return pictureHeight(page);
-  }, {
-    timeout: 45_000,
-    intervals: [2_000],
-  }).toBe(180);
+  await playToHeight(page, 180);
 
   expect(fetched.at(-1)).toBe('v0/h264-hdr');
   expect(fetched.filter((name) => name.includes('av1'))).toEqual([]);

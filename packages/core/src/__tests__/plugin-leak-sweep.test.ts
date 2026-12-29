@@ -18,9 +18,6 @@ import {
   composeMixins,
   playerCoreMethods,
 } from '../index';
-// Plugin classes — the kit ones. Some throw on `use()` (stubbed); harness
-// catches and skips them so we get a roll-up rather than a per-plugin
-// brittle suite.
 import { AudioGraphPlugin } from '../plugins/audio-graph';
 import { CanvasPlugin } from '../plugins/canvas';
 
@@ -48,9 +45,6 @@ class MockPlayer extends MockPlayerBase {
 composeMixins(MockPlayer.prototype, ...playerCoreMethods);
 
 const PLUGINS: ReadonlyArray<{ name: string; ctor: typeof Plugin }> = [
-  // Plugins with at least partial real impls — leak harness exercises them.
-  // `audio-graph` is included; in happy-dom (no AudioContext) it fails install
-  // via BrowserPolicyError and the harness records `installable=false`.
   { name: 'audio-graph', ctor: AudioGraphPlugin as unknown as typeof Plugin },
   { name: 'canvas', ctor: CanvasPlugin as unknown as typeof Plugin },
   { name: 'embed', ctor: EmbedPlugin as unknown as typeof Plugin },
@@ -64,16 +58,77 @@ const PLUGINS: ReadonlyArray<{ name: string; ctor: typeof Plugin }> = [
   { name: 'visualization', ctor: VisualizationPlugin as unknown as typeof Plugin },
 ];
 
+/** happy-dom has no Web Audio: without this every audio plugin fails to install. */
+function stubAudioContext(): void {
+  const param = (): unknown => ({
+    value: 0,
+    setValueAtTime: vi.fn(),
+    setTargetAtTime: vi.fn(),
+  });
+  const node = (): unknown => ({
+    connect: vi.fn(),
+    disconnect: vi.fn(),
+    gain: param(),
+    pan: param(),
+    frequency: param(),
+    Q: param(),
+    fftSize: 2048,
+    frequencyBinCount: 1024,
+  });
+
+  vi.stubGlobal('AudioContext', function AudioContext() {
+    return {
+      state: 'running',
+      sampleRate: 48_000,
+      currentTime: 0,
+      destination: node(),
+      createGain: node,
+      createAnalyser: node,
+      createStereoPanner: node,
+      createBiquadFilter: node,
+      createMediaElementSource: node,
+      resume: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    };
+  });
+}
+
+/** The plugin and everything it requires, dependencies first. */
+function withDependencies(ctor: typeof Plugin): Array<typeof Plugin> {
+  const required = (ctor.requires ?? []).flatMap((spec) => {
+    const dependency = typeof spec === 'function'
+      ? spec
+      : spec.plugin;
+
+    return withDependencies(dependency as unknown as typeof Plugin);
+  });
+
+  return [...new Set([...required, ctor])];
+}
+
+async function addWithDependencies(player: MockPlayer, ctor: typeof Plugin): Promise<void> {
+  for (const dependency of withDependencies(ctor)) {
+    player.addPlugin(dependency);
+    await player.ready();
+  }
+}
+
 describe('Kit plugin leak-harness sweep', () => {
-  beforeEach(() => MockPlayer._resetRegistry());
+  beforeEach(() => {
+    MockPlayer._resetRegistry();
+    stubAudioContext();
+  });
 
   afterEach(() => {
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
+    vi.unstubAllGlobals();
   });
 
   for (const { name, ctor } of PLUGINS) {
-    it(`${name} plugin installs and disposes without listener leak (or fails install gracefully if stubbed)`, async () => {
+    it(`${name} plugin installs and leaves no listener behind after removal`, async () => {
       const div = document.createElement('div');
 
       div.id = `leak-${name}`;
@@ -83,37 +138,27 @@ describe('Kit plugin leak-harness sweep', () => {
 
       await player.ready();
 
-      let installable = true;
+      let installed = false;
 
-      try {
-        const Class = ctor as unknown as new () => Plugin;
+      const setup = async (): Promise<void> => {
+        await addWithDependencies(player, ctor);
+        installed = player.getPlugin(ctor) !== undefined;
+      };
 
-        player.addPlugin(Class);
-        await player.ready();
-      } catch {
-        // Plugin's use() threw — likely still-stubbed. Skip the leak
-        // assertion since the install path didn't complete.
-        installable = false;
-      }
-
-      if (!installable) {
-        expect(installable).toBe(false);
-
-        return;
-      }
+      const teardown = async (): Promise<void> => {
+        for (const dependency of withDependencies(ctor).reverse()) {
+          player.removePlugin(dependency);
+        }
+      };
 
       const result = await assertNoListenerLeak({
         subjectId: `kit:${name}`,
         player: player as any,
-        setup: async () => {
-          // Already installed above; no-op here so the harness's
-          // before/after measurements bracket only the dispose.
-        },
-        teardown: async () => {
-          player.removePlugin(ctor as unknown as new () => Plugin);
-        },
+        setup,
+        teardown,
       });
 
+      expect(installed).toBe(true);
       expect(result.leaked).toBeLessThanOrEqual(0);
     });
   }
@@ -129,15 +174,19 @@ describe('Kit plugin leak-harness sweep', () => {
  * so this sweep spies on each plugin's `dispose()` directly.
  */
 describe('Kit plugin leak-harness sweep — player.dispose() path', () => {
-  beforeEach(() => MockPlayer._resetRegistry());
+  beforeEach(() => {
+    MockPlayer._resetRegistry();
+    stubAudioContext();
+  });
 
   afterEach(() => {
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
+    vi.unstubAllGlobals();
   });
 
   for (const { name, ctor } of PLUGINS) {
-    it(`${name} plugin's dispose() is invoked by player.dispose() (or fails install gracefully if stubbed)`, async () => {
+    it(`${name} plugin's dispose() is invoked by player.dispose()`, async () => {
       const div = document.createElement('div');
 
       div.id = `dispose-sweep-${name}`;
@@ -147,30 +196,11 @@ describe('Kit plugin leak-harness sweep — player.dispose() path', () => {
 
       await player.ready();
 
-      let installable = true;
+      await addWithDependencies(player, ctor);
 
-      try {
-        const Class = ctor as unknown as new () => Plugin;
+      const instance = player.getPlugin(ctor);
 
-        player.addPlugin(Class);
-        await player.ready();
-      } catch {
-        installable = false;
-      }
-
-      // A plugin whose use() throws (e.g. audio-graph — no AudioContext in
-      // happy-dom) fails registration internally via _failRegistration
-      // without addPlugin()/ready() ever rejecting — getPlugin() returning
-      // undefined is the only observable signal that install didn't land.
-      const instance = installable
-        ? player.getPlugin(ctor as unknown as new () => Plugin)
-        : undefined;
-
-      if (!instance) {
-        expect(instance).toBeUndefined();
-
-        return;
-      }
+      expect(instance).toBeDefined();
 
       const disposeSpy = vi.spyOn(instance, 'dispose');
 

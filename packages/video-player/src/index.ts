@@ -52,6 +52,7 @@ import {
   composeMixins,
   EventEmitter,
   GaplessTransitionStrategy,
+  makePlayerErrorEvent,
   normalizeLanguage,
   NotImplementedError,
   playerCoreMethods,
@@ -104,6 +105,9 @@ export type {
   SubtitleCueChange,
   VideoBackendKind,
 } from './adapters/video-backend/IVideoBackend';
+
+export { DEFAULT_RECOVERY_LIMITS } from './adapters/video-backend/recovery-limits';
+export type { FaultRecoveryOptions, RecoveryLimits } from './adapters/video-backend/recovery-limits';
 
 export { VideoPreloadStrategy } from './player/preload';
 
@@ -692,6 +696,14 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     // point of use when this was never pushed at all.
     instance.setHdrOnSdrFallback?.(this.options?.hdrOnSdr ?? 'play');
     instance.setLiveSync?.(this.options?.liveSync ?? {});
+
+    instance.setFaultRecovery?.({
+      limits: this.options?.recoveryLimits,
+      retryPolicy: this.options?.retryPolicy,
+      fetch: this.options?.fetch,
+      renewSignIn: () => this.refreshAuth(),
+    });
+
     instance.setPreferHlsJs?.(this.options?.preferHlsJs ?? false);
     instance.setStartBitrateLimit?.(this.options?.startBitrateLimit);
     instance.setVideoCodecOrder?.(this.options?.videoCodecOrder);
@@ -943,6 +955,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       if (!data) return;
 
       this.emit('source:refused', data);
+    });
+
+    on('warning', (data) => {
+      if (data) {
+        this.emit('warning', makePlayerErrorEvent(data.error, 'warning', data.error.scope));
+      }
     });
 
     on('source:stopped', (data) => {

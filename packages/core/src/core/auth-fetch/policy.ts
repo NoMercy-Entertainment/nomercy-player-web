@@ -9,7 +9,8 @@
 import type { IRetryPolicy, RetryConfig } from '../../errors';
 import type { AttemptCtx } from './types';
 
-function matchRetry(policy: IRetryPolicy, code: string, status: number | undefined): RetryConfig | undefined {
+/** The policy entry for a failure: the code, its category, the status range, then `*`. */
+export function retryConfigFor(policy: IRetryPolicy, code: string, status: number | undefined): RetryConfig | undefined {
   const category = code.slice(0, code.lastIndexOf('/') + 1);
   const range = status === undefined
     ? undefined
@@ -22,6 +23,6 @@ function matchRetry(policy: IRetryPolicy, code: string, status: number | undefin
 export function useRetryPolicy<T>(ctx: AttemptCtx<T>, status: number | undefined): void {
   if (!ctx.retryPolicy || !ctx.lastError) return;
 
-  ctx.retry = matchRetry(ctx.retryPolicy, ctx.lastError.code, status) ?? ctx.baseRetry;
+  ctx.retry = retryConfigFor(ctx.retryPolicy, ctx.lastError.code, status) ?? ctx.baseRetry;
   ctx.maxAttempts = Math.max(1, ctx.retry.attempts + 1);
 }

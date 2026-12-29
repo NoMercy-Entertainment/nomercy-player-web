@@ -542,19 +542,13 @@ describe('Plugin base class', () => {
     });
 
     it('throw default severity is "error"', () => {
-      try {
-        plugin.publicThrow({ code: 'plugin:test/boom' });
-      } catch (error) {
-        expect((error as PlayerError).severity).toBe('error');
-      }
+      expect(() => plugin.publicThrow({ code: 'plugin:test/boom' }))
+        .toThrow(expect.objectContaining({ severity: 'error' }));
     });
 
     it('honors explicit severity', () => {
-      try {
-        plugin.publicThrow({ code: 'plugin:test/fatal', severity: 'fatal' });
-      } catch (error) {
-        expect((error as PlayerError).severity).toBe('fatal');
-      }
+      expect(() => plugin.publicThrow({ code: 'plugin:test/fatal', severity: 'fatal' }))
+        .toThrow(expect.objectContaining({ severity: 'fatal' }));
     });
 
     it('emits on the matching severity channel before throwing', () => {
@@ -575,32 +569,30 @@ describe('Plugin base class', () => {
     });
 
     it('thrown error has scope { kind: "plugin", id: <this.id> }', () => {
-      try {
-        plugin.publicThrow({ code: 'plugin:test/boom' });
-      } catch (error) {
-        expect((error as PlayerError).scope).toEqual({ kind: 'plugin', id: 'test' });
-      }
+      expect(() => plugin.publicThrow({ code: 'plugin:test/boom' }))
+        .toThrow(expect.objectContaining({
+          scope: {
+            kind: 'plugin',
+            id: 'test',
+          },
+        }));
     });
 
     it('passes context, cause, suggestion through', () => {
       const cause = new Error('inner');
 
-      try {
-        plugin.publicThrow({
-          code: 'plugin:test/x',
-          message: 'human',
-          cause,
-          context: { url: 'https://x' },
-          suggestion: 'try again',
-        });
-      } catch (error) {
-        const err = error as PlayerError;
-
-        expect(err.message).toBe('human');
-        expect(err.cause).toBe(cause);
-        expect(err.context).toEqual({ url: 'https://x' });
-        expect(err.suggestion).toBe('try again');
-      }
+      expect(() => plugin.publicThrow({
+        code: 'plugin:test/x',
+        message: 'human',
+        cause,
+        context: { url: 'https://x' },
+        suggestion: 'try again',
+      })).toThrow(expect.objectContaining({
+        message: 'human',
+        cause,
+        context: { url: 'https://x' },
+        suggestion: 'try again',
+      }));
     });
   });
 

@@ -16,6 +16,7 @@ import type { VideoPlayerConfig } from '../types';
 import { mediaFormatError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
+import { DEFAULT_RECOVERY_LIMITS } from '../adapters/video-backend/recovery-limits';
 import { NMVideoPlayer } from '../index';
 
 interface FakeLevel {
@@ -996,12 +997,24 @@ describe('a failure after the first load reaches the app one time, with its reas
   it.each([
     [1, 'stopped_by_user', 0],
     [2, 'network_unreachable', 0],
-    [3, 'measured_decode_error', 1],
   ] as const)('MediaError %i is %s', async (code, reason, refused) => {
     await open(FILE);
     await failElement(code);
 
     expect([failures, refusals.length]).toEqual([[reason], refused]);
+  });
+
+  it('MediaError 3 goes past the damaged place, and ends when the file keeps breaking', async () => {
+    await open(FILE);
+    await failElement(3);
+
+    expect([failures, refusals.length, element.currentTime > 0]).toEqual([[], 0, true]);
+
+    for (let i = 0; i < 5; i++) {
+      await failElement(3);
+    }
+
+    expect([failures, refusals.length]).toEqual([['measured_decode_error'], 1]);
   });
 
   it.each([
@@ -1036,6 +1049,10 @@ describe('a failure after the first load reaches the app one time, with its reas
     for (let i = 0; i < 12; i++) {
       fail(hls, 'networkError', 'fragLoadError', { status });
     }
+
+    // A refused sign-in first waits for the app to bring a new one.
+    // The picture keeps coming from the buffer meanwhile.
+    await watch(DEFAULT_RECOVERY_LIMITS.signInSeconds + 1);
 
     expect([failures, refusals]).toEqual([[reason], []]);
   });

@@ -211,10 +211,11 @@ describe('AudioGraphPlugin — deep behavioral coverage', () => {
 
   describe('outputNode()', () => {
     it('returns the source node when no effects are inserted', () => {
-      const { plugin } = wirePlugin();
+      const { plugin, ctx } = wirePlugin();
       const out = plugin.outputNode();
 
-      expect(out).toBeDefined();
+      // Without a media element the source is the silent gain node.
+      expect(out).toBe(vi.mocked(ctx.createGain).mock.results[0]?.value);
     });
 
     it('returns the last post-effect node after insertEffect', () => {

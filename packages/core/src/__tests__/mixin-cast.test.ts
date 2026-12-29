@@ -236,11 +236,7 @@ describe('transferTo("cast")', () => {
   it('error code is core:policy/castUnavailable', async () => {
     const player = setupPlayer({ cast: { autoLoad: false } });
 
-    try {
-      await player.transferTo('cast');
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/castUnavailable');
-    }
+    await expect(player.transferTo('cast')).rejects.toMatchObject({ code: 'core:policy/castUnavailable' });
   });
 
   it('emits castState CONNECTING → CONNECTED on successful session', async () => {
@@ -315,11 +311,7 @@ describe('transferTo("airplay")', () => {
   it('error code is core:policy/airplayUnavailable', async () => {
     const player = setupPlayer();
 
-    try {
-      await player.transferTo('airplay');
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/airplayUnavailable');
-    }
+    await expect(player.transferTo('airplay')).rejects.toMatchObject({ code: 'core:policy/airplayUnavailable' });
   });
 
   it('emits castState CONNECTING and calls webkitShowPlaybackTargetPicker when AirPlay available', async () => {
@@ -380,11 +372,7 @@ describe('transferTo("remote-playback")', () => {
   it('error code is core:policy/remotePlaybackUnavailable', async () => {
     const player = setupPlayer();
 
-    try {
-      await player.transferTo('remote-playback');
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/remotePlaybackUnavailable');
-    }
+    await expect(player.transferTo('remote-playback')).rejects.toMatchObject({ code: 'core:policy/remotePlaybackUnavailable' });
   });
 
   it('throws remotePlaybackUnavailable when RemotePlayback available but no video element', async () => {
@@ -495,12 +483,10 @@ describe('transferTo("local") and unknown targets', () => {
   it('unknown target throws BrowserPolicyError with core:policy/transferTargetUnknown', async () => {
     const player = setupPlayer();
 
-    try {
-      await player.transferTo('unknown-target' as never);
-    } catch (err) {
-      expect(err).toBeInstanceOf(BrowserPolicyError);
-      expect((err as BrowserPolicyError).code).toBe('core:policy/transferTargetUnknown');
-    }
+    const transfer = player.transferTo('unknown-target' as never);
+
+    await expect(transfer).rejects.toBeInstanceOf(BrowserPolicyError);
+    await expect(transfer).rejects.toMatchObject({ code: 'core:policy/transferTargetUnknown' });
   });
 });
 
@@ -520,7 +506,7 @@ describe('_initCastContext via transferTo("cast") with full Cast global', () => 
     // fully mocked and let the test verify setOptions was called.
   });
 
-  it('calls setOptions on CastContext.getInstance() during transferTo("cast")', async () => {
+  it('gives the SDK the library default receiver and join policy before the session', async () => {
     const setOptions = vi.fn();
     const requestSession = vi.fn().mockResolvedValue(undefined);
 
@@ -530,21 +516,23 @@ describe('_initCastContext via transferTo("cast") with full Cast global', () => 
           getInstance: () => ({ requestSession, setOptions }),
         },
       },
-      chrome: {
-        cast: {
-          AutoJoinPolicy: { ORIGIN_SCOPED: 'origin-scoped-value' },
-          media: { DEFAULT_MEDIA_RECEIVER_APP_ID: 'DEFAULT-APP-ID' },
-        },
-      },
     } as CastGlobal['cast'];
+
+    vi.stubGlobal('chrome', { cast: { AutoJoinPolicy: { ORIGIN_SCOPED: 'origin-scoped-value' } } });
 
     const player = setupPlayer({ cast: { autoLoad: false } });
 
     await player.transferTo('cast');
 
-    // setOptions may or may not be called depending on module-level
-    // _castContextConfigured state, but requestSession MUST have been called.
-    expect(requestSession).toHaveBeenCalledOnce();
+    expect(setOptions).toHaveBeenCalledExactlyOnceWith({
+      receiverApplicationId: '67363BCF',
+      autoJoinPolicy: 'origin-scoped-value',
+      resumeSavedSession: true,
+      androidReceiverCompatible: false,
+    });
+
+    expect(setOptions.mock.invocationCallOrder[0]).toBeLessThan(requestSession.mock.invocationCallOrder[0]!);
+    vi.unstubAllGlobals();
   });
 
   it('passes receiverApplicationId from config to setOptions', async () => {
@@ -567,7 +555,7 @@ describe('_initCastContext via transferTo("cast") with full Cast global', () => 
     });
 
     await player.transferTo('cast');
-    expect(requestSession).toHaveBeenCalledOnce();
+    expect(setOptions).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ receiverApplicationId: 'MY-APP-ID' }));
   });
 });
 
@@ -625,52 +613,88 @@ describe('transferTo("cast") with autoLoad: true', () => {
   });
 
   it('resets _castLoadPromise after script load failure (dedup promise not stuck)', async () => {
-    // After a rejection, a second call should attempt a fresh load (not
-    // return the already-rejected promise).
-    const player = setupPlayer({ cast: { autoLoad: true } });
+    document.head.innerHTML = '';
+    vi.resetModules();
+    const { ensureCastSdkLoaded } = await import('../core/mixins/cast');
+    // A browser reports a failed script later, happy-dom at once: keep it from loading, fail it by hand.
+    const elements = {
+      create: <K extends keyof HTMLElementTagNameMap>(type: K): HTMLElementTagNameMap[K] => {
+        const element = document.createElement(type);
 
-    await expect(player.transferTo('cast')).rejects.toBeDefined();
-    // Second call should also reject (fresh attempt), not hang.
-    await expect(player.transferTo('cast')).rejects.toBeDefined();
+        element.setAttribute('type', 'text/plain');
+
+        return element;
+      },
+      createSvg: () => document.createElementNS('http://www.w3.org/2000/svg', 'svg'),
+    };
+    const injected = (): HTMLScriptElement => document.head.querySelector<HTMLScriptElement>('script[src*="cast_sender.js"]')!;
+
+    const first = ensureCastSdkLoaded({ autoLoad: true }, elements);
+    const failedScript = injected();
+
+    failedScript.onerror!(new Event('error'));
+    await expect(first).rejects.toMatchObject({ code: 'core:policy/castScriptLoadFailed' });
+
+    const second = ensureCastSdkLoaded({ autoLoad: true }, elements);
+    const retryScript = injected();
+
+    expect(retryScript).not.toBe(failedScript);
+
+    retryScript.onerror!(new Event('error'));
+    await expect(second).rejects.toMatchObject({ code: 'core:policy/castScriptLoadFailed' });
+  });
+});
+
+describe('the Cast SDK ready callback', () => {
+  type SdkWindow = Window & { __onGCastApiAvailable?: (loaded: boolean, errorInfo?: string) => void };
+
+  /** A fresh module, so no earlier load is shared, and a script tag that never reaches the page. */
+  async function startLoad(): Promise<{ load: Promise<void> }> {
+    vi.resetModules();
+    const { ensureCastSdkLoaded } = await import('../core/mixins/cast');
+
+    vi.spyOn(document.head, 'appendChild').mockImplementation((node) => node);
+
+    // Wrapped, so that awaiting this function does not await the load.
+    return {
+      load: ensureCastSdkLoaded({
+        autoLoad: true,
+        loadTimeoutMs: 5000,
+      }),
+    };
+  }
+
+  afterEach(() => {
+    delete (window as SdkWindow).__onGCastApiAvailable;
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('resolves when __onGCastApiAvailable is called with loaded=true', async () => {
-    // Prevent happy-dom from appending the script (which fires onerror immediately).
-    // Install the GCast callback ourselves, then fire it with loaded=true.
-    const requestSession = vi.fn().mockResolvedValue(undefined);
-    const setOptions = vi.fn();
+    const { load } = await startLoad();
 
-    // Block the script from being appended to the DOM so onerror never fires.
-    const appendChildSpy = vi.spyOn(document.head, 'appendChild').mockImplementationOnce((_el: Node) => _el);
+    (window as SdkWindow).__onGCastApiAvailable!(true);
 
-    // Install the Cast SDK global BEFORE starting transfer
-    (globalThis as CastGlobal).cast = {
-      framework: {
-        CastContext: {
-          getInstance: () => ({ requestSession, setOptions }),
-        },
-      },
-    } as CastGlobal['cast'];
-
-    // _isCastAvailable() will return true since 'cast' is on globalThis,
-    // so _ensureCastLoaded short-circuits immediately — this exercises the
-    // resolved path without needing the callback.
-    const player = setupPlayer({ cast: { autoLoad: true } });
-
-    await player.transferTo('cast');
-
-    expect(requestSession).toHaveBeenCalledOnce();
-    appendChildSpy.mockRestore();
+    await expect(load).resolves.toBeUndefined();
   });
 
-  it('castLoadFailed and castLoadTimeout paths are skipped: happy-dom fires script onerror before any timer or callback', () => {
-    // happy-dom fires script.onerror synchronously when a script element is
-    // appended to the DOM. vi.spyOn(document, 'createElement') cannot intercept
-    // the source module's call because happy-dom resolves it through its own
-    // Document prototype chain. As a result, the finish(false, castLoadFailed)
-    // and finish(false, castLoadTimeout) branches (lines 136-145, 128-133) are
-    // unreachable in this test environment. The identical finish(false, err)
-    // code path is already exercised by the castScriptLoadFailed test above.
-    expect(true).toBe(true);
+  it('rejects with castLoadFailed and the SDK reason when the callback says not loaded', async () => {
+    const { load } = await startLoad();
+
+    (window as SdkWindow).__onGCastApiAvailable!(false, 'no extension');
+
+    await expect(load).rejects.toMatchObject({
+      code: 'core:policy/castLoadFailed',
+      message: expect.stringContaining('no extension'),
+    });
+  });
+
+  it('rejects with castLoadTimeout when the SDK never calls back', async () => {
+    vi.useFakeTimers();
+    const { load } = await startLoad();
+    const rejected = expect(load).rejects.toMatchObject({ code: 'core:policy/castLoadTimeout' });
+
+    await vi.advanceTimersByTimeAsync(5000);
+    await rejected;
   });
 });
