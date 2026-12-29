@@ -336,36 +336,31 @@ describe('token encapsulation — adversarial surface walk', () => {
     }
   });
 
-  it('Object.getOwnPropertyNames(player) values do not contain the sentinel', () => {
-    const names = Object.getOwnPropertyNames(player);
+  it('no own property of the player is a string that holds the sentinel', () => {
+    const values: unknown[] = Object.getOwnPropertyNames(player)
+      .map(name => Object.getOwnPropertyDescriptor(player, name)?.value);
+    const leaks = values.filter(value => typeof value === 'string' && value.includes(SENTINEL));
 
-    for (const name of names) {
-      const descriptor = Object.getOwnPropertyDescriptor(player, name);
-
-      if (descriptor && 'value' in descriptor) {
-        const propValue = descriptor.value;
-
-        if (typeof propValue === 'string') {
-          expect(propValue).not.toContain(SENTINEL);
-        }
-      }
-    }
+    expect(values.length).toBeGreaterThan(0);
+    expect(leaks).toEqual([]);
   });
 
-  it('prototype chain property values do not expose the sentinel', () => {
-    let proto = Object.getPrototypeOf(player) as Record<string, unknown> | null;
+  it('no prototype chain property is a string that holds the sentinel', () => {
+    const values: unknown[] = [];
+    let proto = Object.getPrototypeOf(player) as object | null;
 
     while (proto !== null && proto !== Object.prototype) {
       for (const name of Object.getOwnPropertyNames(proto)) {
-        const descriptor = Object.getOwnPropertyDescriptor(proto, name);
-
-        if (descriptor && typeof descriptor.value === 'string') {
-          expect(descriptor.value).not.toContain(SENTINEL);
-        }
+        values.push(Object.getOwnPropertyDescriptor(proto, name)?.value);
       }
 
-      proto = Object.getPrototypeOf(proto) as Record<string, unknown> | null;
+      proto = Object.getPrototypeOf(proto) as object | null;
     }
+
+    const leaks = values.filter(value => typeof value === 'string' && value.includes(SENTINEL));
+
+    expect(values.length).toBeGreaterThan(0);
+    expect(leaks).toEqual([]);
   });
 
   // ── Serialisation ────────────────────────────────────────────────────────
