@@ -23,6 +23,7 @@ export interface CastLike {
           setMessageInterceptor: (type: string, handler: Handler) => void;
           addEventListener: (type: string, handler: Handler) => void;
           getDurationSec: () => number;
+          addSupportedMediaCommands?: (commands: number, broadcastStatus: boolean) => void;
         };
         addCustomMessageListener: (namespace: string, handler: Handler) => void;
         sendCustomMessage: (namespace: string, senderId: string | undefined, message: unknown) => void;
@@ -31,7 +32,10 @@ export interface CastLike {
       };
     };
     CastReceiverOptions: new () => { customNamespaces?: Record<string, string> };
-    messages: { MessageType: { LOAD: string; QUEUE_UPDATE: string } };
+    messages: {
+      MessageType: { LOAD: string; QUEUE_UPDATE: string };
+      Command?: { EDIT_TRACKS: number; PLAYBACK_RATE: number };
+    };
     events: { EventType: { TIME_UPDATE: string; ERROR: string } };
     system: {
       MessageType: { JSON: string };
@@ -211,6 +215,13 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
 
     return request;
   };
+
+  // The SDK changes tracks and speed itself; senders only offer it when the receiver says it takes it.
+  const commands = framework.messages.Command;
+
+  if (commands) {
+    playerManager.addSupportedMediaCommands?.(commands.EDIT_TRACKS | commands.PLAYBACK_RATE, false);
+  }
 
   playerManager.setMessageInterceptor(framework.messages.MessageType.LOAD, (request) => {
     const credentials = parseCredentials(request);

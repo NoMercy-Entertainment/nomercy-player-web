@@ -26,6 +26,8 @@ interface MockCast {
   started: () => any;
   setDuration: (seconds: number) => void;
   error: (event: Record<string, unknown>) => void;
+  /** The media commands the receiver told its senders it takes. */
+  commands: () => number;
   sent: Array<{
     namespace: string;
     senderId: unknown;
@@ -39,8 +41,12 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
   const custom = new Map<string, Handler>();
   let startOptions: any;
   let duration = 0;
+  let commands = 0;
   const sent: MockCast['sent'] = [];
   const playerManager = {
+    addSupportedMediaCommands: (mask: number) => {
+      commands |= mask;
+    },
     setMessageInterceptor: (type: string, handler: Handler) => void interceptors.set(type, handler),
     addEventListener: (type: string, handler: Handler) => void listeners.set(type, handler),
     getDurationSec: () => duration,
@@ -66,6 +72,10 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
         MessageType: {
           LOAD: 'LOAD',
           QUEUE_UPDATE: 'QUEUE_UPDATE',
+        },
+        Command: {
+          EDIT_TRACKS: 4096,
+          PLAYBACK_RATE: 8192,
         },
       },
       events: {
@@ -93,6 +103,7 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
       duration = seconds;
     },
     error: (event) => void listeners.get('ERROR')?.(event),
+    commands: () => commands,
     sent,
   };
 }
@@ -120,6 +131,14 @@ describe('cast receiver', () => {
   beforeEach(() => {
     root = document.createElement('div');
     root.innerHTML = '<cast-media-player></cast-media-player>';
+  });
+
+  it('cast-behavior 19: tells its senders it takes a track change and a speed change', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, { screen: true });
+
+    expect(mock.commands()).toBe(4096 | 8192);
   });
 
   it('renders title, artist, cover and progress after a LOAD of an audio item', () => {
