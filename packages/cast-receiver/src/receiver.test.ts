@@ -1,4 +1,6 @@
 import type { CastLike } from './receiver';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   afterEach,
   beforeEach,
@@ -833,5 +835,20 @@ describe('cast receiver errors', () => {
         code: 311,
       },
     }]);
+  });
+
+  it('cast-behavior 42: writes the recorded error message of the shared file', () => {
+    const file = resolve(__dirname, '../../core/scenarios/cast-messages.json');
+    const recorded = JSON.parse(readFileSync(file, 'utf8')) as { messages: Array<{ data: object }> };
+    const mock = mockCast();
+
+    startReceiver(mock.cast, freshRoot(), { screen: true });
+
+    mock.error({
+      detailedErrorCode: 905,
+      reason: 'cannot-play',
+    });
+
+    expect(mock.sent.map((entry) => entry.message)).toEqual([recorded.messages[3]!.data]);
   });
 });
