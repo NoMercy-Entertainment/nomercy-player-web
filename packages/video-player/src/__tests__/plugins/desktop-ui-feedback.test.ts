@@ -428,78 +428,93 @@ describe('DesktopUiPlugin — event-driven icon state', () => {
 
     player.emit('subtitle', { track: 0 });
 
-    // After track is set to 0 (active), the button should reflect the active state
-    // The aria-label is updated by applySubsIcon which sets either active or inactive state
-    expect(subsBtn).not.toBeNull();
+    expect(subsBtn?.classList.contains('is-active')).toBe(true);
   });
 
   it('subtitle event with null track resets to off', async () => {
     const player = await makePlayer({ buttons: { subtitles: true } });
+    const subsBtn = player.container.querySelector<HTMLButtonElement>('[id="subtitles"]');
 
     player.emit('subtitle', { track: 0 });
+
+    expect(subsBtn?.classList.contains('is-active')).toBe(true);
+
     player.emit('subtitle', { track: null });
 
-    // No throw — behavior is the consequence test
-    expect(true).toBe(true);
+    expect(subsBtn?.classList.contains('is-active')).toBe(false);
   });
 
   it('audioTrack event stores the track index', async () => {
     const player = await makePlayer({ buttons: { audio: true } });
+    const audioBtn = player.container.querySelector<HTMLButtonElement>('[id="audio"]');
 
-    // Emitting audioTrack with id=1 must not throw
-    expect(() => {
-      player.emit('audioTrack', { id: 1 });
-    }).not.toThrow();
+    Object.assign(player, {
+      audioTracks: () => [
+        { language: 'eng', label: 'English', default: true },
+        { language: 'nld', label: 'Nederlands' },
+      ],
+    });
+    player.emit('audioTrack', { id: 1 });
+
+    expect(audioBtn?.classList.contains('is-active')).toBe(true);
   });
 
   it('quality:requested event with specific level stores user pick', async () => {
     const player = await makePlayer({ buttons: { quality: true } });
+    const qualityBtn = player.container.querySelector<HTMLButtonElement>('[id="quality"]');
 
-    expect(() => {
-      player.emit('quality:requested', { level: 2 });
-    }).not.toThrow();
+    player.emit('quality:requested', { level: 2 });
+
+    expect(qualityBtn?.classList.contains('is-active')).toBe(true);
   });
 
   it('quality:requested with auto resets user pick', async () => {
     const player = await makePlayer({ buttons: { quality: true } });
+    const qualityBtn = player.container.querySelector<HTMLButtonElement>('[id="quality"]');
 
     player.emit('quality:requested', { level: 2 });
 
-    expect(() => {
-      player.emit('quality:requested', { level: 'auto' });
-    }).not.toThrow();
+    expect(qualityBtn?.classList.contains('is-active')).toBe(true);
+
+    player.emit('quality:requested', { level: 'auto' });
+
+    expect(qualityBtn?.classList.contains('is-active')).toBe(false);
   });
 
   it('level-switched event updates playing quality label', async () => {
     const player = await makePlayer({ buttons: { quality: true } });
+    const qualityBtn = player.container.querySelector<HTMLButtonElement>('[id="quality"]');
 
-    expect(() => {
-      player.emit('level-switched', { level: 3 });
-    }).not.toThrow();
+    Object.assign(player, { qualityLevels: () => [{ index: 3, height: 1080, label: '1080p' }] });
+    player.emit('level-switched', { level: 3 });
+
+    expect(qualityBtn?.getAttribute('aria-label')).toContain('1080p');
   });
 
   it('theater event calls applyTheaterIcon without throwing', async () => {
     const player = await makePlayer({ buttons: { theater: true } });
+    const theaterBtn = player.container.querySelector<HTMLButtonElement>('[id="theater"]');
+    const iconBefore = theaterBtn?.innerHTML;
 
     Object.assign(player, { theater: () => 'on' });
+    player.emit('theater', {});
 
-    expect(() => {
-      player.emit('theater', {});
-    }).not.toThrow();
+    expect(theaterBtn?.innerHTML).not.toBe(iconBefore);
   });
 
   it('aspectRatio event calls applyAspectRatioIcon without throwing', async () => {
     const player = await makePlayer({ buttons: { aspectRatio: true } });
+    const aspectBtn = player.container.querySelector<HTMLButtonElement>('[id="aspect-ratio"]');
 
-    Object.assign(player, { aspectRatio: () => 'uniform' });
+    Object.assign(player, { aspectRatio: () => 'fill' });
+    player.emit('aspectRatio', {});
 
-    expect(() => {
-      player.emit('aspectRatio', {});
-    }).not.toThrow();
+    expect(aspectBtn?.classList.contains('is-active')).toBe(true);
   });
 
   it('mediaReady refreshes chapters and syncs track indexes', async () => {
-    const player = await makePlayer();
+    const player = await makePlayer({ buttons: { subtitles: true, quality: true } });
+    const subsBtn = player.container.querySelector<HTMLButtonElement>('[id="subtitles"]');
 
     Object.assign(player, {
       subtitles: () => [],
@@ -507,14 +522,13 @@ describe('DesktopUiPlugin — event-driven icon state', () => {
       qualityLevels: () => [],
       chapters: () => [],
       audioTrack: () => null,
-      subtitle: () => null,
+      subtitle: () => ({ index: 0 }),
       quality: () => null,
       playbackRates: () => [1],
     });
+    player.emit('mediaReady', {});
 
-    expect(() => {
-      player.emit('mediaReady', {});
-    }).not.toThrow();
+    expect(subsBtn?.classList.contains('is-active')).toBe(true);
   });
 });
 
