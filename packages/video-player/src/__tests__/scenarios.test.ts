@@ -27,11 +27,6 @@ const KNOWN_BUGS: Record<string, string[]> = {
 	// core/src/core/mixins/media-tracks.ts audioTrack() names no track until one is picked.
 	'subtitles/first-sound-is-on': ['audio should be "nl", is "off"'],
 	'subtitles/default-sound-is-not-a-pick': ['audio should be "nl", is "off"'],
-	// core/src/core/mixins/media-tracks.ts:1178: the track that is already on is fetched again.
-	'subtitles/words-fetched-once': [
-		'should have asked [https://media.example.com/words.vtt signed in], ' +
-		'asked [https://media.example.com/words.vtt signed in, https://media.example.com/words.vtt signed in]',
-	],
 };
 
 function videoPlayer() {
