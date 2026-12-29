@@ -84,6 +84,11 @@ export type { TimeState } from '@nomercy-entertainment/nomercy-player-core';
 export interface MusicEventMap<T extends MusicPlaylistItem = MusicPlaylistItem> extends BaseEventMap<T> {
   'backend:changed': { kind: AudioBackendKind };
 
+  /** The player waits for data. */
+  waiting: void;
+  /** The browser stopped getting data. */
+  stalled: void;
+
   /**
    * Fires before `crossfadeTo(item, opts)` starts the dual-buffer fade.
    * `data` mirrors `crossfadeStart`'s payload (`from` is the outgoing item,

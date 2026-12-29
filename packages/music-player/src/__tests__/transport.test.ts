@@ -41,7 +41,15 @@ describe('NMMusicPlayer — transport', () => {
     document.body.innerHTML = '';
   });
 
-  const setup = (): NMMusicPlayer => new NMMusicPlayer('test').setup({});
+  // The element holds a source: with nothing loaded `play()` answers `playPrevented`.
+  const setup = (): NMMusicPlayer => {
+    const player = new NMMusicPlayer('test').setup({});
+
+    player.backend();
+    player.container.querySelector('audio')!.setAttribute('src', 'track.mp3');
+
+    return player;
+  };
 
   describe('play()', () => {
     it('returns a Promise', () => {

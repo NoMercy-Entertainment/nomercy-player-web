@@ -26,6 +26,7 @@ import {
   perceptualGain,
   primeSecondaryElement,
   supportsNativeHls,
+  untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { announceAdoptedLoad } from './adoptedLoad';
 
@@ -112,6 +113,7 @@ export class WebAudioBackend
   /** The file that waits in the slot, ready to play; undefined while it loads or fades. */
   private _primedUrl?: string | undefined;
   private _abortFade?: (() => void) | undefined;
+  private _secondaryAbort = new AbortController();
   private _secondarySource?: MediaElementAudioSourceNode | undefined;
   private _secondaryGain?: GainNode | undefined;
   private _secondaryAnalyser?: AnalyserNode | undefined;
@@ -205,6 +207,8 @@ export class WebAudioBackend
   ): Promise<void> {
     if (this.adoptPrimed(url)) return;
 
+    const signal = this.loadSignal();
+
     this.element.preload = opts?.preload ?? 'auto';
     this.currentState = 'loading';
 
@@ -228,7 +232,9 @@ export class WebAudioBackend
       ? await import('hls.js')
       : undefined;
 
-    await new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return;
+
+    await untilAborted(new Promise<void>((resolve, reject) => {
       const onLoaded = (): void => {
         cleanup();
         resolve();
@@ -256,7 +262,9 @@ export class WebAudioBackend
         this.element.src = appendAuthTokenParam(url, headerValue);
         this.element.load();
       }
-    });
+    }), signal);
+
+    if (signal.aborted) return;
 
     const dur = Number.isFinite(this.element.duration)
       ? this.element.duration
@@ -277,6 +285,7 @@ export class WebAudioBackend
   }
 
   unload(): void {
+    this.abortLoad();
     this.disposeSecondary();
 
     try {
@@ -542,13 +551,15 @@ export class WebAudioBackend
     gainNode.connect(analyserNode);
     analyserNode.connect(this.ctx.destination);
 
+    const { signal } = this._secondaryAbort;
+
     this._secondaryEl = el;
     this._secondaryUrl = url;
     this._secondarySource = sourceNode;
     this._secondaryGain = gainNode;
     this._secondaryAnalyser = analyserNode;
 
-    await new Promise<void>((resolve, reject) => {
+    await untilAborted(new Promise<void>((resolve, reject) => {
       const onMeta = (): void => {
         cleanup();
         resolve();
@@ -582,6 +593,8 @@ export class WebAudioBackend
             ? await import('hls.js')
             : undefined;
 
+          if (signal.aborted) return;
+
           if (useHlsJs && hlsMod) {
             this._secondaryHls = attachHlsOrFallback(hlsMod.default, el, url, headerValue, {
               xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
@@ -595,7 +608,7 @@ export class WebAudioBackend
           reject(err);
         }
       })();
-    });
+    }), signal);
   }
 
   /**
@@ -603,6 +616,8 @@ export class WebAudioBackend
    * disconnect and release all secondary resources. Idempotent.
    */
   disposeSecondary(): void {
+    this._secondaryAbort.abort();
+    this._secondaryAbort = new AbortController();
     this._primedUrl = undefined;
 
     if (this._secondaryHls) {
@@ -676,7 +691,7 @@ export class WebAudioBackend
 
     if (!el) return;
 
-    await primeSecondaryElement(el, seekMs);
+    await untilAborted(primeSecondaryElement(el, seekMs), this._secondaryAbort.signal);
 
     if (this._secondaryEl === el) {
       this._primedUrl = this._secondaryUrl;

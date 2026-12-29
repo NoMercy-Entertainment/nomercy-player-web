@@ -173,6 +173,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   private _backend?: IAudioBackend | undefined;
   private _isTransitioning = false;
   private _crossfadeGeneration = 0;
+  private _fadeIsAutomatic = false;
   private _automaticCrossfadeWired = false;
 
   private _createBackend(kind: AudioBackendKind, opts: MusicPlayerConfig<T> | undefined): IAudioBackend {
@@ -353,6 +354,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
         }
       },
       onPlaying: () => { this.emit('playing', undefined); },
+      onBuffering: (event) => { this.emit(event, undefined); },
       onPause: () => { this.emit('pause', undefined); },
       onReset: () => {
         this._firstFrameEmitted = false;
@@ -443,7 +445,19 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
       if (!this.backend().supportsCrossfade()) return;
 
-      void this.crossfadeTo(incoming as T).catch(() => {
+      if (this._isTransitioning) {
+        // A person's fade runs: the window's ramp would write onto its slot. After the runner has its handle.
+        queueMicrotask(() => (this as unknown as { _cancelTransition?: (reason: string) => void })._cancelTransition?.('superseded'));
+
+        return;
+      }
+
+      const duration = this.options?.crossfadeDefaults?.duration ?? 5;
+
+      void this.crossfadeTo(incoming as T, {
+        duration,
+        source: 'auto-advance',
+      }).catch(() => {
         // crossfadeTo reports its own failures through the error channel.
       });
     });
@@ -462,7 +476,11 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
    * backend reports `supportsCrossfade() === false`.
    */
   async crossfadeTo(item: T, opts?: CrossfadeOptions & ActionOptions): Promise<void> {
-    if (this._isTransitioning) return; // idempotent guard — reject stacked crossfades
+    // Stacked fades are refused, except a person's over the automatic one.
+    const automatic = opts?.source === 'auto-advance';
+    const refused = (): boolean => this._isTransitioning && (automatic || !this._fadeIsAutomatic);
+
+    if (refused()) return;
 
     const durationMs = ((opts?.duration ?? this.options?.crossfadeDefaults?.duration ?? 5) * 1000);
     const curve = opts?.curve ?? this.options?.crossfadeDefaults?.curve;
@@ -526,7 +544,15 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       });
     }
 
+    // Another call may have started a fade while the listeners ran.
+    if (refused()) return;
+
+    if (!automatic) {
+      this._endAutomaticFade();
+    }
+
     this._isTransitioning = true;
+    this._fadeIsAutomatic = automatic;
     const generation = ++this._crossfadeGeneration;
 
     this.emit('crossfadeStart', {
@@ -544,10 +570,15 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // secondary element resolves a relative path against the page origin
       // instead of `baseUrl` and 404s — and every consumer keeps item URLs
       // relative, because that is how the media server sends them.
-      await this._fillSecondary(url, opts?.startAt);
+      await this._fillSecondary(url, generation, opts?.startAt);
+
+      if (generation !== this._crossfadeGeneration) return;
 
       await this._backendCrossfade(targetDurationMs, curve, opts?.at);
     } catch (err) {
+      // A replaced fade fails because its slot was taken; that is no error.
+      if (generation !== this._crossfadeGeneration) return;
+
       this._isTransitioning = false;
       throw err;
     }
@@ -574,7 +605,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     const backend = this.backend();
     const generation = ++this._crossfadeGeneration;
 
-    await this._fillSecondary(url, opts.startAt);
+    this._fadeIsAutomatic = false;
+    await this._fillSecondary(url, generation, opts.startAt);
 
     if (generation !== this._crossfadeGeneration) return;
 
@@ -608,11 +640,30 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     this.backend().disposeSecondary();
   }
 
-  private async _fillSecondary(url: string, startAt?: number): Promise<void> {
+  /** A person's fade replaces the automatic one: its ramp stops and its slot is freed. */
+  private _endAutomaticFade(): void {
+    // The transition runner is a core mixin member; it is not on the public class type.
+    const kit = this as unknown as { _transitionRafHandle?: number; _cancelTransition?: (reason: string) => void };
+
+    if (kit._transitionRafHandle !== undefined) {
+      kit._cancelTransition?.('superseded');
+    }
+
+    if (this._isTransitioning) {
+      this.cancelCrossfade();
+    }
+  }
+
+  private async _fillSecondary(url: string, generation: number, startAt?: number): Promise<void> {
     const backend = this.backend();
     const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
 
+    if (generation !== this._crossfadeGeneration) return;
+
     await backend.loadSecondary(resolvedUrl);
+
+    if (generation !== this._crossfadeGeneration) return;
+
     await backend.primeSecondary(startAt);
   }
 
@@ -620,7 +671,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   async _loadNextSlot(item: T): Promise<void> {
     if (!item.url || this._isTransitioning || !this.backend().supportsCrossfade()) return;
 
-    await this._fillSecondary(item.url);
+    await this._fillSecondary(item.url, this._crossfadeGeneration);
   }
 
   /** The clock `CrossfadeOptions.at` is read on, in seconds. */

@@ -160,7 +160,10 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
 
     if (this.opts?.crossfade === true && next) {
       try {
-        await this.player.crossfadeTo(next, { duration });
+        await this.player.crossfadeTo(next, {
+          duration,
+          source: 'auto-advance',
+        });
       } catch (err) {
         this.logger.warn('crossfadeTo failed', err);
       }

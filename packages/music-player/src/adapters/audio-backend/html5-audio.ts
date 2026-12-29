@@ -26,6 +26,7 @@ import {
   perceptualGain,
   primeSecondaryElement,
   supportsNativeHls,
+  untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { announceAdoptedLoad } from './adoptedLoad';
 
@@ -61,6 +62,7 @@ export class AudioElementBackend
   /** The file that waits in the slot, ready to play; undefined while it loads or fades. */
   private _primedUrl?: string | undefined;
   private _abortFade?: (() => void) | undefined;
+  private _secondaryAbort = new AbortController();
 
   constructor(container?: HTMLElement, opts?: { element?: HTMLAudioElement }) {
     const resolved = AudioElementBackend.resolveElement(container, opts);
@@ -124,6 +126,8 @@ export class AudioElementBackend
   ): Promise<void> {
     if (this.adoptPrimed(url)) return;
 
+    const signal = this.loadSignal();
+
     this.element.preload = opts?.preload ?? 'auto';
     this.currentState = 'loading';
 
@@ -145,7 +149,9 @@ export class AudioElementBackend
       ? await import('hls.js')
       : undefined;
 
-    await new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return;
+
+    await untilAborted(new Promise<void>((resolve, reject) => {
       const onLoaded = (): void => {
         cleanup();
         resolve();
@@ -177,7 +183,9 @@ export class AudioElementBackend
         this.element.src = appendAuthTokenParam(url, headerValue);
         this.element.load();
       }
-    });
+    }), signal);
+
+    if (signal.aborted) return;
 
     const dur = Number.isFinite(this.element.duration)
       ? this.element.duration
@@ -198,6 +206,7 @@ export class AudioElementBackend
   }
 
   unload(): void {
+    this.abortLoad();
     this.disposeSecondary();
 
     try {
@@ -427,6 +436,8 @@ export class AudioElementBackend
     );
 
     el.volume = 0;
+    const { signal } = this._secondaryAbort;
+
     this._secondary = el;
     this._secondaryUrl = url;
     this._secondaryVol = 0;
@@ -436,7 +447,9 @@ export class AudioElementBackend
       ? await import('hls.js')
       : undefined;
 
-    await new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return;
+
+    await untilAborted(new Promise<void>((resolve, reject) => {
       const onMeta = (): void => {
         cleanup();
         resolve();
@@ -467,11 +480,13 @@ export class AudioElementBackend
         el.src = appendAuthTokenParam(url, headerValue);
         el.load();
       }
-    });
+    }), signal);
   }
 
   /** Pause + remove the secondary element and clear the reference. Idempotent. */
   disposeSecondary(): void {
+    this._secondaryAbort.abort();
+    this._secondaryAbort = new AbortController();
     this._primedUrl = undefined;
 
     if (this._secondaryHls) {
@@ -506,7 +521,7 @@ export class AudioElementBackend
 
     if (!el) return;
 
-    await primeSecondaryElement(el, seekMs);
+    await untilAborted(primeSecondaryElement(el, seekMs), this._secondaryAbort.signal);
 
     if (this._secondary === el) {
       this._primedUrl = this._secondaryUrl;
@@ -580,7 +595,18 @@ export class AudioElementBackend
     this._secondaryVol = 0;
     await secondary.play();
 
+    if (this._secondary !== secondary) return;
+
     await new Promise<void>((resolve) => {
+      let released = false;
+
+      // A released slot gives the old file its volume back at once.
+      this._abortFade = () => {
+        released = true;
+        this.element.volume = startVolume;
+        resolve();
+      };
+
       if (durationMs <= 0) {
         this.element.volume = 0;
         secondary.volume = startVolume;
@@ -593,6 +619,8 @@ export class AudioElementBackend
       const startTime = performance.now();
 
       const tick = (): void => {
+        if (released) return;
+
         const elapsed = performance.now() - startTime;
         const progress = Math.min(1, elapsed / durationMs);
         const outGain = equalPower
@@ -615,6 +643,10 @@ export class AudioElementBackend
 
       requestAnimationFrame(tick);
     });
+
+    this._abortFade = undefined;
+
+    if (this._secondary !== secondary) return;
 
     this.promoteSecondary(secondary);
   }
