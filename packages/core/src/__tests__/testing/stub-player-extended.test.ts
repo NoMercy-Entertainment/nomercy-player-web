@@ -48,7 +48,14 @@ import { describe, expect, it } from 'vitest';
 import { RepeatState, ShuffleState } from '../../core/mixins/state-mutators';
 import { buildResolvedUrl } from '../../core/resolved-url';
 import { createStubPlayer, StubPlayer } from '../../testing/stub-player';
-import { SetupState } from '../../types';
+import {
+  AudioTrackState,
+  BufferState,
+  NetworkState,
+  QualityState,
+  SetupState,
+  VisibilityState,
+} from '../../types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -685,31 +692,40 @@ describe('StubPlayer media track mode stubs', () => {
     expect(new StubPlayer().subtitle()).toBeNull();
   });
 
-  it('subtitle(idx) (setter) is a no-op stub (does not throw)', () => {
-    expect(() => new StubPlayer().subtitle(0)).not.toThrow();
+  it('subtitle(idx) (setter) stores the selection the getter returns', async () => {
+    const stubPlayer = new StubPlayer();
+
+    await stubPlayer.subtitle(0);
+    expect(stubPlayer.subtitle()).toMatchObject({ index: 0, track: { id: 'stub-subtitle-0' } });
   });
 
   it('audioTrack() (getter) returns null', () => {
     expect(new StubPlayer().audioTrack()).toBeNull();
   });
 
-  it('audioTrack(idx) (setter) is a no-op stub (does not throw)', () => {
-    expect(() => new StubPlayer().audioTrack(0)).not.toThrow();
+  it('audioTrack(idx) (setter) stores the selection the getter returns', async () => {
+    const stubPlayer = new StubPlayer();
+
+    await stubPlayer.audioTrack(0);
+    expect(stubPlayer.audioTrack()).toMatchObject({ index: 0, track: { id: 'stub-audio-0' } });
   });
 
   it('quality() (getter) returns "auto"', () => {
     expect(new StubPlayer().quality()).toBe('auto');
   });
 
-  it('quality(idx) (setter) is a no-op stub (does not throw)', () => {
-    expect(() => new StubPlayer().quality(0)).not.toThrow();
+  it('quality(idx) (setter) stores the selection the getter returns', () => {
+    const stubPlayer = new StubPlayer();
+
+    stubPlayer.quality(0);
+    expect(stubPlayer.quality()).toMatchObject({ index: 0, track: { label: 'Level 0' } });
   });
 
   it('qualityMode() (getter) returns AUTO', () => {
     const stubPlayer = new StubPlayer();
     const mode = stubPlayer.qualityMode();
 
-    expect(mode).toBeDefined();
+    expect(mode).toBe(QualityState.AUTO);
   });
 
   it('qualityMode(target) stores MANUAL state when given a number', () => {
@@ -718,7 +734,7 @@ describe('StubPlayer media track mode stubs', () => {
     stubPlayer.qualityMode(2);
     const mode = stubPlayer.qualityMode();
 
-    expect(mode).toBeDefined();
+    expect(mode).toBe(QualityState.MANUAL);
   });
 
   it('qualityMode("auto") stores AUTO state', () => {
@@ -726,18 +742,18 @@ describe('StubPlayer media track mode stubs', () => {
 
     stubPlayer.qualityMode(2);
     stubPlayer.qualityMode('auto');
-    expect(stubPlayer.qualityMode()).toBeDefined();
+    expect(stubPlayer.qualityMode()).toBe(QualityState.AUTO);
   });
 
   it('audioTrackMode() (getter) returns default state', () => {
-    expect(new StubPlayer().audioTrackMode()).toBeDefined();
+    expect(new StubPlayer().audioTrackMode()).toBe(AudioTrackState.DEFAULT);
   });
 
   it('audioTrackMode(idx) (setter) stores MANUAL state', () => {
     const stubPlayer = new StubPlayer();
 
     stubPlayer.audioTrackMode(1);
-    expect(stubPlayer.audioTrackMode()).toBeDefined();
+    expect(stubPlayer.audioTrackMode()).toBe(AudioTrackState.MANUAL);
   });
 
   it('seekByPercentage() is a no-op stub (does not throw)', () => {
@@ -864,14 +880,14 @@ describe('StubPlayer streaming state stubs', () => {
     const stubPlayer = new StubPlayer();
     const state = stubPlayer.bufferState();
 
-    expect(state).toBeDefined();
+    expect(state).toBe(BufferState.IDLE);
   });
 
   it('networkState() returns ONLINE', () => {
     const stubPlayer = new StubPlayer();
     const state = stubPlayer.networkState();
 
-    expect(state).toBeDefined();
+    expect(state).toBe(NetworkState.ONLINE);
   });
 
   it('streamState() returns "idle"', () => {
@@ -882,7 +898,7 @@ describe('StubPlayer streaming state stubs', () => {
     const stubPlayer = new StubPlayer();
     const state = stubPlayer.visibilityState();
 
-    expect(state).toBeDefined();
+    expect(state).toBe(VisibilityState.VISIBLE);
   });
 });
 
