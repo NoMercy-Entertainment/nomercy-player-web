@@ -8,18 +8,16 @@
 
 import type {
   ActionOptions,
-  BaseEventMap,
   BasePlayerConfig,
   BasePlaylistItem,
-  BeforeEvent,
   CrossfadeCurve,
   IPlayer,
   ITransitionStrategy,
   LoadOptions,
-  PreventedReason,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AudioBackendKind, IAudioBackend } from './adapters/audio-backend/IAudioBackend';
 import type { ISimilarityEngine, SimilarityQueryOptions } from './adapters/similarity-engine';
+import type { MusicEventMap } from './event-map';
 
 export type { AudioBackendKind } from './adapters/audio-backend/IAudioBackend';
 
@@ -55,6 +53,9 @@ export interface MusicPlaylistItem extends BasePlaylistItem {
 
 export type { ISimilarityEngine, SimilarityQueryOptions } from './adapters/similarity-engine';
 
+/** Music-specific events on top of `BaseEventMap`, generated from the player contract. */
+export type { MusicEventMap } from './event-map';
+
 /** Re-exported from kit — canonical definition lives in nomercy-player-core. */
 export {
   AudioTrackState,
@@ -67,50 +68,6 @@ export {
 
 /** Aggregated time state — re-exported from the kit. */
 export type { TimeState } from '@nomercy-entertainment/nomercy-player-core';
-
-/**
- * Music-specific events on top of `BaseEventMap`.
- *
- * Cursor change is signalled by `BaseEventMap.item` — listen to that for
- * "current item changed". Music adds events for repeat / shuffle / crossfade /
- * backend / EQ that don't apply to other player libraries.
- *
- * `'mute'` and `'volume'` are inherited from `BaseEventMap` — not re-declared here.
- *
- * The generic `T` threads the concrete music-item type into every item-bearing
- * event payload. Defaults to `MusicPlaylistItem` so existing code that references
- * `MusicEventMap` without a type argument is unchanged.
- */
-export interface MusicEventMap<T extends MusicPlaylistItem = MusicPlaylistItem> extends BaseEventMap<T> {
-  'backend:changed': { kind: AudioBackendKind };
-
-  /** The player waits for data. */
-  waiting: void;
-  /** The browser stopped getting data. */
-  stalled: void;
-
-  /**
-   * Fires before `crossfadeTo(item, opts)` starts the dual-buffer fade.
-   * `data` mirrors `crossfadeStart`'s payload (`from` is the outgoing item,
-   * `duration` is already resolved from `opts.duration` /
-   * `options.crossfadeDefaults.duration` / the 5s fallback). A listener may
-   * `preventDefault()` to cancel — no buffers are touched, `from` keeps
-   * playing, and `crossfadePrevented` fires instead of `crossfadeStart`.
-   */
-  beforeCrossfade: BeforeEvent<{
-    from: T | null;
-    to: T;
-    duration: number;
-  }>;
-  crossfadePrevented: { reason: PreventedReason; cause?: unknown };
-
-  crossfadeStart: {
-    from: T | null;
-    to: T;
-    duration: number;
-  };
-  crossfadeComplete: { item: T };
-}
 
 export type { CrossfadeCurve };
 

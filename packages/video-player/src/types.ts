@@ -8,9 +8,7 @@
 
 import type {
   ActionOptions,
-  AudioTrack,
   AudioTrackState,
-  BaseEventMap,
   BasePlayerConfig,
   BasePlaylistItem,
   CurrentAudioTrackSelection,
@@ -33,6 +31,7 @@ import type { ISubtitleStyleStore } from './adapters/subtitle-style-store/ISubti
 import type { IThumbnailSource } from './adapters/thumbnail-source/IThumbnailSource';
 import type { IVideoBackend, LiveSyncOptions, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
 import type { RecoveryLimits } from './adapters/video-backend/recovery-limits';
+import type { VideoEventMap } from './event-map';
 import type { LegacyTrackEntry } from './player/normalize-item';
 
 export type { QualityLevel };
@@ -163,6 +162,9 @@ export enum SubtitleState {
   OFF = 'off',
   ON = 'on',
 }
+
+/** Video-specific events on top of `BaseEventMap`, generated from the player contract. */
+export type { VideoEventMap } from './event-map';
 
 /** Re-exported from kit — canonical definition lives in nomercy-player-core. */
 export {
@@ -341,83 +343,6 @@ export interface SegmentBoundaryPayload {
   endSec: number;
   /** The `onEnd` mode that was applied after the boundary fired. */
   onEnd: SegmentEndBehaviour;
-}
-
-/**
- * Video-specific events on top of `BaseEventMap`.
- *
- * The generic `T` threads the concrete video-item type into every item-bearing
- * event payload inherited from `BaseEventMap`. Defaults to `VideoPlaylistItem`
- * so existing code that references `VideoEventMap` without a type argument is
- * unchanged.
- */
-export interface VideoEventMap<T extends VideoPlaylistItem = VideoPlaylistItem> extends BaseEventMap<T> {
-  'quality:requested': { level: number | 'auto' };
-  pip: { active: boolean };
-  theater: { active: boolean };
-  fullscreen: { active: boolean };
-  aspectRatio: { value: Stretching };
-  /** The source turned live or stopped being live. `player.live()` holds the same value. */
-  live: { live: boolean };
-  /** `replaceSidecarTracks()` changed the preview images; `undefined` when there are none. */
-  previews: { url: string | undefined };
-
-  // Fired whenever the displayed video content rectangle changes — driven by
-  // mediaReady, duration, fullscreen, and ResizeObserver on container + videoElement.
-  // Overlay plugins subscribe here instead of maintaining their own observers.
-  videoRect: { rect: VideoRect | null };
-
-  // Fired when the active segment window's endSec is reached — regardless of
-  // the onEnd mode applied. Generic for intros, chapter loops, etc.
-  segmentBoundary: SegmentBoundaryPayload;
-
-  // Buffering / network-readiness signals forwarded from the HTML5 backend.
-  // Overlay plugins use these to show / hide the spinner without polling.
-  waiting: void;
-  canplay: void;
-  stalled: void;
-
-  // Track-list availability signals forwarded from the HTML5 backend.
-  // Fires after HLS manifest parse — the list may not be populated at
-  // `mediaReady` time, so overlay plugins subscribe here for button
-  // visibility rather than polling the getter at startup.
-  levels: { levels: QualityLevel[] };
-  audioTracks: { tracks: AudioTrack[] };
-
-  // OSD toast request — plugins emit this instead of rendering text themselves.
-  // The active UI plugin (DesktopUiPlugin, TvKeyHandlerPlugin) subscribes and renders.
-  // `ms` is the display duration in milliseconds; omit for the UI's default.
-  'display-message': { text: string; ms?: number };
-  // Dismiss the active toast before its duration elapses (v1 surface).
-  'remove-message': undefined;
-
-  // Navigation intent emitted by the DesktopUiPlugin back button.
-  // The player itself has no navigation stack — consumers wire a listener
-  // and handle routing (e.g. router.back(), close the player modal).
-  // The back button in the UI is only visible when at least one listener
-  // is registered (checked via `player.hasListeners('back')` at ready time).
-  back: void;
-
-  // Close intent emitted by the DesktopUiPlugin close button.
-  // The player itself has no window/modal concept — consumers wire a listener
-  // and handle dismissal (e.g. hide the player overlay).
-  // The close button is only visible when at least one listener is registered
-  // (checked via `player.hasListeners('close')` at ready time).
-  close: void;
-
-  // Cast intent emitted by the DesktopUiPlugin top-bar cast button. The player
-  // has no opinion on how a device gets picked or how playback gets handed
-  // off; it only surfaces the click. Consumers wire a listener and open their
-  // own device picker — never route it through `CastSenderPlugin` /
-  // `session.loadMedia()`. Opt-in via `DesktopUiButtonOptions.cast` (default
-  // off) — unlike back/close, visibility does NOT depend on listener presence.
-  cast: void;
-
-  // Subtitle-size step request emitted by KeyHandlerPlugin's `+`/`-` bindings.
-  // The active UI plugin (or an overlay renderer) subscribes and steps
-  // `subtitleStyle().fontSize` — the key handler doesn't own the step size.
-  'subtitle-size-up': void;
-  'subtitle-size-down': void;
 }
 
 /**
