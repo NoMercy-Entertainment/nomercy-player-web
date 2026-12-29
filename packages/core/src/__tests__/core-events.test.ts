@@ -22,11 +22,11 @@
  *    The correct test asserts 'seek' (emitted inside _seekingTransition when
  *    time(t) dispatches) with payload { time, source? }.
  *  - F3 ('buffering' event): Not declared in BaseEventMap, not emitted anywhere
- *    in core. 'buffering' is a container CSS class token. Test 6 stays pending.
+ *    in core. 'buffering' is a container CSS class token. No test for it.
  *  - F4 ('playing', 'ended'): Backend-bridge-only — emitted by per-library
  *    _wireBackend, not by core mixins. Cannot test in the core package without
- *    a cross-package import. Tests 1 and 2 stay pending. Coverage exists in
- *    packages/player-web/nomercy-music-player/src/__tests__/wire-backend-regression.test.ts.
+ *    a cross-package import. 'playing' stays pending; 'ended' is proven in
+ *    music-player facade-residue.test.ts.
  *  - F5 (cast:* namespace): Plugin.emit() ALWAYS namespaces as
  *    'plugin:<id>:<event>'. CastSenderPlugin.emit('cast:connected', ...) fires
  *    'plugin:cast-sender:cast:connected' on the player bus — never bare
@@ -135,15 +135,10 @@ describe('core-events — declared BaseEventMap events emit with payload shape',
   // ── Test 1: 'playing' ─────────────────────────────────────────────────────
   // Finding F4: 'playing' is emitted only by the per-library _wireBackend bridge
   // (nomercy-music-player/src/index.ts line 459). Cannot test in the core
-  // package without importing nomercy-music-player. Covered by
-  // packages/player-web/nomercy-music-player/src/__tests__/wire-backend-regression.test.ts.
+  // package without importing nomercy-music-player, and no test there listens
+  // for the event yet. 'ended' is proven in music-player facade-residue.test.ts.
 
-  it.todo('\'playing\' emits after backend fires \'playing\' (F4: backend-bridge-only; covered by music-player wire-backend-regression.test.ts)');
-
-  // ── Test 2: 'ended' ───────────────────────────────────────────────────────
-  // Finding F4: same as 'playing'. Covered by wire-backend-regression.test.ts.
-
-  it.todo('\'ended\' emits when backend fires \'ended\' + phase → \'ended\' (F4: backend-bridge-only; covered by music-player wire-backend-regression.test.ts)');
+  it.todo('\'playing\' emits after backend fires \'playing\' (no test proves this event yet)');
 
   // ── Test 3: 'seek' event payload ──────────────────────────────────────────
   // Finding F2: spec named this test "'seeking' event payload" but 'seeking' is
@@ -328,13 +323,6 @@ describe('core-events — declared BaseEventMap events emit with payload shape',
       expect(events[0]!.state).toBe(ShuffleState.OFF);
     });
   });
-
-  // ── Test 6: 'buffering' ───────────────────────────────────────────────────
-  // Finding F3: 'buffering' is NOT declared in BaseEventMap. It is a container
-  // CSS class token in container-class-emit, not an event. The spec was wrong.
-  // There is no core unit test to write for a non-existent event.
-
-  it.todo('\'buffering\' event (F3: not declared in BaseEventMap; \'buffering\' is a CSS class token, not a player event — no test to write)');
 
   // ── Test 7: 'network:slow' event ─────────────────────────────────────────
   // _wireNetworkPolicy in lifecycle.ts emits 'network:slow' when the platform's
