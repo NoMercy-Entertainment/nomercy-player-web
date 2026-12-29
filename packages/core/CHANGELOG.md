@@ -60,6 +60,7 @@ An app that changes nothing keeps playing `url`, as before.
 - The end of an item on the TV is reported once, also without a routing backend.
 - The cast sender removes its message listener, and the receiver page title names no app.
 - Errors and error events carry no sign-in data any more: not in an address, a request header or a message.
+- A `Cookie`, `Set-Cookie`, `Authorization`, `Proxy-Authorization` or `X-Api-Key` line is hidden to its end, so no later cookie stays readable. Log lines are cleaned too. A cleaned error keeps its class, `code`, `reason` and `part`.
 - A failed load of translations or chapters writes a log line.
 - A television that does not have the track you pick says so, and a refused volume command is told.
 - A failing source gets one more try. A failure names a part of the server or the engine only when something proves it.
