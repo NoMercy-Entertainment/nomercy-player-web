@@ -12,7 +12,9 @@ export interface AssSubtitlesOptions {
 	fallbackFont?: string;
 	/** Font downloads at once. Wins over `engine.fontTiming.maxConcurrentDownloads`. */
 	fontFetchConcurrency?: number;
-	/** Largest file still loaded whole when its time windows fail. Default 10 MiB. */
+	/**
+	 * Largest file read whole. Unset, only a file whose time windows failed is limited, to 10 MiB.
+	 */
 	wholeFileLimitBytes?: number;
 	/** Ignored. Only the Wasm worker is supported. */
 	legacyWorkerUrl?: string;
