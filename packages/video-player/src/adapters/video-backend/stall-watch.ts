@@ -35,6 +35,7 @@ export class StallWatch {
   private readonly _open = new Set<EventTarget>();
   private _timer: ReturnType<typeof setInterval> | undefined;
   private _lastByteAt = 0;
+  private _lastFailureAt = 0;
   private _quietSince: number | undefined;
   private _lastSeconds = -1;
   private _slowSeconds = 0;
@@ -52,6 +53,7 @@ export class StallWatch {
       }
     });
 
+    request.addEventListener('error', () => { this._lastFailureAt = Date.now(); });
     request.addEventListener('loadend', () => { this._open.delete(request); });
   }
 
@@ -102,7 +104,9 @@ export class StallWatch {
     this._countSlow(now);
 
     const { silentPieceSeconds, noLineSeconds } = this._host.limits();
-    const allowed = this._open.size > 0
+    // Requests that fail since the last byte mean the line is away, not that one piece hangs.
+    const isSilentPiece = this._open.size > 0 && this._lastFailureAt <= this._lastByteAt;
+    const allowed = isSilentPiece
       ? silentPieceSeconds
       : noLineSeconds;
 

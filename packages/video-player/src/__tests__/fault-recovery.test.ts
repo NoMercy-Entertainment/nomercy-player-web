@@ -231,6 +231,22 @@ describe('faults of a stream', () => {
     expect(ends[0]!.reason).toBe('network_unreachable');
   });
 
+  it('gives a line that is away its full time, also with a new try under way', async () => {
+    const { recovery, ends } = setup();
+    const lost = new EventTarget();
+
+    recovery.track(lost);
+    lost.dispatchEvent(new Event('error'));
+    lost.dispatchEvent(new Event('loadend'));
+    recovery.track(new EventTarget());
+
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(ends).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(ends[0]!.reason).toBe('network_unreachable');
+  });
+
   it('says once that a slow line is too slow, and keeps going', async () => {
     const { recovery, ends, warnings } = setup();
     const request = new EventTarget();
