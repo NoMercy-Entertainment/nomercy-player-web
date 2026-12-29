@@ -20,6 +20,8 @@ const EMPTY_PLAYLIST = 'core:media/empty-playlist';
 const SIGN_IN_RETRY_MS = 5_000;
 /** A piece that is still being made is asked for again this often. */
 const MADE_PIECE_RETRY_MS = 2_000;
+/** A piece this much longer than its playlist line has a jump in its timestamps. */
+const TIMESTAMP_JUMP_SECONDS = 5;
 const PLAYLIST_FAILURE = /^(?:manifest|level|audioTrack)(?:Load|Parsing)(?:Error|TimeOut)$/;
 
 export interface HlsFailure {
@@ -38,7 +40,17 @@ export interface HlsFailure {
   };
 }
 
+/** A piece with the times hls.js read in it. */
+export interface HlsReadPiece {
+  sn?: number | string;
+  startDTS?: number;
+  endDTS?: number;
+  tagList?: string[][];
+}
+
 export interface HlsFaultHost {
+  /** Loads the source once more and goes on at the viewer's place. */
+  openAgain: () => void;
   element: () => Stallable;
   hls: () => { loadSource: (url: string) => void; startLoad: (startPosition?: number) => void } | undefined;
   url: () => string;
@@ -55,6 +67,8 @@ export class HlsFaultRecovery {
   private readonly _watch: StallWatch;
   private _options: FaultRecoveryOptions = {};
   private readonly _missing = new Set<number>();
+  /** Pieces where the timestamps jump without the playlist saying so. */
+  private readonly _jumps = new Set<number>();
   /** Pieces hls.js was left to try once more, in another rendition if it has one. */
   private readonly _triedAgain = new Set<string>();
   private readonly _leftOut = new Set<string>();
@@ -99,6 +113,7 @@ export class HlsFaultRecovery {
   reset(): void {
     this._watch.stop();
     this._missing.clear();
+    this._jumps.clear();
     this._triedAgain.clear();
     this._leftOut.clear();
     this._playlistTries = 0;
@@ -117,6 +132,33 @@ export class HlsFaultRecovery {
     this._isOver = false;
     this._endWait();
     this._endSignIn();
+  }
+
+  /** hls.js holds one picture over an unmarked timestamp jump, so open again with a break there. */
+  entered({
+    sn,
+    startDTS,
+    endDTS,
+    tagList,
+  }: HlsReadPiece): void {
+    const listed = Number(tagList?.find(([tag]) => tag === 'INF')?.[1]);
+    const read = (endDTS ?? Number.NaN) - (startDTS ?? Number.NaN);
+
+    if (typeof sn === 'number' && !this._jumps.has(sn) && read - listed > TIMESTAMP_JUMP_SECONDS) {
+      this._jumps.add(sn);
+      this._host.openAgain();
+    }
+  }
+
+  /** A playlist was read: every break found before is put into it again. */
+  listed(pieces: Array<{ sn?: number | string; cc: number }>): void {
+    for (const piece of pieces) {
+      const { sn } = piece;
+
+      if (typeof sn === 'number') {
+        piece.cc += [...this._jumps].filter((jump) => jump <= sn).length;
+      }
+    }
   }
 
   /** `true` when the failure is dealt with here. */

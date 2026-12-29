@@ -25,6 +25,7 @@ import type {
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { AbrController } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
+import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import type { LevelMeasure } from './hls-source-events';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
@@ -761,6 +762,7 @@ export class Html5VideoBackend
     });
 
     hlsInstance.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+      this._recovery.listed(data?.details?.fragments ?? []);
       const live = Boolean(data?.details?.live);
 
       this._setLive(live);
@@ -811,6 +813,7 @@ export class Html5VideoBackend
     url: () => this.currentUrl ?? '',
     isLoading: () => this._state === 'loading',
     isGrowing: () => this.isLive(),
+    openAgain: () => this._openAtViewer(),
     escalate: (code, reason, message) => {
       this.hls?.stopLoad();
       this._escalateHlsError(code, message, { reason });
@@ -2571,6 +2574,20 @@ export class Html5VideoBackend
     });
   }
 
+  private _openAtViewer(): void {
+    const url = this.currentUrl;
+
+    if (!url) return;
+
+    const next = { ...(this._switch ?? this._viewerState()) };
+
+    this._destroyHls();
+
+    this._openAgain(url, next).catch(() => {
+      this._escalateHlsError('fragParsingError', 'The source did not open again.', { reason: 'engine_failed' });
+    });
+  }
+
   private _finishSwitch(next: LevelSwitch): void {
     // A newer load or another failed level took over.
     if (this._switch !== next) return;
@@ -2920,7 +2937,8 @@ export class Html5VideoBackend
       emitIfChanged(data.level);
     });
 
-    this.hls.on(Hls.Events.FRAG_CHANGED, (_e: unknown, data: { frag?: { level?: number } }) => {
+    this.hls.on(Hls.Events.FRAG_CHANGED, (_e: unknown, data: { frag?: HlsReadPiece & { level?: number } }) => {
+      this._recovery.entered(data?.frag ?? {});
       const level = data?.frag?.level;
 
       if (typeof level === 'number') {
