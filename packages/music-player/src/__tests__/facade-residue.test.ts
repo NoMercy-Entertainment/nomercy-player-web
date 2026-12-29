@@ -319,6 +319,31 @@ describe('NMMusicPlayer facade residue', () => {
       expect(firstFrameCount).toBe(1);
     });
 
+    it('sends playing each time sound really renders, not on the play request', async () => {
+      const { player, harness } = await makePlayer();
+
+      let playingCount = 0;
+
+      player.queue([track('a')]);
+      player.on('playing', () => {
+        playingCount++;
+      });
+
+      await player.play();
+      harness.fire('play');
+
+      expect(playingCount).toBe(0);
+
+      harness.fire('playing');
+
+      expect(playingCount).toBe(1);
+
+      // Sound comes back after a wait for data.
+      harness.fire('playing');
+
+      expect(playingCount).toBe(2);
+    });
+
     it('bridges backend ended to the player ended event and the "ended" phase', async () => {
       const { player, harness } = await makePlayer();
 
