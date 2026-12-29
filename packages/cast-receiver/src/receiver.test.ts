@@ -912,7 +912,7 @@ describe('cast receiver errors', () => {
     };
   }
 
-  it('cast-behavior 24: shows the item a load with only a queue starts at', async () => {
+  it('cast-behavior 20: shows the item a load with only a queue starts at', async () => {
     const { mock, screen } = queueReceiver();
 
     await mock.request(listOfSongs(1));
@@ -920,7 +920,7 @@ describe('cast receiver errors', () => {
     expect(text(screen, 'title')).toBe('Song 2');
   });
 
-  it('cast-behavior 24: a load of an item of the queue keeps the queue and moves in it', async () => {
+  it('cast-behavior 20: a load of an item of the queue keeps the queue and moves in it', async () => {
     const { mock } = queueReceiver();
 
     await mock.request(listOfSongs(0));
@@ -934,7 +934,7 @@ describe('cast receiver errors', () => {
     expect(again.queueData?.items[2]?.activeTrackIds).toEqual([2]);
   });
 
-  it('cast-behavior 24: a renewed address of a queued item takes its place', async () => {
+  it('cast-behavior 20: a renewed address of a queued item takes its place', async () => {
     const { mock } = queueReceiver();
 
     await mock.request(listOfSongs(0));
@@ -944,7 +944,7 @@ describe('cast receiver errors', () => {
     expect(again.queueData?.items.map((item) => item.media)).toEqual([song(1), song(2, 'second'), song(3)]);
   });
 
-  it('cast-behavior 24: a load of another item is a queue of one', async () => {
+  it('cast-behavior 20: a load of another item is a queue of one', async () => {
     const { mock } = queueReceiver();
 
     await mock.request(listOfSongs(0));
