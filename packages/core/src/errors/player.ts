@@ -8,6 +8,7 @@
 
 import type { ErrorPart, ReasonCode } from '../adapters/quality/verdicts';
 import type { ErrorScope } from './code';
+import type { PlayerErrorEvent } from './error-event';
 import type { Severity } from './severity';
 import { partOfReason, reasonOfError } from './reason';
 import { redacted, redactedText } from './redaction';
@@ -114,33 +115,7 @@ export class StateError extends PlayerError {
   override readonly name = 'StateError';
 }
 
-/**
- * Event payload delivered to `'fatal' | 'error' | 'warning' | 'info'`
- * listeners. Provides DOM-style propagation control:
- *
- *  - `markHandled()`            — kit shuts up; other handlers still run
- *  - `stopImmediatePropagation()`— other handlers do NOT fire for this event
- *  - `preventDefault()`         — kit-side default action (e.g. auto-retry) is suppressed
- */
-export interface PlayerErrorEvent {
-  error: PlayerError;
-  severity: Severity;
-  scope: ErrorScope;
-  timestamp: number;
-  /** The typed place it came from. */
-  where?: ErrorScope;
-  /** How many times the same one came since the last report. */
-  count?: number;
-  /** The id of the server answer, when there was one. */
-  traceId?: string;
-
-  markHandled(): void;
-  isHandled(): boolean;
-  stopImmediatePropagation(): void;
-  isPropagationStopped(): boolean;
-  preventDefault(): void;
-  isDefaultPrevented(): boolean;
-}
+export type { PlayerErrorEvent };
 
 /**
  * Build a `PlayerErrorEvent` payload around an existing `PlayerError`.
