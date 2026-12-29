@@ -11,7 +11,6 @@ import type { PlayerPhase } from '../../types';
 import type { BeforeDispatchOutcome } from '../dispatch';
 import type { Internals } from '../state';
 import { stateError } from '../../errors';
-import { PlayState } from '../state';
 import {
   AudioTrackState,
   BufferState,
@@ -21,6 +20,7 @@ import {
 } from '../../types';
 
 import { runDispatchBefore } from '../dispatch';
+import { PlayState } from '../state';
 
 /**
  * The player-state mixin's slice of player state — composed into
@@ -101,7 +101,9 @@ export const playerStateMethods = {
   _endItem(this: Internals): void {
     this._transitionPhase('ended');
 
-    if (this._playState === PlayState.PLAYING) this._playState = PlayState.PAUSED;
+    if (this._playState === PlayState.PLAYING) {
+      this._playState = PlayState.PAUSED;
+    }
 
     this.emit('ended', undefined);
   },

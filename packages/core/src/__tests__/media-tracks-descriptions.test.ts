@@ -129,6 +129,7 @@ describe('descriptions text track', () => {
       headers: new Headers(),
       text: () => Promise.resolve(''),
     }));
+
     const player = setupPlayer();
     const warnings: PlayerErrorEvent[] = [];
 

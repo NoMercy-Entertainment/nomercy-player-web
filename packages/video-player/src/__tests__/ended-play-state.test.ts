@@ -33,6 +33,7 @@ describe('a title that reached its end', () => {
       ],
       autoAdvance: false,
     });
+
     await player.ready();
 
     const backend = player.backend() as unknown as {

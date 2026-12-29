@@ -351,7 +351,7 @@ describe('`item` after queue() replaces the current item', () => {
   beforeEach(() => MockPlayer._resetRegistry());
   afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });
 
-  const turn = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+  const turn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
   function hearing(player: MockPlayer): string[] {
     const told: string[] = [];

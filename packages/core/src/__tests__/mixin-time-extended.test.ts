@@ -291,8 +291,16 @@ describe('timeMethods — extended (TM-E)', () => {
   });
 
   it.each([
-    { title: 'a seek past a known duration lands on the end', live: false, lands: 100 },
-    { title: 'a live stream is not limited to its duration', live: true, lands: 150 },
+    {
+      title: 'a seek past a known duration lands on the end',
+      live: false,
+      lands: 100,
+    },
+    {
+      title: 'a live stream is not limited to its duration',
+      live: true,
+      lands: 150,
+    },
   ])('$title', async ({ live, lands }) => {
     const player = makeSetupPlayer('tm-end');
 

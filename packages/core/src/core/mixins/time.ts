@@ -55,7 +55,9 @@ export function seekTarget(self: Internals, seconds: number): number {
   const length = self._internalDuration;
   const ends = Number.isFinite(length) && length > 0 && !self._resolveBackend()?.isLive?.();
 
-  return Math.max(0, ends ? Math.min(seconds, length) : seconds);
+  return Math.max(0, ends
+    ? Math.min(seconds, length)
+    : seconds);
 }
 
 export const timeMethods = {

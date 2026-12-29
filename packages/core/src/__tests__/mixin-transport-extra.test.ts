@@ -695,6 +695,7 @@ describe('next() — repeat modes', () => {
 
     installBackend(player, backend);
     await player.ready();
+
     player.queue([
       {
         id: 'i1',
@@ -705,13 +706,16 @@ describe('next() — repeat modes', () => {
         url: '/i2.mp3',
       },
     ]);
-    player.on('beforeLoad' as never, (data: { preventDefault: () => void }) => data.preventDefault());
+
+    player.on('beforeLoad' as never, (data: { preventDefault: () => void }) =>
+      data.preventDefault());
+
     const prevented = vi.fn();
 
     player.on('loadPrevented' as never, prevented);
 
     await player.next();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(prevented).toHaveBeenCalledTimes(1);
     expect(backend.load).not.toHaveBeenCalled();

@@ -235,6 +235,7 @@ export const lifecycleMethods = {
 
     if (result.prevented) {
       this._disposeAsked = false;
+
       this.emit('disposePrevented', {
         reason: result.reason ?? 'listener-prevented',
         cause: result.cause,
