@@ -1,5 +1,7 @@
+import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
 import type { SubtitleLine, SubtitleLines } from '../../plugins/ass-subtitles/windows';
 import { describe, expect, it } from 'vitest';
+import { windowedTrack } from '../../plugins/ass-subtitles/windowedTrack';
 import { SubtitleWindows } from '../../plugins/ass-subtitles/windows';
 import shared from '../fixtures/subtitle-windows.cases.json';
 
@@ -334,5 +336,40 @@ describe('subtitle windows: asking', () => {
 		expect(served.feed.fileBytes).toBeUndefined();
 		await served.feed.start(0);
 		expect(served.feed.fileBytes).toBe(500);
+	});
+
+	it('keeps the query an address already has, as a cast address with a token has', async () => {
+		const asked: string[] = [];
+		const done = async () => {};
+		const engine = {
+			loadTrack: done,
+			addEvents: done,
+			dropEventsBefore: done,
+			clearEvents: done,
+		} as unknown as TrackRenderer;
+		const track = windowedTrack({
+			engine,
+			url: 'https://example.test/nl.ass',
+			windows: 'https://example.test/nl/windows?token=made-up',
+			fonts: [],
+			baseUrl: undefined,
+			signal: new AbortController().signal,
+			read: async (address) => {
+				asked.push(address);
+
+				return address.includes('from=')
+					? answer(0, 60_000, false)
+					: header;
+			},
+			shown: () => {},
+			failed: () => {},
+		});
+
+		await track.start(0);
+
+		expect(asked).toEqual([
+			'https://example.test/nl/windows?token=made-up',
+			'https://example.test/nl/windows?token=made-up&from=0',
+		]);
 	});
 });

@@ -21,6 +21,8 @@ export interface CastSubtitleTracks {
     name: string;
     url: string;
     format: string;
+    /** Where the server gives the file in time windows. */
+    windows?: string;
   }>;
   /** The load's `activeTrackIds`: the chosen subtitle, when it is a text track. */
   active?: number;
@@ -134,6 +136,9 @@ export async function castSubtitleTracks(
       url,
       format,
       ...shared,
+      ...(sidecar.windows
+        ? { windows: await address(sidecar.windows) }
+        : {}),
     });
 
     if (chosen) {

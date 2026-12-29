@@ -472,6 +472,9 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
         ? { type: track.type }
         : {}),
       url: track.url,
+      ...(track.windows === undefined
+        ? {}
+        : { windows: track.windows }),
       default: track.default ?? false,
     }));
 
@@ -493,6 +496,9 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
         ? { type: sidecarTrack.type }
         : {}),
       url: sidecarTrack.file,
+      ...(sidecarTrack.windows === undefined
+        ? {}
+        : { windows: sidecarTrack.windows }),
       default: false,
     }));
 
