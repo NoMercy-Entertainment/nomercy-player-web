@@ -146,6 +146,38 @@ describe('descriptions text track', () => {
     expect((player as unknown as { subtitle: () => { index: number } | null }).subtitle()?.index).toBe(0);
   });
 
+  it.each([
+    {
+      title: 'warns when the chosen file is not WebVTT',
+      body: '<html>Bad gateway</html>',
+      codes: ['subtitle:sidecar-parse-failed'],
+    },
+    {
+      title: 'stays quiet for a WebVTT file without cues',
+      body: 'WEBVTT\n',
+      codes: [],
+    },
+  ])('$title', async ({ body, codes }) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/vtt' }),
+      text: () => Promise.resolve(body),
+    }));
+
+    const player = setupPlayer();
+    const warnings: PlayerErrorEvent[] = [];
+
+    (player as unknown as { on: (event: string, fn: (data: PlayerErrorEvent) => void) => void })
+      .on('warning', (data) =>
+        warnings.push(data));
+
+    await player.subtitle(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(warnings.map((warning) => warning.error.code)).toEqual(codes);
+  });
+
   it('turning subtitles off leaves the description stream running, and null stops it', async () => {
     const player = setupPlayer();
     const descriptionCues: SubtitleCueChange[] = [];

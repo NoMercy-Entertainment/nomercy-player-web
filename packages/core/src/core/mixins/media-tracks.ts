@@ -30,7 +30,7 @@ import type {
   ItemWithTracks,
   SidecarTrack,
 } from './sidecar-util';
-import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
+import { isWebVtt, parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
 import { makePlayerErrorEvent, PlayerError, stateError } from '../../errors';
@@ -340,6 +340,26 @@ function _warnSidecarNotLoaded(
   self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
 }
 
+/** A chosen text file that arrived and is not WebVTT: no cues, the item plays on. */
+function _warnSidecarUnreadable(self: Internals, url: string, language: string | undefined): void {
+  const error = new PlayerError({
+    code: 'subtitle:sidecar-parse-failed',
+    severity: 'warning',
+    scope: {
+      kind: 'cue',
+      id: 'vtt',
+    },
+    message: `subtitle file could not be read: ${url}`,
+    context: {
+      url,
+      language,
+      parser: 'vtt',
+    },
+  });
+
+  self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
+}
+
 /**
  * Fetch + parse a sidecar VTT and start a `CueTracker` whose `enter` /
  * `exit` events feed the player-level `subtitleCue` channel. Active cue
@@ -393,6 +413,10 @@ async function _startSidecarSubtitle(
   if ((self[channel.epoch] ?? 0) !== epoch) return;
 
   delete self[channel.abort];
+
+  if (!isWebVtt(raw)) {
+    _warnSidecarUnreadable(self, track.url, track.language);
+  }
 
   const cueList = parseVttSubtitles(raw);
   const tracker = new CueTracker<VTTSubtitlePayload>(cueList, { trackerId: channel.trackerId });
