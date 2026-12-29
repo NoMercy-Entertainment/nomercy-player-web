@@ -9,6 +9,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>E2E Full-Plugin Fixture</title>
+    <!-- A test may not measure the menu before the plugin's own sheet has arrived. -->
+    <link rel="stylesheet" href="/src/plugins/desktop-ui/styles.css" />
     <style>
       body {
         margin: 0;

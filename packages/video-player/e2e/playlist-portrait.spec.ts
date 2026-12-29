@@ -90,7 +90,12 @@ async function openEpisodeMenu(page: Page, seasonCount: number, setup: Setup = {
   });
 
   await page.evaluate((index) => {
-    Reflect.get(window, 'player').item(index);
+    const player = Reflect.get(window, 'player');
+
+    player.item(index);
+
+    // The menu under test is one with its list in place.
+    return player.ready();
   }, (playingSeason - 1) * EPISODES_PER_SEASON);
 
   await expect(page.locator('#player')).toHaveAttribute('data-orientation', orientation);
@@ -204,6 +209,57 @@ async function expectOpensAtPlayingSeason(page: Page): Promise<void> {
 test('portrait season list opens at the season that is playing', async ({ page }) => {
   await openEpisodeMenu(page, 20, { playingSeason: 15 });
   await expectOpensAtPlayingSeason(page);
+});
+
+test('an episode menu opened before the list arrives fills when it does', async ({ page }) => {
+  let release = (): void => {};
+
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route('**/held-list.json', async (route) => {
+    await held;
+
+    await route.fulfill({
+      json: Array.from({ length: 20 }, (_season, seasonIndex) => ({
+        id: `s${seasonIndex + 1}e1`,
+        file: '/e2e/media/sample.mp4',
+        title: 'Episode 1',
+        season: seasonIndex + 1,
+        episode: 1,
+        playlist_type: 'tv',
+      })),
+    });
+  });
+
+  await page.goto('/e2e/fixture-full.html');
+  await page.waitForFunction(() => Reflect.get(window, '__playerReady') === true);
+
+  await page.addStyleTag({
+    content: 'body{margin:0}#player{width:100vw;height:100vh}',
+  });
+
+  await page.evaluate(() => {
+    const player = Reflect.get(window, 'player');
+
+    player.setup({
+      playlist: '/e2e/held-list.json',
+      muted: true,
+      autoPlay: false,
+    });
+
+    player.item('s15e1');
+  });
+
+  await page.locator('[id="settings"]').dispatchEvent('click');
+  await page.locator('[id="menu-button-playlist"]').dispatchEvent('click');
+  await expect(page.locator('.playlist-menu.is-open')).toBeVisible();
+  release();
+
+  await expect(page.locator('.playlist-seasons-scroll-container .is-active')).toHaveText('Season 15');
+  await measure(page);
+  expect((await playingSeasonRow(page)).outside).toBeLessThanOrEqual(1);
 });
 
 test.describe('landscape', () => {
