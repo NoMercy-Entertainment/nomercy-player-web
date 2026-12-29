@@ -1,81 +1,81 @@
 /** The part of a scenario player that is the same for every player library. */
 import type { ScenarioItem, Step, Value } from './format';
-import type { ScenarioPlayer } from './runner';
+import type { Done, ScenarioPlayer } from './runner';
 
 import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
 
 /** The public methods a scenario calls; both players have them. */
-export interface Playable {
-	setup: (config: { auth?: { bearerToken: string } }) => Value;
+export interface Playable<Item> {
+	setup: (config: { auth?: { bearerToken: string } }) => void;
 	ready: () => Promise<void>;
-	dispose: () => Value;
-	play: () => Value;
-	pause: () => Value;
-	stop: () => Value;
-	next: () => Value;
-	previous: () => Value;
+	dispose: () => Done;
+	play: () => Done;
+	pause: () => Done;
+	stop: () => Done;
+	next: () => Done;
+	previous: () => Done;
 	nextChapter: () => void;
-	mute: () => Value;
-	unmute: () => Value;
+	mute: () => Done;
+	unmute: () => Done;
 	time: {
 		(): number;
-		(seconds: number): Value;
+		(seconds: number): Done;
 	};
 	volume: {
 		(): number;
-		(level: number): Value;
+		(level: number): Done;
 	};
 	playbackRate: {
 		(): number;
-		(rate: number): Value;
+		(rate: number): Done;
 	};
 	queue: {
 		(): ReadonlyArray<{ id: string | number }>;
-		(items: ScenarioItem[]): Value;
+		(items: Item[]): Done;
 	};
 	item: {
 		(): { id?: string | number } | undefined;
-		(target: string | number): Value;
+		(target: string | number): Done;
 	};
 	playState: () => string;
-	transferTo: (target: 'cast') => Value;
+	transferTo: (target: 'cast') => Done;
 	volumeState: () => string;
-	restart: () => Value;
-	rewind: () => Value;
-	forward: () => Value;
+	restart: () => Done;
+	rewind: () => Done;
+	forward: () => Done;
 	previousChapter: () => void;
 	chapters: () => ReadonlyArray<{ title: string }>;
 	duration: () => number;
-	seekToIndex: (position: number) => Value;
-	load: (item: ScenarioItem) => Value;
-	queueAppend: (items: ScenarioItem[]) => Value;
-	queueInsert: (item: ScenarioItem, index: number) => Value;
-	queueRemove: (id: string) => Value;
-	repeatState: (state: RepeatState) => Value;
+	seekToIndex: (position: number) => Done;
+	load: (item: Item) => Done;
+	queueAppend: (items: Item[]) => Done;
+	queueInsert: (item: Item, index: number) => Done;
+	queueRemove: (id: string) => Done;
+	repeatState: (state: RepeatState) => Done;
 	/** Only the video player has subtitles. */
 	subtitle?: {
 		(): { index: number } | null | undefined;
-		(index: number): Value;
+		(index: number): Done;
 	};
 	subtitles?: () => ReadonlyArray<{ label: string }>;
 	cycleSubtitles?: () => void;
 	audioTrack?: {
 		(): { index: number } | null | undefined;
-		(index: number): Value;
+		(index: number): Done;
 	};
 	audioTracks?: () => ReadonlyArray<{ language?: string }>;
 }
 
 /** The language of the sound track that is on, or `off`. */
-function selectedSound(player: Playable): string {
+function selectedSound(player: Playable<never>): string {
 	const index = player.audioTrack?.()?.index ?? -1;
 
 	return player.audioTracks?.()[index]?.language ?? 'off';
 }
 
 /** The label of the selected subtitle track, or `off`. */
-function selectedSubtitle(player: Playable): string {
+function selectedSubtitle(player: Playable<never>): string {
 	const index = player.subtitle?.()?.index ?? -1;
 
 	return player.subtitles?.()[index]?.label ?? 'off';
@@ -123,10 +123,14 @@ export function mount(name: string): HTMLDivElement {
 	return container;
 }
 
-export function scenarioSteps(
-	player: Playable,
+export function scenarioSteps<Item>(
+	player: Playable<Item>,
 	container: HTMLElement,
+	toItem: (item: ScenarioItem) => Item,
 ) {
+	const all = (given: ScenarioItem[]): Item[] => given.map(toItem);
+	const one = (given: ScenarioItem[]): Item => toItem(firstOf(given));
+
 	return {
 		calls: {
 			play: () => player.play(),
@@ -140,7 +144,7 @@ export function scenarioSteps(
 			time: ({ value }) => player.time(Number(value)),
 			volume: ({ value }) => player.volume(Number(value)),
 			playbackRate: ({ value }) => player.playbackRate(Number(value)),
-			queue: (_step, given) => player.queue(given),
+			queue: (_step, given) => player.queue(all(given)),
 			// `cast` is the only other screen a scenario names so far.
 			transferTo: () => player.transferTo('cast'),
 			subtitle: ({ value }) => player.subtitle?.(Number(value)),
@@ -152,9 +156,9 @@ export function scenarioSteps(
 			previousChapter: () => void player.previousChapter(),
 			seekToIndex: ({ value }) => player.seekToIndex(Number(value)),
 			item: ({ value }) => player.item(String(value)),
-			load: (_step, given) => player.load(firstOf(given)),
-			queueAppend: (_step, given) => player.queueAppend(given),
-			queueInsert: ({ value }, given) => player.queueInsert(firstOf(given), Number(value)),
+			load: (_step, given) => player.load(one(given)),
+			queueAppend: (_step, given) => player.queueAppend(all(given)),
+			queueInsert: ({ value }, given) => player.queueInsert(one(given), Number(value)),
 			queueRemove: ({ value }) => player.queueRemove(String(value)),
 			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
 			dispose: () => player.dispose(),
@@ -162,7 +166,7 @@ export function scenarioSteps(
 		async open(given, early, { signedIn }) {
 			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
 			player.setup(signedIn ? { auth: { bearerToken: SIGN_IN } } : {});
-			player.queue(given);
+			player.queue(all(given));
 			early();
 			await player.ready();
 		},

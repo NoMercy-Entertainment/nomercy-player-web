@@ -53,7 +53,16 @@ function videoPlayer() {
 	const player = new NMVideoPlayer(container.id);
 
 	return {
-		...scenarioSteps(player, container),
+		// The public item type asks an `id` per subtitle file; the shared items name none.
+		...scenarioSteps(player, container, ({ subtitles, ...item }) => ({
+			...item,
+			...(subtitles && {
+				subtitles: subtitles.map((file) => ({
+					...file,
+					id: file.url,
+				})),
+			}),
+		})),
 		on: (event, listener) => void player.on(event, listener),
 		onAll: (listener) => void player.on('all', (name, data) =>
 			listener(name, isValue(data)
