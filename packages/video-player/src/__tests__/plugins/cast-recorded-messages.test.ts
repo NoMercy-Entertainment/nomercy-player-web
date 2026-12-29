@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CAST_RECEIVER_NAMESPACE } from '@nomercy-entertainment/nomercy-player-core/plugins/cast-sender';
-import { FakeCastSender } from '@nomercy-entertainment/test-support/cast-sender';
+import { FakeCastSender, FakeMediaSession } from '@nomercy-entertainment/test-support/cast-sender';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { CastSenderPlugin } from '../../plugins/cast-sender';
@@ -30,7 +30,39 @@ interface RecordedMessage {
 
 const RECORDED = readFileSync(resolve(__dirname, '../../../../core/scenarios/cast-messages.json'), 'utf8')
   .replaceAll('\r\n', '\n');
-const RECORDED_SHA256 = '0ae726850f6a84d0e2096fc6521613b88529f2f81f2173cc37453922bce3a06f';
+const RECORDED_SHA256 = 'f08d5957bfe5880db0f518d539b3068b4a416459b200cb43634f92dfb9536c1b';
+
+interface RecordedChoices {
+  status: {
+    playbackRate: number;
+    activeTrackIds: number[];
+    media: { tracks: Array<{
+      trackId: number;
+      type: 'AUDIO' | 'TEXT';
+      language: string;
+      name: string;
+    }>; };
+  };
+  editTracks: { activeTrackIds: number[] };
+  setPlaybackRate: { playbackRate: number };
+  television: { activeTrackIds: number[]; playbackRate: number };
+  volume: { level: number; muted: boolean };
+}
+
+const LANGUAGES = [
+  {
+    id: 'en',
+    language: 'en',
+    label: 'English',
+    url: '',
+  },
+  {
+    id: 'nl',
+    language: 'nl',
+    label: 'Dutch',
+    url: '',
+  },
+];
 
 const MOVIE: VideoPlaylistItem = {
   id: 1,
@@ -147,5 +179,57 @@ describe('cast-behavior 42: the recorded cast messages', () => {
     await tick();
 
     expect(wire(sdk.sent.at(-1)?.message)).toEqual(recorded(2).data);
+  });
+
+  it('cast-behavior 19: the web sender writes and reads the recorded track, speed and volume messages', async () => {
+    const { choices } = JSON.parse(RECORDED) as { choices: RecordedChoices };
+    const holder = document.createElement('div');
+
+    holder.id = `recorded-cast-${++players}`;
+    document.body.appendChild(holder);
+
+    const local = makeLocalBackend();
+
+    local.audioTracks.mockReturnValue(LANGUAGES);
+    local.subtitleTracks.mockReturnValue(LANGUAGES);
+
+    const player = new NMVideoPlayer(holder.id);
+
+    player.setup({ backendFactory: () => local } as never);
+    player.addPlugin(CastSenderPlugin);
+    await player.ready();
+    player.queue([MOVIE]);
+    await player.load(MOVIE);
+    await player.play();
+    await player.getPlugin(CastSenderPlugin)!.connect();
+    await tick();
+
+    const tv = new FakeMediaSession(choices.status.media.tracks, choices.status.activeTrackIds);
+
+    tv.playbackRate = choices.status.playbackRate;
+    sdk.session!.mediaSession = tv;
+    sdk.report('isMediaLoadedChanged', { isMediaLoaded: true });
+    await tick();
+    await player.subtitle(1);
+    await player.audioTrack(1);
+    await player.playbackRate(choices.setPlaybackRate.playbackRate);
+    await tick();
+
+    expect({ activeTrackIds: tv.edits.at(-1) }).toEqual(choices.editTracks);
+    expect(wire(sdk.sent.at(-1)?.message)).toEqual(choices.setPlaybackRate);
+
+    const volume: unknown[] = [];
+
+    player.on('volume', (data) => { volume.push(data); });
+    player.on('mute', (data) => { volume.push(data); });
+    tv.report(choices.television);
+    sdk.report('volumeLevelChanged', { volumeLevel: choices.volume.level });
+    sdk.report('isMutedChanged', { isMuted: choices.volume.muted });
+    await tick();
+
+    expect(player.subtitle()?.index).toBe(0);
+    expect(player.audioTrack()?.index).toBe(0);
+    expect(player.playbackRate()).toBe(choices.television.playbackRate);
+    expect(volume).toEqual([{ level: choices.volume.level * 100 }, { muted: choices.volume.muted }]);
   });
 });
