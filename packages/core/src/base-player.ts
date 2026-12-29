@@ -43,6 +43,7 @@ export { playerStateMethods } from './core/mixins/player-state';
 export { pluginRegistrationMethods } from './core/mixins/plugin-registration';
 export { preloadStrategyMethods } from './core/mixins/preload-strategy-mixin';
 export { queueMethods } from './core/mixins/queue';
+export { reportMethods } from './core/mixins/report';
 export { stateMethods } from './core/mixins/state-mutators';
 export { streamRegistrationMethods } from './core/mixins/stream-registration';
 export { timeMethods } from './core/mixins/time';

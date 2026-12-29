@@ -14,6 +14,7 @@ import type { Verdicts } from '../adapters/quality/verdicts';
 import type { IStreamFactory, IStreamSource } from '../adapters/stream/IStreamSource';
 import type { DispatchTarget } from '../core/dispatch';
 import type { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
+import type { PlayerReport } from '../core/playback-report';
 
 import type { AnyPluginCtor, Plugin, PluginEventMap } from '../core/plugin';
 import type { Chapter } from './chapter';
@@ -947,6 +948,9 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
 
   /** What this device plays: a verdict per container, codec, range, sound and output. */
   capabilities(): Promise<PlaybackCapabilities>;
+
+  /** The story of this playback for a bug report, without addresses or secrets. */
+  playbackReport(): Promise<PlayerReport>;
 
   /** One verdict with its reason per part of `source`, for this device and connection. */
   judge(source: SourceVersion | RequestableSource): Promise<Verdicts>;

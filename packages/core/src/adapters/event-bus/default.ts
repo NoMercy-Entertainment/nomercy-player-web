@@ -74,6 +74,13 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   private readonly onceWrappers = new WeakMap<AnyHandler, Map<string, AnyHandler>>();
   private readonly _lcPending = new Set<string>();
 
+  private _tap: ((event: string, data: unknown) => void) | undefined;
+
+  /** Sees every emit, also one nobody listens to; `off('all')` leaves it. */
+  _useTap(tap: (event: string, data: unknown) => void): void {
+    this._tap = tap;
+  }
+
   private _scheduleListenersChanged(name: string): void {
     if (this._lcPending.has(name)) return;
 
@@ -232,6 +239,7 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   emit<K extends keyof E>(_event: K, _data?: E[K]): void;
   emit(_event: string, _data?: unknown): void;
   emit(event: any, data?: any): void {
+    this._tap?.(String(event), data);
     this.bus.emit(String(event), data);
   }
 

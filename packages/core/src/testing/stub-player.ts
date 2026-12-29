@@ -12,6 +12,7 @@ import type { PlaybackCapabilities } from '../adapters/quality/playback-capabili
 import type { RequestableSource, SourceVersion } from '../adapters/quality/source-offer';
 import type { Verdicts } from '../adapters/quality/verdicts';
 import type { IStreamFactory } from '../adapters/stream/IStreamSource';
+import type { PlayerReport } from '../core/playback-report';
 import type { Plugin } from '../core/plugin';
 import type {
   ActionOptions,
@@ -47,6 +48,7 @@ import { EventEmitter } from '../adapters/event-bus/default';
 import { browserPlatform } from '../adapters/platform/browser';
 import { isUnsafeTranslationKey } from '../adapters/translator/translator';
 import { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
+import { reportText } from '../core/playback-report';
 import { buildResolvedUrl, joinPrefix } from '../core/resolved-url';
 import {
   AudioTrackState,
@@ -906,6 +908,30 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
       supported: true,
       smooth: true,
       powerEfficient: true,
+    });
+  }
+
+  playbackReport(): Promise<PlayerReport> {
+    const report = {
+      capabilities: {
+        containers: {},
+        video: {},
+        ranges: {},
+        sound: {},
+        output: {},
+      },
+      offered: {},
+      refused: [],
+      switched: [],
+      lies: [],
+      failed: [],
+      events: [],
+      metrics: this.metrics(),
+    };
+
+    return Promise.resolve({
+      ...report,
+      asText: () => reportText(report),
     });
   }
 

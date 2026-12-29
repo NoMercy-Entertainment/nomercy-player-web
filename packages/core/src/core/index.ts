@@ -33,6 +33,7 @@ import { playerStateMethods } from './mixins/player-state';
 import { pluginRegistrationMethods } from './mixins/plugin-registration';
 import { preloadStrategyMethods } from './mixins/preload-strategy-mixin';
 import { queueMethods } from './mixins/queue';
+import { reportMethods } from './mixins/report';
 import { stateMethods } from './mixins/state-mutators';
 import { streamRegistrationMethods } from './mixins/stream-registration';
 import { timeMethods } from './mixins/time';
@@ -74,6 +75,7 @@ export type { BackendLoadHints, BackendShape } from './mixins/player-state';
 export { pluginRegistrationMethods } from './mixins/plugin-registration';
 export { preloadStrategyMethods } from './mixins/preload-strategy-mixin';
 export { queueMethods } from './mixins/queue';
+export { reportMethods } from './mixins/report';
 export { stateMethods } from './mixins/state-mutators';
 export { HOT_MUTATIONS, RepeatState, ShuffleState } from './mixins/state-mutators';
 export { streamRegistrationMethods } from './mixins/stream-registration';
@@ -126,6 +128,7 @@ export const playerCoreMethods = [
   castMethods,
   abrMethods,
   metricsMethods,
+  reportMethods,
   loadingMethods,
   containerClassEmitMethods,
   activityMethods,
