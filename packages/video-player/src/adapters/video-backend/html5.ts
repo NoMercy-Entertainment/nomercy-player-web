@@ -26,6 +26,7 @@ import type {
 import type { AbrController } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { PrefetchFragment } from './hls-seek-prefetch';
+import type { LevelMeasure } from './hls-source-events';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
 import type { HlsLoaderConstructor } from './hls-warm-cache';
 import type {
@@ -65,6 +66,7 @@ import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
+  BANDWIDTH_SHARE_TO_STAY,
   createFamilyAbrController,
   HlsVariants,
   measuredBandwidth,
@@ -624,6 +626,7 @@ export class Html5VideoBackend
     const { loader, abrController } = Hls.DefaultConfig ?? {};
 
     return {
+      abrBandWidthFactor: BANDWIDTH_SHARE_TO_STAY,
       ...(loader
         ? { loader: createWarmLoader(loader, this._seekPrefetch.entries) }
         : {}),
@@ -2873,7 +2876,9 @@ export class Html5VideoBackend
     };
 
     this.hls.on(Hls.Events.LEVEL_SWITCHING, (_e: unknown, data: { level: number }) => {
-      this._sourceEvents.loading(this._judgedLevels(), this.hls?.levels ?? [], data.level);
+      const levels = this.hls?.levels ?? [];
+
+      this._sourceEvents.loading(this._judgedLevels(), levels, data.level, this._levelMeasure());
     });
 
     this.hls.on(Hls.Events.LEVEL_SWITCHED, (_e: unknown, data: { level: number }) => {
@@ -2905,9 +2910,20 @@ export class Html5VideoBackend
       : [];
   }
 
+  private _levelMeasure(): LevelMeasure {
+    const { widthPx, heightPx } = panePixels(this.element);
+
+    return {
+      atSeconds: this.element.currentTime,
+      line: this._bandwidth(),
+      boxWidth: widthPx,
+      boxHeight: heightPx,
+    };
+  }
+
   private _emitPlayingSource(level: number): void {
     const { chosen, switched } = this._sourceEvents.playing(this._judgedLevels(), level, {
-      atSeconds: this.element.currentTime,
+      ...this._levelMeasure(),
       isPicked: this.hls?.autoLevelEnabled === false,
     });
 

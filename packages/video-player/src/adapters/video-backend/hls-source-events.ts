@@ -14,7 +14,42 @@ import type {
   Verdict,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { HlsLevel } from './hls-variants';
-import { refusalOf, switchReason } from '@nomercy-entertainment/nomercy-player-core';
+import {
+  refusalOf,
+  switchReason,
+  unexplainedVerdict,
+} from '@nomercy-entertainment/nomercy-player-core';
+
+/** The line and the picture box at the moment a level changes. */
+export interface LevelMeasure {
+  atSeconds: number;
+  /** Bits per second; `undefined` when nothing was measured. */
+  line: number | undefined;
+  boxWidth: number;
+  boxHeight: number;
+}
+
+function unexplained(
+  variants: ReadonlyArray<AnsweredVariant>,
+  from: number,
+  to: number,
+  measured: LevelMeasure,
+): Verdict {
+  const {
+    atSeconds,
+    line,
+    boxWidth,
+    boxHeight,
+  } = measured;
+
+  return unexplainedVerdict(atSeconds, {
+    fromBitrate: variants[from]?.bitrate ?? null,
+    toBitrate: variants[to]?.bitrate ?? null,
+    line: line ?? null,
+    boxWidth,
+    boxHeight,
+  });
+}
 
 /** What a level that came on screen means for the source that plays. */
 export interface PlayingLevel {
@@ -62,32 +97,32 @@ export class HlsSourceEvents {
     variants: ReadonlyArray<AnsweredVariant>,
     levels: ReadonlyArray<HlsLevel>,
     level: number,
+    measured: LevelMeasure,
   ): void {
     const before = this._loading ?? this._playing ?? -1;
     const from = variants[before];
     const to = variants[level];
-    const hasFailed = Boolean(levels[before]?.loadError || levels[before]?.fragmentError);
-    const reason = from && to && !hasFailed
-      ? switchReason(from, to)
-      : undefined;
 
     this._loading = level;
 
-    if (reason) {
-      this._reasons.set(level, reason);
-    } else {
-      this._reasons.delete(level);
-    }
+    if (!from || !to || before === level) return;
+
+    const hasFailed = Boolean(levels[before]?.loadError || levels[before]?.fragmentError);
+    const reason = hasFailed
+      ? undefined
+      : switchReason(from, to);
+
+    this._reasons.set(level, reason ?? unexplained(variants, before, level, measured));
   }
 
-  /** `level` is on screen. A level the viewer picked has no reason of the device. */
+  /** `level` is on screen. A change that the viewer did not pick is always told with a reason. */
   playing(
     variants: ReadonlyArray<AnsweredVariant>,
     level: number,
-    context: { atSeconds: number; isPicked: boolean },
+    context: LevelMeasure & { isPicked: boolean },
   ): PlayingLevel {
     const from = this._playing;
-    const because = this._failure ?? this._reasons.get(level);
+    const known = this._failure ?? this._reasons.get(level);
     const { atSeconds, isPicked } = context;
 
     this._playing = level;
@@ -105,14 +140,14 @@ export class HlsSourceEvents {
       };
     }
 
-    if (from === level || isPicked || !because)
+    if (from === level || isPicked)
       return {};
 
     return {
       switched: {
         from: String(from),
         to: String(level),
-        because,
+        because: known ?? unexplained(variants, from, level, context),
         atSeconds,
       },
     };
