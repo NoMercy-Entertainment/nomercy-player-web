@@ -11,16 +11,26 @@ import type {
   BasePlayerConfig,
   BasePlaylistItem,
   CastConfig,
+  CastCredentials,
   IPlayer,
   Translations,
   WithCurrentItem,
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
 import { elementsFor } from '../../adapters/element-factory/dom';
-import { castReceiverAppId, ensureCastSdkLoaded } from '../../core/mixins/cast';
+import {
+  askCastCredentials,
+  configureCastContext,
+  isCastStartAbandoned,
+  prepareCastStart,
+  requestCastSession,
+  withinCastWait,
+} from '../../core/cast-start';
+import { ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
 import { BrowserPolicyError } from '../../errors';
+import { PlayState } from '../../types';
 import { MediaSessionPlugin } from '../media-session';
 
 import enBundle from './i18n/en';
@@ -122,7 +132,7 @@ export interface CastRemoteSession {
   currentTime: () => number;
   duration: () => number;
   isPaused: () => boolean;
-  /** True when the receiver already plays the player's current item. */
+  /** True when the receiver's media is followed, not replaced: the current item, or what a resumed session plays. */
   playsCurrentItem: () => Promise<boolean>;
   play: () => void;
   pause: () => void;
@@ -188,6 +198,7 @@ interface CastSessionLike {
   getVolume?: () => number | undefined;
   sendMessage?: (namespace: string, message: unknown) => Promise<unknown> | void;
   addMessageListener?: (namespace: string, listener: (namespace: string, message: unknown) => void) => void;
+  removeMessageListener?: (namespace: string, listener: (namespace: string, message: unknown) => void) => void;
 }
 
 /** The slice of the SDK's `chrome.cast.media.Media` the now-playing follow-up reads. */
@@ -265,12 +276,25 @@ export interface ChromeCastMediaCtors {
 interface ChromeCastGlobal {
   cast?: {
     media?: ChromeCastMediaCtors & { DEFAULT_MEDIA_RECEIVER_APP_ID?: string };
-    AutoJoinPolicy?: { ORIGIN_SCOPED?: string };
   };
 }
 
 /** How long a resumed session may take to report what the receiver plays. */
 const RESUME_SETTLE_MS = 2000;
+
+/** A load that carried sign-in data passes on the message only, and not even that when it repeats the token. */
+function loadFailure(err: unknown, secret: string | undefined): Error {
+  const error = err instanceof Error
+    ? err
+    : new Error(String(err));
+
+  if (!secret)
+    return error;
+
+  return new Error(error.message.includes(secret)
+    ? 'Cast load failed'
+    : error.message);
+}
 
 /** Cast exists only in Chromium browsers, which define a `chrome` object. */
 function isChromium(): boolean {
@@ -308,6 +332,18 @@ export class CastSenderPlugin<
   private available: boolean = false;
   private device: string | null = null;
   private sdkReady: Promise<boolean> | null = null;
+  private renewingSignIn: boolean = false;
+  private stopListening: (() => void) | null = null;
+  /** Counts loads, so a slow one that was passed by changes nothing. */
+  private loadTurn: number = 0;
+  private loading: boolean = false;
+  private pendingSeek: number | null = null;
+  private endReported: boolean = false;
+  /** A resumed session already plays something: follow it, do not load over it. */
+  private followsReceiver: boolean = false;
+  /** The SDK clears the remote player on disconnect, so the hand back uses these. */
+  private lastTime: number = 0;
+  private lastPaused: boolean = true;
   private contextListeners: Array<{ event: string; handler: CastContextEventHandler }> = [];
 
   /**
@@ -467,7 +503,7 @@ export class CastSenderPlugin<
   private listenToReceiver(session: CastSessionLike | null | undefined): void {
     const namespace = this.opts?.customReceiverNamespace ?? CAST_RECEIVER_NAMESPACE;
 
-    session?.addMessageListener?.(namespace, (_namespace, raw) => {
+    const onMessage = (_namespace: string, raw: unknown): void => {
       let message: unknown = raw;
 
       if (typeof raw === 'string') {
@@ -480,12 +516,55 @@ export class CastSenderPlugin<
 
       const { type, reason } = (message ?? {}) as { type?: unknown; reason?: unknown };
 
+      if (type === 'credentials') {
+        void this.renewSignIn();
+      }
+
       if (type !== 'error' || typeof reason !== 'string') return;
 
       this.emit('cast:error', {
         error: new Error(reason),
         reason,
       });
+    };
+
+    session?.addMessageListener?.(namespace, onMessage);
+    this.stopListening = () => session?.removeMessageListener?.(namespace, onMessage);
+  }
+
+  /** Answers a receiver that asks for sign-in data; asks that arrive while one runs share its answer. */
+  private async renewSignIn(): Promise<void> {
+    if (this.renewingSignIn) return;
+
+    this.renewingSignIn = true;
+
+    const signIn = await this.signIn();
+
+    this.renewingSignIn = false;
+
+    if (!signIn) return;
+
+    this.sendToReceiver({
+      type: 'credentials',
+      credentials: signIn.credentials,
+      credentialsType: signIn.credentialsType,
+    });
+  }
+
+  private async signIn(): Promise<CastCredentials | undefined> {
+    const answer = await askCastCredentials(this.playerCastConfig());
+
+    if (answer.failed) {
+      this.reportSignInFailure();
+    }
+
+    return answer.signIn;
+  }
+
+  private reportSignInFailure(): void {
+    this.emit('cast:error', {
+      error: new Error('cast credentials unavailable'),
+      reason: 'credentials-unavailable',
     });
   }
 
@@ -526,7 +605,11 @@ export class CastSenderPlugin<
     }
 
     try {
-      await ctx.requestSession();
+      if ((await prepareCastStart(this.playerCastConfig(), this.opts?.chromecastAppId)).failed) {
+        this.reportSignInFailure();
+      }
+
+      await requestCastSession(ctx);
       await this.startSession(false);
     } catch (err) {
       this.connected = false;
@@ -545,8 +628,10 @@ export class CastSenderPlugin<
    * Ends the current Cast session and tears down the RemotePlayerController
    * listeners. Idempotent — safe to call when already disconnected. Emits
    * `cast:disconnected`. Emits `unsupported` if the SDK is absent.
+   * `stopReceiver: false` leaves the TV playing and the player paused at its position.
    */
-  disconnect(): void {
+  disconnect(options: { stopReceiver?: boolean } = {}): void {
+    const stopReceiver = options.stopReceiver !== false;
     const ctx = this.castContext();
 
     if (!ctx) {
@@ -555,8 +640,8 @@ export class CastSenderPlugin<
       return;
     }
 
-    if (this.routed) {
-      this.handleRemoteDisconnect();
+    if (this.routed || !stopReceiver) {
+      this.handleRemoteDisconnect(!stopReceiver);
     } else {
       this.detachRemoteListeners();
       this.connected = false;
@@ -565,7 +650,7 @@ export class CastSenderPlugin<
     }
 
     try {
-      ctx.endCurrentSession?.(true);
+      ctx.endCurrentSession?.(stopReceiver);
     } catch { /* SDK in a bad state — drop. */ }
   }
 
@@ -696,15 +781,8 @@ export class CastSenderPlugin<
     if (!fw || !ctx)
       return false;
 
-    const chromeCast = (globalThis as { chrome?: ChromeCastGlobal }).chrome?.cast;
-    const opts: CastSenderOptions = this.opts ?? {};
-
     try {
-      ctx.setOptions?.({
-        receiverApplicationId: opts.chromecastAppId ?? castReceiverAppId(this.playerCastConfig()),
-        autoJoinPolicy: chromeCast?.AutoJoinPolicy?.ORIGIN_SCOPED,
-        resumeSavedSession: this.playerCastConfig()?.resumeSavedSession ?? true,
-      });
+      configureCastContext(this.playerCastConfig(), this.opts?.chromecastAppId);
     } catch { /* SDK in a bad state — keep its defaults. */ }
 
     const events = fw.CastContextEventType;
@@ -777,6 +855,10 @@ export class CastSenderPlugin<
       return;
     }
 
+    const ctx = this.castContext();
+
+    if (ctx && isCastStartAbandoned(ctx)) return;
+
     if (state === states.SESSION_STARTED || state === states.SESSION_RESUMED) {
       void this.startSession(state === states.SESSION_RESUMED);
     }
@@ -791,6 +873,9 @@ export class CastSenderPlugin<
     this.connected = true;
     this.device = session?.getCastDevice?.()?.friendlyName ?? 'Cast device';
     this.routed = this.routesPlayback();
+    this.followsReceiver = false;
+    this.lastTime = 0;
+    this.lastPaused = true;
     this.attachRemoteListeners();
     this.mirrorVolume(session?.getVolume?.() ?? this.remotePlayer?.volumeLevel);
     this.emit('cast:connected', { deviceName: this.device });
@@ -800,14 +885,22 @@ export class CastSenderPlugin<
       this.screen(this.opts.screen);
     }
 
-    if (!this.routed) {
-      void this.forwardCurrent(this.player.time());
-
-      return;
-    }
-
     if (resumed) {
       await this.settleRemote();
+
+      if (!this.connected) return;
+
+      await this.followReceiver();
+    }
+
+    if (!this.routed) {
+      if (!this.followsReceiver) {
+        void this.forwardCurrent(this.player.time(), this.player.playState?.() === PlayState.PAUSED
+          ? false
+          : undefined);
+      }
+
+      return;
     }
 
     const remote = this.remoteSession();
@@ -822,6 +915,22 @@ export class CastSenderPlugin<
           ? err
           : new Error(String(err)),
       });
+    }
+  }
+
+  /** Take what a resumed session plays, and tell the app when that is another item. */
+  private async followReceiver(): Promise<void> {
+    const remote = this.remotePlayer;
+    const contentId = remote?.mediaInfo?.contentId;
+
+    if (!remote?.isMediaLoaded || !contentId) return;
+
+    this.followsReceiver = true;
+
+    if (contentId === await this.currentContentId()) {
+      this.lastSentContentId = contentId;
+    } else {
+      this.emit('cast:media-changed', { contentId });
     }
   }
 
@@ -863,6 +972,12 @@ export class CastSenderPlugin<
       duration: () => remote.duration ?? 0,
       isPaused: () => remote.isPaused,
       playsCurrentItem: async () => {
+        if (this.followsReceiver) {
+          this.followsReceiver = false;
+
+          return true;
+        }
+
         const contentId = remote.mediaInfo?.contentId;
 
         return contentId !== undefined && contentId === await this.currentContentId();
@@ -878,10 +993,7 @@ export class CastSenderPlugin<
         }
       },
       seek: (seconds) => {
-        this.forwardRaw(() => {
-          remote.currentTime = Math.max(0, seconds);
-          ctrl.seek();
-        });
+        this.forwardSeek(seconds);
       },
       loadCurrentItem: ({ startTime, autoplay }) => this.forwardCurrent(startTime, autoplay),
       onChange: (listener) => {
@@ -902,9 +1014,7 @@ export class CastSenderPlugin<
 
         if (events.PLAYER_STATE_CHANGED) {
           wiring.push([events.PLAYER_STATE_CHANGED, () => {
-            const session = this.castContext()?.getCurrentSession?.();
-
-            if (remote.playerState === 'IDLE' && session?.getMediaSession?.()?.idleReason === 'FINISHED') {
+            if (this.itemFinished()) {
               listener('ended');
             }
           }]);
@@ -921,6 +1031,25 @@ export class CastSenderPlugin<
         };
       },
     };
+  }
+
+  /** True once for each loaded item the receiver finished, however often it says so. */
+  private itemFinished(): boolean {
+    if (this.remotePlayer?.playerState !== 'IDLE') {
+      this.endReported = false;
+
+      return false;
+    }
+
+    const media = this.castContext()?.getCurrentSession?.()
+      ?.getMediaSession?.();
+
+    if (this.endReported || media?.idleReason !== 'FINISHED')
+      return false;
+
+    this.endReported = true;
+
+    return true;
   }
 
   private forwardRaw(call: () => void): void {
@@ -984,7 +1113,33 @@ export class CastSenderPlugin<
         this.mirrorVolume(remote.volumeLevel);
       });
 
+      subscribe(ev.IS_MUTED_CHANGED, () => {
+        this.mirrorMute(remote.isMuted);
+      });
+
+      const playing = (): boolean => remote.isConnected && remote.isMediaLoaded !== false;
+
+      subscribe(ev.CURRENT_TIME_CHANGED, () => {
+        if (playing()) {
+          this.lastTime = remote.currentTime ?? 0;
+        }
+      });
+
+      subscribe(ev.IS_PAUSED_CHANGED, () => {
+        if (playing()) {
+          this.lastPaused = remote.isPaused;
+        }
+      });
+
       if (this.routed) return;
+
+      if (ev.PLAYER_STATE_CHANGED) {
+        subscribe(ev.PLAYER_STATE_CHANGED, () => {
+          if (this.itemFinished()) {
+            this.emitPlayer('ended', undefined);
+          }
+        });
+      }
 
       subscribe(ev.IS_PAUSED_CHANGED, () => {
         const evtName = remote.isPaused
@@ -1011,6 +1166,9 @@ export class CastSenderPlugin<
       });
 
       subscribe(ev.CURRENT_TIME_CHANGED, () => {
+        // While the media loads the receiver reports a zero clock.
+        if (remote.isMediaLoaded === false) return;
+
         this.applyingFromRemote = true;
 
         try {
@@ -1048,6 +1206,12 @@ export class CastSenderPlugin<
 
   /** Unsubscribes every registered RemotePlayerController listener and clears the remote player references. */
   private detachRemoteListeners(): void {
+    try {
+      this.stopListening?.();
+    } catch { /* receiver gone — drop. */ }
+
+    this.stopListening = null;
+
     if (!this.remoteController) {
       this.listeners = [];
       this.remotePlayer = null;
@@ -1073,14 +1237,17 @@ export class CastSenderPlugin<
    * user's media keeps going without manual intervention.
    * Controlled by `CastSenderOptions.resumeLocalOnDisconnect` (default `true`).
    */
-  private handleRemoteDisconnect(): void {
+  private handleRemoteDisconnect(leftPlaying: boolean = false): void {
     if (!this.connected) return;
 
     const remote = this.remotePlayer;
-    const wasPaused = remote?.isPaused ?? true;
-    const lastTime = remote?.currentTime ?? 0;
+    // A cleared remote reads not connected at zero.
+    const wasPaused = remote && (remote.isConnected || remote.currentTime > 0)
+      ? remote.isPaused
+      : this.lastPaused;
+    const lastTime = remote?.currentTime || this.lastTime;
     const opts: CastSenderOptions = this.opts ?? {};
-    const resume = opts.resumeLocalOnDisconnect !== false;
+    const resume = !leftPlaying && opts.resumeLocalOnDisconnect !== false;
     const routed = this.routed;
 
     this.routed = false;
@@ -1096,13 +1263,14 @@ export class CastSenderPlugin<
     this.emitPlayer('castState', { state: 'disconnected' });
     this.emit('cast:disconnected', undefined as never);
 
-    if (resume && !routed) {
+    if (leftPlaying || (resume && !routed)) {
       try {
         if (typeof this.player.time === 'function' && lastTime > 0) {
           this.player.time(lastTime, { source: 'cast' });
         }
 
-        if (wasPaused) {
+        // A receiver left playing must not be doubled by the player.
+        if (wasPaused || leftPlaying) {
           void this.player.pause?.({ source: 'cast' });
         } else {
           void this.player.play?.({ source: 'cast' });
@@ -1259,6 +1427,12 @@ export class CastSenderPlugin<
     if (!rawUrl) return;
 
     const contentType = this.receiverContentType(itemWithMedia);
+    let secret: string | undefined;
+    const turn = ++this.loadTurn;
+    const passed = (): boolean => turn !== this.loadTurn || !this.connected;
+
+    this.loading = true;
+    this.pendingSeek = null;
 
     try {
       // Receiver fetches the URL itself — push auth via the player's
@@ -1290,14 +1464,34 @@ export class CastSenderPlugin<
         request['autoplay'] = autoplay;
       }
 
+      const signIn = await this.signIn();
+
+      if (signIn) {
+        secret = signIn.credentials;
+        request['credentials'] = signIn.credentials;
+        request['credentialsType'] = signIn.credentialsType;
+      }
+
+      if (passed()) return;
+
       this.lastSentContentId = url;
-      await session.loadMedia(request);
+      this.endReported = false;
+
+      await withinCastWait(Promise.resolve(session.loadMedia(request)), () =>
+        new Error('Cast load got no answer'));
+
+      if (passed()) return;
+
+      this.loading = false;
+
+      if (this.pendingSeek !== null) {
+        this.forwardSeek(this.pendingSeek);
+      }
     } catch (err) {
-      this.emit('cast:error', {
-        error: err instanceof Error
-          ? err
-          : new Error(String(err)),
-      });
+      if (passed()) return;
+
+      this.loading = false;
+      this.emit('cast:error', { error: loadFailure(err, secret) });
     }
   }
 
@@ -1330,15 +1524,27 @@ export class CastSenderPlugin<
     } catch { /* receiver gone — drop. */ }
   }
 
-  /** Writes `time` (clamped to ≥ 0) into `remotePlayer.currentTime` then calls `seek()`. */
+  /** Seeks the receiver within its media; while an item loads the SDK drops a seek, so it waits. */
   private forwardSeek(time: number): void {
     const remote = this.remotePlayer;
     const ctrl = this.remoteController;
 
     if (!remote || !ctrl) return;
 
+    if (this.loading) {
+      this.pendingSeek = time;
+
+      return;
+    }
+
+    // The player's length, not the receiver's: that one can report only what it buffered so far.
+    const end = this.player.duration?.() ?? 0;
+
     try {
-      remote.currentTime = Math.max(0, time);
+      remote.currentTime = Math.max(0, end > 0
+        ? Math.min(time, end)
+        : time);
+
       ctrl.seek();
     } catch { /* receiver gone — drop. */ }
   }
@@ -1355,6 +1561,16 @@ export class CastSenderPlugin<
 
     try {
       this.emitPlayer('volume', { level: Math.round(Math.max(0, Math.min(1, volume)) * 100) });
+    } finally {
+      this.applyingFromRemote = false;
+    }
+  }
+
+  private mirrorMute(muted: boolean): void {
+    this.applyingFromRemote = true;
+
+    try {
+      this.emitPlayer('mute', { muted });
     } finally {
       this.applyingFromRemote = false;
     }

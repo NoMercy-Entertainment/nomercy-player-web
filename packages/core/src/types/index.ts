@@ -14,6 +14,7 @@ export type {
   AuthHeaderValue,
   BasePlayerConfig,
   CastConfig,
+  CastCredentials,
   CastTarget,
   DrmConfig,
 } from './config';

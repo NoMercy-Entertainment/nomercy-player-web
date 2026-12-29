@@ -13,6 +13,7 @@ import { domElementFactory, elementsFor } from '../../adapters/element-factory/d
 import { browserPolicyError } from '../../errors';
 
 import { CastState as _CastStateEnum } from '../../types';
+import { prepareCastStart, requestCastSession } from '../cast-start';
 
 /**
  * The cast mixin's slice of player state — composed into `PlayerCoreState`.
@@ -33,15 +34,8 @@ interface _CastGlobal {
       CastContext: {
         getInstance: () => {
           requestSession: () => Promise<unknown>;
-          setOptions: (opts: Record<string, unknown>) => void;
         };
       };
-    };
-  };
-  chrome?: {
-    cast?: {
-      AutoJoinPolicy?: Record<string, string>;
-      media?: { DEFAULT_MEDIA_RECEIVER_APP_ID?: string };
     };
   };
 }
@@ -60,20 +54,7 @@ const DEFAULT_LOAD_TIMEOUT_MS = 10_000;
  */
 let _castLoadPromise: Promise<void> | null = null;
 
-/**
- * Module-level flag so `_initCastContext` only runs setOptions() once per
- * page. The SDK's `CastContext` is itself a singleton — applying the same
- * options twice is harmless, but the flag avoids the redundant call.
- */
-let _castContextConfigured = false;
-
-/** The library's own receiver (packages/cast-receiver); `'CC1AD845'` selects Google's Default Media Receiver. */
-export const DEFAULT_CAST_RECEIVER_APP_ID = '67363BCF';
-
-/** The receiver app id for a cast config: the consumer's own, or the library default. */
-export function castReceiverAppId(cfg: Pick<CastConfig, 'receiverApplicationId'> | undefined): string {
-  return cfg?.receiverApplicationId ?? DEFAULT_CAST_RECEIVER_APP_ID;
-}
+export { castReceiverAppId, DEFAULT_CAST_RECEIVER_APP_ID } from '../cast-start';
 
 /** Probe whether the Cast Web Sender SDK is loaded on the page. */
 function _isCastAvailable(): boolean {
@@ -187,36 +168,6 @@ function _ensureCastLoaded(cfg: CastConfig | undefined, elements: IElementFactor
   return _castLoadPromise;
 }
 
-/**
- * Apply the consumer's `CastConfig` options to the SDK's `CastContext`. Runs
- * once per page; subsequent calls no-op. Falls back to SDK defaults for any
- * missing fields.
- */
-function _initCastContext(cfg: CastConfig | undefined): void {
-  if (_castContextConfigured) return;
-
-  // Google Cast SDK injects `cast` onto globalThis; not in lib types — accessed via local interface.
-  const castGlobal = globalThis as unknown as _CastGlobal;
-
-  if (!castGlobal.cast?.framework?.CastContext) return;
-
-  const policyMap: Record<NonNullable<CastConfig['autoJoinPolicy']>, string> = {
-    'origin-scoped': 'ORIGIN_SCOPED',
-    'tab-and-origin-scoped': 'TAB_AND_ORIGIN_SCOPED',
-    'page-scoped': 'PAGE_SCOPED',
-  };
-  const policyKey = policyMap[cfg?.autoJoinPolicy ?? 'origin-scoped'];
-  const autoJoinPolicy = castGlobal.chrome?.cast?.AutoJoinPolicy?.[policyKey];
-
-  castGlobal.cast.framework.CastContext.getInstance().setOptions({
-    receiverApplicationId: castReceiverAppId(cfg),
-    autoJoinPolicy,
-    resumeSavedSession: cfg?.resumeSavedSession ?? true,
-  });
-
-  _castContextConfigured = true;
-}
-
 /** Internal: the cast-sender plugin shares the one SDK load with `transferTo('cast')`. */
 export { _ensureCastLoaded as ensureCastSdkLoaded };
 
@@ -306,11 +257,14 @@ export const castMethods = {
         setState(_CastStateEnum.CONNECTING);
 
         try {
-          _initCastContext(cfg);
+          if ((await prepareCastStart(cfg)).failed) {
+            this._logger?.warn('cast credentials unavailable');
+          }
+
           // Google Cast SDK injects `cast` onto globalThis; not in lib types — accessed via local interface.
           const castGlobal = globalThis as unknown as _CastGlobal;
 
-          await castGlobal.cast.framework.CastContext.getInstance().requestSession();
+          await requestCastSession(castGlobal.cast.framework.CastContext.getInstance());
           setState(_CastStateEnum.CONNECTED);
         } catch (err) {
           setState(_CastStateEnum.AVAILABLE);
