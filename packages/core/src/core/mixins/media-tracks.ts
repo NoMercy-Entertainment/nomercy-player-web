@@ -34,6 +34,7 @@ import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
 import { stateError } from '../../errors';
+import { failureType } from '../../errors/failure-type';
 import { AudioTrackState, QualityState } from '../../types';
 
 import { appendAuthTokenParam } from '../append-auth-token-param';
@@ -114,10 +115,12 @@ export { hasTracksField, normalizeLanguage } from './sidecar-util';
 export type { ItemWithDefinedTracks, ItemWithTracks, SidecarTrack } from './sidecar-util';
 
 /** A failing source means no chapters; it never fails the load. */
-async function loadedChapters(loader: (item: BasePlaylistItem) => Promise<Chapter[]>, item: BasePlaylistItem): Promise<Chapter[]> {
+async function loadedChapters(loader: (item: BasePlaylistItem) => Promise<Chapter[]>, item: BasePlaylistItem, self: Internals): Promise<Chapter[]> {
   try {
     return await loader(item);
-  } catch {
+  } catch (error) {
+    self._logger?.warn(`chapters could not be loaded: ${failureType(error)}`);
+
     return [];
   }
 }
@@ -179,7 +182,9 @@ async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]
       end: cue.end,
       title: cue.payload,
     }));
-  } catch {
+  } catch (error) {
+    self._logger?.warn(`chapters could not be loaded: ${failureType(error)}`);
+
     return [];
   } finally {
     clearTimeout(timer);
@@ -467,6 +472,9 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
         ? { type: track.type }
         : {}),
       url: track.url,
+      ...(track.windows === undefined
+        ? {}
+        : { windows: track.windows }),
       default: track.default ?? false,
     }));
 
@@ -488,6 +496,9 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
         ? { type: sidecarTrack.type }
         : {}),
       url: sidecarTrack.file,
+      ...(sidecarTrack.windows === undefined
+        ? {}
+        : { windows: sidecarTrack.windows }),
       default: false,
     }));
 
@@ -865,7 +876,7 @@ export const mediaTracksMethods = {
       return loader
         ? {
             ...item,
-            chapters: await loadedChapters(loader, item),
+            chapters: await loadedChapters(loader, item, this),
           }
         : item;
     }
@@ -879,7 +890,7 @@ export const mediaTracksMethods = {
     if (loader) {
       return {
         ...withTracks,
-        chapters: await loadedChapters(loader, withTracks),
+        chapters: await loadedChapters(loader, withTracks, this),
       };
     }
 

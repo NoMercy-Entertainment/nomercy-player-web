@@ -146,6 +146,8 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
     id?: string;
     /** The viewer was playing when the failure came, which a later pause may hide. */
     wasPlaying?: boolean;
+    /** The source never played; only such a failure is kept for later sessions. */
+    isFromStart?: boolean;
   };
   /** A version of an offer plays on, but it stutters or gives no sound. */
   'source:measured': { id?: string; result: MeasuredResult };

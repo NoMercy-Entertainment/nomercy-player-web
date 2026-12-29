@@ -14,6 +14,8 @@
 - `recoveryLimits` in the setup says how long the player waits and how much it gets over before it ends with a reason.
 - `source:switched` tells every change of level or version that you did not pick, with `because`.
 - A file the player cannot play ends with its reason and the part that failed, within a known time.
+- Styled subtitles can load in time windows: only the header and the lines around the picture. A track says so with `windows`. When that fails you get `video:subtitles/windows-failed`, and the whole file is used up to 10 MiB.
+- During a cast the item's subtitle files go along, and subtitles, the audio track and the speed work on the TV.
 
 ### Fixed
 
@@ -28,6 +30,13 @@
 - A live stream no longer stays paused after a decode error that hls.js recovered from. When the same picture fails again and there is no other version, the player goes past it.
 - The notice about keyboard shortcuts and the `?` list show only while a key handler plugin is active and `disableControls` is off.
 - A version of the offer that becomes possible after the screen, sound output or load changes is taken from the same playlist, without a new load.
+- A missing piece of a source that is still being made is asked for again, not skipped.
+- When the timestamps jump without the playlist saying so, the player goes on instead of holding one picture.
+- When the timestamps jump back without the playlist saying so, the rest of the film stays where the playlist puts it, and a seek there plays.
+- The event `source:stopped` says with `isFromStart` whether the source ever played.
+- A subtitle line that the subtitle engine would refuse is left out.
+- A dropped load is settled, `waiting` and `stalled` are sent, and a v1 seek is never negative.
+- An episode that is cast shows its series name.
 
 ## [2.16.4] — 2026-12-28
 

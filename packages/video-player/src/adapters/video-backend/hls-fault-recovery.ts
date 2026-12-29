@@ -45,6 +45,9 @@ export interface HlsReadPiece {
   sn?: number | string;
   startDTS?: number;
   endDTS?: number;
+  /** Where the lengths in the playlist put the piece. */
+  playlistOffset?: number;
+  type?: string;
   tagList?: string[][];
 }
 
@@ -144,10 +147,26 @@ export class HlsFaultRecovery {
     const listed = Number(tagList?.find(([tag]) => tag === 'INF')?.[1]);
     const read = (endDTS ?? Number.NaN) - (startDTS ?? Number.NaN);
 
-    if (typeof sn === 'number' && !this._jumps.has(sn) && read - listed > TIMESTAMP_JUMP_SECONDS) {
+    this._breakAt(sn, read - listed);
+  }
+
+  private _breakAt(sn: HlsReadPiece['sn'], offBy: number): void {
+    if (typeof sn === 'number' && !this._jumps.has(sn) && offBy > TIMESTAMP_JUMP_SECONDS) {
       this._jumps.add(sn);
       this._host.openAgain();
     }
+  }
+
+  /** After a jump back hls.js lays a piece over earlier ones, and that much of the film is lost. */
+  placed({
+    sn,
+    startDTS,
+    playlistOffset,
+  }: HlsReadPiece): void {
+    // A live window slides, so its places in the playlist say nothing about the timeline.
+    if (this._host.isGrowing?.()) return;
+
+    this._breakAt(sn, (playlistOffset ?? Number.NaN) - (startDTS ?? Number.NaN));
   }
 
   /** A playlist was read: every break found before is put into it again. */

@@ -28,6 +28,7 @@ import { nativeFactory } from '../../adapters/stream/native';
 import { getLazyTranslationLoader } from '../../adapters/translator/loaders/translations-glob';
 import { DefaultTranslator } from '../../adapters/translator/translator';
 import { makePlayerErrorEvent, stateError, StateError } from '../../errors';
+import { failureType } from '../../errors/failure-type';
 import { enTranslations } from '../../i18n/en';
 import { kitTranslations } from '../../kit-translations';
 
@@ -471,6 +472,16 @@ function _initTranslator(self: Internals): void {
     ? _composeKitAndConsumerLoaders(kitLoader, self.options.loadTranslations)
     : self.options.loadTranslations;
 
+  const toldLoader: TranslationLoader | undefined = loadTranslations && (async (lang: string) => {
+    try {
+      return await loadTranslations(lang);
+    } catch (error) {
+      self._logger?.warn(`translations could not be loaded (${lang}): ${failureType(error)}`);
+
+      throw error;
+    }
+  });
+
   self._translator = new DefaultTranslator({
     ...(self.options.language !== undefined
       ? { language: self.options.language }
@@ -479,8 +490,8 @@ function _initTranslator(self: Internals): void {
     ...(self.options.languageMatcher !== undefined
       ? { languageMatcher: self.options.languageMatcher }
       : {}),
-    ...(loadTranslations !== undefined
-      ? { loadTranslations }
+    ...(toldLoader !== undefined
+      ? { loadTranslations: toldLoader }
       : {}),
     ...(self.options.onMissingTranslation !== undefined
       ? { onMissingTranslation: self.options.onMissingTranslation }

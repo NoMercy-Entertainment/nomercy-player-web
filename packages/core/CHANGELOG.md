@@ -18,7 +18,8 @@ An app that changes nothing keeps playing `url`, as before.
 - When nothing in an offer plays, the error `core:media/nothing-left` names why: the refusal of the server, or else that of the device.
 - `videoCodecOrder` in the setup chooses the order of the video codecs.
 - When the screen, the sound output or the load changes, the player judges the offer again. `deviceMoveIntervalMs` is the least time between two moves to a better source, 30 seconds by default.
-- With a `storage`, the player remembers which versions failed on this device, per screen and per sound output.
+- With a `storage`, the player remembers what this device cannot play, per screen and per sound output. A format is remembered only when two different files fail from the start, and it is asked again after 7 days. A failure in the middle of a file, a cut-off file, a key or the network is never remembered. A file that plays well clears it.
+- `MeasuredMemory` takes `filesToBelieve`, `askAgainAfter` and `restrictions`. A measured result says `isFromStart`, and `OfferSession.played()` hands in what did play.
 - The metric `presentedFrames` counts the frames that were shown.
 - `cast.androidReceiverCompatible` opens the app's own Android TV app when the TV has it.
 - `cast.credentials` gives the receiver the app's sign-in data, at each start, at each load and when the receiver asks. The type is `CastCredentials`.
@@ -27,6 +28,12 @@ An app that changes nothing keeps playing `url`, as before.
 - `source:switched` tells every change of version that you did not pick, with `because`. When no cause is known, the reason is `unexplained_error` with what was measured.
 - `playbackReport()` gives one report of the playback for support: the device, what was offered, chosen, refused and switched, the failures and the metrics. `asText()` makes it text. It takes addresses and secrets out of the failures.
 - Playback goes on in the background by default (`pauseWhenHidden` is off). When the browser pauses a hidden page anyway, you get the warning `core:policy/pausedWhileHidden`.
+- A subtitle track can have a `windows` address for subtitles that load in time windows. An item can say it is still being made with `madeWhilePlaying`.
+- A cast takes the subtitle files of the item along. Subtitles, the audio track and the speed can be changed on the TV.
+- Every cast failure has a code and a reason.
+- An error tells `where` it happened and the server's `traceId`. The report also counts how often it came in a row (`count`).
+- When the player knows that the platform said something untrue about a source, the report says so.
+- The warning `core:media/preload-failed` tells that the next item could not be fetched ahead.
 
 ### Changed
 
@@ -50,6 +57,15 @@ An app that changes nothing keeps playing `url`, as before.
 - A lost cast session hands back the position and the play state.
 - The end of an item on the TV is reported once, also without a routing backend.
 - The cast sender removes its message listener, and the receiver page title names no app.
+- Errors and error events carry no sign-in data any more: not in an address, a request header or a message.
+- A failed load of translations or chapters writes a log line.
+- A television that does not have the track you pick says so, and a refused volume command is told.
+- A failing source gets one more try. A failure names a part of the server or the engine only when something proves it.
+- A codec or container that the player does not know is tried.
+- The cast script is loaded again after a failed try.
+- Chapters from a separate file are written on the queue item.
+- An equalizer band that does not exist is reported, and the position is held while the player waits.
+- A cast keeps where a subtitle file comes in time windows, so the receiver does not load the whole file.
 
 ## [2.16.1] — 2026-12-27
 

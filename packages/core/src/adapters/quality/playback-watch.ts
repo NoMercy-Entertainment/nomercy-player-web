@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { MeasuredResult } from './source-judge';
+import type { MeasuredPart, MeasuredResult } from './source-judge';
 
 export interface PlaybackWatchLimits {
   /** Seconds of playback without one frame, or without sound data, before it counts. */
@@ -60,6 +60,7 @@ export class PlaybackWatch {
   private _moved: PlaybackSample | undefined;
   private _window: PlaybackSample | undefined;
   private _droppedWindows = 0;
+  private _isProven = false;
 
   constructor(limits: Partial<PlaybackWatchLimits> = {}) {
     this._limits = {
@@ -74,8 +75,10 @@ export class PlaybackWatch {
     this._moved = undefined;
     this._window = undefined;
     this._droppedWindows = 0;
+    this._isProven = false;
   }
 
+  /** A finding, or one time `measured_smooth` when the source is seen to come out as it should. */
   take(sample: PlaybackSample): MeasuredResult | undefined {
     if (!sample.isWatchable) {
       this.restart();
@@ -98,9 +101,48 @@ export class PlaybackWatch {
 
     const reason = this._reasonOf(sample, this._first, this._moved);
 
-    return reason && {
+    if (!reason)
+      return this._proofOf(sample, this._first);
+
+    return {
       reason,
       atSeconds: sample.seconds,
+      isFromStart: this._isFromStart(reason, sample),
+    };
+  }
+
+  /** No picture or sound counts since the source started; stutter is judged over the same span. */
+  private _isFromStart(reason: MeasuredResult['reason'], { frames }: PlaybackSample): boolean {
+    if (reason !== 'measured_dropped_frames')
+      return reason !== 'measured_decode_error';
+
+    return frames !== undefined &&
+      frames.dropped / (frames.dropped + frames.presented) > this._limits.droppedFrameShare;
+  }
+
+  private _proofOf(sample: PlaybackSample, first: PlaybackSample): MeasuredResult | undefined {
+    const { frameWindowSeconds, droppedWindows } = this._limits;
+    const parts: MeasuredPart[] = [];
+
+    if ((sample.frames?.presented ?? 0) > 0) {
+      parts.push('picture');
+    }
+
+    if ((sample.soundBytes ?? 0) > 0) {
+      parts.push('sound');
+    }
+
+    const isLongEnough = sample.seconds - first.seconds >= frameWindowSeconds * (droppedWindows + 1);
+
+    if (this._isProven || !isLongEnough || this._droppedWindows > 0 || parts.length === 0)
+      return undefined;
+
+    this._isProven = true;
+
+    return {
+      reason: 'measured_smooth',
+      atSeconds: sample.seconds,
+      parts,
     };
   }
 

@@ -34,9 +34,15 @@ import { VideoJudge, videoValues } from './video-verdict';
 const NOT_KNOWN = { kind: 'not_known' } as const satisfies Proof;
 
 /** What playback of this source showed on this device. It beats the host's answer. */
-export type MeasuredResult =
+export type MeasuredResult = (
   { reason: 'measured_smooth' | 'measured_dropped_frames'; atSeconds: number } |
-  { reason: Extract<CombinationReason, `measured_${string}`>; atSeconds: number };
+  { reason: Extract<CombinationReason, `measured_${string}`>; atSeconds: number }
+) & {
+  /** Wrong from the first second of the source; only that is kept for later sessions. */
+  isFromStart?: boolean;
+  /** For `measured_smooth`: what came out; the picture without it. */
+  parts?: ReadonlyArray<MeasuredPart>;
+};
 
 export interface SoundFailure {
   /** A decode error here is of the decoder of the sound. */

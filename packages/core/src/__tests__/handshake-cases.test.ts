@@ -119,7 +119,30 @@ interface HandshakeCase {
   };
 }
 
+interface CaseFile {
+  file: string;
+  reason?: string;
+  from_start?: boolean;
+  played?: boolean;
+}
+
+interface CaseMemory {
+  name: string;
+  now?: string[];
+  files: CaseFile[];
+  remembered: boolean;
+}
+
+/** The only reasons a result can carry here: the types refuse the other faults of the cases. */
+const MEASURED = [
+  'measured_decode_error',
+  'measured_black_picture',
+  'measured_no_sound',
+  'measured_dropped_frames',
+] as const;
+
 const RANGES = ['sdr', 'hdr10', 'hdr10plus', 'hlg', 'dolbyvision'] as const satisfies VideoRange[];
+const memoryShapes: CaseMemory[] = cases.memory_cases;
 const shared: HandshakeCase[] = cases.cases;
 const devices = new Map<string, CaseDevice>(Object.entries(cases.devices));
 const offers = new Map<string, { versions: CaseSource[]; targets: CaseSource[] }>(
@@ -435,6 +458,68 @@ describe('the shared handshake cases', () => {
   });
 });
 
+function shapeFile(name: string): SourceVersion {
+  return {
+    id: name,
+    url: `https://example.com/${name}.m3u8`,
+    container: 'hls_fmp4',
+    video: {
+      codec: 'H265',
+      width: 3840,
+      height: 2160,
+    },
+    sound: [{
+      codec: 'Aac',
+      channels: 2,
+    }],
+  };
+}
+
+async function playedOut(memory: MeasuredMemory, { file, played, reason, from_start }: CaseFile): Promise<void> {
+  const measured = MEASURED.find((known) => known === reason);
+
+  if (played) {
+    await memory.add(shapeFile(file), {
+      reason: 'measured_smooth',
+      atSeconds: 4,
+      parts: ['picture', 'sound'],
+    });
+
+    return;
+  }
+
+  if (measured) {
+    await memory.add(shapeFile(file), {
+      reason: measured,
+      atSeconds: 1,
+      isFromStart: from_start === true,
+    });
+  }
+}
+
+describe('the shared memory cases', () => {
+  it('are all here', () => {
+    expect(memoryShapes).toHaveLength(13);
+  });
+
+  it.each(memoryShapes)('$name', async ({ now = [], files, remembered }) => {
+    const memory = new MeasuredMemory({
+      restrictions: () => now.map(() => ({
+        reason: 'device_hot',
+        property: 'temperature',
+        source: 0,
+        device: 1,
+      })),
+    });
+
+    for (const file of files) {
+      await playedOut(memory, file);
+    }
+
+    expect(Object.keys(memory.find(shapeFile('a-new-one'))).length > 0).toBe(remembered);
+  });
+});
+
 describe('what playback showed of an offer', () => {
   it('is known of a version after the same picture failed as a playlist level', async () => {
     const memory = new MeasuredMemory();
@@ -450,10 +535,16 @@ describe('what playback showed of an offer', () => {
       transferFunction: 'pq',
     });
 
-    await memory.add(level, {
-      reason: 'measured_black_picture',
-      atSeconds: 6,
-    });
+    for (const name of ['first', 'second']) {
+      await memory.add({
+        ...level,
+        url: `https://example.com/${name}.m3u8`,
+      }, {
+        reason: 'measured_black_picture',
+        atSeconds: 6,
+        isFromStart: true,
+      });
+    }
 
     expect(engineOffer('hdr_only').versions.map((version) => memory.find(version)))
       .toEqual([resultsFor('measured_black_picture', 6)]);

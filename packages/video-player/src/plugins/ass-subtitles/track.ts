@@ -30,16 +30,24 @@ export function withBase(file: string, baseUrl?: string) {
 /** Where the server gives this track in time windows; nothing when it cannot. */
 export function windowsUrl(item: VideoPlaylistItem | null | undefined, address: string,
 	baseUrl?: string): string | undefined {
-	const tracks = item && 'tracks' in item && Array.isArray(item.tracks)
-		? item.tracks
-		: [];
+	// The wire form names the file `file`; a handed-over `subtitles` entry names it `url`.
+	const rows = item as {
+		tracks?: Array<{
+			file?: string;
+			windows?: string;
+		}>;
+		subtitles?: Array<{
+			url?: string;
+			windows?: string;
+		}>;
+	} | null | undefined;
+	const handed = (rows?.subtitles ?? []).map(({ url, windows }) => ({
+		file: url,
+		windows,
+	}));
 
-	for (const track of tracks) {
-		if (!('file' in track) || !('windows' in track)) continue;
-
-		const { file, windows } = track;
-
-		if (typeof file !== 'string' || typeof windows !== 'string' || !windows) continue;
+	for (const { file, windows } of [rows?.tracks ?? [], handed].flat()) {
+		if (!file || !windows) continue;
 
 		if (withBase(file, baseUrl) === address)
 			return withBase(windows, baseUrl);

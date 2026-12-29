@@ -10,6 +10,12 @@
 - An item can have an `offer`, and `capabilities()` and `judge()` work as in the video player.
 - When the sound output changes, a source that no longer plays gives way at the same second. A better one starts with the next song.
 
+### Fixed
+
+- A next song that cannot be fetched ahead is told: `preloadError` and the warning `core:media/preload-failed`.
+- `waiting` and `stalled` are sent, a crossfade that a person starts wins, and a dropped load is settled.
+- When the browser pauses a hidden page, you get the warning `core:policy/pausedWhileHidden`.
+
 ## [2.12.11] — 2026-12-28
 
 ### Fixed

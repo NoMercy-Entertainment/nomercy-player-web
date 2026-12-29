@@ -12,6 +12,7 @@ import type {
   MeasuredPart,
   MeasuredResult,
   MeasuredResults,
+  Restriction,
   SoundFailure,
 } from './source-judge';
 import type {
@@ -25,15 +26,23 @@ import type { Value } from './verdicts';
 import { KIT_VERSION } from '../../core/kit-version';
 import { UNNAMED_CODEC } from './codec-strings';
 import { isRequestable } from './source-offer';
-import { REASON_CODES } from './verdicts';
 
-const STORAGE_KEY = 'nm-measured-sources';
+// A new name for a new rule: what an earlier rule had put there is not read any more.
+const STORAGE_KEY = 'nm-measured-sources-4';
+const OLD_STORAGE_KEY = 'nm-measured-sources';
 const EIGHT_BITS = 8;
+/** One bad file is no proof of the device; two different files of the same shape are. */
+const FILES_TO_BELIEVE = 2;
+/** A system may repair its decoder without a new version, so no refusal is for ever. */
+const ASK_AGAIN_AFTER_SECONDS = 7 * 24 * 60 * 60;
 
-const REMEMBERED_REASONS: ReadonlyArray<string> = [
-  ...REASON_CODES.accepted,
-  ...REASON_CODES.combination,
-].filter((reason) => reason.startsWith('measured_'));
+/** A refused format, or data taken without a picture, sound or enough frames. */
+const DEVICE_REASONS: ReadonlyArray<string> = [
+  'measured_decode_error',
+  'measured_black_picture',
+  'measured_no_sound',
+  'measured_dropped_frames',
+];
 
 export interface MeasuredMemoryOptions {
   /** Keeps the results after the session; without it they end with the player. */
@@ -43,21 +52,40 @@ export interface MeasuredMemoryOptions {
   playerVersion?: string;
   /** Asked with every result: a picture belongs to the screen, a sound to the sound output. */
   outputs?: () => OutputNames;
+  /** Different files of one shape that must fail before later sessions hear of it. */
+  filesToBelieve?: number;
+  /** Seconds after which a remembered "no" is asked again. */
+  askAgainAfter?: number;
+  /** What the device is short of now; stutter in such a moment is not kept. */
+  restrictions?: () => ReadonlyArray<Restriction>;
+}
+
+interface Finding {
+  reason: MeasuredResult['reason'];
+  atSeconds: number;
+}
+
+interface StoredResult extends Finding {
+  /** The different files that showed it, each with when. */
+  files: Record<string, number>;
 }
 
 interface StoredResults {
   /** The device and versions these results were measured with. */
   measuredOn: string;
-  results: Record<string, MeasuredResult>;
+  results: Record<string, StoredResult>;
 }
 
-function isMeasuredResult(value: unknown): value is MeasuredResult {
+function isStoredResult(value: unknown): value is StoredResult {
   return typeof value === 'object' &&
     value !== null &&
     'reason' in value &&
     'atSeconds' in value &&
+    'files' in value &&
     typeof value.atSeconds === 'number' &&
-    REMEMBERED_REASONS.includes(String(value.reason));
+    typeof value.files === 'object' &&
+    value.files !== null &&
+    DEVICE_REASONS.includes(String(value.reason));
 }
 
 function isStoredResults(value: unknown): value is StoredResults {
@@ -67,7 +95,7 @@ function isStoredResults(value: unknown): value is StoredResults {
     'results' in value &&
     typeof value.results === 'object' &&
     value.results !== null &&
-    Object.values(value.results).every(isMeasuredResult);
+    Object.values(value.results).every(isStoredResult);
 }
 
 // The keys leave out what an engine never tells: the codec tag of a file and the bitrate of the
@@ -134,16 +162,26 @@ function soundKey(
     : undefined;
 }
 
-function isSoundFailure(result: MeasuredResult | undefined): result is SoundFailure {
+/** The same file under a fresh token is still the same file. */
+function fileName({ fileId, url }: SourceVersion): string {
+  return fileId ?? url.split('?')[0] ?? url;
+}
+
+function isSoundFailure(result: Finding | undefined): result is SoundFailure {
   return result?.reason === 'measured_no_sound' || result?.reason === 'measured_decode_error';
 }
 
-/** What playback showed on this device, per exact values. An update of anything asks again. */
+/** A file is not tried twice in one session; later sessions need `filesToBelieve` files. */
 export class MeasuredMemory {
-  private readonly _results = new Map<string, MeasuredResult>();
+  private readonly _results = new Map<string, StoredResult>();
+  /** What failed in this session, by key and file. */
+  private readonly _held = new Map<string, Finding>();
   private readonly _storage: IStorage | undefined;
   private readonly _measuredOn: string;
   private readonly _outputs: () => OutputNames;
+  private readonly _filesToBelieve: number;
+  private readonly _askAgainAfter: number;
+  private readonly _restrictions: () => ReadonlyArray<Restriction>;
   private _loading: Promise<void> | undefined;
 
   constructor({
@@ -151,9 +189,15 @@ export class MeasuredMemory {
     device,
     playerVersion = KIT_VERSION,
     outputs = () => ({}),
+    filesToBelieve = FILES_TO_BELIEVE,
+    askAgainAfter = ASK_AGAIN_AFTER_SECONDS,
+    restrictions = () => [],
   }: MeasuredMemoryOptions = {}) {
     this._storage = storage;
     this._outputs = outputs;
+    this._filesToBelieve = filesToBelieve;
+    this._askAgainAfter = askAgainAfter;
+    this._restrictions = restrictions;
 
     this._measuredOn = JSON.stringify([
       playerVersion,
@@ -177,8 +221,9 @@ export class MeasuredMemory {
       return {};
 
     const outputs = this._outputs();
-    const picture = this._resultOf(pictureKey(source, outputs));
-    const sound = this._resultOf(soundKey(source.container, track, outputs));
+    const file = fileName(source);
+    const picture = this._resultOf(pictureKey(source, outputs), file);
+    const sound = this._resultOf(soundKey(source.container, track, outputs), file);
 
     return {
       ...(picture
@@ -190,21 +235,102 @@ export class MeasuredMemory {
     };
   }
 
-  /** The first sound of `source` is the one that played. */
+  /** The first sound of `source` is the one that played. `measured_smooth` ends what was held. */
   async add(
     source: SourceVersion,
     result: MeasuredResult,
     part: MeasuredPart = 'picture',
   ): Promise<void> {
-    const key = part === 'sound' || result.reason === 'measured_no_sound'
-      ? soundKey(source.container, source.sound[0], this._outputs())
-      : pictureKey(source, this._outputs());
+    if (result.reason === 'measured_smooth') {
+      await this._played(source, result.parts ?? ['picture']);
+
+      return;
+    }
+
+    const key = this._keyOf(source, result.reason === 'measured_no_sound'
+      ? 'sound'
+      : part);
 
     if (!key) return;
 
-    this._results.set(key, result);
+    const { reason, atSeconds } = result;
+    const file = fileName(source);
+
+    this._held.set(`${key}\n${file}`, {
+      reason,
+      atSeconds,
+    });
+
+    if (!this._speaksOfTheDevice(result)) return;
+
     await this.ready();
 
+    this._results.set(key, {
+      reason,
+      atSeconds,
+      files: {
+        ...this._recent(this._results.get(key)),
+        [file]: Date.now(),
+      },
+    });
+
+    await this._save();
+  }
+
+  /** A damaged file fails in the middle; what is wrong from the first second is the device. */
+  private _speaksOfTheDevice({ reason, isFromStart }: MeasuredResult): boolean {
+    const isOfThisMoment = reason === 'measured_dropped_frames' && this._restrictions().length > 0;
+
+    return isFromStart === true && !isOfThisMoment && DEVICE_REASONS.includes(reason);
+  }
+
+  private async _played(source: SourceVersion, parts: ReadonlyArray<MeasuredPart>): Promise<void> {
+    await this.ready();
+
+    const keys = parts.flatMap((part) => this._keyOf(source, part) ?? []);
+    const file = fileName(source);
+
+    keys.forEach((key) => this._held.delete(`${key}\n${file}`));
+
+    // Every key is deleted, so no call that stops at the first hit.
+    if (keys.map((key) => this._results.delete(key)).includes(true)) {
+      await this._save();
+    }
+  }
+
+  private _keyOf(source: SourceVersion, part: MeasuredPart): string | undefined {
+    return part === 'sound'
+      ? soundKey(source.container, source.sound[0], this._outputs())
+      : pictureKey(source, this._outputs());
+  }
+
+  private _recent(stored: StoredResult | undefined): Record<string, number> {
+    const oldest = Date.now() - this._askAgainAfter * 1_000;
+
+    return Object.fromEntries(Object.entries(stored?.files ?? {})
+      .filter(([, seenAt]) => seenAt > oldest));
+  }
+
+  private _resultOf(key: string | undefined, file: string): Finding | undefined {
+    if (key === undefined)
+      return undefined;
+
+    const held = this._held.get(`${key}\n${file}`);
+    const stored = this._results.get(key);
+
+    if (held)
+      return held;
+
+    if (!stored || Object.keys(this._recent(stored)).length < this._filesToBelieve)
+      return undefined;
+
+    return {
+      reason: stored.reason,
+      atSeconds: stored.atSeconds,
+    };
+  }
+
+  private async _save(): Promise<void> {
     try {
       await this._storage?.setJSON<StoredResults>(STORAGE_KEY, {
         measuredOn: this._measuredOn,
@@ -215,14 +341,9 @@ export class MeasuredMemory {
     }
   }
 
-  private _resultOf(key: string | undefined): MeasuredResult | undefined {
-    return key === undefined
-      ? undefined
-      : this._results.get(key);
-  }
-
   private async _load(): Promise<void> {
     try {
+      await this._storage?.remove(OLD_STORAGE_KEY);
       const stored = await this._storage?.getJSON<StoredResults>(STORAGE_KEY);
 
       if (!isStoredResults(stored) || stored.measuredOn !== this._measuredOn) return;
