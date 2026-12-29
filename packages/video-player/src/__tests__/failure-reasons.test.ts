@@ -405,10 +405,10 @@ function fail(
   });
 }
 
-async function failElement(code: number): Promise<void> {
+async function failElement(code: number, message = 'the browser says so'): Promise<void> {
   mediaError = {
     code,
-    message: 'the browser says so',
+    message,
   };
 
   element.dispatchEvent(new Event('error'));
@@ -1004,17 +1004,21 @@ describe('a failure after the first load reaches the app one time, with its reas
     expect([failures, refusals.length]).toEqual([[reason], refused]);
   });
 
-  it('MediaError 3 goes past the damaged place, and ends when the file keeps breaking', async () => {
+  it.each([
+    ['Failed to send audio packet for decoding', ['sound_decoder']],
+    ['Failed to send video packet for decoding', ['video_decoder']],
+    ['the browser says so', []],
+  ])('MediaError 3 ends a file that keeps breaking, and names only what "%s" names', async (message, parts) => {
     await open(FILE);
-    await failElement(3);
+    await failElement(3, message);
 
     expect([failures, refusals.length, element.currentTime > 0]).toEqual([[], 0, true]);
 
     for (let i = 0; i < 5; i++) {
-      await failElement(3);
+      await failElement(3, message);
     }
 
-    expect([failures, refusals.length]).toEqual([['measured_decode_error'], 1]);
+    expect([failures, refusals.map(({ part }) => part)]).toEqual([['measured_decode_error'], parts]);
   });
 
   it.each([

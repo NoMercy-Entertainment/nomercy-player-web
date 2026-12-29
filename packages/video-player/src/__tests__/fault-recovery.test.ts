@@ -6,7 +6,8 @@ import type { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { HlsFaultRecovery } from '../adapters/video-backend/hls-fault-recovery';
-import { mp4FactsOf } from '../adapters/video-backend/plain-file-fault';
+import { mp4FactsOf, PlainFileFault } from '../adapters/video-backend/plain-file-fault';
+import { DEFAULT_RECOVERY_LIMITS } from '../adapters/video-backend/recovery-limits';
 
 interface Escalation {
   code: string;
@@ -286,5 +287,35 @@ describe('a plain file', () => {
 
     await expect(factsOf(box('ftyp', 16), box('mdat', 300_000), index)).resolves
       .toEqual({ isCutOff: false, isProtected: true });
+  });
+
+  // The order Chromium gives for a file with one key frame: every place decodes the damage again.
+  it('ends before the end of the file when each jump breaks again', async () => {
+    const element = {
+      currentTime: 2.92,
+      duration: 8,
+      mediaKeys: null,
+      load: () => {},
+      play: async () => {},
+    };
+    const places: number[] = [];
+    const ended: unknown[] = [];
+    const fault = new PlainFileFault({
+      element: () => element,
+      url: () => 'https://example.invalid/a.mp4',
+      limits: () => DEFAULT_RECOVERY_LIMITS,
+      fetch: () => async () => new Response(null, { status: 200 }),
+      isOffered: () => false,
+      isPlayWanted: () => true,
+      end: (reason, part) => ended.push([reason, part]),
+      warn: () => places.push(element.currentTime),
+    });
+
+    for (let failure = 0; failure < 3; failure++) {
+      await fault.decodeFailed('Failed to send audio packet for decoding');
+    }
+
+    expect([element.currentTime, ended]).toEqual([5.92, [['measured_decode_error', 'sound_decoder']]]);
+    expect(places).toHaveLength(2);
   });
 });

@@ -77,7 +77,7 @@ import {
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
-import { PlainFileFault } from './plain-file-fault';
+import { damagedPartOf, PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
 import { definiteFailureCode, SOURCE_OUTAGE_BACKOFF_MS, sourceOutageRetryLimit } from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
@@ -824,10 +824,12 @@ export class Html5VideoBackend
     isOffered: () => this._offered !== undefined,
     isPlayWanted: () => this._restart.isPlayWanted,
     end: (reason, part, wasPlaying) => {
-      if (reason === 'measured_decode_error') {
+      // A refusal names one part, so without the browser's word there is none to tell.
+      if (reason === 'measured_decode_error' && (part === 'sound_decoder' || part === 'video_decoder')) {
         this._failSource({
           reason,
           atSeconds: this.element.currentTime,
+          part,
         });
       }
 
@@ -842,7 +844,9 @@ export class Html5VideoBackend
         },
         message: 'This file does not play to its end here.',
         reason,
-        part,
+        ...(part === undefined
+          ? {}
+          : { part }),
       }), { wasPlaying });
 
       if (this._decodeEvent) {
@@ -859,7 +863,9 @@ export class Html5VideoBackend
         },
         message: 'A damaged stretch is skipped.',
         reason: 'measured_decode_error',
-        part,
+        ...(part === undefined
+          ? {}
+          : { part }),
       }),
     }),
   });
@@ -1887,10 +1893,15 @@ export class Html5VideoBackend
       }
 
       // A decode error while loading ends the load; an open source was looked at above.
-      if (!this.hls && mediaErr?.code === 3) {
+      const part = !this.hls && mediaErr?.code === 3
+        ? damagedPartOf(mediaErr.message ?? '')
+        : undefined;
+
+      if (part) {
         this._failSource({
           reason: 'measured_decode_error',
           atSeconds: this.element.currentTime,
+          part,
         });
       }
 
