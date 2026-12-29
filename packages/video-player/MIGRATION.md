@@ -1,5 +1,10 @@
 # Migration
 
+## The ASS engine 0.20.0
+
+From 2.16.0 to 2.17.0. Do you show ASS or SSA subtitles? Then install
+`@nomercy-entertainment/nomercy-libass@0.20.0` in place of `0.18.0`. Your code stays the same.
+
 ## OctopusPlugin → AssSubtitlesPlugin
 
 From 2.14.0 to 2.15.0. The ASS and SSA renderer is a new package, and the plugin has
