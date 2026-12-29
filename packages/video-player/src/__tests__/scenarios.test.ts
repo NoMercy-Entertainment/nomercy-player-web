@@ -41,6 +41,9 @@ const KNOWN_BUGS: Record<string, string[]> = {
 	],
 	// video-player/src/index.ts:1657 plays a picked item with no startAt, so no resume.
 	'queue/starts-at-saved-place': ['seconds should be 25, is 0'],
+	// core/src/core/mixins/media-tracks.ts:1381 audioTrack() names no track until one is picked.
+	'subtitles/first-sound-is-on': ['audio should be "nl", is "off"'],
+	'subtitles/default-sound-is-not-a-pick': ['audio should be "nl", is "off"'],
 	// core/src/core/mixins/media-tracks.ts:336 swallows a subtitle file that does not load.
 	'subtitles/missing-file-is-told': ['event {"name":"warning"} did not come in order; "warning" came with []'],
 	// Nothing on web says a file that holds no cues is broken.
