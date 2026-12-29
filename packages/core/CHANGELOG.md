@@ -18,7 +18,8 @@ An app that changes nothing keeps playing `url`, as before.
 - When nothing in an offer plays, the error `core:media/nothing-left` names why: the refusal of the server, or else that of the device.
 - `videoCodecOrder` in the setup chooses the order of the video codecs.
 - When the screen, the sound output or the load changes, the player judges the offer again. `deviceMoveIntervalMs` is the least time between two moves to a better source, 30 seconds by default.
-- With a `storage`, the player remembers which versions failed on this device, per screen and per sound output.
+- With a `storage`, the player remembers what this device cannot play, per screen and per sound output. A format is remembered only when two different files fail from the start, and it is asked again after 7 days. A failure in the middle of a file, a cut-off file, a key or the network is never remembered. A file that plays well clears it.
+- `MeasuredMemory` takes `filesToBelieve`, `askAgainAfter` and `restrictions`. A measured result says `isFromStart`, and `OfferSession.played()` hands in what did play.
 - The metric `presentedFrames` counts the frames that were shown.
 - `cast.androidReceiverCompatible` opens the app's own Android TV app when the TV has it.
 - `cast.credentials` gives the receiver the app's sign-in data, at each start, at each load and when the receiver asks. The type is `CastCredentials`.
@@ -64,6 +65,7 @@ An app that changes nothing keeps playing `url`, as before.
 - The cast script is loaded again after a failed try.
 - Chapters from a separate file are written on the queue item.
 - An equalizer band that does not exist is reported, and the position is held while the player waits.
+- A cast keeps where a subtitle file comes in time windows, so the receiver does not load the whole file.
 
 ## [2.16.1] — 2026-12-27
 

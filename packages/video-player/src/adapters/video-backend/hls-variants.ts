@@ -249,7 +249,9 @@ export function otherRangePeer(
 /** Knows what this device answers per hls.js level, and keeps hls.js inside the best family. */
 export class HlsVariants {
   private _host = new HostState();
-  private _capabilities = new VariantCapabilities(this._host.judgeOptions());
+  /** The playlist that plays: a level has no address of its own that names the file. */
+  private _url = '';
+  private _capabilities = this._newCapabilities();
 
   private readonly _answers = new WeakMap<HlsLevel, JudgedVerdicts>();
   /** Levels of this source that stopped here; none is tried twice. */
@@ -270,14 +272,26 @@ export class HlsVariants {
 
   /** The list of open levels changed; the device is asked again, as the reason may be gone. */
   askAgain(): void {
-    this._capabilities = new VariantCapabilities(this._host.judgeOptions());
+    this._capabilities = this._newCapabilities();
     this._hasNewList = true;
   }
 
   /** Shares what playback showed, and what the device is short of, with the player. */
   setHostState(host: HostState): void {
     this._host = host;
-    this._capabilities = new VariantCapabilities(host.judgeOptions());
+    this._capabilities = this._newCapabilities();
+  }
+
+  private _newCapabilities(): VariantCapabilities {
+    const options = this._host.judgeOptions();
+
+    return new VariantCapabilities({
+      ...options,
+      measured: (source, track) => options.measured({
+        ...source,
+        url: this._url,
+      }, track),
+    });
   }
 
   /** Bits per second; `undefined` keeps the default of the ranking. */
@@ -286,7 +300,8 @@ export class HlsVariants {
   }
 
   /** A new source chooses its family again. */
-  reset(): void {
+  reset(url = ''): void {
+    this._url = url;
     this._chosen = [];
     this._mayMoveUp = false;
     this._hasNewList = false;
@@ -314,7 +329,10 @@ export class HlsVariants {
     // A verdict that was there already is asked again next time, so it is not remembered.
     if (refusal.part && failure.reason !== 'container_codec_pair_unsupported' &&
       refusal.verdict.reason === failure.reason) {
-      void this._host.memory.add(source, failure, measuredPartOf(refusal.part));
+      void this._host.memory.add({
+        ...source,
+        url: this._url,
+      }, failure, measuredPartOf(refusal.part));
     }
 
     // Without other sound the silent picture plays on, so its level stays open.
@@ -331,7 +349,10 @@ export class HlsVariants {
 
   /** `playing` does not play as it should; the next `ask` hears about it. */
   remember(playing: AnsweredVariant, result: MeasuredResult): void {
-    void this._host.memory.add(playedSource(playing), result);
+    void this._host.memory.add({
+      ...playedSource(playing),
+      url: this._url,
+    }, result);
   }
 
   async ask(levels: ReadonlyArray<HlsLevel>): Promise<void> {

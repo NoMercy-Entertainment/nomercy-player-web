@@ -483,6 +483,40 @@ describe('the walk through an offer', () => {
       .toEqual([undefined, 'measured_no_sound']);
   });
 
+  it('tells other files of a failure from the start, until one of that shape plays', async () => {
+    for (const fileId of ['a', 'b']) {
+      const film = {
+        ...HEVC,
+        fileId,
+      };
+      const walk = session(offerOf([film]));
+
+      await walk.next();
+      walk.fail(film.id, 'measured_black_picture', 6, undefined, true);
+    }
+
+    const fresh = {
+      ...HEVC,
+      fileId: 'fresh',
+    };
+
+    // The session keeps a failure without waiting for the storage.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const before = host.memory.find(fresh).picture?.reason;
+    const walk = session(offerOf([fresh]));
+
+    await walk.next();
+
+    await walk.played(fresh.id, {
+      reason: 'measured_smooth',
+      atSeconds: 15,
+      parts: ['picture'],
+    });
+
+    expect([before, host.memory.find(fresh).picture]).toEqual(['measured_black_picture', undefined]);
+  });
+
   it('gives the versions of one playlist that are still open', async () => {
     const url = 'https://media.example.com/master.m3u8';
     const walk = session(offerOf([HEVC, H264].map((source) => ({

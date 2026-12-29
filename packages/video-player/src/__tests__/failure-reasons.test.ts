@@ -505,9 +505,9 @@ describe('a source that does not come out as it should', () => {
     await openPlaylist([level(HEVC), level(H264)]);
     await watch(7, { shown: 0 });
 
-    const verdicts = await player.judge({
+    const judged = async (url: string): Promise<string | undefined> => (await player.judge({
       id: 'again',
-      url: '',
+      url,
       container: 'hls_fmp4',
       bitrate: 4_320_000,
       video: {
@@ -521,9 +521,10 @@ describe('a source that does not come out as it should', () => {
         bitrate: 4_320_000,
       },
       sound: [],
-    });
+    })).video_decoder?.reason;
 
-    expect(verdicts.video_decoder?.reason).toBe('measured_black_picture');
+    expect([await judged(PLAYLIST), await judged(FILE)])
+      .toEqual(['measured_black_picture', 'system_says_smooth']);
   });
 
   it('names the verdict that already said no, and not what was measured', async () => {

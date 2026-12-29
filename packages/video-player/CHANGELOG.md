@@ -32,6 +32,8 @@
 - A version of the offer that becomes possible after the screen, sound output or load changes is taken from the same playlist, without a new load.
 - A missing piece of a source that is still being made is asked for again, not skipped.
 - When the timestamps jump without the playlist saying so, the player goes on instead of holding one picture.
+- When the timestamps jump back without the playlist saying so, the rest of the film stays where the playlist puts it, and a seek there plays.
+- The event `source:stopped` says with `isFromStart` whether the source ever played.
 - A subtitle line that the subtitle engine would refuse is left out.
 - A dropped load is settled, `waiting` and `stalled` are sent, and a v1 seek is never negative.
 - An episode that is cast shows its series name.

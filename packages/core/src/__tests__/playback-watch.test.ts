@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { PlaybackSample } from '../adapters/quality/playback-watch';
+import type { MeasuredResult } from '../adapters/quality/source-judge';
 import { describe, expect, it } from 'vitest';
 import { PlaybackWatch } from '../adapters/quality/playback-watch';
 
@@ -31,9 +32,25 @@ function reasonsOf(seconds: number, sampleAt: (second: number) => PlaybackSample
     watch.take(sampleAt(second)));
 
   return results.flatMap((result) =>
-    result
+    result && result.reason !== 'measured_smooth'
       ? [`${result.reason} at ${result.atSeconds}`]
       : []);
+}
+
+/** Everything a watch tells about a source sampled for `seconds`, with all counts on. */
+function findingsDuring(seconds: number, sampleAt: SampleAt): MeasuredResult[] {
+  const watch = new PlaybackWatch();
+
+  return Array.from({ length: seconds + 1 }, (_sample, second) =>
+    watch.take({
+      ...uncounted(second),
+      frames: {
+        presented: second * FRAMES_PER_SECOND,
+        dropped: 0,
+      },
+      soundBytes: second * 1000,
+      ...sampleAt(second),
+    })).filter((result) => result !== undefined);
 }
 
 function reasonsDuring(seconds: number, sampleAt: SampleAt): string[] {
@@ -143,5 +160,35 @@ describe('PlaybackWatch', () => {
 
   it('gives no verdict on what the browser does not count', () => {
     expect(reasonsOf(30, uncounted)).toEqual([]);
+  });
+
+  it.each<[string, SampleAt, number, boolean]>([
+    ['no picture', () => ({
+      frames: {
+        presented: 0,
+        dropped: 0,
+      },
+    }), 5, true],
+    ['no sound', () => ({ soundBytes: 0 }), 5, true],
+    ['a clock that stops', (second) => ({ seconds: Math.min(second, 3) }), 13, false],
+    ['stutter from the first frame', dropping(0.2), 10, true],
+    ['stutter that begins later', dropping(0.6, 60), 70, false],
+  ])('says whether %s was there from the start', (_name, sampleAt, seconds, isFromStart) => {
+    const bad = findingsDuring(seconds, sampleAt).find((result) => result.reason !== 'measured_smooth');
+
+    expect(bad?.isFromStart).toBe(isFromStart);
+  });
+
+  it('tells once what played well', () => {
+    expect(findingsDuring(60, () => ({}))).toEqual([{
+      reason: 'measured_smooth',
+      atSeconds: 15,
+      parts: ['picture', 'sound'],
+    }]);
+  });
+
+  it('tells nothing good about frames that are being dropped', () => {
+    expect(findingsDuring(20, dropping(0.2)).map((result) => result.reason))
+      .not.toContain('measured_smooth');
   });
 });
