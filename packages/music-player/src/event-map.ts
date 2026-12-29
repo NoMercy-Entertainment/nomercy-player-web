@@ -10,7 +10,7 @@ export interface MusicEventMap<T extends MusicPlaylistItem = MusicPlaylistItem> 
   'backend:changed': { kind: AudioBackendKind };
   /** The player waits for data. */
   waiting: void;
-  /** The browser stopped getting data. */
+  /** The player stopped getting data. */
   stalled: void;
   /**
    * Fires before `crossfadeTo(item, opts)` starts the dual-buffer fade.
