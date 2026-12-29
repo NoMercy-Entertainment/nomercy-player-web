@@ -25,6 +25,7 @@ interface OriginCase {
   page?: string;
   url: string;
   sends: boolean;
+  mediaSends?: boolean;
 }
 
 class MockPlayer extends MockPlayerBase {
@@ -40,10 +41,6 @@ const raw = import.meta.glob<string>('../../scenarios/media-origins.json', {
   query: '?raw',
   import: 'default',
 });
-
-// Where web differs from the file on purpose. Without `mediaOrigins`, media requests
-// send no token at all: the list is how an app opts them in.
-const MEDIA_DIFFERS: Record<string, boolean> = { 'no-list': false };
 
 const cases: OriginCase[] = shared.cases;
 
@@ -133,6 +130,6 @@ describe('the shared media origin cases', () => {
     const { player, address } = await setUp(one);
 
     expect(player._mediaAuthorization(address) === `Bearer ${shared.token}`)
-      .toBe(MEDIA_DIFFERS[one.id] ?? one.sends);
+      .toBe(one.mediaSends ?? one.sends);
   });
 });
