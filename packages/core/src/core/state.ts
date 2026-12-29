@@ -250,6 +250,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
   /** Id of the item the last `item` event told. */
   _toldItemId?: string | number | undefined;
 
+  /** `startAt` of the last `item()` pick; the setup priming loads that pick again. */
+  _pickedStartAt?: number | undefined;
+
   /** `dispose()` was called and no listener has refused it. */
   _disposeAsked?: boolean;
 
@@ -527,6 +530,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._internalDuration = 0;
   delete target._mountedItemId;
   delete target._toldItemId;
+  delete target._pickedStartAt;
   delete target._disposeAsked;
   target._itemEndingSoonEmitted = false;
   target._playbackRate = 1;

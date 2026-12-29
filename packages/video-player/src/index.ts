@@ -67,7 +67,7 @@ import { NextItemWarmup } from './player/next-item-warmup';
 import { normalizeVideoPlaylistItem } from './player/normalize-item';
 import { VideoPreloadStrategy } from './player/preload';
 import { withSidecarTracks } from './player/sidecar-tracks';
-import { pickStartItem } from './player/start-selection';
+import { pickStartItem, resumeTimeOf } from './player/start-selection';
 import {
   matchSubtitleTrack,
   sameSubtitleTrack,
@@ -1667,9 +1667,14 @@ function keepSubtitleStyle(player: NMVideoPlayer<VideoPlaylistItem>, store: ISub
           : undefined;
 
         if (preselected) {
+          const startAt = this._pickedStartAt ?? resumeTimeOf(preselected);
+
           this.item(preselected, {
             autoplay: wantsAutoplay,
             source: 'auto-play',
+            ...(startAt !== undefined
+              ? { startAt }
+              : {}),
           });
 
           return;

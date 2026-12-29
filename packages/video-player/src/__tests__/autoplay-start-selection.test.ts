@@ -125,6 +125,32 @@ describe('autoPlay start selection', () => {
     expect(opts?.startAt).toBeUndefined();
   });
 
+  it('an item picked before ready starts at its own saved place', async () => {
+    const player = setupPlayer('asel-preselect-resume');
+
+    player.item(1);
+    await player.ready();
+    await flush();
+
+    const [item, opts] = player.load.mock.calls.at(-1)!;
+
+    expect(item.id).toBe(202);
+    expect(opts.startAt).toBe(95);
+  });
+
+  it('a startAt of 0 given before ready stays 0', async () => {
+    const player = setupPlayer('asel-preselect-zero');
+
+    player.item(1, { startAt: 0 });
+    await player.ready();
+    await flush();
+
+    const [item, opts] = player.load.mock.calls.at(-1)!;
+
+    expect(item.id).toBe(202);
+    expect(opts.startAt).toBe(0);
+  });
+
   it('primes the progress-selected item on setup even with autoPlay: false, and never plays', async () => {
     const player = setupPlayer('asel-no-autoplay', false);
 

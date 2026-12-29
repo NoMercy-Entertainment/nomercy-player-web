@@ -372,6 +372,8 @@ export const queueMethods = {
     this._currentEpoch = (this._currentEpoch ?? 0) + 1;
     const navigationEpoch = this._currentEpoch;
 
+    this._pickedStartAt = opts?.startAt;
+
     // An empty queue during setup is the configured playlist not having
     // seeded yet, not an absent item — park the choice for the pipeline
     // rather than dropping it on the floor.
