@@ -162,7 +162,7 @@ describe('a refused play() never escapes as an unhandled rejection', () => {
     player.item('second');
     await drainMicrotasks();
     // The rejection is reported a macrotask after the microtask queue drains.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
 
     expect(unhandled).toEqual([]);
     // The refusal still lands where a consumer can see it: not playing.
@@ -178,7 +178,7 @@ describe('a refused play() never escapes as an unhandled rejection', () => {
 
     await player.next();
     await drainMicrotasks();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
 
     expect(unhandled).toEqual([]);
     // next() moved the cursor even though playback was refused — the

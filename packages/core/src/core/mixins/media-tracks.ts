@@ -937,9 +937,9 @@ export const mediaTracksMethods = {
     // Re-read the item fresh rather than writing back the snapshot this
     // function started with — another writer (e.g. `addSubtitleTrack`)
     // may have mutated the queue entry while this fetch was in flight.
-    // Writing only `tracks` here (the field THIS step owns) avoids
-    // clobbering that concurrent change; `_applyChapterGapFill` below
-    // does its own fresh read before writing `chapters`.
+    // Writing only `tracks` and `chapters` avoids clobbering that change.
+    // `chapters()` reads the queue entry, so the list the event announces is
+    // written here even when the gap fill below changes nothing.
     const latestItem = this._queueList.get().find((queued) => queued.id === itemId) as ItemWithTracks | undefined;
 
     if (!latestItem) return;
@@ -949,9 +949,7 @@ export const mediaTracksMethods = {
       ...(resolved.tracks !== undefined
         ? { tracks: resolved.tracks }
         : {}),
-      ...(this._chapterLoader
-        ? { chapters }
-        : {}),
+      chapters,
     };
 
     this._queueList.replaceItem(merged);

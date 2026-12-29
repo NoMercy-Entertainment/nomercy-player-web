@@ -97,11 +97,7 @@ describe('browserPlatform.wakeLock', () => {
 
     const wl = browserPlatform.wakeLock;
 
-    try {
-      await wl.acquire();
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/wakeLockUnsupported');
-    }
+    await expect(wl.acquire()).rejects.toMatchObject({ code: 'core:policy/wakeLockUnsupported' });
   });
 
   it('acquire() calls navigator.wakeLock.request("screen") when supported', async () => {
@@ -404,11 +400,7 @@ describe('browserPlatform.fullscreen', () => {
 
     const fs = browserPlatform.fullscreen!;
 
-    try {
-      await fs.enter(el);
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/fullscreenUnsupported');
-    }
+    await expect(fs.enter(el)).rejects.toMatchObject({ code: 'core:policy/fullscreenUnsupported' });
   });
 
   it('enter() calls requestFullscreen on the element', async () => {
@@ -502,11 +494,7 @@ describe('browserPlatform.pip', () => {
 
     const pip = browserPlatform.pip!;
 
-    try {
-      await pip.enter(el);
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/pipUnsupported');
-    }
+    await expect(pip.enter(el)).rejects.toMatchObject({ code: 'core:policy/pipUnsupported' });
   });
 
   it('enter() calls requestPictureInPicture on the element', async () => {

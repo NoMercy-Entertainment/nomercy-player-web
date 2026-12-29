@@ -2026,9 +2026,7 @@ describe('resolveItemTrackUrls()', () => {
       const result = await player.resolveItemTrackUrls(item);
       const chapters = (result as { chapters?: Array<{ title: string }> }).chapters;
 
-      if (chapters && chapters.length > 0) {
-        expect(chapters[0]).toHaveProperty('title');
-      }
+      expect(chapters?.map((chapter) => chapter.title)).toEqual(['Intro', 'Main']);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -2164,9 +2162,11 @@ describe('_resolveAndEmitChapters()', () => {
     try {
       await internals._resolveAndEmitChapters('item-with-chapters-track');
 
-      if (chapterEvents.length > 0) {
-        expect(chapterEvents[0]!.chapters.length).toBeGreaterThan(0);
-      }
+      expect(chapterEvents.map((event) => event.chapters.length)).toEqual([2]);
+
+      const replaced = player.queue()[0] as { chapters?: Array<{ title: string }> };
+
+      expect(replaced.chapters?.map((chapter) => chapter.title)).toEqual(['Intro', 'Main']);
     } finally {
       vi.unstubAllGlobals();
     }

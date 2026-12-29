@@ -151,12 +151,8 @@ describe('describePlugin getGlobals guard', () => {
     try {
       (globalThis as any).describe = undefined;
 
-      try {
-        describePlugin(NoopPlugin, () => {});
-      } catch (err) {
-        expect(err).toBeInstanceOf(StateError);
-        expect((err as StateError).code).toBe('core:test/vitest-globals-missing');
-      }
+      expect(() => describePlugin(NoopPlugin, () => {}))
+        .toThrow(expect.objectContaining({ code: 'core:test/vitest-globals-missing' }));
     } finally {
       (globalThis as any).describe = saved.describe;
     }

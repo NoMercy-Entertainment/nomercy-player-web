@@ -303,6 +303,7 @@ describe('CastSenderPlugin loads the Cast SDK and reports availability', () => {
 
     expect(() => plugin.screen(true)).not.toThrow();
     await flush();
+    expect(fake.sendMessage).toHaveBeenCalled();
   });
 
   it('loads nothing outside Chromium', () => {

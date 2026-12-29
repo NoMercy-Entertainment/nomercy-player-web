@@ -267,12 +267,10 @@ describe('lifecycle mixin — dispose() auth/security contract', () => {
 
     // The public auth() read surface returns undefined or the redacted config —
     // bearer token must never be exposed via the public snapshot in any phase.
-    const publicSnapshot = mockPlayer.auth() as (Record<string, unknown> | undefined);
+    const publicSnapshot = mockPlayer.auth() ?? {};
 
-    if (publicSnapshot !== undefined) {
-      expect(publicSnapshot['bearerToken']).toBeUndefined();
-      expect(publicSnapshot['accessToken']).toBeUndefined();
-    }
+    expect(publicSnapshot).not.toHaveProperty('bearerToken');
+    expect(publicSnapshot).not.toHaveProperty('accessToken');
   });
 
   it('bearer token never appears in auth() read snapshot before or after dispose()', async () => {

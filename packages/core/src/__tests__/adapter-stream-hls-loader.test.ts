@@ -86,14 +86,16 @@ describe('HlsStreamSource intercepting loader', () => {
     const Loader = shared.config?.loader as LoaderCtor;
     const onSuccess = vi.fn<SuccessFn>(() => { throw new Error('hls.js failed'); });
 
+    let handOff: unknown;
+
     shared.baseLoad = (callbacks) => {
       // hls.js ignores the returned promise; the rejection is the throw under test.
-      Promise.resolve(callbacks.onSuccess({ data: 'body', url: 'https://x/a.ts' }, {}, { url: 'https://x/a.ts' }, null)).catch(() => {});
+      handOff = callbacks.onSuccess({ data: 'body', url: 'https://x/a.ts' }, {}, { url: 'https://x/a.ts' }, null);
     };
 
     new Loader({}).load({ url: 'https://x/a.ts' }, {}, { onSuccess });
-    await new Promise<void>((resolve) => setTimeout(resolve, 20));
 
+    await expect(handOff).rejects.toThrow('hls.js failed');
     expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 });

@@ -177,11 +177,12 @@ describe('IndexedDBBackend (happy path — fake indexedDB)', () => {
   });
 
   it('constructor is lazy — instantiation does not touch indexedDB', () => {
+    const open = vi.spyOn(fakeFactory.factory, 'open');
+
     const backend = new IndexedDBBackend();
 
-    // If the constructor touched indexedDB we'd see the open mock called;
-    // since the factory is a fresh object with no calls, this passes.
-    expect(backend).toBeDefined();
+    expect(backend).toBeInstanceOf(IndexedDBBackend);
+    expect(open).not.toHaveBeenCalled();
   });
 
   it('get() returns null for a missing key', async () => {
@@ -366,11 +367,7 @@ describe('IndexedDBBackend (unsupported — no indexedDB)', () => {
   it('uses error code core:policy/indexedDBUnsupported', async () => {
     const backend = new IndexedDBBackend();
 
-    try {
-      await backend.get('k');
-    } catch (err) {
-      expect((err as BrowserPolicyError).code).toBe('core:policy/indexedDBUnsupported');
-    }
+    await expect(backend.get('k')).rejects.toMatchObject({ code: 'core:policy/indexedDBUnsupported' });
   });
 
   it('dbPromise is reset after rejection so next call retries', async () => {

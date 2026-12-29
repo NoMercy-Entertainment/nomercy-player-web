@@ -369,61 +369,95 @@ describe('LifecycleRegistry', () => {
   // ─────────────────────────────────────────────────────────────────────
 
   describe('frame()', () => {
-    it('runs the callback once per RAF tick', async () => {
-      const cb = vi.fn();
+    let pending: Map<number, FrameRequestCallback>;
 
-      registry.frame(cb);
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      expect(cb.mock.calls.length).toBeGreaterThanOrEqual(1);
-    });
+    /** Run the frames that are waiting, as one browser repaint does. */
+    function repaint(time: number): void {
+      const due = [...pending.values()];
 
-    it('passes deltaMs and time to the callback', async () => {
-      const cb = vi.fn();
+      pending.clear();
 
-      registry.frame(cb);
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-
-      if (cb.mock.calls.length > 0) {
-        const [delta, time] = cb.mock.calls[0]!;
-
-        expect(typeof delta).toBe('number');
-        expect(typeof time).toBe('number');
+      for (const callback of due) {
+        callback(time);
       }
+    }
+
+    beforeEach(() => {
+      let nextId = 0;
+
+      const requestFrame = (callback: FrameRequestCallback): number => {
+        nextId += 1;
+        pending.set(nextId, callback);
+
+        return nextId;
+      };
+
+      const cancelFrame = (id: number): boolean => pending.delete(id);
+
+      pending = new Map();
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      vi.stubGlobal('requestAnimationFrame', requestFrame);
+      vi.stubGlobal('cancelAnimationFrame', cancelFrame);
     });
 
-    it('stops calling the callback after dispose', async () => {
-      const cb = vi.fn();
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
 
-      registry.frame(cb);
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      const callsBefore = cb.mock.calls.length;
+    it('runs the callback once per RAF tick', () => {
+      const callback = vi.fn();
 
+      registry.frame(callback);
+      repaint(1016);
+      repaint(1032);
+      repaint(1048);
+
+      expect(callback).toHaveBeenCalledTimes(3);
+    });
+
+    it('passes deltaMs and time to the callback', () => {
+      const callback = vi.fn();
+
+      registry.frame(callback);
+      repaint(1016);
+      repaint(1056);
+
+      expect(callback.mock.calls).toEqual([[16, 1016], [40, 1056]]);
+    });
+
+    it('stops calling the callback after dispose', () => {
+      const callback = vi.fn();
+
+      registry.frame(callback);
+      repaint(1016);
       registry.dispose();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      const callsAfter = cb.mock.calls.length;
+      repaint(1032);
 
-      expect(callsAfter).toBeLessThanOrEqual(callsBefore + 1);
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(pending.size).toBe(0);
     });
 
-    it('no-op when called after dispose', async () => {
+    it('no-op when called after dispose', () => {
       registry.dispose();
-      const cb = vi.fn();
+      const callback = vi.fn();
 
-      registry.frame(cb);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(cb).not.toHaveBeenCalled();
+      registry.frame(callback);
+
+      expect(pending.size).toBe(0);
     });
 
-    it('catches throws from the callback', async () => {
-      registry.frame(() => {
+    it('catches throws from the callback and keeps the loop going', () => {
+      const callback = vi.fn(() => {
         throw new Error('boom');
       });
 
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      registry.frame(callback);
+
+      expect(() => repaint(1016)).not.toThrow();
       expect(consoleErrorSpy).toHaveBeenCalled();
+      repaint(1032);
+      expect(callback).toHaveBeenCalledTimes(2);
       registry.dispose();
     });
 

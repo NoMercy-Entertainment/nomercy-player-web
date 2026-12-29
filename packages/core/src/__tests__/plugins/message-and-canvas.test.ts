@@ -354,13 +354,7 @@ describe('MessagePlugin + CanvasPlugin', () => {
 
       inst.addRenderer(fn);
 
-      // Wait ~3 frames worth via setTimeout so happy-dom's RAF polyfill
-      // (built on top of setTimeout) actually fires. Direct awaits on
-      // requestAnimationFrame microtasks don't always yield to the
-      // macrotask queue under happy-dom.
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
-
-      expect(fn).toHaveBeenCalled();
+      await vi.waitFor(() => expect(fn).toHaveBeenCalled());
       const lastCall = fn.mock.calls[fn.mock.calls.length - 1]!;
 
       // Receives (ctx, deltaMs, time).
@@ -380,18 +374,17 @@ describe('MessagePlugin + CanvasPlugin', () => {
 
       inst.addRenderer(fn);
 
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
-      const callsBefore = fn.mock.calls.length;
-
-      expect(callsBefore).toBeGreaterThan(0);
+      await vi.waitFor(() => expect(fn).toHaveBeenCalled());
 
       inst.removeRenderer(fn);
+      const callsBefore = fn.mock.calls.length;
+      const witness = vi.fn();
 
-      // Snapshot count, wait again, expect no growth.
-      await new Promise<void>((resolve) => setTimeout(resolve, 80));
-      const callsAfter = fn.mock.calls.length;
+      // The witness proves that frames kept running after the removal.
+      inst.addRenderer(witness);
+      await vi.waitFor(() => expect(witness.mock.calls.length).toBeGreaterThan(1));
 
-      expect(callsAfter).toBe(callsBefore);
+      expect(fn).toHaveBeenCalledTimes(callsBefore);
     });
 
     describe('fps throttling', () => {
