@@ -247,6 +247,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
    */
   _mountedItemId?: string | number;
 
+  /** Id of the item whose last load failed; its source plays nothing. */
+  _unopenedItemId?: string | number | undefined;
+
   /** Id of the item the last `item` event told. */
   _toldItemId?: string | number | undefined;
 
@@ -530,6 +533,7 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._internalCurrentTime = 0;
   target._internalDuration = 0;
   delete target._mountedItemId;
+  delete target._unopenedItemId;
   delete target._toldItemId;
   delete target._pickedStartAt;
   delete target._disposeAsked;

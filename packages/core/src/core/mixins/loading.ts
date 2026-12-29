@@ -282,6 +282,8 @@ export const loadingMethods = {
       ? requestedStartAt
       : undefined;
 
+    delete this._unopenedItemId;
+
     try {
       const backend = this._resolveBackend();
 
@@ -400,6 +402,7 @@ export const loadingMethods = {
       // Nothing plays after a failed load, so a play() that raced it does not stand.
       // A newer load() (epoch moved on) or a pause or stop owns the field.
       if (isLatest()) {
+        this._unopenedItemId = item2.id;
         restorePlayState(this, priorPlayState);
       }
 
