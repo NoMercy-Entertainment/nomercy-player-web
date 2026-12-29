@@ -192,7 +192,7 @@ describe('faults of a stream', () => {
     expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
   });
 
-  it('ends when the pieces that are missing are the last ones of the list', () => {
+  it('ends when a piece that is missing is the last one of a finished list', () => {
     const { recovery, ends, hls } = setup();
 
     const last = (sn: number) => {
@@ -208,9 +208,6 @@ describe('faults of a stream', () => {
     };
 
     Object.assign(hls, { levels: [{ details: { endSN: 3, live: false } }] });
-
-    recovery.takes(last(2));
-    expect(ends).toHaveLength(0);
 
     recovery.takes(last(3));
 

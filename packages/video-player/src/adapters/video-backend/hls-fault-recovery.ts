@@ -391,7 +391,7 @@ export class HlsFaultRecovery {
 
     // Nothing is left to play on with, and the picture would stand at the gap.
     if (this._isTailGone(frag.level ?? 0, frag.sn)) {
-      this._end(MEDIA_ABSENT, 'source_missing', 'The last pieces are missing.');
+      this._end(MEDIA_ABSENT, 'source_missing', 'The last piece is missing.');
 
       return true;
     }
@@ -410,11 +410,11 @@ export class HlsFaultRecovery {
     return true;
   }
 
-  /** The last two pieces of a finished list are both gone. */
+  /** The last piece of a finished list is gone. */
   private _isTailGone(level: number, sn: number): boolean {
     const details = this._host.hls()?.levels?.[level]?.details;
 
-    return details?.live === false && details.endSN === sn && this._missing.has(sn - 1);
+    return details?.live === false && details.endSN === sn;
   }
 
   private _renewSignIn(): boolean {

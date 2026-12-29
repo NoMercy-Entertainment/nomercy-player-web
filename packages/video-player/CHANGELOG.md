@@ -9,7 +9,7 @@
 - A stream piece that leaves a hole in the buffer opens the stream once more at your place, so a piece without a keyframe no longer stops the picture. A slow line does not open it again.
 - A title you pick before the player is ready starts at its saved place, unless you give `startAt`.
 - `playState()` is no longer `playing` after a title ended. No `pause` event comes for it.
-- A stream whose last two pieces are missing ends with `core:stream/media-absent`. Before, the picture stood at the gap and the player said nothing more.
+- A stream whose last piece is missing ends with `core:stream/media-absent`. Before, the picture stood at the gap and the player said nothing more.
 - A chosen subtitle file that is not WebVTT gives the warning `subtitle:sidecar-parse-failed`.
 - A subtitle file that does not load gives the warning `subtitle:sidecar-load-failed` with the reason. The film plays on and your choice stays.
 
