@@ -33,6 +33,7 @@ function setup(isLoading = false) {
     url: () => 'https://example.invalid/master.m3u8',
     isLoading: () => isLoading,
     escalate: (code, reason) => { ends.push({ code, reason }); },
+    hold: () => { element.paused = true; },
     warn: (error) => { warnings.push(error); },
   });
 
@@ -190,6 +191,161 @@ describe('faults of a stream', () => {
     recovery.takes(pieceFailure(404, 4));
 
     expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+  });
+
+  it('ends when a piece that is missing is the last one of a finished list', () => {
+    const { recovery, ends, hls } = setup();
+
+    const last = (sn: number) => {
+      const failure = pieceFailure(404, sn);
+
+      return {
+        ...failure,
+        frag: {
+          ...failure.frag,
+          level: 0,
+        },
+      };
+    };
+
+    Object.assign(hls, { levels: [{ details: { endSN: 3, live: false } }] });
+
+    recovery.takes(last(3));
+
+    expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+  });
+
+  describe('a gap that ends the item, with good picture before it', () => {
+    function ahead(gapStart: number) {
+      const run = setup();
+
+      Object.assign(run.element, {
+        currentTime: 1,
+        readyState: 4,
+        buffered: {
+          length: 1,
+          start: () => 0,
+          end: () => gapStart,
+        },
+      });
+
+      Object.assign(run.hls, { levels: [{ details: { endSN: 3, live: false } }] });
+
+      const piece = (sn: number, start: number) => {
+        const failure = pieceFailure(404, sn);
+
+        return {
+          ...failure,
+          frag: {
+            ...failure.frag,
+            level: 0,
+            start,
+            duration: 2,
+          },
+        };
+      };
+
+      return {
+        ...run,
+        piece,
+      };
+    }
+
+    it.each([6, 24])('warns at once and ends when the playhead is at %i s', async (gapStart) => {
+      const { recovery, element, ends, warnings, piece } = ahead(gapStart);
+
+      recovery.takes(piece(3, gapStart));
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(warnings.map(({ code }) => code)).toEqual(['core:stream/media-absent']);
+      expect(ends).toHaveLength(0);
+
+      Object.assign(element, {
+        currentTime: gapStart - 0.03,
+        readyState: 2,
+      });
+
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+    });
+
+    it('ends the same way each time the playhead gets to the gap again', async () => {
+      const { recovery, element, ends, piece } = ahead(6);
+
+      recovery.takes(piece(3, 6));
+      Object.assign(element, { currentTime: 6 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(1);
+
+      Object.assign(element, { paused: false, currentTime: 1 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(1);
+
+      Object.assign(element, { currentTime: 6 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(2);
+
+      recovery.forget();
+      Object.assign(element, { paused: false });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(2);
+    });
+
+    it('lets the viewer go past a gap that has good pieces behind it', async () => {
+      const { recovery, element, hls, ends, piece } = ahead(4);
+
+      Object.assign(hls, { levels: [{ details: { endSN: 20, live: false } }] });
+      recovery.takes(piece(3, 4));
+      recovery.takes(piece(4, 6));
+      recovery.takes(piece(5, 8));
+      Object.assign(element, { currentTime: 30 });
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      expect(ends).toHaveLength(0);
+
+      Object.assign(element, { currentTime: 5 });
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toHaveLength(1);
+    });
+
+    it('counts a piece after a gap at its first refusal, which hls.js never asks again', async () => {
+      const { recovery, element, hls, ends, piece } = ahead(4);
+      const asked = (sn: number) => ({
+        ...piece(sn, 4 + (sn - 3) * 2),
+        fatal: false,
+      });
+
+      Object.assign(hls, { levels: [{ details: { endSN: 20, live: false } }] });
+      recovery.takes(asked(3));
+      recovery.takes(asked(3));
+      recovery.takes(asked(4));
+      recovery.takes(asked(5));
+      Object.assign(element, { currentTime: 4 });
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+    });
+
+    it('ends where the first of the missing last pieces starts', async () => {
+      const { recovery, element, ends, piece } = ahead(4);
+
+      recovery.takes(piece(2, 4));
+      recovery.takes(piece(3, 6));
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toHaveLength(0);
+
+      Object.assign(element, { currentTime: 4 });
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toHaveLength(1);
+    });
   });
 
   it('gives a piece hls.js can still try elsewhere one more try, then skips it', () => {
@@ -397,6 +553,30 @@ describe('faults of a stream', () => {
       await vi.advanceTimersByTimeAsync(40_000);
 
       expect(ends).toEqual([{ code: 'core:media/stalled', reason: 'source_corrupt' }]);
+    });
+
+    it.each([404, 410])('is told and ends after a %i that nothing follows', async (status) => {
+      const { recovery, ends, warnings } = setup();
+
+      answered(recovery, status);
+      await vi.advanceTimersByTimeAsync(8_000);
+
+      expect(warnings.map(({ code }) => code)).toEqual(['core:media/stalled']);
+
+      await vi.advanceTimersByTimeAsync(40_000);
+
+      expect(ends).toEqual([{ code: 'core:media/stalled', reason: 'source_corrupt' }]);
+    });
+
+    it('waits while a refused piece is still being asked for', async () => {
+      const { recovery, ends } = setup();
+
+      for (let round = 0; round < 8; round++) {
+        answered(recovery, 404);
+        await vi.advanceTimersByTimeAsync(15_000);
+      }
+
+      expect(ends).toHaveLength(0);
     });
 
     it('keeps the time of a line after a refused request', async () => {

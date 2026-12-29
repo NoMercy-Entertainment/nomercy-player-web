@@ -22,6 +22,9 @@ const SIGN_IN_RETRY_MS = 5_000;
 const MADE_PIECE_RETRY_MS = 2_000;
 /** A piece this much longer than its playlist line has a jump in its timestamps. */
 const TIMESTAMP_JUMP_SECONDS = 5;
+const GAP_LOOK_MS = 250;
+/** A picture that waits this near a gap has reached it. */
+const GAP_NEAR_SECONDS = 0.5;
 const PLAYLIST_FAILURE = /^(?:manifest|level|audioTrack)(?:Load|Parsing)(?:Error|TimeOut)$/;
 
 export interface HlsFailure {
@@ -55,12 +58,18 @@ export interface HlsFaultHost {
   /** Loads the source once more and goes on at the viewer's place. */
   openAgain: () => void;
   element: () => Stallable;
-  hls: () => { loadSource: (url: string) => void; startLoad: (startPosition?: number) => void } | undefined;
+  hls: () => {
+    loadSource: (url: string) => void;
+    startLoad: (startPosition?: number) => void;
+    levels?: ReadonlyArray<{ details?: { endSN?: number; live?: boolean } }>;
+  } | undefined;
   url: () => string;
   isLoading: () => boolean;
   /** `true` while the playlist has no end mark yet. */
   isGrowing?: () => boolean;
   escalate: (code: string, reason: ReasonCode, message: string) => void;
+  /** Stops the picture at a gap, so that a later `play` is seen again. */
+  hold: () => void;
   warn: (error: PlayerError) => void;
   retrying?: (details: string, attempt: number, maxAttempts: number) => void;
 }
@@ -74,7 +83,16 @@ export class HlsFaultRecovery {
   private readonly _jumps = new Set<number>();
   /** Pieces hls.js was left to try once more, in another rendition if it has one. */
   private readonly _triedAgain = new Set<string>();
-  private readonly _leftOut = new Set<string>();
+  /** Pieces left out, each with the second it starts at. */
+  private readonly _leftOut = new Map<string, number | undefined>();
+  /** The gap that ends the source; known until another source is loaded. */
+  private _gap: {
+    from: number;
+    to: number;
+    message: string;
+  } | undefined;
+
+  private _gapTimer: ReturnType<typeof setInterval> | undefined;
   /** Kept over `reset`: opening again resets, and one piece gets one new open. */
   private readonly _reopenedFor = new Set<string>();
   /** When each piece that is still being made was missed first. */
@@ -129,6 +147,14 @@ export class HlsFaultRecovery {
     this._retryTimer = undefined;
     this._endWait();
     this._endSignIn();
+  }
+
+  /** Another source: what was known about the pieces of the last one is gone. */
+  forget(): void {
+    this.reset();
+    clearInterval(this._gapTimer);
+    this._gapTimer = undefined;
+    this._gap = undefined;
   }
 
   /** A piece came in: the source is well again. */
@@ -251,13 +277,18 @@ export class HlsFaultRecovery {
     if (status === 404 && this._isStillMade(piece))
       return this._awaitPiece(failure.fatal);
 
-    if (!failure.fatal && !this._triedAgain.has(piece)) {
+    // hls.js does not ask again for a piece right behind a gap, so its first refusal counts.
+    if (!failure.fatal && !this._triedAgain.has(piece) && !this._followsGap(failure.frag)) {
       this._triedAgain.add(piece);
 
       return false;
     }
 
     return this._skipPiece(failure);
+  }
+
+  private _followsGap(frag: HlsFailure['frag']): boolean {
+    return typeof frag?.sn === 'number' && this._leftOut.has(`${frag.level}:${frag.type}:${frag.sn - 1}`);
   }
 
   private _isStillMade(piece: string): boolean {
@@ -368,26 +399,39 @@ export class HlsFaultRecovery {
 
     const place = `${frag.level}:${frag.type}:${frag.sn}`;
 
-    // Without its init piece nothing of the source plays. A piece that was left out and
+    // Without its init piece nothing more of the source plays. A piece that was left out and
     // fails again is such a case too: hls.js names the piece that needs the init piece.
     if (typeof frag.sn !== 'number' || this._leftOut.has(place)) {
-      this._end(MEDIA_ABSENT, 'source_missing', 'A piece of the media is missing.');
+      this._endAtGap(this._bufferedEnd(), Number.POSITIVE_INFINITY, 'A piece of the media is missing.');
 
       return true;
     }
 
-    this._leftOut.add(place);
+    this._leftOut.set(place, frag.start);
     this._missing.add(frag.sn);
-
-    if (this._missing.size >= this.limits().missingPiecesInARow) {
-      this._end(MEDIA_ABSENT, 'source_missing', 'Several pieces in a row are missing.');
-
-      return true;
-    }
-
     // Without the tag hls.js takes the mark back and asks for the piece again.
     frag.gap = true;
     frag.tagList?.push(['GAP']);
+
+    if (this._missing.size >= this.limits().missingPiecesInARow) {
+      const to = (frag.start ?? 0) + (frag.duration ?? 0);
+
+      this._endAtGap(this._gapStart(frag.level, frag.type, frag.sn), to, 'Several pieces in a row are missing.');
+
+      return true;
+    }
+
+    // Nothing is left to play on with, and the picture would stand at the gap.
+    if (this._isTailGone(frag.level ?? 0, frag.sn)) {
+      this._endAtGap(this._gapStart(frag.level, frag.type, frag.sn), Number.POSITIVE_INFINITY, 'The last piece is missing.');
+
+      return true;
+    }
+
+    // Inside a gap that already ends the source, nothing goes on after this piece.
+    if (this._gap && (frag.start ?? 0) >= this._gap.from && (frag.start ?? 0) < this._gap.to)
+      return true;
+
     this._warn(MEDIA_ABSENT, 'source_missing', 'A piece of the media is missing; playback goes on after it.');
     // With nothing loaded yet hls.js waits at the gap, so it is told to start after it.
     const isFirst = this._host.isLoading() && frag.start !== undefined && frag.duration !== undefined;
@@ -397,6 +441,81 @@ export class HlsFaultRecovery {
       : undefined);
 
     return true;
+  }
+
+  /** Where the run of left out pieces that ends at `sn` starts. */
+  private _gapStart(level: number | undefined, type: string | undefined, sn: number): number | undefined {
+    let first = sn;
+
+    while (this._leftOut.has(`${level}:${type}:${first - 1}`)) {
+      first--;
+    }
+
+    return this._leftOut.get(`${level}:${type}:${first}`);
+  }
+
+  private _bufferedEnd(): number | undefined {
+    const { buffered, currentTime } = this._host.element();
+
+    for (let index = 0; index < (buffered?.length ?? 0); index++) {
+      if (buffered!.start(index) <= currentTime && currentTime < buffered!.end(index))
+        return buffered!.end(index);
+    }
+
+    return undefined;
+  }
+
+  /** Ends the source each time the playhead gets to the gap, or at once with nothing before it. */
+  private _endAtGap(from: number | undefined, to: number, message: string): void {
+    if (from === undefined) {
+      this._end(MEDIA_ABSENT, 'source_missing', message);
+
+      return;
+    }
+
+    const isNew = this._gap === undefined;
+
+    this._gap = {
+      from,
+      to,
+      message,
+    };
+
+    this._gapTimer ??= setInterval(() => {
+      if (!this._host.element().paused && this._isAtGap()) {
+        this._endHeld();
+      }
+    }, GAP_LOOK_MS);
+
+    if (this._isAtGap()) {
+      this._endHeld();
+
+      return;
+    }
+
+    if (isNew) {
+      this._warn(MEDIA_ABSENT, 'source_missing', 'A piece of the media is missing; playback ends where it starts.');
+      this._host.hls()?.startLoad();
+    }
+  }
+
+  private _isAtGap(): boolean {
+    const { currentTime, readyState = 4 } = this._host.element();
+    const { from = Number.POSITIVE_INFINITY, to = 0 } = this._gap ?? {};
+
+    return currentTime < to && (currentTime >= from || (readyState < 3 && currentTime >= from - GAP_NEAR_SECONDS));
+  }
+
+  private _endHeld(): void {
+    this._host.hold();
+    this._end(MEDIA_ABSENT, 'source_missing', this._gap?.message ?? '');
+  }
+
+  /** The last piece of a finished list is gone. */
+  private _isTailGone(level: number, sn: number): boolean {
+    const details = this._host.hls()?.levels?.[level]?.details;
+
+    return details?.live === false && details.endSN === sn;
   }
 
   private _renewSignIn(): boolean {

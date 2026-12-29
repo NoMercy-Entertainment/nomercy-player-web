@@ -158,13 +158,16 @@ async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
   if (self._offered?.viewer)
     return true;
 
-  if (backend?.hasSource?.() !== false)
+  const current = (self as { item?: () => BasePlaylistItem | undefined }).item?.();
+  // A failed open leaves its source in the engine, so play() opens the item again.
+  const isUnopened = current !== undefined && current.id === self._unopenedItemId;
+
+  if (!isUnopened && backend?.hasSource?.() !== false)
     return true;
 
   if (self._openLoads)
     return _sourceOfOpenLoad(self, backend);
 
-  const current = (self as { item?: () => BasePlaylistItem | undefined }).item?.();
   const item = current ?? self._queueList?.get()[0];
 
   if (item && !self._offered && (item.url || item.offer)) {
@@ -175,7 +178,7 @@ async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
       return false;
     }
 
-    if (backend.hasSource())
+    if (backend?.hasSource?.() !== false)
       return true;
   } else if (current !== undefined) {
     return true;

@@ -1197,6 +1197,17 @@ export const mediaTracksMethods = {
 
       this._offered?.viewer?.pickSubtitle(targetIdx);
 
+      // A file that is in, or on its way, is not fetched again; a failed one is.
+      const isStillOn = targetIdx !== null &&
+        targetIdx === this._currentSubtitleIdx &&
+        (this._sidecarSubtitle !== undefined || this._sidecarAbort?.signal.aborted === false);
+
+      if (isStillOn) {
+        this.emit('subtitle', { track: targetIdx });
+
+        return;
+      }
+
       // Tear down any in-flight sidecar tracker first; switching tracks
       // (or to null) must release the prior cue stream so it doesn't
       // keep emitting active cues from the old track.

@@ -1924,6 +1924,35 @@ describe('HLS error recovery', () => {
     return _hlsRegistry.lastInstance!;
   }
 
+  it('tells a second end after the viewer asks to play an ended source again', async () => {
+    const hls = await loadHls();
+    const videoEl = container.querySelector('video') as HTMLVideoElement;
+    const stopped = vi.fn();
+
+    backend.on('source:stopped', stopped);
+
+    const lost = (): void => hls.fire('hlsError', {
+      type: 'networkError',
+      details: 'fragLoadError',
+      fatal: true,
+      response: { code: 404 },
+      frag: {
+        sn: 'initSegment',
+        type: 'main',
+        level: 0,
+      },
+    });
+
+    lost();
+    videoEl.dispatchEvent(new Event('play'));
+
+    expect(backend.state()).not.toBe('error');
+
+    lost();
+
+    expect(stopped).toHaveBeenCalledTimes(2);
+  });
+
   it('emits stream:error with fatal:false for non-fatal errors', async () => {
     const hls = await loadHls();
     const streamErrors: unknown[] = [];
