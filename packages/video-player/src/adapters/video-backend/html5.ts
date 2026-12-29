@@ -23,7 +23,7 @@ import type {
   VariantPane,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { AbrController } from 'hls.js';
+import type { AbrController, Events } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
@@ -44,6 +44,7 @@ import type { FaultRecoveryOptions } from './recovery-limits';
 import {
   abrCeiling,
   appendAuthTokenParam,
+  BANDWIDTH_SHARE_TO_STAY,
   createAuthorizationXhrSetup,
   destroyHlsInstance,
   detectDisplayHdr,
@@ -68,7 +69,6 @@ import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
-  BANDWIDTH_SHARE_TO_STAY,
   createFamilyAbrController,
   HlsVariants,
   measuredBandwidth,
@@ -156,7 +156,7 @@ interface HlsConstructor {
   new(config?: Record<string, unknown>): HlsInstance;
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
-  Events: Record<
+  Events: { BUFFER_FLUSHING: Events.BUFFER_FLUSHING } & Record<
     'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
     'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED' | 'MEDIA_ATTACHED',
     string
@@ -659,11 +659,20 @@ export class Html5VideoBackend
 
     return {
       abrBandWidthFactor: BANDWIDTH_SHARE_TO_STAY,
+      abrEwmaFastVoD: 3,
+      abrEwmaSlowVoD: 4,
       ...(loader
         ? { loader: createWarmLoader(loader, this._seekPrefetch.entries) }
         : {}),
       ...(abrController
-        ? { abrController: createFamilyAbrController(abrController, this._variants) }
+        ? {
+            abrController: createFamilyAbrController(
+              abrController,
+              this._variants,
+              Hls.Events.BUFFER_FLUSHING,
+              (instance) => instance === this.hls && this._pickedLevel === undefined,
+            ),
+          }
         : {}),
     };
   }
