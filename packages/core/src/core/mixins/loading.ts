@@ -25,6 +25,7 @@ import { takeOffer } from '../offered-item';
 import { PlayState } from '../state';
 import { forgetAudioPick } from '../viewer-choice';
 import { hasTracksField } from './sidecar-util';
+import { isSeekValue } from './time';
 
 // The user's volume while a fadeIn ramp runs. A superseded ramp must not leave
 // a partial step as the level, nor as the next fade's target.
@@ -278,7 +279,7 @@ export const loadingMethods = {
 
     // Read off the event: it carries opts.startAt, and a listener's value wins.
     const requestedStartAt = beforeResult.data.startAt;
-    const startAt = typeof requestedStartAt === 'number' && requestedStartAt > 0
+    const startAt = isSeekValue(requestedStartAt) && requestedStartAt > 0
       ? requestedStartAt
       : undefined;
 

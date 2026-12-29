@@ -132,10 +132,10 @@ function browserNetworkMonitor(): INetworkMonitor {
       return connection()?.rtt;
     },
     subscribe(fn) {
-      if (typeof window === 'undefined')
+      if (typeof window === 'undefined' || typeof navigator === 'undefined')
         return () => {};
 
-      const conn = (navigator as NavigatorConnectionLike).connection;
+      const conn = connection();
       const fire = (): void => fn({
         online: navigator.onLine,
         type: mapType(conn?.type),
@@ -263,6 +263,9 @@ interface ElementWithFullscreen extends HTMLElement {
 
 function browserFullscreenController(): IFullscreenController {
   const getFsEl = (): Element | null | undefined => {
+    if (typeof document === 'undefined')
+      return undefined;
+
     const doc = document as DocumentWithFullscreen;
 
     return doc.fullscreenElement ?? doc.webkitFullscreenElement ?? doc.msFullscreenElement;
@@ -285,6 +288,8 @@ function browserFullscreenController(): IFullscreenController {
       await req.call(el);
     },
     async exit() {
+      if (typeof document === 'undefined') return;
+
       const doc = document as DocumentWithFullscreen;
       const ex = doc.exitFullscreen ?? doc.webkitExitFullscreen ?? doc.msExitFullscreen;
 
@@ -349,6 +354,8 @@ function browserPipController(): IPipController {
       await el.requestPictureInPicture();
     },
     async exit() {
+      if (typeof document === 'undefined') return;
+
       // Document doesn't include PIP-specific props in lib.dom — narrowed via local interface.
       const doc = document as unknown as PipDocumentLike;
 
@@ -357,6 +364,9 @@ function browserPipController(): IPipController {
       }
     },
     isActive() {
+      if (typeof document === 'undefined')
+        return false;
+
       // Document doesn't include PIP-specific props in lib.dom — narrowed via local interface.
       const doc = document as unknown as PipDocumentLike;
 

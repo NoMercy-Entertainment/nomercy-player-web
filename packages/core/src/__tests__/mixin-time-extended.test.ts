@@ -142,7 +142,45 @@ describe('timeMethods — extended (TM-E)', () => {
     expect(data.remaining).toBe(0);
   });
 
+  it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])(
+    'ignores an invalid seek to %s even with a known duration',
+    async (seconds) => {
+      const player = makeSetupPlayer('tm-invalid');
+      const seeks: BaseEventMap['seek'][] = [];
+
+      setDuration(player, 100);
+      setPosition(player, 40);
+
+      player.on('seek', (event) =>
+        seeks.push(event));
+
+      await player.time(seconds);
+
+      expect(player.time()).toBe(40);
+      expect(seeks).toEqual([]);
+    },
+  );
+
   describe('seekByPercentage()', () => {
+    it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])(
+      'ignores an invalid percentage of %s before starting a seek',
+      (percentage) => {
+        const player = makeSetupPlayer('tm-invalid-percent');
+        const seeks: BaseEventMap['beforeSeek'][] = [];
+
+        setDuration(player, 100);
+        setPosition(player, 40);
+
+        player.on('beforeSeek', (event) =>
+          seeks.push(event));
+
+        player.seekByPercentage(percentage);
+
+        expect(seeks).toEqual([]);
+        expect(player.time()).toBe(40);
+      },
+    );
+
     it('TM-E4: seekByPercentage(50) on a 100s clip schedules seek to 50s', () => {
       const player = makeSetupPlayer('tm-4');
 

@@ -160,6 +160,51 @@ function setCurrentTime(player: MockPlayer, time: number): void {
 // forward()
 // ─────────────────────────────────────────────────────────────────────────────
 
+describe('invalid transport seeks', () => {
+  beforeEach(() => {
+    MockPlayer._resetRegistry();
+    document.body.innerHTML = '';
+  });
+
+  it.each(['forward', 'rewind'] as const)('ignores invalid seconds passed to %s()', async (method) => {
+    const player = setupPlayer();
+    const backend = makeSimpleBackend();
+    const seek = vi.fn();
+
+    installBackend(player, backend);
+    setCurrentTime(player, 30);
+    player.on('seek', seek);
+
+    for (const seconds of [NaN, Infinity, -Infinity, Number.MAX_VALUE]) {
+      await player[method](seconds);
+    }
+
+    expect(player.time()).toBe(30);
+    expect(seek).not.toHaveBeenCalled();
+    expect(backend.currentTime).not.toHaveBeenCalled();
+  });
+
+  it('keeps the position when a beforeSeek listener gives restart an invalid target', async () => {
+    const player = setupPlayer();
+    const backend = makeSimpleBackend();
+    const seek = vi.fn();
+
+    installBackend(player, backend);
+    setCurrentTime(player, 30);
+    player.on('seek', seek);
+
+    player.on('beforeSeek', (event: { data: { time: number } }) => {
+      event.data.time = NaN;
+    });
+
+    await player.restart();
+
+    expect(player.time()).toBe(30);
+    expect(seek).not.toHaveBeenCalled();
+    expect(backend.play).not.toHaveBeenCalled();
+  });
+});
+
 describe('forward()', () => {
   beforeEach(() => MockPlayer._resetRegistry());
   afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });

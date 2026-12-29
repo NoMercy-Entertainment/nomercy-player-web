@@ -50,7 +50,11 @@ function _emptyTimeRanges(): TimeRanges {
 // Mixin: time / position
 // ──────────────────────────────────────────────────────────────────────────
 
-/** Where a seek lands: not before the start, and not past the end of a title whose length is known. */
+export function isSeekValue(value: number | undefined): value is number {
+  return typeof value === 'number' && Math.abs(value) <= Number.MAX_SAFE_INTEGER;
+}
+
+/** Clamp a valid seek to the timeline. */
 export function seekTarget(self: Internals, seconds: number): number {
   const length = self._internalDuration;
   const ends = Number.isFinite(length) && length > 0 && !self._resolveBackend()?.isLive?.();
@@ -72,18 +76,20 @@ export const timeMethods = {
    *   forwards the position to the backend. The setter returns a
    *   `Promise<void>` so callers can `await` the full seek cycle.
    *
-   * Negative values are clamped to 0, and values past a known duration to the
-   * duration; a live source has no end to clamp to. `opts.source` flows through
-   * to the `seek` / `seeked` payloads so listeners can attribute the seek origin.
+   * Invalid positions are ignored. Valid negative values clamp to 0 and
+   * positions past a known duration clamp to the end of the title.
    */
   time(this: Internals, seconds?: number, opts: ActionOptions = {}): number | Promise<void> {
     if (seconds === undefined)
       return this._internalCurrentTime;
 
+    if (!isSeekValue(seconds))
+      return Promise.resolve();
+
     this._assertReady();
-    const target = seekTarget(this, seconds);
 
     return (async () => {
+      const target = seekTarget(this, seconds);
       const result = await this._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
         time: target,
         ...(opts.source !== undefined
@@ -100,8 +106,12 @@ export const timeMethods = {
         return;
       }
 
+      if (!isSeekValue(result.data.time)) return;
+
+      const finalTime = seekTarget(this, result.data.time);
+
       this._seekingTransition(() => {
-        this._internalCurrentTime = seekTarget(this, result.data.time);
+        this._internalCurrentTime = finalTime;
 
         this.emit('seek', {
           time: this._internalCurrentTime,
@@ -210,12 +220,14 @@ export const timeMethods = {
    * the full seek cycle applies.
    */
   seekByPercentage(this: Internals, pct: number, opts?: ActionOptions): void {
+    if (!isSeekValue(pct)) return;
+
     const clamped = Math.max(0, Math.min(100, pct));
     const duration = this.duration();
 
     if (!Number.isFinite(duration) || duration <= 0) return;
 
-    const ret = this.time(duration * clamped / 100, opts);
+    const ret = this.time(duration * (clamped / 100), opts);
 
     if (ret instanceof Promise) {
       void ret;

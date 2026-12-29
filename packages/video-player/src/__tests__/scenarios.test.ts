@@ -24,9 +24,6 @@ const scenarios = Object.values(files)
 const KNOWN_BUGS: Record<string, string[]> = {
 	// Telling it on removal would make app sync report a start of a title that does not play yet.
 	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
-	// core/src/core/mixins/media-tracks.ts audioTrack() names no track until one is picked.
-	'subtitles/first-sound-is-on': ['audio should be "nl", is "off"'],
-	'subtitles/default-sound-is-not-a-pick': ['audio should be "nl", is "off"'],
 };
 
 function videoPlayer() {

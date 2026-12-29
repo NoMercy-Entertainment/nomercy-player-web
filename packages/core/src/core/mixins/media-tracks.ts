@@ -47,6 +47,7 @@ import { CueTracker } from '../cues/tracker';
 import { buildResolvedUrl, joinPrefix } from '../resolved-url';
 
 import { hasSubtitlesField, hasTracksField, normalizeLanguage } from './sidecar-util';
+import { isSeekValue } from './time';
 
 /**
  * Runtime state for one active sidecar VTT subtitle track.
@@ -1447,7 +1448,8 @@ export const mediaTracksMethods = {
    * Read or write the active audio track.
    *
    * `audioTrack()` — returns `{ index, track }` for the currently-selected
-   * audio track, or `null` when no explicit selection has been made.
+   * audio track. Reads the file's default until a track is picked, or
+   * `null` when no track is available.
    *
    * `audioTrack(idx)` — dispatches `beforeAudioTrack` with the requested
    * index. A listener may `preventDefault()` to cancel, in which case
@@ -1458,19 +1460,18 @@ export const mediaTracksMethods = {
    */
   audioTrack(this: Internals, idx?: number): CurrentAudioTrackSelection | null | Promise<void> {
     if (idx === undefined) {
-      const storedIdx = this._currentAudioTrackIdx;
-
-      if (storedIdx === null)
-        return null;
-
       const trackList = mediaTracksMethods.audioTracks.call(this);
-      const track = trackList[storedIdx];
+      const index = this._currentAudioTrackIdx ?? Math.max(
+        0,
+        trackList.findIndex((track) => track.default === true),
+      );
+      const track = trackList[index];
 
       if (!track)
         return null;
 
       return {
-        index: storedIdx,
+        index,
         track,
       };
     }
@@ -1656,7 +1657,7 @@ export const mediaTracksMethods = {
     const list = this.chapters();
     const chapter = list[idx];
 
-    if (!chapter) return;
+    if (!chapter || !isSeekValue(chapter.start)) return;
 
     const ret = this.time(chapter.start, opts);
 
