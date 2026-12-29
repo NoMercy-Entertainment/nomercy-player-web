@@ -214,6 +214,95 @@ describe('faults of a stream', () => {
     expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
   });
 
+  describe('a gap that ends the item, with good picture before it', () => {
+    function ahead(gapStart: number) {
+      const run = setup();
+
+      Object.assign(run.element, {
+        currentTime: 1,
+        readyState: 4,
+        buffered: {
+          length: 1,
+          start: () => 0,
+          end: () => gapStart,
+        },
+      });
+
+      Object.assign(run.hls, { levels: [{ details: { endSN: 3, live: false } }] });
+
+      const piece = (sn: number, start: number) => {
+        const failure = pieceFailure(404, sn);
+
+        return {
+          ...failure,
+          frag: {
+            ...failure.frag,
+            level: 0,
+            start,
+            duration: 2,
+          },
+        };
+      };
+
+      return {
+        ...run,
+        piece,
+      };
+    }
+
+    it.each([6, 24])('warns at once and ends when the playhead is at %i s', async (gapStart) => {
+      const { recovery, element, ends, warnings, piece } = ahead(gapStart);
+
+      recovery.takes(piece(3, gapStart));
+      await vi.advanceTimersByTimeAsync(3_000);
+
+      expect(warnings.map(({ code }) => code)).toEqual(['core:stream/media-absent']);
+      expect(ends).toHaveLength(0);
+
+      Object.assign(element, {
+        currentTime: gapStart - 0.03,
+        readyState: 2,
+      });
+
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+    });
+
+    it('counts a piece after a gap at its first refusal, which hls.js never asks again', async () => {
+      const { recovery, element, hls, ends, piece } = ahead(4);
+      const asked = (sn: number) => ({
+        ...piece(sn, 4 + (sn - 3) * 2),
+        fatal: false,
+      });
+
+      Object.assign(hls, { levels: [{ details: { endSN: 20, live: false } }] });
+      recovery.takes(asked(3));
+      recovery.takes(asked(3));
+      recovery.takes(asked(4));
+      recovery.takes(asked(5));
+      Object.assign(element, { currentTime: 4 });
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toEqual([{ code: 'core:stream/media-absent', reason: 'source_missing' }]);
+    });
+
+    it('ends where the first of the missing last pieces starts', async () => {
+      const { recovery, element, ends, piece } = ahead(4);
+
+      recovery.takes(piece(2, 4));
+      recovery.takes(piece(3, 6));
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toHaveLength(0);
+
+      Object.assign(element, { currentTime: 4 });
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      expect(ends).toHaveLength(1);
+    });
+  });
+
   it('gives a piece hls.js can still try elsewhere one more try, then skips it', () => {
     const { recovery, warnings, ends } = setup();
     const piece = () => ({ ...pieceFailure(404, 2), fatal: false });
