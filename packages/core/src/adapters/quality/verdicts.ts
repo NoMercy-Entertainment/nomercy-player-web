@@ -21,6 +21,11 @@ export const SOURCE_PARTS = [
 
 export type Part = (typeof SOURCE_PARTS)[number];
 
+/** Where an error sits: a part of a source, the server that gives it, or the engine that plays it. */
+export const ERROR_PARTS = [...SOURCE_PARTS, 'server', 'engine'] as const;
+
+export type ErrorPart = (typeof ERROR_PARTS)[number];
+
 /** The closed list of reasons, by the kind of verdict that may carry them. */
 export const REASON_CODES = {
   codec: ['video_codec_missing', 'sound_codec_missing'],

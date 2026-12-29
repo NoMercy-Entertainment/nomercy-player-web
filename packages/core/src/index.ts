@@ -51,12 +51,14 @@ export type { IElementFactory } from './adapters/element-factory';
 export { EventEmitter } from './adapters/event-bus/default';
 export type { EventHandler, FirehoseHandler, IPlayerEventBus } from './adapters/event-bus/IEventBus';
 export { MapEventBus } from './adapters/event-bus/map';
+export type { IFetch } from './adapters/fetch/IFetch';
 // Language matcher (BCP-47 fallback chain — swap for a custom matching strategy)
 export { bcp47FallbackChain } from './adapters/language-matcher';
 export type { ILanguageMatcher } from './adapters/language-matcher';
 export { LifecycleRegistry } from './adapters/lifecycle-registry/default';
 export type { ILifecycleRegistry } from './adapters/lifecycle-registry/ILifecycleRegistry';
 export { Logger } from './adapters/logger/default';
+
 export type { ILogger, LoggerOptions } from './adapters/logger/ILogger';
 
 // Media-element backend substrate (shared by audio and video backends)
@@ -105,6 +107,7 @@ export type {
 
 // Media list (cursor-aware list — both libs' queue surface delegates here)
 export { MediaList } from './adapters/media-list/default';
+
 export type { MediaListEvent } from './adapters/media-list/default';
 
 export type { IMediaList } from './adapters/media-list/IMediaList';
@@ -128,6 +131,7 @@ export type {
 } from './adapters/platform/browser';
 
 export { PluginRegistry } from './adapters/plugin-registry/default';
+
 export type { IPluginRegistry, PluginRegistryEntry } from './adapters/plugin-registry/IPluginRegistry';
 
 // Preload + transition strategy interfaces and default implementations
@@ -162,6 +166,7 @@ export type { MediaSupportProbe, PlaybackHost } from './adapters/quality/playbac
 export { PlaybackWatch } from './adapters/quality/playback-watch';
 export type { PlaybackSample } from './adapters/quality/playback-watch';
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
+
 export { refusalOf, switchReason } from './adapters/quality/source-events';
 
 export type { SourceChosen, SourceRefused, SourceSwitched } from './adapters/quality/source-events';
@@ -219,9 +224,10 @@ export {
 
 export type { AnsweredVariant, VariantPane } from './adapters/quality/variant-ranking';
 
-export { REASON_CODES, reasonTextKey } from './adapters/quality/verdicts';
+export { ERROR_PARTS, REASON_CODES, reasonTextKey } from './adapters/quality/verdicts';
 
 export type {
+  ErrorPart,
   Part,
   ReasonCode,
   Verdict,
@@ -254,6 +260,7 @@ export {
 export type { IStorage } from './adapters/storage';
 // Streams (re-exported here too for convenience; subpath imports also work)
 export { HLS_EXT_RE } from './adapters/stream/hls';
+
 export type { IPlayerStreamRegistry, IStreamRegistry } from './adapters/stream/IStreamRegistry';
 
 export type {
@@ -268,8 +275,8 @@ export type {
 } from './adapters/stream/IStreamSource';
 
 export { StreamRegistry } from './adapters/stream/registry';
-
 export { buildSubtitleFragment } from './adapters/subtitle-renderer/dom';
+
 export type { ISubtitleRenderer } from './adapters/subtitle-renderer/ISubtitleRenderer';
 
 export { createNetworkTranslationLoader } from './adapters/translator/loaders/translation-loader';
@@ -321,29 +328,33 @@ export {
 } from './base-player';
 
 export { claimPlayerInstance } from './base-player';
-
 export type { PlayerCtorResolution, PlayerMountTarget } from './base-player';
 export { preloadStrategyMethods } from './base-player';
+
 // URL-param auth helper for non-HLS / native-HLS-fallback element.src paths
 export { appendAuthTokenParam } from './core/append-auth-token-param';
-
 // Auth-aware fetch (shared between Plugin.fetch and the player core's setup-time loads)
 export { authFetch, isAuthError, isNetworkError } from './core/auth-fetch';
-export type { AuthFetchOptions } from './core/auth-fetch';
 
+export type { AuthFetchOptions } from './core/auth-fetch';
+export { computeBackoff } from './core/auth-fetch/attempt';
+
+export { retryConfigFor } from './core/auth-fetch/policy';
 // Malformed-chapter safety net — gap-fills a Chapter[] against a known duration
 export { CHAPTER_GAP_EPSILON_SECONDS, fillChapterGaps } from './core/chapters/fill-gaps';
 export type { ChapterGapFillResult } from './core/chapters/fill-gaps';
-
 // Mixin + factory
 export { composeMixins } from './core/compose';
 export { mergeConfig } from './core/config-merge';
+
 // Cues
 export { createCueList, createMutableCueList } from './core/cues/cue';
 export type { Cue, CueList, MutableCueList } from './core/cues/cue';
+
 export { CueTracker } from './core/cues/tracker';
 
 export type { CueTrackerOptions } from './core/cues/tracker';
+
 // Shared cancellable-event dispatcher (used by both kit transport mixins and Plugin.dispatchBefore)
 export { runDispatchBefore } from './core/dispatch';
 
@@ -379,13 +390,14 @@ export type {
 } from './core/plugin';
 
 export { buildResolvedUrl, joinPrefix } from './core/resolved-url';
-
 // Title-token interpolation engine (generic %<LETTER><digits> → t() resolver)
 export { interpolateTitleTokens } from './core/title-tokens';
+
 export type { TokenRegistry } from './core/title-tokens';
 
 // Shared pieces of the v1 compatibility plugins
 export { installV1TranslationShims, isV1TranslationEntryList, v1DeprecationMessage } from './core/v1-compat';
+
 export type { V1TranslationEntry, V1TranslationShimTarget } from './core/v1-compat';
 
 // Perceptual volume curve — maps linear 0..1 slider position to gain amplitude
@@ -425,7 +437,9 @@ export type {
   Severity,
 } from './errors';
 
-export { reasonOfStatus } from './errors/reason';
+export { makePlayerErrorEvent } from './errors';
+
+export { partOfReason, reasonOfStatus } from './errors/reason';
 
 // i18n — default English bundle + Dutch bundle (audit I7)
 export { defaultTranslations, enTranslations } from './i18n/en';

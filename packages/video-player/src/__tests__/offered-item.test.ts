@@ -7,7 +7,6 @@
 // -----------------------------------------------------------------------------
 
 import type {
-  PlayerError,
   ReasonCode,
   RequestableSource,
   SourceOffer,
@@ -16,7 +15,7 @@ import type {
   SourceVersion,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { SubtitleTrackRef } from '../types';
-import { DrmError } from '@nomercy-entertainment/nomercy-player-core';
+import { DrmError, PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { NMVideoPlayer } from '../index';
@@ -330,6 +329,19 @@ describe('an item with an offer', () => {
     refused = 'server_busy';
 
     await expect(open([], [TARGET])).rejects.toMatchObject({ context: { because: 'server_busy' } });
+  });
+
+  it('tries one more target after a server error, and then ends with that reason', async () => {
+    const load = vi.spyOn(backend, 'load').mockRejectedValue(new PlayerError({
+      code: 'core:stream/playlist',
+      severity: 'error',
+      scope: { kind: 'core' },
+      reason: 'server_error',
+    }));
+
+    await expect(open([HEVC, H264], [TARGET])).rejects.toMatchObject({ reason: 'server_error' });
+
+    expect(load).toHaveBeenCalledTimes(2);
   });
 
   it('asks for a target when nothing else plays, and moves it before the element', async () => {

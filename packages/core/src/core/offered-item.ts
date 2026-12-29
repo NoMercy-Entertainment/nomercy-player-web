@@ -12,6 +12,7 @@ import type { MeasuredResult } from '../adapters/quality/source-judge';
 import type { SoundFacts, SourceOffer } from '../adapters/quality/source-offer';
 import type { OfferAnswer } from '../adapters/quality/source-ranking';
 import type { ReasonCode, Verdict, Verdicts } from '../adapters/quality/verdicts';
+import type { PlayerError } from '../errors';
 import type { BasePlaylistItem } from '../types';
 import type { Internals } from './state';
 import { DEVICE_MOVE_INTERVAL_MS, DeviceWatch } from '../adapters/quality/device-watch';
@@ -19,7 +20,7 @@ import { OfferSession } from '../adapters/quality/offer-session';
 import { panePixels } from '../adapters/quality/size-policy';
 import { answerOffer } from '../adapters/quality/source-ranking';
 import { inTime } from '../adapters/quality/target-requests';
-import { MediaFormatError } from '../errors';
+import { makePlayerErrorEvent, MediaFormatError } from '../errors';
 import { PlayState, QualityState } from '../types';
 import { emitItemFailed, itemError, reasonOfCause } from './item-failure';
 import { normalizeLanguage } from './mixins/sidecar-util';
@@ -41,10 +42,14 @@ export interface SourceMeasured {
 const STAYING_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
   'network_unreachable',
   'access_denied',
-  'server_error',
-  'source_protected',
   'stopped_by_user',
   'engine_failed',
+]);
+
+/** Another source may well have this trouble too, so one other source is tried, and no more. */
+const ONE_MORE_SOURCE_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+  'server_error',
+  'source_protected',
 ]);
 
 /** Plays the best source of an offer, and goes on in the next one when it stops. */
@@ -58,6 +63,8 @@ export class OfferedItem {
   private _pendingSeek: { seconds: number } | undefined;
   private _isImproving = false;
   private _isLeft = false;
+  /** The failure that already had its one other source. */
+  private _oneMore: PlayerError | undefined;
   private readonly _device = new DeviceWatch({
     review: () => this._review(),
     moveIntervalMs: () => this._player.options?.deviceMoveIntervalMs ?? DEVICE_MOVE_INTERVAL_MS,
@@ -123,7 +130,7 @@ export class OfferedItem {
 
     if (this._isLeft) return;
 
-    if (STAYING_REASONS.has(reason)) {
+    if (this._stays(cause, reason)) {
       this.viewer = undefined;
       emitItemFailed(this._player, this._item, cause, reason);
 
@@ -380,7 +387,7 @@ export class OfferedItem {
         if (this._isLeft) return;
 
         if (!source)
-          throw nothingLeftError(this._item, this._session);
+          throw this._oneMore ?? nothingLeftError(this._item, this._session);
 
         if (await this._start(source)) break;
 
@@ -441,7 +448,7 @@ export class OfferedItem {
 
     if (this._isLeft) return;
 
-    if (STAYING_REASONS.has(reason))
+    if (this._stays(cause, reason))
       throw itemError(this._item, cause, reason);
 
     this._refuse(source, reason, {
@@ -450,6 +457,22 @@ export class OfferedItem {
         ? {}
         : { id }),
     });
+  }
+
+  private _stays(cause: unknown, reason: ReasonCode): boolean {
+    if (STAYING_REASONS.has(reason))
+      return true;
+
+    if (!ONE_MORE_SOURCE_REASONS.has(reason))
+      return false;
+
+    if (this._oneMore)
+      return true;
+
+    this._oneMore = itemError(this._item, cause, reason);
+    this._player.emit('warning', makePlayerErrorEvent(this._oneMore, 'warning', this._oneMore.scope));
+
+    return false;
   }
 
   /** The viewer may have moved while the source opened. */
