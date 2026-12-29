@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The arrow keys of the TV key handler move 10 seconds without `arrowSeekSeconds`. The published 2.16.4 moved 5.
 - Desktop controls show the translated cause of a playback problem.
 - A rejected stream names its video or audio format when the playlist identifies it.
 

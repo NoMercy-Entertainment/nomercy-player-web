@@ -509,7 +509,7 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
     expect(TvKeyHandlerPlugin.id).toBe('tv-key-handler');
   });
 
-  it('ArrowLeft triggers player.rewind() with default 5 s', () => {
+  it('ArrowLeft triggers player.rewind() with default 10 s', () => {
     const rewind = (player as unknown as Record<string, unknown>)['rewind'] as ReturnType<typeof vi.fn>;
 
     document.dispatchEvent(new KeyboardEvent('keydown', {
@@ -518,10 +518,10 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
       cancelable: true,
     }));
 
-    expect(rewind).toHaveBeenCalledWith(5);
+    expect(rewind).toHaveBeenCalledWith(10);
   });
 
-  it('ArrowRight triggers player.forward() with default 5 s', () => {
+  it('ArrowRight triggers player.forward() with default 10 s', () => {
     const forward = (player as unknown as Record<string, unknown>)['forward'] as ReturnType<typeof vi.fn>;
 
     document.dispatchEvent(new KeyboardEvent('keydown', {
@@ -530,7 +530,7 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
       cancelable: true,
     }));
 
-    expect(forward).toHaveBeenCalledWith(5);
+    expect(forward).toHaveBeenCalledWith(10);
   });
 
   it('MediaRecord emits plugin:tv-key-handler:bookmark with current time', () => {

@@ -10,8 +10,12 @@ import type {
 } from '../index';
 import type { playerCoreMethods } from './index';
 
-export const SKIP_SECONDS = 5;
+/** Rewind, forward and every control that skips move this many seconds without a number. */
+export const SKIP_SECONDS = 10;
+/** Volume up and down move this many points without a step. */
 export const VOLUME_STEP = 5;
+/** A crossfade a person starts without a length takes this many seconds. */
+export const CROSSFADE_SECONDS = 3;
 
 /** Play, pause, stop, seek, position, duration, rate, volume, mute and state. */
 export interface PlaybackMethods {

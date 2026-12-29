@@ -98,8 +98,8 @@ export interface KeyHandlerOptions<P> {
  * | Combo | Action |
  * |-------|--------|
  * | `Space` | `player.togglePlayback()` |
- * | `ArrowLeft` | `player.rewind(5)` |
- * | `ArrowRight` | `player.forward(5)` |
+ * | `ArrowLeft` | `player.rewind()` |
+ * | `ArrowRight` | `player.forward()` |
  * | `ArrowUp` | `player.volumeUp()` |
  * | `ArrowDown` | `player.volumeDown()` |
  * | `m` | `player.toggleMute()` |
@@ -107,8 +107,8 @@ export interface KeyHandlerOptions<P> {
  * | `MediaPause` | `player.pause()` (gated) |
  * | `MediaPlayPause` | `player.togglePlayback()` (gated) |
  * | `MediaStop` | `player.stop()` or `player.pause()` (gated) |
- * | `MediaRewind` | `player.rewind(5)` (gated) |
- * | `MediaFastForward` | `player.forward(5)` (gated) |
+ * | `MediaRewind` | `player.rewind()` (gated) |
+ * | `MediaFastForward` | `player.forward()` (gated) |
  * | `MediaTrackNext` | `player.next?.()` (gated) |
  * | `MediaTrackPrevious` | `player.previous?.()` (gated) |
  *
@@ -357,14 +357,14 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
     });
   }
 
-  /** Installs `ArrowLeft → rewind(5)` and `ArrowRight → forward(5)`. */
+  /** Installs `ArrowLeft → rewind()` and `ArrowRight → forward()`. */
   protected addNavigationKeys(): void {
     this.bind('ArrowLeft', () => {
-      this.player.rewind?.(5);
+      this.player.rewind?.();
     });
 
     this.bind('ArrowRight', () => {
-      this.player.forward?.(5);
+      this.player.forward?.();
     });
   }
 
@@ -394,8 +394,8 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
    * | `MediaPause` | `player.pause()` |
    * | `MediaPlayPause` | `player.togglePlayback()` |
    * | `MediaStop` | `player.stop()` (falls back to `pause()`) |
-   * | `MediaRewind` | `player.rewind(5)` |
-   * | `MediaFastForward` | `player.forward(5)` |
+   * | `MediaRewind` | `player.rewind()` |
+   * | `MediaFastForward` | `player.forward()` |
    * | `MediaTrackNext` | `player.next?.()` |
    * | `MediaTrackPrevious` | `player.previous?.()` |
    */
@@ -427,13 +427,13 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
     this.bind('MediaRewind', () => {
       if (this.opts?.disableMediaControls) return;
 
-      this.player.rewind?.(5);
+      this.player.rewind?.();
     });
 
     this.bind('MediaFastForward', () => {
       if (this.opts?.disableMediaControls) return;
 
-      this.player.forward?.(5);
+      this.player.forward?.();
     });
 
     this.bind('MediaTrackNext', () => {

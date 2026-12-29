@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- `rewind()` and `forward()` without a number move 10 seconds. The published 2.16.1 moved 5. Arrow keys, media keys and a system skip without a distance follow. Pass `rewind(5)` to keep 5.
+- `SKIP_SECONDS` (10) and `CROSSFADE_SECONDS` (3) are exported.
 - Use `player.errorText(error)` to explain playback problems in the viewer’s language.
 - A refused offer keeps the format name when it is known.
 - Playback messages use device-neutral wording in all 79 languages.

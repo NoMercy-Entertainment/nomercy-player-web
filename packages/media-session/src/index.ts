@@ -1,5 +1,7 @@
 // noinspection JSUnusedGlobalSymbols
 
+import { SKIP_SECONDS } from './skip-values.js';
+
 interface ChapterOptions {
   title: string;
   startTime: number;
@@ -81,12 +83,12 @@ export default class MediaSession {
     ) {
       navigator.mediaSession.setActionHandler(
         'seekbackward',
-        (details) => seek(getPosition() - (details.seekOffset ?? 30)),
+        (details) => seek(getPosition() - (details.seekOffset ?? SKIP_SECONDS)),
       );
 
       navigator.mediaSession.setActionHandler(
         'seekforward',
-        (details) => seek(getPosition() + (details.seekOffset ?? 30)),
+        (details) => seek(getPosition() + (details.seekOffset ?? SKIP_SECONDS)),
       );
 
       navigator.mediaSession.setActionHandler(

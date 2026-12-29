@@ -31,6 +31,7 @@ import {
   bridgeBackendPlayState,
   claimPlayerInstance,
   composeMixins,
+  CROSSFADE_SECONDS,
   CrossfadeTransitionStrategy,
   EventEmitter,
   MediaFormatError,
@@ -458,7 +459,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
         return;
       }
 
-      const duration = this.options?.crossfadeDefaults?.duration ?? 5;
+      const duration = this.options?.crossfadeDefaults?.duration ?? CROSSFADE_SECONDS;
 
       void this.crossfadeTo(incoming as T, {
         duration,
@@ -488,7 +489,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
     if (refused()) return;
 
-    const durationMs = ((opts?.duration ?? this.options?.crossfadeDefaults?.duration ?? 5) * 1000);
+    const durationMs = ((opts?.duration ?? this.options?.crossfadeDefaults?.duration ?? CROSSFADE_SECONDS) * 1000);
     const curve = opts?.curve ?? this.options?.crossfadeDefaults?.curve;
 
     if (!item.url) {

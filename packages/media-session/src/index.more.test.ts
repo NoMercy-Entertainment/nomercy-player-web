@@ -226,7 +226,7 @@ describe('MediaSession (extended)', () => {
       expect(names).toContain('seekto');
     });
 
-    it('seekbackward uses a 30s default delta and details.seekOffset when present', () => {
+    it('seekbackward uses a 10s default delta and details.seekOffset when present', () => {
       const seek = vi.fn();
       const getPosition = vi.fn().mockReturnValue(100);
 
@@ -238,13 +238,13 @@ describe('MediaSession (extended)', () => {
       const back = handlerFor(ms, 'seekbackward');
 
       back({});
-      expect(seek).toHaveBeenLastCalledWith(70);
-
-      back({ seekOffset: 10 });
       expect(seek).toHaveBeenLastCalledWith(90);
+
+      back({ seekOffset: 25 });
+      expect(seek).toHaveBeenLastCalledWith(75);
     });
 
-    it('seekforward uses a 30s default delta and details.seekOffset when present', () => {
+    it('seekforward uses a 10s default delta and details.seekOffset when present', () => {
       const seek = vi.fn();
       const getPosition = vi.fn().mockReturnValue(100);
 
@@ -256,7 +256,7 @@ describe('MediaSession (extended)', () => {
       const forward = handlerFor(ms, 'seekforward');
 
       forward({});
-      expect(seek).toHaveBeenLastCalledWith(130);
+      expect(seek).toHaveBeenLastCalledWith(110);
 
       forward({ seekOffset: 5 });
       expect(seek).toHaveBeenLastCalledWith(105);

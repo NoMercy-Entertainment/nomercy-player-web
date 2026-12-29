@@ -65,6 +65,20 @@ describe('the automatic crossfade window', () => {
     expect(crossfadeTo.mock.calls[0]?.[0]).toMatchObject({ id: 'b' });
   });
 
+  it('fades for 3 seconds when the app gives no length', async () => {
+    const player = makePlayer('cf-default-length');
+
+    player.setup({ playlist: [TRACK_A, TRACK_B] });
+    await player.ready();
+
+    const crossfadeTo = vi.spyOn(player, 'crossfadeTo').mockResolvedValue(undefined);
+
+    player.emit('transitionStart', { outgoing: TRACK_A, incoming: TRACK_B } as never);
+    await Promise.resolve();
+
+    expect(crossfadeTo.mock.calls[0]?.[1]).toMatchObject({ duration: 3 });
+  });
+
   it('does nothing when the consumer turned crossfade off', async () => {
     const player = makePlayer('cf-2');
 

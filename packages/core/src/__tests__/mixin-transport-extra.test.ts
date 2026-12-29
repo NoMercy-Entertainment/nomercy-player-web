@@ -209,7 +209,7 @@ describe('forward()', () => {
   beforeEach(() => MockPlayer._resetRegistry());
   afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });
 
-  it('forward() with default 5s advances currentTime by 5', async () => {
+  it('forward() without a number advances currentTime by 10', async () => {
     const player = setupPlayer();
 
     setCurrentTime(player, 30);
@@ -220,7 +220,7 @@ describe('forward()', () => {
 
     await player.forward();
 
-    expect(seekedEvents[0]!.time).toBe(35);
+    expect(seekedEvents[0]!.time).toBe(40);
   });
 
   it('forward(10) advances by 10 seconds', async () => {
@@ -345,7 +345,7 @@ describe('rewind()', () => {
   beforeEach(() => MockPlayer._resetRegistry());
   afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });
 
-  it('rewind() with default 5s seeks backwards by 5', async () => {
+  it('rewind() without a number seeks backwards by 10', async () => {
     const player = setupPlayer();
 
     setCurrentTime(player, 30);
@@ -356,7 +356,7 @@ describe('rewind()', () => {
 
     await player.rewind();
 
-    expect(seekedEvents[0]!.time).toBe(25);
+    expect(seekedEvents[0]!.time).toBe(20);
   });
 
   it('rewind() clamps to 0 when currentTime < rewind seconds', async () => {

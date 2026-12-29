@@ -496,20 +496,16 @@ export class MediaSessionPlugin<
    * Called by `use()`. Override to adjust seek offsets or block scrubbing.
    *
    * `seekbackward` / `seekforward` use `details.seekOffset` when provided by
-   * the browser, falling back to `5` seconds. `seekto` passes `details.seekTime`
-   * directly to the player's `time` setter.
+   * the browser; without it the player's own skip applies. `seekto` passes
+   * `details.seekTime` directly to the player's `time` setter.
    */
   protected addSeekActions(): void {
     this.registerAction('seekbackward', (details: MediaSessionActionDetails) => {
-      const offset = details?.seekOffset ?? 5;
-
-      this.player.rewind?.(offset);
+      this.player.rewind?.(details?.seekOffset);
     });
 
     this.registerAction('seekforward', (details: MediaSessionActionDetails) => {
-      const offset = details?.seekOffset ?? 5;
-
-      this.player.forward?.(offset);
+      this.player.forward?.(details?.seekOffset);
     });
 
     this.registerAction('seekto', (details: MediaSessionActionDetails) => {

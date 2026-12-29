@@ -382,6 +382,7 @@ export {
 // "en", "eng" and "ger"/"deu" forms of one language compare equal after this.
 export { normalizeLanguage } from './core/mixins/sidecar-util';
 
+export { CROSSFADE_SECONDS, SKIP_SECONDS } from './core/playback-methods';
 export type { PlatformLie, PlayerReport } from './core/playback-report';
 
 // Plugin runtime

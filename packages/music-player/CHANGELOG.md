@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- A crossfade you start without a length takes 3 seconds. The published 2.12.11 took 5. Pass a `duration` to set your own.
 - Use `player.errorText(error)` for a translated explanation when a track cannot play.
 
 ### Added

@@ -42,14 +42,14 @@
 import type { Chapter, Translations } from '@nomercy-entertainment/nomercy-player-core';
 import type { VideoPlaylistItem } from '../../types';
 
-import { translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
+import { SKIP_SECONDS, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
 import { MessagePlugin } from '@nomercy-entertainment/nomercy-player-core/plugins/message';
 import { formatSeconds } from '../desktop-ui/helpers/progressBar';
 import { KeyHandlerPlugin } from '../key-handler';
 
 export interface TvKeyHandlerOptions {
   /**
-   * Seconds to seek when ArrowLeft / ArrowRight are pressed on TV. Default 5.
+   * Seconds to seek when ArrowLeft / ArrowRight are pressed on TV. Default `SKIP_SECONDS`, 10.
    * (Color-button seeks are fixed at 30/60/90/120 s — not affected by this.)
    */
   arrowSeekSeconds?: number;
@@ -86,7 +86,7 @@ export class TvKeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
    * inside the player element while the player is active.
    */
   protected override addNavigationKeys(): void {
-    const seekSeconds = this.tvOpts.arrowSeekSeconds ?? 5;
+    const seekSeconds = this.tvOpts.arrowSeekSeconds ?? SKIP_SECONDS;
 
     this.bind('ArrowLeft', () => { void this.player.rewind?.(seekSeconds); });
     this.bind('ArrowRight', () => { void this.player.forward?.(seekSeconds); });

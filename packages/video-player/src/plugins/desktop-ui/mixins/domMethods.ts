@@ -600,8 +600,8 @@ export const domMethods = {
 
     this.listen(this.prevBtn, 'click', () => { void this.player.previous?.(); });
     this.listen(this.nextBtn, 'click', () => { void this.player.next?.(); });
-    this.listen(this.rewindBtn, 'click', () => { this.player.rewind?.(10); });
-    this.listen(this.forwardBtn, 'click', () => { this.player.forward?.(10); });
+    this.listen(this.rewindBtn, 'click', () => { this.player.rewind?.(); });
+    this.listen(this.forwardBtn, 'click', () => { this.player.forward?.(); });
 
     this.listen(this.chapBackBtn, 'click', () =>
       this.previousChapter());

@@ -443,7 +443,7 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
       expect(rewindCalls[0]).toBe(10);
     });
 
-    it('seekbackward falls back to 5s when seekOffset is undefined', async () => {
+    it('seekbackward leaves the distance to the player when seekOffset is undefined', async () => {
       const mockPlayer = makePlayer('ms-action-seekbk-fallback').setup({});
 
       mockPlayer.addPlugin(MediaSessionPlugin);
@@ -454,7 +454,7 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
       (mockPlayer as MockPlayer & { rewind: (offset: number) => void }).rewind = (offset: number) => { rewindCalls.push(offset); };
 
       session._handlers.get('seekbackward')!({} as MediaSessionActionDetails);
-      expect(rewindCalls[0]).toBe(5);
+      expect(rewindCalls).toEqual([undefined]);
     });
 
     it('seekforward action calls player.forward(seekOffset)', async () => {

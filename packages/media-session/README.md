@@ -65,7 +65,7 @@ Here `audio` is your own media element. In a browser without the Media Session A
 | `setPlaybackState(state)` | Sets `none`, `paused` or `playing`. |
 | `setPositionState(state)` | Sets duration, playback rate and position. |
 
-To register the `seekbackward`, `seekforward` and `seekto` actions, pass both `seek` and `getPosition` to `setActionHandler`. If either one is missing, the seek actions are not registered. When the browser gives no seek interval, the library seeks 30 seconds.
+To register the `seekbackward`, `seekforward` and `seekto` actions, pass both `seek` and `getPosition` to `setActionHandler`. If either one is missing, the seek actions are not registered. When the browser gives no seek interval, the library seeks 10 seconds. Version 1.1.3 sought 30.
 
 ```ts
 session.setActionHandler({

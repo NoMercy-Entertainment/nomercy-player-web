@@ -589,11 +589,11 @@ export function buildShortcutsOverlay(
         entries: [
           {
             keys: ['←'],
-            label: translate('shortcuts.seekBack5'),
+            label: translate('tooltip.seekBack'),
           },
           {
             keys: ['→'],
-            label: translate('shortcuts.seekForward5'),
+            label: translate('tooltip.seekForward'),
           },
           {
             keys: ['Shift', '← / →'],
