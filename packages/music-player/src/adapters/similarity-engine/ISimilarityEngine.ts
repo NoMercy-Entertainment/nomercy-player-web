@@ -11,10 +11,8 @@ import type { BasePlaylistItem } from '@nomercy-entertainment/nomercy-player-cor
 /**
  * Port for "find similar items given a seed item."
  *
- * Reserved for a future radio-mode / "more like this" feature and the
- * `SmartShuffleGenerator` when tag-based similarity is insufficient — not
- * yet wired to any plugin. No scoped consumer exists today; keep the
- * contract defined so a future feature doesn't have to redesign it.
+ * Pass one as `setup({ similarityEngine })`; `player.similar()` asks it about
+ * the current item.
  *
  * No default adapter is shipped — consumers wire their own implementation:
  *   - Server-driven (NoMercy media server recommendation endpoint)

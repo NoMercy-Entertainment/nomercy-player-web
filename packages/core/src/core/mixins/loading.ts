@@ -187,7 +187,7 @@ export const loadingMethods = {
 
     if (!isLatest()) return;
 
-    if (resolvedItem !== item2 && hasTracksField(resolvedItem)) {
+    if (resolvedItem !== item2 && (hasTracksField(resolvedItem) || this._chapterLoader)) {
       // Re-read the queue entry fresh rather than writing back this
       // pre-fetch snapshot — another writer (e.g. `addSubtitleTrack`)
       // may have mutated it while the URL resolution was in flight.
@@ -198,11 +198,15 @@ export const loadingMethods = {
       if (latestItem) {
         const merged: BasePlaylistItem & ItemWithTracks = {
           ...latestItem,
-          tracks: resolvedItem.tracks,
+          ...(hasTracksField(resolvedItem)
+            ? { tracks: resolvedItem.tracks }
+            : {}),
         };
 
-        if (Array.isArray(resolvedItem.chapters)) {
-          merged.chapters = resolvedItem.chapters;
+        const owned: ItemWithTracks = resolvedItem;
+
+        if (Array.isArray(owned.chapters)) {
+          merged.chapters = owned.chapters;
         }
 
         this._queueList.replaceItem(merged);

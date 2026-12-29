@@ -9,6 +9,8 @@
 import type { SubtitleCueChange } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../index';
+import { desktopUiPlugin } from '../plugins/desktop-ui';
+import * as spriteModule from '../plugins/desktop-ui/helpers/sprite';
 import { subtitleOverlayPlugin } from '../plugins/subtitle-overlay';
 
 function reset(): void {
@@ -78,6 +80,89 @@ describe('replaceable video parts', () => {
 
     expect(player.container.querySelector('mark')).toBeNull();
     expect(player.container.querySelector('i')?.textContent).toBe('hello');
+  });
+
+  it('reads chapters from the given chapterSource', async () => {
+    const chapters = [{
+      index: 0,
+      start: 0,
+      end: 10,
+      title: 'Own',
+    }];
+    const load = vi.fn(async () => chapters);
+    const unload = vi.fn();
+    const player = new NMVideoPlayer('parts').setup({
+      chapterSource: () => ({
+        load,
+        unload,
+        current: () => null,
+        all: () => chapters,
+      }),
+    });
+
+    await player.ready();
+    player.queue([{ id: 'a', url: 'http://example.test/a.mp4' }]);
+    player.item(0);
+    await vi.waitFor(() => expect(player.chapters()).toEqual(chapters));
+    await player.dispose();
+
+    expect(load).toHaveBeenCalled();
+    expect(unload).toHaveBeenCalled();
+  });
+
+  it('paints scrub previews from the given thumbnailSource', async () => {
+    const loadSprites = vi.spyOn(spriteModule, 'loadSpriteSet').mockResolvedValue(null);
+    const load = vi.fn(async () => true);
+    const lookup = vi.fn(() => ({
+      spriteUrl: 'http://example.test/own.webp',
+      x: 4,
+      y: 8,
+      w: 16,
+      h: 9,
+      start: 0,
+      end: 10,
+    }));
+    const player = new NMVideoPlayer('parts').setup({
+      thumbnailSource: () => ({
+        load,
+        lookup,
+        unload: () => {},
+      }),
+    });
+
+    await player.addPlugin(desktopUiPlugin).ready();
+    player.emit('item', { item: { id: 'a', url: 'http://example.test/a.mp4' }, index: 0 });
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
+
+    const bar = player.container.querySelector<HTMLDivElement>('.slider-bar');
+
+    const image = player.container.querySelector<HTMLDivElement>('.slider-pop-image');
+
+    // The source's load resolves after the call, so hover until it is ready.
+    await vi.waitFor(() => {
+      bar?.dispatchEvent(new MouseEvent('mousemove', { clientX: 1, bubbles: true }));
+      expect(image?.style.backgroundImage).toContain('own.webp');
+    });
+
+    expect(loadSprites).not.toHaveBeenCalled();
+    expect(image?.style.width).toBe('16px');
+  });
+
+  it('applies the stored subtitle style and saves a change', async () => {
+    const save = vi.fn(async () => {});
+    const player = new NMVideoPlayer('parts').setup({
+      subtitleStyleStore: {
+        load: async () => ({ fontSize: 150 }),
+        save,
+        clear: async () => {},
+      },
+    });
+
+    await player.ready();
+    await vi.waitFor(() => expect(player.subtitleStyle().fontSize).toBe(150));
+    player.subtitleStyle({ fontSize: 80 });
+
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ fontSize: 80 }));
   });
 
   it('asks the given displayRangeProbe when the video backend starts', async () => {

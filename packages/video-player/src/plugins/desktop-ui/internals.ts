@@ -29,8 +29,9 @@ import type {
   ResolvedUrl,
   UrlCategory,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
+import type { IVideoPlayer, VideoPlayerConfig, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
 
+import type { IThumbnailSource } from '../../adapters/thumbnail-source/IThumbnailSource';
 import type { ActivityState } from './helpers/activity';
 import type { MenuControlRefs, MenuControlState } from './helpers/menuControl';
 import type { MenuFrameRefs, SubMenuId } from './helpers/menus';
@@ -54,7 +55,7 @@ import type {
  */
 export interface DesktopUiInternals {
   // ── Player + options ────────────────────────────────────────────────────────
-  readonly player: IVideoPlayer<VideoPlaylistItem>;
+  readonly player: IVideoPlayer<VideoPlaylistItem> & { readonly options?: VideoPlayerConfig };
   opts: DesktopUiOptions;
 
   // ── Overlay root ─────────────────────────────────────────────────────────────
@@ -82,6 +83,9 @@ export interface DesktopUiInternals {
   spriteSet: SpriteSet | null;
   spriteLoadId: number;
   spriteObjectUrl: string | null;
+  /** Made once from `setup({ thumbnailSource })`; absent means the built-in sprite loader. */
+  thumbnailSource: IThumbnailSource | undefined;
+  thumbnailsReady: boolean;
 
   // ── Scrub state ──────────────────────────────────────────────────────────────
   isMouseDown: boolean;

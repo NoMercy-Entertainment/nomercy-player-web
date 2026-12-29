@@ -10,6 +10,7 @@ import type {
   ActionOptions,
   AudioTrack,
   BasePlaylistItem,
+  Chapter,
   ComposedPlayerMethods,
   CurrentQualitySelection,
   CurrentSubtitleSelection,
@@ -22,6 +23,8 @@ import type {
   SubtitleStyle,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
+import type { IChapterSource } from './adapters/chapter-source/IChapterSource';
+import type { ISubtitleStyleStore } from './adapters/subtitle-style-store/ISubtitleStyleStore';
 import type {
   BackendEvent,
   BackendEventPayload,
@@ -263,6 +266,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   declare private _swapSidecarTracks: (item: VideoPlaylistItem) => Promise<boolean>;
   /** @internal */
   declare private _audioTrackApplied: ((index: number) => void) | undefined;
+  /** @internal */
+  declare _chapterLoader: ((item: BasePlaylistItem) => Promise<Chapter[]>) | undefined;
+  /** @internal */
+  declare _chapterSource: IChapterSource | undefined;
 
   constructor(id?: string | number) {
     super();
@@ -1490,6 +1497,7 @@ composeMixins(NMVideoPlayer.prototype, ...playerCoreMethods);
     }
 
     this._nextItemWarmup.dispose();
+    this._chapterSource?.unload();
     this._disposeBackend();
   };
 }
@@ -1533,6 +1541,36 @@ composeMixins(NMVideoPlayer.prototype, ...playerCoreMethods);
   });
 }
 
+function adoptChapterSource(player: NMVideoPlayer<VideoPlaylistItem>, config: VideoPlayerConfig<VideoPlaylistItem>): void {
+  if (player._chapterSource || !config.chapterSource) return;
+
+  const source = config.chapterSource();
+
+  player._chapterSource = source;
+  player._chapterLoader = (item) => source.load(item);
+}
+
+/** Restores the stored style once the player is ready and saves every change after. */
+function keepSubtitleStyle(player: NMVideoPlayer<VideoPlaylistItem>, store: ISubtitleStyleStore): void {
+  const warn = (error: unknown): void => {
+    player.options?.logger?.warn?.('[subtitleStyleStore] failed', error);
+  };
+
+  void player.ready()
+    .then(async () => {
+      const stored = await store.load();
+
+      if (stored && player.phase() !== 'disposed') {
+        player.subtitleStyle(stored);
+      }
+
+      player.on('subtitleStyle', (style) => {
+        void store.save(style).catch(warn);
+      });
+    })
+    .catch(warn);
+}
+
 // Wrap the kit-composed `setup` with the video-domain behavior every entry
 // point must get — strategy defaults, autoPlay, theaterDefault. This lives on
 // the class, not in a factory, so `nmplayer()` and `new NMVideoPlayer()`
@@ -1554,7 +1592,14 @@ composeMixins(NMVideoPlayer.prototype, ...playerCoreMethods);
       transitionStrategy: config.transitionStrategy ?? new GaplessTransitionStrategy(),
     };
 
+    // Before kitSetup, so the first item already reads from it.
+    adoptChapterSource(this, enrichedConfig);
+
     const result = kitSetup.call(this, enrichedConfig);
+
+    if (enrichedConfig.subtitleStyleStore) {
+      keepSubtitleStyle(this, enrichedConfig.subtitleStyleStore);
+    }
 
     // Every setup with a non-empty playlist primes the first item — loads
     // it so the player never mounts blank, regardless of autoPlay.
