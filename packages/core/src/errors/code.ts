@@ -6,19 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-/**
- * Where an error came from. Discriminated union — TS narrows `id` based on
- * `kind`. Plugin ids are vendored: bare names (`'lyrics'`) are kit-implicit
- * core; explicit `<vendor>:<name>` for everything else.
- */
-export type ErrorScope =
-  | { kind: 'core' } |
-  { kind: 'backend'; id: 'audio-element' | 'webaudio' | 'video' | 'html5' | 'mse' | 'webcodecs' } |
-  { kind: 'stream'; id: 'native' | 'hls' | 'dash' } |
-  { kind: 'cue'; id: 'lrc' | 'vtt' | 'sprite-vtt' | 'ttml' } |
-  { kind: 'network' } |
-  { kind: 'auth' } |
-  { kind: 'plugin'; id: string };
+export type { ErrorScope } from './scope';
 
 /**
  * 8-digit positional schema:
