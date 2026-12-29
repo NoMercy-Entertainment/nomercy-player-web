@@ -42,7 +42,11 @@ function musicPlayer() {
 	const player = new NMMusicPlayer(container.id);
 
 	return {
-		...scenarioSteps(player, container),
+		// A music item names itself `name`; a shared scenario item has a `title`.
+		...scenarioSteps(player, container, (item) => ({
+			...item,
+			name: item.title,
+		})),
 		on: (event, listener) => void player.on(event, listener),
 		onAll: (listener) => void player.on('all', (name, data) =>
 			listener(name, isValue(data)
