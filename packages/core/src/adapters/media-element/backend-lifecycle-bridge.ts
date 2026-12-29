@@ -6,7 +6,17 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { PlayerErrorEvent } from '../../errors';
+import type { BasePlayerConfig } from '../../types';
 import type { MinimalBackendEventPayload } from './MediaElementBackend';
+import { BrowserPolicyError, makePlayerErrorEvent } from '../../errors';
+import { browserPlatform } from '../platform/browser';
+
+/** What the bridge needs to tell that a hidden page was paused. */
+export interface HiddenPauseHost {
+  config: BasePlayerConfig;
+  warn: (event: PlayerErrorEvent) => void;
+}
 
 /**
  * Minimal event-source contract `bridgeBackendPlayState` needs from a backend.
@@ -61,6 +71,8 @@ export interface BackendLifecycleBridgeOptions<TPayload extends MinimalBackendEv
    * spurious `pause` event right before `ended`.
    */
   pauseGuard?: () => boolean;
+  /** Warns when the browser pauses a hidden page that was meant to play on. */
+  hidden?: HiddenPauseHost;
   /**
    * Backend events that reset "we're playing" state back to paused — a new
    * source starting to load, or the current source being cleared. Defaults
@@ -103,7 +115,7 @@ export function bridgeBackendPlayState<TPayload extends MinimalBackendEventPaylo
     });
   }
 
-  backend.on('pause', () => {
+  backend.on('pause', (data) => {
     const guardPassed = options.pauseGuard
       ? options.pauseGuard()
       : true;
@@ -111,6 +123,10 @@ export function bridgeBackendPlayState<TPayload extends MinimalBackendEventPaylo
     if (options.isPlaying() && guardPassed) {
       options.setPlaying(false);
       options.onPause();
+
+      if (options.hidden) {
+        tellPausedWhileHidden(options.hidden, data);
+      }
     }
   });
 
@@ -128,4 +144,26 @@ export function bridgeBackendPlayState<TPayload extends MinimalBackendEventPaylo
   for (const event of resetEvents) {
     backend.on(event, resetHandler);
   }
+}
+
+/** Only the local element counts: a cast backend's pause carries no DOM event. */
+function tellPausedWhileHidden(host: HiddenPauseHost, data: unknown): void {
+  const element = data instanceof Event
+    ? data.target
+    : null;
+
+  if (!(element instanceof HTMLMediaElement) || element.ended || element.error) return;
+
+  const visibility = (host.config.platform ?? browserPlatform).visibility;
+
+  if (host.config.pauseWhenHidden || visibility.isVisible()) return;
+
+  const error = new BrowserPolicyError({
+    code: 'core:policy/pausedWhileHidden',
+    severity: 'warning',
+    scope: { kind: 'core' },
+    message: 'core:policy/pausedWhileHidden: playback was paused while the page was hidden, and the app did not ask for it',
+  });
+
+  host.warn(makePlayerErrorEvent(error, 'warning', { kind: 'core' }));
 }

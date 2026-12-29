@@ -103,6 +103,7 @@ export type {
   BackendLifecycleSource,
   BackendLoaderState,
   BackendState,
+  HiddenPauseHost,
   MinimalBackendEventPayload,
 } from './adapters/media-element';
 
