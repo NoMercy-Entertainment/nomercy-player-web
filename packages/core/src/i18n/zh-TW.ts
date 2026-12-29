@@ -23,13 +23,13 @@
 export const zhTwTranslations: Record<string, string> = {
   // Network
   'core.network.offline': '沒有網際網路連線。',
-  'core.network.timeout': '連線逾時。正在重試…',
+  'core.network.timeout': '伺服器回應時間過長。',
   'core.network.serverError': '伺服器出現問題。請稍候再試。',
   'core.network.notFound': '找不到該內容。',
   'core.network.rateLimited': '請求過多。請減速。',
 
   // Auth
-  'core.auth.unauthenticated': '請重新登入以重新整理您的工作階段。',
+  'core.auth.unauthenticated': '請重新登入。',
   'core.auth.forbidden': '您的帳戶無權存取此內容。',
   'core.auth.refreshFailed': '無法重新整理您的工作階段。請重新登入。',
 
@@ -41,14 +41,26 @@ export const zhTwTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': '播放時螢幕可能會變暗。',
 
   // Media
-  'core.media.unsupported': '您的瀏覽器不支援此格式。',
+  'core.media.unsupported': '此裝置無法播放這種格式。',
+
+  'core.player.problem': '播放器有問題。',
+  'core.subtitles.unavailable': '無法使用字幕。',
+  'core.cast.stopped': '投放已停止。',
+  'core.cast.unavailable': '無法投放。',
+  'core.cast.requestFailed': '接收裝置無法完成這項要求。',
+  'core.lyrics.unavailable': '歌詞無法使用。',
+  'core.policy.outputPickUnavailable': '此裝置無法變更音訊輸出。',
+  'core.media.video': '此裝置無法播放這段影片。',
+  'core.media.screen': '此螢幕無法顯示這段影片。',
+  'core.media.sound': '此裝置無法播放這段音訊。',
+  'core.media.output': '您的音訊輸出不接受這段音訊。',
   'core.media.decodeFailed': '播放失敗 — 切換到下一個可用的來源。',
-  'core.media.allDecodeFailed': '此內容沒有可播放的來源。',
+  'core.media.allDecodeFailed': '無法在這裡播放。',
 
   // DRM
   'core.drm.outputProtection': '您的顯示器不符合此內容的保護要求。',
   'core.drm.licenseFailed': '無法取得此內容的授權。',
-  'core.drm.keySystemUnsupported': '您的瀏覽器不支援所需的保護系統。',
+  'core.drm.keySystemUnsupported': '此裝置無法播放受保護的檔案。',
 
   // State / dev
   'core.state.queueEmpty': '佇列中沒有項目。',
@@ -80,7 +92,7 @@ export const zhTwTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': '此影片對此裝置來說太吃力。',
   'core.reason.video_bitrate_unsupported': '影片所含的資料比此裝置能讀取的還多。',
   'core.reason.video_interlaced_unsupported': '此裝置無法播放交錯式影片。',
-  'core.reason.screen_no_hdr': '這部影片是 HDR。此螢幕無法顯示 HDR。',
+  'core.reason.screen_no_hdr': '此螢幕無法顯示 HDR。',
   'core.reason.screen_hdr_format_unsupported': '此螢幕無法顯示 {source}。',
   'core.reason.sound_version_unsupported': '此裝置無法播放這個版本的 {codec} 音訊。',
   'core.reason.sound_channels_unsupported': '音訊有 {source} 聲道。此裝置最高可播放 {device}。',
@@ -107,9 +119,9 @@ export const zhTwTranslations: Record<string, string> = {
   'core.reason.device_busy': '此品質下裝置太忙碌。',
   'core.reason.power_saving': '省電模式已開啟。',
   'core.reason.low_memory': '裝置記憶體不足。',
-  'core.reason.decoders_in_use': '其他應用程式正在使用影片解碼器。',
+  'core.reason.decoders_in_use': '其他應用程式正在播放影片。',
   'core.reason.screen_hdcp_missing': '線材或螢幕不允許受保護的影片。',
-  'core.reason.turned_off_by_user': '您已在設定中關閉此功能。',
+  'core.reason.turned_off_by_user': '這個選項在設定中已關閉。',
   'core.reason.output_in_use': '其他應用程式正在使用音訊輸出。',
   'core.reason.line_too_slow': '您的連線對此版本來說太慢。',
 
@@ -142,13 +154,13 @@ export const zhTwTranslations: Record<string, string> = {
   'core.reason.source_corrupt': '此檔案已損壞。',
   'core.reason.source_protected': '此檔案受到複製保護。',
   'core.reason.access_denied': '您無權存取此內容。',
-  'core.reason.server_error': '伺服器發生錯誤。',
+  'core.reason.server_error': '伺服器有問題。',
   'core.reason.server_busy': '伺服器正忙於其他觀看者。',
   'core.reason.server_cannot_make': '此伺服器無法製作另一個版本。',
-  'core.reason.offer_stale': '檔案已變更。我們會重新請求。',
+  'core.reason.offer_stale': '檔案已變更。',
   'core.reason.stopped_by_user': '已停止。',
-  'core.reason.engine_failed': '播放器無法啟動。',
-  'core.reason.unexplained_error': '播放器放棄了播放，裝置也沒有說明原因。',
+  'core.reason.engine_failed': '無法啟動播放器。',
+  'core.reason.unexplained_error': '無法在這裡播放。',
   'core.reason.nothing_left': '此內容沒有任何版本可在此播放：{reason}。',
 };
 

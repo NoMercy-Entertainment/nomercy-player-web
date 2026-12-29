@@ -23,13 +23,13 @@
 export const hyTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ինտերնետի միացում չկա.',
-  'core.network.timeout': 'Միացման ժամանակ սպառվել է: Նորից փորձում…',
+  'core.network.timeout': 'Սերվերը շատ ուշ է պատասխանում:',
   'core.network.serverError': 'Սերվերն ունի խնդիրներ: Փորձեք կրկին մի պահ:',
   'core.network.notFound': 'Այդ բովանդակությունը գտնել չէր հաջողվել:',
   'core.network.rateLimited': 'Շատ կբերանքներ: Խնդրում եմ, դանդաղեցրեք:',
 
   // Auth
-  'core.auth.unauthenticated': 'Վերից մուտք գործեք ձեր հանդիսավորմունքը թարմացնելու համար:',
+  'core.auth.unauthenticated': 'Նորից մուտք գործեք:',
   'core.auth.forbidden': 'Ձեր հաշիվն այս բովանդակությունը մուտք չունի:',
   'core.auth.refreshFailed': 'Ձեր հանդիսավորմունքը թարմացնել չէր հաջողվել: Վերից մուտք գործեք:',
 
@@ -41,14 +41,26 @@ export const hyTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Էկրանը կարող է մութ պահել վերածնունցման ընթացքում:',
 
   // Media
-  'core.media.unsupported': 'Այս ձևաչափը ձեր դիտարկիչը չի սատարում:',
+  'core.media.unsupported': 'Այս սարքը չի աջակցում այս ձևաչափին:',
+
+  'core.player.problem': 'Նվագարկիչը խնդիր ունի:',
+  'core.subtitles.unavailable': 'Ենթագրերը հասանելի չեն:',
+  'core.cast.stopped': 'Փոխանցումը դադարել է:',
+  'core.cast.unavailable': 'Այլ սարքի փոխանցումը հասանելի չէ:',
+  'core.cast.requestFailed': 'Ընդունող սարքը չի կարող կատարել այս հարցումը:',
+  'core.lyrics.unavailable': 'Երգի բառերը հասանելի չեն:',
+  'core.policy.outputPickUnavailable': 'Այս սարքում ձայնի ելքը հնարավոր չէ փոխել:',
+  'core.media.video': 'Այս սարքը չի նվագարկում այս տեսանյութը:',
+  'core.media.screen': 'Այս էկրանը չի կարող ցուցադրել այս տեսանյութը:',
+  'core.media.sound': 'Այս սարքը չի նվագարկում այս ձայնը:',
+  'core.media.output': 'Ձեր ձայնի ելքն այս ձայնը չի ընդունում:',
   'core.media.decodeFailed': 'Վերածնունցումն ձախողվել է — հանդուրժեցում հաջորդ հասանելի աղբյուրին:',
-  'core.media.allDecodeFailed': 'Այս բովանդակության համար վերածնունցման հասանելի աղբյուր չկա:',
+  'core.media.allDecodeFailed': 'Սա այստեղ հնարավոր չէ նվագարկել:',
 
   // DRM
   'core.drm.outputProtection': 'Ձեր ցուցադրումը չի համապատասխանում այս բովանդակության պաշտպանման պահանջներին:',
   'core.drm.licenseFailed': 'Այս բովանդակության լիցենզիա ստանալու չհաջողվեց:',
-  'core.drm.keySystemUnsupported': 'Ձեր դիտարկիչը չի սատարում պահանջվող պաշտպանության համակարգը:',
+  'core.drm.keySystemUnsupported': 'Այս սարքը չի նվագարկում պաշտպանված ֆայլեր:',
 
   // State / dev
   'core.state.queueEmpty': 'Հերթում ոչ մի բան չկա:',
@@ -81,7 +93,7 @@ export const hyTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Տեսանյութը չափազանց ծանրաբեռնված է այս սարքի համար:',
   'core.reason.video_bitrate_unsupported': 'Տեսանյութը ավելի շատ տվյալ ունի, քան այս սարքը կարող է կարդալ:',
   'core.reason.video_interlaced_unsupported': 'Այս սարքը չի նվագարկում լայնաշերտ տեսանյութ:',
-  'core.reason.screen_no_hdr': 'Այս ֆիլմը HDR-ով է: Այս էկրանը HDR չի ցուցադրում:',
+  'core.reason.screen_no_hdr': 'Այս էկրանը HDR չի ցուցադրում:',
   'core.reason.screen_hdr_format_unsupported': 'Այս էկրանը չի ցուցադրում {source}:',
   'core.reason.sound_version_unsupported': 'Այս սարքը չի նվագարկում {codec} ձայնի այս տարբերակը:',
   'core.reason.sound_channels_unsupported': 'Ձայնն ունի {source} ալիք: Այս սարքը նվագարկում է մինչև {device}:',
@@ -108,9 +120,9 @@ export const hyTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Սարքը չափազանց զբաղված է այս որակի համար:',
   'core.reason.power_saving': 'Էներգախնայողությունը միացված է:',
   'core.reason.low_memory': 'Սարքում հիշողությունը քիչ է:',
-  'core.reason.decoders_in_use': 'Մեկ ուրիշ հավելված օգտագործում է տեսանյութի ապակոդավորիչը:',
+  'core.reason.decoders_in_use': 'Մեկ այլ հավելված տեսանյութ է նվագարկում:',
   'core.reason.screen_hdcp_missing': 'Լարը կամ էկրանը պաշտպանված տեսանյութի թույլ չեն տալիս:',
-  'core.reason.turned_off_by_user': 'Դուք սա անջատել եք կարգավորումներում:',
+  'core.reason.turned_off_by_user': 'Սա անջատված է կարգավորումներում:',
   'core.reason.output_in_use': 'Մեկ ուրիշ հավելված օգտագործում է ձայնի ելքը:',
   'core.reason.line_too_slow': 'Ձեր կապը դանդաղ է այս տարբերակի համար:',
 
@@ -143,13 +155,13 @@ export const hyTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Այս ֆայլը վնասված է:',
   'core.reason.source_protected': 'Այս ֆայլը պաշտպանված է պատճենահանումից:',
   'core.reason.access_denied': 'Դուք դրան մուտք չունեք:',
-  'core.reason.server_error': 'Սերվերը սխալ ունեցավ:',
+  'core.reason.server_error': 'Սերվերը խնդիր ունի:',
   'core.reason.server_busy': 'Սերվերը զբաղված է այլ դիտողներով:',
   'core.reason.server_cannot_make': 'Այս սերվերը չի կարող ևս մեկ տարբերակ պատրաստել:',
-  'core.reason.offer_stale': 'Ֆայլը փոխվել է: Նորից ենք հարցնում:',
+  'core.reason.offer_stale': 'Ֆայլը փոխվել է:',
   'core.reason.stopped_by_user': 'Կանգնեցված:',
-  'core.reason.engine_failed': 'Նվագարկիչը չկարողացավ սկսվել:',
-  'core.reason.unexplained_error': 'Նվագարկիչը հրաժարվեց դրանից, և սարքը չասաց, թե ինչու:',
+  'core.reason.engine_failed': 'Նվագարկիչը չի գործարկվում:',
+  'core.reason.unexplained_error': 'Սա այստեղ հնարավոր չէ նվագարկել:',
   'core.reason.nothing_left': 'Սրա ոչ մի տարբերակ այստեղ չի նվագարկվում: {reason}:',
 };
 

@@ -12,6 +12,7 @@ import type { Internals } from '../state';
 import { getLazyTranslationLoader } from '../../adapters/translator/loaders/translations-glob';
 
 import { DefaultTranslator } from '../../adapters/translator/translator';
+import { errorText } from '../../errors/errorText';
 import { pluginLanguageChain } from '../plugin-translations';
 
 /**
@@ -79,6 +80,8 @@ function _getLoadTranslations(instance: unknown): _LoadTranslationsFn | undefine
 // ──────────────────────────────────────────────────────────────────────────
 
 export const i18nMethods = {
+  errorText,
+
   /**
    * Translate a key using the active language.
    *

@@ -23,13 +23,13 @@
 export const skTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Žiadne internetové pripojenie.',
-  'core.network.timeout': 'Uplynulo pripojenie. Opakujem sa…',
+  'core.network.timeout': 'Server odpovedá príliš pomaly.',
   'core.network.serverError': 'Server má problémy. Skúste znova za chvíľu.',
   'core.network.notFound': 'Tento obsah sa nepodarilo nájsť.',
   'core.network.rateLimited': 'Príliš veľa požiadaviek. Prosím, spomalte.',
 
   // Auth
-  'core.auth.unauthenticated': 'Prihláste sa znova, aby ste obnovili reláciu.',
+  'core.auth.unauthenticated': 'Prihláste sa znova.',
   'core.auth.forbidden': 'Váš účet nemá prístup k tomuto obsahu.',
   'core.auth.refreshFailed': 'Nepodarilo sa obnoviť vašu reláciu. Prihláste sa znova.',
 
@@ -41,14 +41,26 @@ export const skTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Obrazovka sa môže počas prehrávania stmavnúť.',
 
   // Media
-  'core.media.unsupported': 'Váš prehliadač nepodporuje tento formát.',
+  'core.media.unsupported': 'Toto zariadenie nepodporuje tento formát.',
+
+  'core.player.problem': 'Prehrávač má problém.',
+  'core.subtitles.unavailable': 'Titulky nie sú dostupné.',
+  'core.cast.stopped': 'Prenos sa zastavil.',
+  'core.cast.unavailable': 'Prenos do iného zariadenia nie je dostupný.',
+  'core.cast.requestFailed': 'Prijímajúce zariadenie nemôže dokončiť túto požiadavku.',
+  'core.lyrics.unavailable': 'Text piesne nie je dostupný.',
+  'core.policy.outputPickUnavailable': 'Na tomto zariadení nemožno zmeniť zvukový výstup.',
+  'core.media.video': 'Toto zariadenie neprehráva toto video.',
+  'core.media.screen': 'Táto obrazovka nedokáže zobraziť toto video.',
+  'core.media.sound': 'Toto zariadenie neprehráva tento zvuk.',
+  'core.media.output': 'Váš zvukový výstup neprijíma tento zvuk.',
   'core.media.decodeFailed': 'Prehrávanie zlyhalo — prepínanie na ďalší dostupný zdroj.',
-  'core.media.allDecodeFailed': 'Pre tento obsah nie je k dispozícii žiadny zdrojový zdroj.',
+  'core.media.allDecodeFailed': 'Toto tu nemožno prehrať.',
 
   // DRM
   'core.drm.outputProtection': 'Váš displej nespĺňa požiadavky na ochranu pre tento obsah.',
   'core.drm.licenseFailed': 'Nepodarilo sa získať licenciu pre tento obsah.',
-  'core.drm.keySystemUnsupported': 'Váš prehliadač nepodporuje požadovaný bezpečnostný systém.',
+  'core.drm.keySystemUnsupported': 'Toto zariadenie neprehrá chránené súbory.',
 
   // State / dev
   'core.state.queueEmpty': 'Vo fronte nie je nič.',
@@ -81,7 +93,7 @@ export const skTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video je pre toto zariadenie príliš náročné.',
   'core.reason.video_bitrate_unsupported': 'Video obsahuje viac dát, než dokáže toto zariadenie načítať.',
   'core.reason.video_interlaced_unsupported': 'Toto zariadenie neprehráva prekladané video.',
-  'core.reason.screen_no_hdr': 'Tento film je v HDR. Táto obrazovka nezobrazuje HDR.',
+  'core.reason.screen_no_hdr': 'Táto obrazovka nezobrazuje HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Táto obrazovka nezobrazuje {source}.',
   'core.reason.sound_version_unsupported': 'Toto zariadenie neprehráva túto verziu zvuku {codec}.',
   'core.reason.sound_channels_unsupported': 'Zvuk má {source} kanálov. Toto zariadenie prehrá až do {device}.',
@@ -108,9 +120,9 @@ export const skTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Zariadenie je pre túto kvalitu príliš vyťažené.',
   'core.reason.power_saving': 'Úsporný režim je zapnutý.',
   'core.reason.low_memory': 'Zariadeniu dochádza pamäť.',
-  'core.reason.decoders_in_use': 'Iná aplikácia používa video dekodér.',
+  'core.reason.decoders_in_use': 'Iná aplikácia prehráva video.',
   'core.reason.screen_hdcp_missing': 'Kábel alebo obrazovka nepovoľujú chránené video.',
-  'core.reason.turned_off_by_user': 'Vypli ste to v nastaveniach.',
+  'core.reason.turned_off_by_user': 'Táto možnosť je v nastaveniach vypnutá.',
   'core.reason.output_in_use': 'Iná aplikácia používa zvukový výstup.',
   'core.reason.line_too_slow': 'Vaše pripojenie je pre túto verziu príliš pomalé.',
 
@@ -143,13 +155,13 @@ export const skTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Tento súbor je poškodený.',
   'core.reason.source_protected': 'Tento súbor je chránený proti kopírovaniu.',
   'core.reason.access_denied': 'Nemáte na to prístup.',
-  'core.reason.server_error': 'Server mal chybu.',
+  'core.reason.server_error': 'Server má problém.',
   'core.reason.server_busy': 'Server je zaneprázdnený ďalšími divákmi.',
   'core.reason.server_cannot_make': 'Tento server nedokáže vytvoriť inú verziu.',
-  'core.reason.offer_stale': 'Súbor sa zmenil. Pýtame sa znova.',
+  'core.reason.offer_stale': 'Súbor sa zmenil.',
   'core.reason.stopped_by_user': 'Zastavené.',
-  'core.reason.engine_failed': 'Prehrávač sa nepodarilo spustiť.',
-  'core.reason.unexplained_error': 'Prehrávač to vzdal a zariadenie nepovedalo prečo.',
+  'core.reason.engine_failed': 'Prehrávač sa nedá spustiť.',
+  'core.reason.unexplained_error': 'Toto tu nemožno prehrať.',
   'core.reason.nothing_left': 'Žiadna verzia tohto tu nehrá: {reason}.',
 };
 

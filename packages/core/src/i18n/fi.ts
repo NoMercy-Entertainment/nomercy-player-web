@@ -23,13 +23,13 @@
 export const fiTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ei internet-yhteyttä.',
-  'core.network.timeout': 'Yhteys aikakatkaistiin. Yritetään uudelleen…',
+  'core.network.timeout': 'Palvelin vastaa liian hitaasti.',
   'core.network.serverError': 'Palvelimella on ongelmia. Yritä hetken kuluttua.',
   'core.network.notFound': 'Tätä sisältöä ei löytynyt.',
   'core.network.rateLimited': 'Liian monta pyyntöä. Ole hyvä ja hidasta.',
 
   // Auth
-  'core.auth.unauthenticated': 'Kirjaudu sisään uudelleen päivittääksesi istuntosi.',
+  'core.auth.unauthenticated': 'Kirjaudu uudelleen sisään.',
   'core.auth.forbidden': 'Tililläsi ei ole pääsyä tähän sisältöön.',
   'core.auth.refreshFailed': 'Istuntosi päivittäminen epäonnistui. Kirjaudu uudelleen sisään.',
 
@@ -41,14 +41,26 @@ export const fiTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Näyttö voi himmentyä toiston aikana.',
 
   // Media
-  'core.media.unsupported': 'Selaimesi ei tue tätä muotoa.',
+  'core.media.unsupported': 'Tämä laite ei toista tätä muotoa.',
+
+  'core.player.problem': 'Soittimessa on ongelma.',
+  'core.subtitles.unavailable': 'Tekstityksiä ei ole saatavilla.',
+  'core.cast.stopped': 'Suoratoisto toiseen laitteeseen on päättynyt.',
+  'core.cast.unavailable': 'Suoratoisto toiseen laitteeseen ei ole käytettävissä.',
+  'core.cast.requestFailed': 'Vastaanottava laite ei voi toteuttaa tätä pyyntöä.',
+  'core.lyrics.unavailable': 'Sanoitukset eivät ole saatavilla.',
+  'core.policy.outputPickUnavailable': 'Äänilähtöä ei voi vaihtaa tässä laitteessa.',
+  'core.media.video': 'Tämä laite ei toista tätä videota.',
+  'core.media.screen': 'Tämä näyttö ei voi näyttää tätä videota.',
+  'core.media.sound': 'Tämä laite ei toista tätä ääntä.',
+  'core.media.output': 'Äänilähtösi ei hyväksy tätä ääntä.',
   'core.media.decodeFailed': 'Toiston epäonnistuminen — vaihdetaan seuraavaan käytettävissä olevaan lähteeseen.',
-  'core.media.allDecodeFailed': 'Tälle sisällölle ei ole saatavilla toistettavaa lähteistä.',
+  'core.media.allDecodeFailed': 'Tätä ei voi toistaa täällä.',
 
   // DRM
   'core.drm.outputProtection': 'Näyttösi ei täytä tämän sisällön suojausvaatimuksia.',
   'core.drm.licenseFailed': 'Tämän sisällön lisenssiä ei voitu saada.',
-  'core.drm.keySystemUnsupported': 'Selaimesi ei tue vaadittavaa suojausjärjestelmää.',
+  'core.drm.keySystemUnsupported': 'Tämä laite ei toista suojattuja tiedostoja.',
 
   // State / dev
   'core.state.queueEmpty': 'Jonossa ei ole mitään.',
@@ -81,7 +93,7 @@ export const fiTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video on tälle laitteelle liian raskas.',
   'core.reason.video_bitrate_unsupported': 'Videossa on enemmän dataa kuin tämä laite pystyy lukemaan.',
   'core.reason.video_interlaced_unsupported': 'Tämä laite ei toista lomitettua videota.',
-  'core.reason.screen_no_hdr': 'Tämä elokuva on HDR-muodossa. Tämä näyttö ei näytä HDR:ää.',
+  'core.reason.screen_no_hdr': 'Tämä näyttö ei näytä HDR:ää.',
   'core.reason.screen_hdr_format_unsupported': 'Tämä näyttö ei näytä {source}-muotoa.',
   'core.reason.sound_version_unsupported': 'Tämä laite ei toista tätä {codec}-äänen versiota.',
   'core.reason.sound_channels_unsupported': 'Äänessä on {source} kanavaa. Tämä laite toistaa enintään {device}.',
@@ -108,9 +120,9 @@ export const fiTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Laite on liian kiireinen tälle laadulle.',
   'core.reason.power_saving': 'Virransäästö on päällä.',
   'core.reason.low_memory': 'Laitteen muisti on vähissä.',
-  'core.reason.decoders_in_use': 'Toinen sovellus käyttää videodekooderia.',
+  'core.reason.decoders_in_use': 'Toinen sovellus toistaa videota.',
   'core.reason.screen_hdcp_missing': 'Kaapeli tai näyttö ei salli suojattua videota.',
-  'core.reason.turned_off_by_user': 'Olet kytkenyt tämän pois päältä asetuksissa.',
+  'core.reason.turned_off_by_user': 'Tämä on pois käytöstä asetuksissa.',
   'core.reason.output_in_use': 'Toinen sovellus käyttää äänilähtöä.',
   'core.reason.line_too_slow': 'Yhteytesi on tälle versiolle liian hidas.',
 
@@ -143,13 +155,13 @@ export const fiTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Tämä tiedosto on vioittunut.',
   'core.reason.source_protected': 'Tämä tiedosto on suojattu kopioimista vastaan.',
   'core.reason.access_denied': 'Sinulla ei ole pääsyä tähän.',
-  'core.reason.server_error': 'Palvelimella oli virhe.',
+  'core.reason.server_error': 'Palvelimessa on ongelma.',
   'core.reason.server_busy': 'Palvelin on kiireinen muiden katsojien kanssa.',
   'core.reason.server_cannot_make': 'Tämä palvelin ei pysty tekemään toista versiota.',
-  'core.reason.offer_stale': 'Tiedosto on muuttunut. Kysymme uudelleen.',
+  'core.reason.offer_stale': 'Tiedosto on muuttunut.',
   'core.reason.stopped_by_user': 'Pysäytetty.',
-  'core.reason.engine_failed': 'Soitin ei voinut käynnistyä.',
-  'core.reason.unexplained_error': 'Soitin luopui siitä, eikä laite kertonut syytä.',
+  'core.reason.engine_failed': 'Soitin ei käynnisty.',
+  'core.reason.unexplained_error': 'Tätä ei voi toistaa täällä.',
   'core.reason.nothing_left': 'Mikään tämän versio ei toistu täällä: {reason}.',
 };
 

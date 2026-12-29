@@ -23,13 +23,13 @@
 export const slTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ni internetne povezave.',
-  'core.network.timeout': 'Povezava je potekla. Ponovno poskušam…',
+  'core.network.timeout': 'Strežnik se prepočasi odziva.',
   'core.network.serverError': 'Strežnik ima težave. Poskusite ponovno čez trenutek.',
   'core.network.notFound': 'Te vsebine ni bilo mogoče najti.',
   'core.network.rateLimited': 'Premalo zahtevkov. Prosim, počakajte.',
 
   // Auth
-  'core.auth.unauthenticated': 'Ponovno se prijavite, da osvežite sejo.',
+  'core.auth.unauthenticated': 'Znova se prijavite.',
   'core.auth.forbidden': 'Vaš račun nima dostopa do te vsebine.',
   'core.auth.refreshFailed': 'Seje ni bilo mogoče osvežiti. Ponovno se prijavite.',
 
@@ -41,14 +41,26 @@ export const slTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Zaslon se lahko temni med predvajanjem.',
 
   // Media
-  'core.media.unsupported': 'Vaš brskalnik ne podpira te oblike.',
+  'core.media.unsupported': 'Ta naprava ne podpira te oblike zapisa.',
+
+  'core.player.problem': 'Predvajalnik ima težavo.',
+  'core.subtitles.unavailable': 'Podnapisi niso na voljo.',
+  'core.cast.stopped': 'Predvajanje v drugi napravi se je ustavilo.',
+  'core.cast.unavailable': 'Predvajanje v drugi napravi ni na voljo.',
+  'core.cast.requestFailed': 'Sprejemna naprava ne more dokončati te zahteve.',
+  'core.lyrics.unavailable': 'Besedilo pesmi ni na voljo.',
+  'core.policy.outputPickUnavailable': 'Na tej napravi ni mogoče spremeniti zvočnega izhoda.',
+  'core.media.video': 'Ta naprava ne predvaja tega videa.',
+  'core.media.screen': 'Ta zaslon ne more prikazati tega videa.',
+  'core.media.sound': 'Ta naprava ne predvaja tega zvoka.',
+  'core.media.output': 'Vaš zvočni izhod ne sprejme tega zvoka.',
   'core.media.decodeFailed': 'Predvajanje je neuspešno — preklapljam na naslednji razpoložljiv vir.',
-  'core.media.allDecodeFailed': 'Za to vsebino ni razpoložljive izvorne datoteke.',
+  'core.media.allDecodeFailed': 'Tega tukaj ni mogoče predvajati.',
 
   // DRM
   'core.drm.outputProtection': 'Vaš zaslon ne izpolnjuje zahtev za zaščito te vsebine.',
   'core.drm.licenseFailed': 'Licence za to vsebino ni bilo mogoče pridobiti.',
-  'core.drm.keySystemUnsupported': 'Vaš brskalnik ne podpira zahtevnega sistema zaščite.',
+  'core.drm.keySystemUnsupported': 'Ta naprava ne predvaja zaščitenih datotek.',
 
   // State / dev
   'core.state.queueEmpty': 'V čakalni vrsti ni ničesar.',
@@ -81,7 +93,7 @@ export const slTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video je za to napravo prezahteven.',
   'core.reason.video_bitrate_unsupported': 'Video vsebuje več podatkov, kot jih ta naprava lahko prebere.',
   'core.reason.video_interlaced_unsupported': 'Ta naprava ne predvaja prepletenega videa.',
-  'core.reason.screen_no_hdr': 'Ta film je v HDR. Ta zaslon ne prikazuje HDR.',
+  'core.reason.screen_no_hdr': 'Ta zaslon ne prikazuje HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Ta zaslon ne prikazuje {source}.',
   'core.reason.sound_version_unsupported': 'Ta naprava ne predvaja te različice zvoka {codec}.',
   'core.reason.sound_channels_unsupported': 'Zvok ima {source} kanalov. Ta naprava predvaja do {device}.',
@@ -108,9 +120,9 @@ export const slTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Naprava je za to kakovost preveč zasedena.',
   'core.reason.power_saving': 'Varčevanje z energijo je vklopljeno.',
   'core.reason.low_memory': 'Naprava ima premalo pomnilnika.',
-  'core.reason.decoders_in_use': 'Druga aplikacija uporablja video dekoder.',
+  'core.reason.decoders_in_use': 'Druga aplikacija predvaja videoposnetek.',
   'core.reason.screen_hdcp_missing': 'Kabel ali zaslon ne dovoljuje zaščitenega videa.',
-  'core.reason.turned_off_by_user': 'To ste izklopili v nastavitvah.',
+  'core.reason.turned_off_by_user': 'Ta možnost je v nastavitvah izklopljena.',
   'core.reason.output_in_use': 'Druga aplikacija uporablja zvočni izhod.',
   'core.reason.line_too_slow': 'Vaša povezava je za to različico prepočasna.',
 
@@ -143,13 +155,13 @@ export const slTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Ta datoteka je poškodovana.',
   'core.reason.source_protected': 'Ta datoteka je zaščitena pred kopiranjem.',
   'core.reason.access_denied': 'Do tega nimate dostopa.',
-  'core.reason.server_error': 'Strežnik je imel napako.',
+  'core.reason.server_error': 'Strežnik ima težavo.',
   'core.reason.server_busy': 'Strežnik je zaseden z drugimi gledalci.',
   'core.reason.server_cannot_make': 'Ta strežnik ne more pripraviti druge različice.',
-  'core.reason.offer_stale': 'Datoteka se je spremenila. Ponovno vprašamo.',
+  'core.reason.offer_stale': 'Datoteka se je spremenila.',
   'core.reason.stopped_by_user': 'Ustavljeno.',
-  'core.reason.engine_failed': 'Predvajalnika ni bilo mogoče zagnati.',
-  'core.reason.unexplained_error': 'Predvajalnik je od tega odstopil, naprava pa ni povedala zakaj.',
+  'core.reason.engine_failed': 'Predvajalnika ni mogoče zagnati.',
+  'core.reason.unexplained_error': 'Tega tukaj ni mogoče predvajati.',
   'core.reason.nothing_left': 'Nobena različica tega tukaj ne predvaja: {reason}.',
 };
 

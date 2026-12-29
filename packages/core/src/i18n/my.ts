@@ -23,13 +23,13 @@
 export const myTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'အင်တာနက်ချိတ်ဆက်မှုမရှိ။',
-  'core.network.timeout': 'ချိတ်ဆက်မှုအချိန်ကုန်။ ထပ်မံကြိုးစားနေသည်…',
+  'core.network.timeout': 'ဆာဗာက တုံ့ပြန်ရန် အချိန်ကြာလွန်းနေသည်။',
   'core.network.serverError': 'ဆာဗာတွင်ပြဿနာရှိသည်။ အချိန်တိုအတွင်းထပ်မံကြိုးစားပါ။',
   'core.network.notFound': 'ဆိုင်းဖြင့်ခြင်း၏အပတ်ခွဲများကိုမတွေ့ရှိရန်မဟုတ်ပါ။',
   'core.network.rateLimited': 'အလွန်အများအပြင်ခ​ျစ်။ ကျေးဇူးပြု​ して​ ထည့်သွင်းပါ။',
 
   // Auth
-  'core.auth.unauthenticated': 'သင်၏အခန်းကဏ္ဍကိုအဆင့်မြှင့်တင်ရန်ထပ်မံလည်းဝင်ပါ။',
+  'core.auth.unauthenticated': 'ပြန်လည်ဝင်ရောက်ပါ။',
   'core.auth.forbidden': 'သင်၏ဖြည့်စွက်ခြင်းကိုဤမည်တွင်သုံးခွင့်မရှိပါ။',
   'core.auth.refreshFailed': 'သင်၏အခန်းကဏ္ဍကိုအဆင့်မြှင့်တင်နိုင်ခြင်းမရှိ။ ထပ်မံလည်းဝင်ပါ။',
 
@@ -41,14 +41,26 @@ export const myTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ကစားစဉ်အကြင်းအခဲများမှာသိမ်းသည့်ဖန်လည်းချခြင်းခွင့်အတိုင်း။',
 
   // Media
-  'core.media.unsupported': 'ဤမည်သည့်ပုံစံကိုအင်္ဂျင်တွင်မဖန်၍မရှိပါ။',
+  'core.media.unsupported': 'ဤစက်တွင် ဤဖိုင်ပုံစံကို ဖွင့်၍မရပါ။',
+
+  'core.player.problem': 'ဖွင့်စက်တွင် ပြဿနာရှိနေသည်။',
+  'core.subtitles.unavailable': 'စာတန်းထိုး မရနိုင်ပါ။',
+  'core.cast.stopped': 'အခြားစက်သို့ ပို့ခြင်း ရပ်သွားပါပြီ။',
+  'core.cast.unavailable': 'အခြားစက်သို့ ပို့၍မရပါ။',
+  'core.cast.requestFailed': 'လက်ခံစက်က ဤတောင်းဆိုချက်ကို မပြီးမြောက်နိုင်ပါ။',
+  'core.lyrics.unavailable': 'သီချင်းစာသား မရနိုင်ပါ။',
+  'core.policy.outputPickUnavailable': 'ဤစက်တွင် အသံထွက်ပေါက် ပြောင်း၍မရပါ။',
+  'core.media.video': 'ဤစက်သည် ဤဗီဒီယိုကို မဖွင့်ပါ။',
+  'core.media.screen': 'ဤမျက်နှာပြင်သည် ဤဗီဒီယိုကို မပြနိုင်ပါ။',
+  'core.media.sound': 'ဤစက်သည် ဤအသံကို မဖွင့်ပါ။',
+  'core.media.output': 'သင့်အသံထွက်သည် ဤအသံကို လက်မခံပါ။',
   'core.media.decodeFailed': 'ကစားမှုအမြင်လုံးလုံးမည်။ နောက်လည်း့သည့်အစုအစည်းကိုပြောင်းလဲ။',
-  'core.media.allDecodeFailed': 'ဤမည်၌ကစားနိုင်သည့်အစုအစည်းမည်လည်းရှိပါ။',
+  'core.media.allDecodeFailed': 'ဤနေရာတွင် ၎င်းကို ဖွင့်၍မရပါ။',
 
   // DRM
   'core.drm.outputProtection': 'သင်၏ဖန်နှုတ်ပုံဆွဲကဤမည်၏ကာကွယ်မှုလိုအပ်ချက်များကိုမည်ပတ်။',
   'core.drm.licenseFailed': 'ဤမည်စာရွက်အတွက်လိုင်စင်ရရှိနိုင်ခြင်းမရှိ။',
-  'core.drm.keySystemUnsupported': 'သင်၏ဘရောင်ဆာတွင်အလိုအလျောက်ကာကွယ်မှုစနစ်ကိုမဖန်၍မရှိပါ။',
+  'core.drm.keySystemUnsupported': 'ဤစက်တွင် ကာကွယ်ထားသောဖိုင်များကို ဖွင့်၍မရပါ။',
 
   // State / dev
   'core.state.queueEmpty': 'အစီအစဉ်တွင်မည်လည်းမည།',
@@ -80,7 +92,7 @@ export const myTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ဤဗီဒီယိုသည် ဤစက်အတွက် အလွန်လေးလွန်းသည်။',
   'core.reason.video_bitrate_unsupported': 'ဤဗီဒီယိုတွင် ဤစက်ဖတ်နိုင်သည်ထက် ဒေတာပိုများသည်။',
   'core.reason.video_interlaced_unsupported': 'ဤစက်သည် interlaced ဗီဒီယိုကို မဖွင့်ပါ။',
-  'core.reason.screen_no_hdr': 'ဤရုပ်ရှင်သည် HDR ဖြစ်သည်။ ဤမျက်နှာပြင်သည် HDR ကို မပြပါ။',
+  'core.reason.screen_no_hdr': 'ဤမျက်နှာပြင်သည် HDR ကို မပြပါ။',
   'core.reason.screen_hdr_format_unsupported': 'ဤမျက်နှာပြင်သည် {source} ကို မပြပါ။',
   'core.reason.sound_version_unsupported': 'ဤစက်သည် ဤဗားရှင်းအသံ {codec} ကို မဖွင့်ပါ။',
   'core.reason.sound_channels_unsupported': 'အသံတွင် {source} ချန်နယ်ရှိသည်။ ဤစက်သည် {device} ချန်နယ်အထိ ဖွင့်သည်။',
@@ -103,9 +115,9 @@ export const myTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ဤအရည်အသွေးအတွက် စက်သည် အလွန်အလုပ်များနေသည်။',
   'core.reason.power_saving': 'ပါဝါစုဆောင်းမှု ဖွင့်ထားသည်။',
   'core.reason.low_memory': 'စက်တွင် မှတ်ဉာဏ်နည်းသည်။',
-  'core.reason.decoders_in_use': 'အခြားအက်ပ်တစ်ခုသည် ဗီဒီယိုဒီကုဒ်ဒါကို အသုံးပြုနေသည်။',
+  'core.reason.decoders_in_use': 'အခြားအက်ပ်က ဗီဒီယိုဖွင့်နေသည်။',
   'core.reason.screen_hdcp_missing': 'ကေဘယ် သို့မဟုတ် မျက်နှာပြင်သည် ကာကွယ်ထားသော ဗီဒီယိုကို ခွင့်မပြုပါ။',
-  'core.reason.turned_off_by_user': 'သင်သည် ၎င်းကို ဆက်တင်များတွင် ပိတ်ထားသည်။',
+  'core.reason.turned_off_by_user': 'ဆက်တင်များတွင် ဤအရာကို ပိတ်ထားသည်။',
   'core.reason.output_in_use': 'အခြားအက်ပ်တစ်ခုသည် အသံထွက်ကို အသုံးပြုနေသည်။',
   'core.reason.line_too_slow': 'သင့်ချိတ်ဆက်မှုသည် ဤဗားရှင်းအတွက် နှေးလွန်းသည်။',
   'core.reason.system_says_smooth': 'ကောင်းကောင်း ဖွင့်နိုင်သည်။',
@@ -132,13 +144,13 @@ export const myTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ဤဖိုင် ပျက်စီးနေသည်။',
   'core.reason.source_protected': 'ဤဖိုင်ကို ကူးယူခြင်းမှ ကာကွယ်ထားသည်။',
   'core.reason.access_denied': 'ဤအရာကို သုံးခွင့် သင့်တွင်မရှိပါ။',
-  'core.reason.server_error': 'ဆာဗာတွင် အမှားတစ်ခု ဖြစ်ခဲ့သည်။',
+  'core.reason.server_error': 'ဆာဗာတွင် ပြဿနာရှိနေသည်။',
   'core.reason.server_busy': 'ဆာဗာသည် အခြားကြည့်ရှုသူများနှင့် အလုပ်များနေသည်။',
   'core.reason.server_cannot_make': 'ဤဆာဗာသည် အခြားဗားရှင်း ဖန်တီး၍ မရပါ။',
-  'core.reason.offer_stale': 'ဖိုင်ပြောင်းလဲသွားသည်။ ထပ်မေးပါမည်။',
+  'core.reason.offer_stale': 'ဖိုင်ပြောင်းလဲသွားသည်။',
   'core.reason.stopped_by_user': 'ရပ်တန့်ထားသည်။',
-  'core.reason.engine_failed': 'ဖွင့်စက်ကို စတင်၍ မရခဲ့ပါ။',
-  'core.reason.unexplained_error': 'ဖွင့်စက်က လက်လျှော့လိုက်သော်လည်း စက်က အကြောင်းမပြခဲ့ပါ။',
+  'core.reason.engine_failed': 'ဖွင့်စက်ကို စတင်၍မရပါ။',
+  'core.reason.unexplained_error': 'ဤနေရာတွင် ၎င်းကို ဖွင့်၍မရပါ။',
   'core.reason.nothing_left': 'ဤအကြောင်းအရာ၏ ဗားရှင်းတစ်ခုမျှ ဤနေရာတွင် မဖွင့်နိုင်ပါ: {reason}။',
 };
 

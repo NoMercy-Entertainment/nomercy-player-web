@@ -23,13 +23,13 @@
 export const swTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Hakuna muunganisho wa intaneti.',
-  'core.network.timeout': 'Muunganisho umehitaji ujumbe. Kujaribu tena…',
+  'core.network.timeout': 'Seva inachukua muda mrefu sana kujibu.',
   'core.network.serverError': 'Seva ina matatizo. Jaribu tena baada ya dakika.',
   'core.network.notFound': 'Hicho msimu hakuweza kupatikana.',
   'core.network.rateLimited': 'Maombi mengi sana. Tafadhali polepole.',
 
   // Auth
-  'core.auth.unauthenticated': 'Ingia tena ili kufanya kazi yako jipya.',
+  'core.auth.unauthenticated': 'Ingia tena.',
   'core.auth.forbidden': 'Akaunti yako haina ufahamu wa msimu huu.',
   'core.auth.refreshFailed': 'Haiwezi kufanya kazi jipya kwa akaunti yako. Ingia tena.',
 
@@ -41,14 +41,26 @@ export const swTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Skrini inaweza kuwa na giza wakati wa kucheza.',
 
   // Media
-  'core.media.unsupported': 'Umbizo hili halielewi na kivinjari chako.',
+  'core.media.unsupported': 'Kifaa hiki hakiwezi kucheza umbizo hili.',
+
+  'core.player.problem': 'Kichezaji kina tatizo.',
+  'core.subtitles.unavailable': 'Manukuu hayapatikani.',
+  'core.cast.stopped': 'Utumaji umesimama.',
+  'core.cast.unavailable': 'Kutuma kwa kifaa kingine hakupatikani.',
+  'core.cast.requestFailed': 'Kifaa kinachopokea hakiwezi kukamilisha ombi hili.',
+  'core.lyrics.unavailable': 'Maneno ya wimbo hayapatikani.',
+  'core.policy.outputPickUnavailable': 'Toleo la sauti haliwezi kubadilishwa kwenye kifaa hiki.',
+  'core.media.video': 'Kifaa hiki hakicheza video hii.',
+  'core.media.screen': 'Skrini hii haiwezi kuonyesha video hii.',
+  'core.media.sound': 'Kifaa hiki hakicheza sauti hii.',
+  'core.media.output': 'Kutoa sauti kwako hakukubali sauti hii.',
   'core.media.decodeFailed': 'Kucheza kumefeli — kubanisha chanzo kinachofuata.',
-  'core.media.allDecodeFailed': 'Hakuna chanzo cha kucheza kinachoofa kwa msimu huu.',
+  'core.media.allDecodeFailed': 'Hiki hakiwezi kuchezwa hapa.',
 
   // DRM
   'core.drm.outputProtection': 'Onyesho lako halikidhi mahitaji ya ulinzi wa msimu huu.',
   'core.drm.licenseFailed': 'Haiwezi kupata leseni kwa msimu huu.',
-  'core.drm.keySystemUnsupported': 'Kivinjari chako hakielewi mfumo wa ulinzi unaohitajika.',
+  'core.drm.keySystemUnsupported': 'Kifaa hiki hakiwezi kucheza faili zilizolindwa.',
 
   // State / dev
   'core.state.queueEmpty': 'Hakuna kitu katika foleni.',
@@ -81,7 +93,7 @@ export const swTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video ni nzito mno kwa kifaa hiki.',
   'core.reason.video_bitrate_unsupported': 'Video ina data nyingi kuliko kifaa hiki kinavyoweza kusoma.',
   'core.reason.video_interlaced_unsupported': 'Kifaa hiki hakicheza video ya interlaced.',
-  'core.reason.screen_no_hdr': 'Filamu hii iko katika HDR. Skrini hii haionyeshi HDR.',
+  'core.reason.screen_no_hdr': 'Skrini hii haionyeshi HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Skrini hii haionyeshi {source}.',
   'core.reason.sound_version_unsupported': 'Kifaa hiki hakicheza toleo hili la sauti ya {codec}.',
   'core.reason.sound_channels_unsupported': 'Sauti ina chaneli {source}. Kifaa hiki kinacheza hadi {device}.',
@@ -108,9 +120,9 @@ export const swTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Kifaa kina shughuli nyingi mno kwa ubora huu.',
   'core.reason.power_saving': 'Hali ya kuokoa nguvu imewashwa.',
   'core.reason.low_memory': 'Kifaa kina kumbukumbu ndogo.',
-  'core.reason.decoders_in_use': 'Programu nyingine inatumia kidekoda cha video.',
+  'core.reason.decoders_in_use': 'Programu nyingine inacheza video.',
   'core.reason.screen_hdcp_missing': 'Kebo au skrini hairuhusu video iliyolindwa.',
-  'core.reason.turned_off_by_user': 'Umeizima hii katika mipangilio.',
+  'core.reason.turned_off_by_user': 'Chaguo hili limezimwa kwenye mipangilio.',
   'core.reason.output_in_use': 'Programu nyingine inatumia kutoa sauti.',
   'core.reason.line_too_slow': 'Muunganisho wako ni mdogo mno kwa toleo hili.',
 
@@ -143,13 +155,13 @@ export const swTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Faili hii imeharibika.',
   'core.reason.source_protected': 'Faili hii inalindwa dhidi ya kunakili.',
   'core.reason.access_denied': 'Huna ruhusa ya kufikia hili.',
-  'core.reason.server_error': 'Seva ilikuwa na hitilafu.',
+  'core.reason.server_error': 'Seva ina tatizo.',
   'core.reason.server_busy': 'Seva ina shughuli nyingi na watazamaji wengine.',
   'core.reason.server_cannot_make': 'Seva hii haiwezi kutengeneza toleo lingine.',
-  'core.reason.offer_stale': 'Faili imebadilika. Tunauliza tena.',
+  'core.reason.offer_stale': 'Faili imebadilika.',
   'core.reason.stopped_by_user': 'Imesimamishwa.',
-  'core.reason.engine_failed': 'Kicheza hakikuweza kuanza.',
-  'core.reason.unexplained_error': 'Kichezaji kiliiacha, na kifaa hakikusema kwa nini.',
+  'core.reason.engine_failed': 'Kichezaji hakiwezi kuanza.',
+  'core.reason.unexplained_error': 'Hiki hakiwezi kuchezwa hapa.',
   'core.reason.nothing_left': 'Hakuna toleo la hii linalocheza hapa: {reason}.',
 };
 

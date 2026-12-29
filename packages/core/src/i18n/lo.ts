@@ -23,13 +23,13 @@
 export const loTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ບໍ່ມີການເຊື່ອມຕໍ່ອິນເຕີເນັດ.',
-  'core.network.timeout': 'ການເຊື່ອມຕໍ່ຫมົດອາຍຸ. ກຳລັງລອງໃຫມ່…',
+  'core.network.timeout': 'ເຊີບເວີຕອບຊ້າເກີນໄປ.',
   'core.network.serverError': 'ເຊີບເວີມີບັນຫາ. ລອງໃຫມ່ເປັນເວລາໜ້ອຍ.',
   'core.network.notFound': 'ບໍ່ພົບເນື້ອຫາດັ່ງກ່າວ.',
   'core.network.rateLimited': 'ຮ້ອງຂໍຫຼາຍເກີນໄປ. ກະລຸນາຊ້າລົງ.',
 
   // Auth
-  'core.auth.unauthenticated': 'ເຂົ້າສູ່ລະບົບຄືນໃໝ່ເພື່ອຣີເຟຣຊເຊສຊັນຂອງທ່ານ.',
+  'core.auth.unauthenticated': 'ກະລຸນາເຂົ້າລະບົບອີກຄັ້ງ.',
   'core.auth.forbidden': 'ບັນຊີຂອງທ່ານບໍ່ມີສິດເຂົ້າເຖິງເນື້ອຫານີ້.',
   'core.auth.refreshFailed': 'ບໍ່ສາມາດຣີເຟຣຊເຊສຊັນຂອງທ່ານໄດ້. ເຂົ້າສູ່ລະບົບຄືນໃໝ່.',
 
@@ -41,14 +41,26 @@ export const loTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ໜ້າຈໍອາດມືດລົງໃນລະຫວ່າງການຫລິ້ນ.',
 
   // Media
-  'core.media.unsupported': 'ຮູບແບບນີ້ບໍ່ຖືກສະຫນັບສະຫນູນໂດຍບຣາວເຊີຂອງທ່ານ.',
+  'core.media.unsupported': 'ອຸປະກອນນີ້ຫຼິ້ນຮູບແບບນີ້ບໍ່ໄດ້.',
+
+  'core.player.problem': 'ເຄື່ອງຫຼິ້ນມີບັນຫາ.',
+  'core.subtitles.unavailable': 'ບໍ່ມີຄຳບັນຍາຍ.',
+  'core.cast.stopped': 'ການສົ່ງໄປອຸປະກອນອື່ນຢຸດແລ້ວ.',
+  'core.cast.unavailable': 'ບໍ່ສາມາດສົ່ງໄປອຸປະກອນອື່ນໄດ້.',
+  'core.cast.requestFailed': 'ອຸປະກອນຮັບບໍ່ສາມາດດຳເນີນຄຳຂໍນີ້ສຳເລັດ.',
+  'core.lyrics.unavailable': 'ບໍ່ມີເນື້ອເພງ.',
+  'core.policy.outputPickUnavailable': 'ບໍ່ສາມາດປ່ຽນຊ່ອງສຽງອອກໃນອຸປະກອນນີ້ໄດ້.',
+  'core.media.video': 'ອຸປະກອນນີ້ບໍ່ຫຼິ້ນວິດີໂອນີ້ໄດ້.',
+  'core.media.screen': 'ໜ້າຈໍນີ້ບໍ່ສາມາດສະແດງວິດີໂອນີ້ໄດ້.',
+  'core.media.sound': 'ອຸປະກອນນີ້ບໍ່ຫຼິ້ນສຽງນີ້ໄດ້.',
+  'core.media.output': 'ການສົ່ງອອກສຽງຂອງທ່ານບໍ່ຮັບສຽງນີ້.',
   'core.media.decodeFailed': 'ການຫລິ້ນລົ້ມເຫລວ — ກະเພາະສະພາບຕໍ່ໄປທີ່ມີຢູ່.',
-  'core.media.allDecodeFailed': 'ບໍ່ມີແຫຼ່ງທີ່ຫລິ້ນໄດ້ສໍາລັບເນື້ອຫາເນື້ອນີ້.',
+  'core.media.allDecodeFailed': 'ບໍ່ສາມາດຫຼິ້ນອັນນີ້ຢູ່ນີ້ໄດ້.',
 
   // DRM
   'core.drm.outputProtection': 'ຈໍສະສະແຫຼງຂອງທ່ານບໍ່ຕອບສະຫນອງຄວາມຕ້ອງການການປົກປ້ອງສໍາລັບເນື້ອຫາເນື້ອນີ້.',
   'core.drm.licenseFailed': 'ບໍ່ສາມາດໄດ້ໃບອະນຸຍາດສໍາລັບເນື້ອຫາເນື້ອນີ້.',
-  'core.drm.keySystemUnsupported': 'ບຣາວເຊີຂອງທ່ານບໍ່ສະຫນັບສະຫນູນລະບົບການປົກປ້ອງທີ່ຕ້ອງການ.',
+  'core.drm.keySystemUnsupported': 'ອຸປະກອນນີ້ຫຼິ້ນໄຟລ໌ທີ່ມີການປ້ອງກັນບໍ່ໄດ້.',
 
   // State / dev
   'core.state.queueEmpty': 'ບໍ່ມີຫຍັງໃນຄິວ.',
@@ -80,7 +92,7 @@ export const loTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ວິດີໂອໜັກເກີນໄປສຳລັບອຸປະກອນນີ້.',
   'core.reason.video_bitrate_unsupported': 'ວິດີໂອມີຂໍ້ມູນຫຼາຍກວ່າທີ່ອຸປະກອນນີ້ອ່ານໄດ້.',
   'core.reason.video_interlaced_unsupported': 'ອຸປະກອນນີ້ບໍ່ຫຼິ້ນວິດີໂອ interlaced ໄດ້.',
-  'core.reason.screen_no_hdr': 'ໜັງເລື່ອງນີ້ເປັນ HDR. ໜ້າຈໍນີ້ບໍ່ສະແດງ HDR.',
+  'core.reason.screen_no_hdr': 'ໜ້າຈໍນີ້ບໍ່ສະແດງ HDR.',
   'core.reason.screen_hdr_format_unsupported': 'ໜ້າຈໍນີ້ບໍ່ສະແດງ {source}.',
   'core.reason.sound_version_unsupported': 'ອຸປະກອນນີ້ບໍ່ຫຼິ້ນເວີຊັນສຽງ {codec} ນີ້ໄດ້.',
   'core.reason.sound_channels_unsupported': 'ສຽງມີ {source} ຊ່ອງ. ອຸປະກອນນີ້ຫຼິ້ນໄດ້ເຖິງ {device} ຊ່ອງ.',
@@ -103,9 +115,9 @@ export const loTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ອຸປະກອນຍຸ່ງເກີນໄປສຳລັບຄຸນນະພາບນີ້.',
   'core.reason.power_saving': 'ໂໝດປະຢັດພະລັງງານເປີດຢູ່.',
   'core.reason.low_memory': 'ອຸປະກອນມີໜ່ວຍຄວາມຈຳໜ້ອຍ.',
-  'core.reason.decoders_in_use': 'ແອັບອື່ນກຳລັງໃຊ້ຕົວຖອດລະຫັດວິດີໂອ.',
+  'core.reason.decoders_in_use': 'ແອັບອື່ນກຳລັງຫຼິ້ນວິດີໂອ.',
   'core.reason.screen_hdcp_missing': 'ສາຍ ຫຼື ໜ້າຈໍບໍ່ອະນຸຍາດວິດີໂອທີ່ມີການປ້ອງກັນ.',
-  'core.reason.turned_off_by_user': 'ທ່ານປິດສິ່ງນີ້ໃນການຕັ້ງຄ່າ.',
+  'core.reason.turned_off_by_user': 'ຕົວເລືອກນີ້ປິດຢູ່ໃນການຕັ້ງຄ່າ.',
   'core.reason.output_in_use': 'ແອັບອື່ນກຳລັງໃຊ້ການສົ່ງອອກສຽງ.',
   'core.reason.line_too_slow': 'ການເຊື່ອມຕໍ່ຂອງທ່ານຊ້າເກີນໄປສຳລັບເວີຊັນນີ້.',
   'core.reason.system_says_smooth': 'ຫຼິ້ນໄດ້ດີ.',
@@ -132,13 +144,13 @@ export const loTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ໄຟລ໌ນີ້ເສຍຫາຍ.',
   'core.reason.source_protected': 'ໄຟລ໌ນີ້ຖືກປ້ອງກັນການຄັດລອກ.',
   'core.reason.access_denied': 'ທ່ານບໍ່ມີສິດເຂົ້າເຖິງສິ່ງນີ້.',
-  'core.reason.server_error': 'ເຊີບເວີເກີດຂໍ້ຜິດພາດ.',
+  'core.reason.server_error': 'ເຊີບເວີມີບັນຫາ.',
   'core.reason.server_busy': 'ເຊີບເວີກຳລັງຍຸ່ງກັບຜູ້ຊົມຄົນອື່ນ.',
   'core.reason.server_cannot_make': 'ເຊີບເວີນີ້ບໍ່ສາມາດສ້າງເວີຊັນອື່ນໄດ້.',
-  'core.reason.offer_stale': 'ໄຟລ໌ມີການປ່ຽນແປງ. ພວກເຮົາຈະຖາມອີກຄັ້ງ.',
+  'core.reason.offer_stale': 'ໄຟລ໌ມີການປ່ຽນແປງ.',
   'core.reason.stopped_by_user': 'ຢຸດແລ້ວ.',
-  'core.reason.engine_failed': 'ໂປຣແກຣມຫຼິ້ນບໍ່ສາມາດເລີ່ມໄດ້.',
-  'core.reason.unexplained_error': 'ເຄື່ອງຫຼິ້ນໄດ້ຍົກເລີກມັນ ແລະ ອຸປະກອນບໍ່ໄດ້ບອກເຫດຜົນ.',
+  'core.reason.engine_failed': 'ເຄື່ອງຫຼິ້ນເລີ່ມບໍ່ໄດ້.',
+  'core.reason.unexplained_error': 'ບໍ່ສາມາດຫຼິ້ນອັນນີ້ຢູ່ນີ້ໄດ້.',
   'core.reason.nothing_left': 'ບໍ່ມີເວີຊັນໃດຂອງເນື້ອຫານີ້ຫຼິ້ນໄດ້ທີ່ນີ້: {reason}.',
 };
 

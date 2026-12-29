@@ -23,13 +23,13 @@
 export const lvTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Nav interneta savienojuma.',
-  'core.network.timeout': 'Savienojuma noildze. Mēģina izsūtīt…',
+  'core.network.timeout': 'Serveris atbild pārāk lēni.',
   'core.network.serverError': 'Serveris saspēlējas problēmām. Mēģiniet vēlreiz pēc laika.',
   'core.network.notFound': 'Šo satura nevarēja atrast.',
   'core.network.rateLimited': 'Pārāk daudz pieprasījumu. Lūdzu, palēniniet.',
 
   // Auth
-  'core.auth.unauthenticated': 'Pieteikties vēlreiz, lai atsvaidzinātu savu sesiju.',
+  'core.auth.unauthenticated': 'Pierakstieties vēlreiz.',
   'core.auth.forbidden': 'Jūsu konts nespēj piekļūt šim saturam.',
   'core.auth.refreshFailed': 'Nevarēja atsvaidzināt jūsu sesiju. Pieteikties vēlreiz.',
 
@@ -41,14 +41,26 @@ export const lvTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ekrāns var kļūt tumšs atskaņošanas laikā.',
 
   // Media
-  'core.media.unsupported': 'Jūsu pārlūks neatbalsta šo formātu.',
+  'core.media.unsupported': 'Šī ierīce neatbalsta šo formātu.',
+
+  'core.player.problem': 'Atskaņotājam ir problēma.',
+  'core.subtitles.unavailable': 'Subtitri nav pieejami.',
+  'core.cast.stopped': 'Pārraide ir apturēta.',
+  'core.cast.unavailable': 'Pārraide uz citu ierīci nav pieejama.',
+  'core.cast.requestFailed': 'Saņēmējierīce nevar izpildīt šo pieprasījumu.',
+  'core.lyrics.unavailable': 'Dziesmas vārdi nav pieejami.',
+  'core.policy.outputPickUnavailable': 'Šajā ierīcē skaņas izvadi nevar mainīt.',
+  'core.media.video': 'Šī ierīce neatskaņo šo video.',
+  'core.media.screen': 'Šis ekrāns nevar rādīt šo video.',
+  'core.media.sound': 'Šī ierīce neatskaņo šo skaņu.',
+  'core.media.output': 'Jūsu skaņas izvade nepieņem šo skaņu.',
   'core.media.decodeFailed': 'Atskaņošana neizdevās — pārslēdzams uz nākamo pieejamo avotu.',
-  'core.media.allDecodeFailed': 'Šim saturam nav pieejams atskaņojams avots.',
+  'core.media.allDecodeFailed': 'Šeit to nevar atskaņot.',
 
   // DRM
   'core.drm.outputProtection': 'Jūsu displejs neatbilst šī satura aizsardzības prasībām.',
   'core.drm.licenseFailed': 'Nevarēja iegūt licenci šim saturam.',
-  'core.drm.keySystemUnsupported': 'Jūsu pārlūks neatbalsta nepieciešamo aizsardzības sistēmu.',
+  'core.drm.keySystemUnsupported': 'Šī ierīce neatskaņo aizsargātus failus.',
 
   // State / dev
   'core.state.queueEmpty': 'Rindā nav nekā.',
@@ -80,7 +92,7 @@ export const lvTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video šai ierīcei ir pārāk smags.',
   'core.reason.video_bitrate_unsupported': 'Video satur vairāk datu, nekā šī ierīce var nolasīt.',
   'core.reason.video_interlaced_unsupported': 'Šī ierīce neatskaņo interlaced video.',
-  'core.reason.screen_no_hdr': 'Šī filma ir HDR. Šis ekrāns nerāda HDR.',
+  'core.reason.screen_no_hdr': 'Šis ekrāns nerāda HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Šis ekrāns nerāda {source}.',
   'core.reason.sound_version_unsupported': 'Šī ierīce neatskaņo šo {codec} skaņas versiju.',
   'core.reason.sound_channels_unsupported': 'Skaņai ir {source} kanāli. Šī ierīce atskaņo līdz {device} kanāliem.',
@@ -103,9 +115,9 @@ export const lvTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Ierīce šai kvalitātei ir pārāk aizņemta.',
   'core.reason.power_saving': 'Enerģijas taupīšana ir ieslēgta.',
   'core.reason.low_memory': 'Ierīcei ir maz atmiņas.',
-  'core.reason.decoders_in_use': 'Cita lietotne izmanto video dekodētāju.',
+  'core.reason.decoders_in_use': 'Cita lietotne atskaņo video.',
   'core.reason.screen_hdcp_missing': 'Kabelis vai ekrāns neatļauj aizsargātu video.',
-  'core.reason.turned_off_by_user': 'Jūs to izslējāt iestatījumos.',
+  'core.reason.turned_off_by_user': 'Šī opcija iestatījumos ir izslēgta.',
   'core.reason.output_in_use': 'Cita lietotne izmanto skaņas izvadi.',
   'core.reason.line_too_slow': 'Jūsu savienojums šai versijai ir pārāk lēns.',
   'core.reason.system_says_smooth': 'Atskaņo labi.',
@@ -132,13 +144,13 @@ export const lvTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Šis fails ir bojāts.',
   'core.reason.source_protected': 'Šis fails ir aizsargāts pret kopēšanu.',
   'core.reason.access_denied': 'Jums nav piekļuves šim.',
-  'core.reason.server_error': 'Serverī radās kļūda.',
+  'core.reason.server_error': 'Serverim ir problēma.',
   'core.reason.server_busy': 'Serveris ir aizņemts ar citiem skatītājiem.',
   'core.reason.server_cannot_make': 'Šis serveris nevar izveidot citu versiju.',
-  'core.reason.offer_stale': 'Fails ir mainījies. Mēs jautājam vēlreiz.',
+  'core.reason.offer_stale': 'Fails ir mainījies.',
   'core.reason.stopped_by_user': 'Apturēts.',
-  'core.reason.engine_failed': 'Atskaņotājs nevarēja sākt darbu.',
-  'core.reason.unexplained_error': 'Atskaņotājs no tā atteicās, un ierīce nepateica, kāpēc.',
+  'core.reason.engine_failed': 'Atskaņotāju nevar palaist.',
+  'core.reason.unexplained_error': 'Šeit to nevar atskaņot.',
   'core.reason.nothing_left': 'Nevienu šī satura versiju šeit nevar atskaņot: {reason}.',
 };
 

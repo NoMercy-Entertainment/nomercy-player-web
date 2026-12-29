@@ -23,13 +23,13 @@
 export const svTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ingen internetanslutning.',
-  'core.network.timeout': 'Anslutningen hade timeout. Försöker igen…',
+  'core.network.timeout': 'Servern tar för lång tid på sig att svara.',
   'core.network.serverError': 'Servern har problem. Försök igen om en stund.',
   'core.network.notFound': 'Det innehållet kunde inte hittas.',
   'core.network.rateLimited': 'För många begäranden. Vänligen sakta ned.',
 
   // Auth
-  'core.auth.unauthenticated': 'Logga in igen för att uppdatera din session.',
+  'core.auth.unauthenticated': 'Logga in igen.',
   'core.auth.forbidden': 'Ditt konto har ingen åtkomst till detta innehål.',
   'core.auth.refreshFailed': 'Kunde inte uppdatera din session. Logga in igen.',
 
@@ -41,14 +41,26 @@ export const svTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Skärmen kan bli svagare under uppspelning.',
 
   // Media
-  'core.media.unsupported': 'Det här formatet stöds inte av din webbläsare.',
+  'core.media.unsupported': 'Den här enheten kan inte spela upp det här formatet.',
+
+  'core.player.problem': 'Spelaren har ett problem.',
+  'core.subtitles.unavailable': 'Undertexter är inte tillgängliga.',
+  'core.cast.stopped': 'Castningen har stoppats.',
+  'core.cast.unavailable': 'Det går inte att casta.',
+  'core.cast.requestFailed': 'Den mottagande enheten kan inte slutföra den här begäran.',
+  'core.lyrics.unavailable': 'Sångtexten är inte tillgänglig.',
+  'core.policy.outputPickUnavailable': 'Ljudutgången går inte att ändra på den här enheten.',
+  'core.media.video': 'Den här enheten spelar inte upp den här videon.',
+  'core.media.screen': 'Den här skärmen kan inte visa den här videon.',
+  'core.media.sound': 'Den här enheten spelar inte upp det här ljudet.',
+  'core.media.output': 'Din ljudutgång tar inte emot det här ljudet.',
   'core.media.decodeFailed': 'Uppspelning misslyckades — växlar till nästa tillgängliga källa.',
-  'core.media.allDecodeFailed': 'Ingen avspelningsbar källa är tillgänglig för detta innehål.',
+  'core.media.allDecodeFailed': 'Detta kan inte spelas upp här.',
 
   // DRM
   'core.drm.outputProtection': 'Din display uppfyller inte skyddskraven för detta innehål.',
   'core.drm.licenseFailed': 'Kunde inte få en licens för detta innehål.',
-  'core.drm.keySystemUnsupported': 'Din webbläsare stöder inte det erforderliga skyddssystemet.',
+  'core.drm.keySystemUnsupported': 'Den här enheten kan inte spela upp skyddade filer.',
 
   // State / dev
   'core.state.queueEmpty': 'Det finns inget i kön.',
@@ -81,7 +93,7 @@ export const svTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Videon är för krävande för den här enheten.',
   'core.reason.video_bitrate_unsupported': 'Videon innehåller mer data än den här enheten kan läsa.',
   'core.reason.video_interlaced_unsupported': 'Den här enheten spelar inte upp interlaced-video.',
-  'core.reason.screen_no_hdr': 'Den här filmen är i HDR. Den här skärmen visar inte HDR.',
+  'core.reason.screen_no_hdr': 'Den här skärmen visar inte HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Den här skärmen visar inte {source}.',
   'core.reason.sound_version_unsupported': 'Den här enheten spelar inte upp den här versionen av {codec}-ljud.',
   'core.reason.sound_channels_unsupported': 'Ljudet har {source} kanaler. Den här enheten spelar upp till {device}.',
@@ -108,9 +120,9 @@ export const svTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Enheten är för upptagen för den här kvaliteten.',
   'core.reason.power_saving': 'Strömsparläge är på.',
   'core.reason.low_memory': 'Enheten har för lite minne.',
-  'core.reason.decoders_in_use': 'En annan app använder videoavkodaren.',
+  'core.reason.decoders_in_use': 'En annan app spelar upp video.',
   'core.reason.screen_hdcp_missing': 'Kabeln eller skärmen tillåter inte skyddad video.',
-  'core.reason.turned_off_by_user': 'Du stängde av det i inställningarna.',
+  'core.reason.turned_off_by_user': 'Detta är avstängt i inställningarna.',
   'core.reason.output_in_use': 'En annan app använder ljudutgången.',
   'core.reason.line_too_slow': 'Din anslutning är för långsam för den här versionen.',
 
@@ -143,13 +155,13 @@ export const svTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Den här filen är skadad.',
   'core.reason.source_protected': 'Den här filen är kopieringsskyddad.',
   'core.reason.access_denied': 'Du har inte åtkomst till det här.',
-  'core.reason.server_error': 'Servern hade ett fel.',
+  'core.reason.server_error': 'Servern har ett problem.',
   'core.reason.server_busy': 'Servern är upptagen med andra tittare.',
   'core.reason.server_cannot_make': 'Den här servern kan inte skapa en annan version.',
-  'core.reason.offer_stale': 'Filen har ändrats. Vi frågar igen.',
+  'core.reason.offer_stale': 'Filen har ändrats.',
   'core.reason.stopped_by_user': 'Stoppad.',
-  'core.reason.engine_failed': 'Spelaren kunde inte starta.',
-  'core.reason.unexplained_error': 'Spelaren gav upp det, och enheten sa inte varför.',
+  'core.reason.engine_failed': 'Spelaren kan inte starta.',
+  'core.reason.unexplained_error': 'Detta kan inte spelas upp här.',
   'core.reason.nothing_left': 'Ingen version av det här spelas upp här: {reason}.',
 };
 

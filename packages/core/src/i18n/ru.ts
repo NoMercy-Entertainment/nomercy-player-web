@@ -23,13 +23,13 @@
 export const ruTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Нет подключения к интернету.',
-  'core.network.timeout': 'Истекло время подключения. Повторная попытка…',
+  'core.network.timeout': 'Сервер слишком долго не отвечает.',
   'core.network.serverError': 'На сервере возникли проблемы. Повторите попытку через момент.',
   'core.network.notFound': 'Этот контент не найден.',
   'core.network.rateLimited': 'Слишком много запросов. Пожалуйста, притормозите.',
 
   // Auth
-  'core.auth.unauthenticated': 'Войдите снова, чтобы обновить сеанс.',
+  'core.auth.unauthenticated': 'Войдите снова.',
   'core.auth.forbidden': 'Ваша учетная запись не имеет доступа к этому контенту.',
   'core.auth.refreshFailed': 'Не удалось обновить сеанс. Войдите снова.',
 
@@ -41,14 +41,26 @@ export const ruTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Экран может потемнеть во время воспроизведения.',
 
   // Media
-  'core.media.unsupported': 'Этот формат не поддерживается вашим браузером.',
+  'core.media.unsupported': 'Это устройство не поддерживает этот формат.',
+
+  'core.player.problem': 'В работе проигрывателя возникла проблема.',
+  'core.subtitles.unavailable': 'Субтитры недоступны.',
+  'core.cast.stopped': 'Трансляция остановилась.',
+  'core.cast.unavailable': 'Трансляция на другое устройство недоступна.',
+  'core.cast.requestFailed': 'Принимающее устройство не может выполнить этот запрос.',
+  'core.lyrics.unavailable': 'Текст песни недоступен.',
+  'core.policy.outputPickUnavailable': 'На этом устройстве нельзя изменить выход звука.',
+  'core.media.video': 'Это устройство не воспроизводит это видео.',
+  'core.media.screen': 'Этот экран не может показать это видео.',
+  'core.media.sound': 'Это устройство не воспроизводит этот звук.',
+  'core.media.output': 'Ваш аудиовыход не принимает этот звук.',
   'core.media.decodeFailed': 'Воспроизведение не удалось — переключение на следующий доступный источник.',
-  'core.media.allDecodeFailed': 'Для этого контента нет доступного источника воспроизведения.',
+  'core.media.allDecodeFailed': 'Здесь это воспроизвести нельзя.',
 
   // DRM
   'core.drm.outputProtection': 'Ваш дисплей не соответствует требованиям защиты для этого контента.',
   'core.drm.licenseFailed': 'Не удалось получить лицензию на этот контент.',
-  'core.drm.keySystemUnsupported': 'Ваш браузер не поддерживает требуемую систему защиты.',
+  'core.drm.keySystemUnsupported': 'Это устройство не воспроизводит защищённые файлы.',
 
   // State / dev
   'core.state.queueEmpty': 'В очереди ничего нет.',
@@ -81,7 +93,7 @@ export const ruTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Видео слишком тяжёлое для этого устройства.',
   'core.reason.video_bitrate_unsupported': 'В видео больше данных, чем может прочитать это устройство.',
   'core.reason.video_interlaced_unsupported': 'Это устройство не воспроизводит чересстрочное видео.',
-  'core.reason.screen_no_hdr': 'Этот фильм в HDR. Этот экран не показывает HDR.',
+  'core.reason.screen_no_hdr': 'Этот экран не показывает HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Этот экран не показывает {source}.',
   'core.reason.sound_version_unsupported': 'Это устройство не воспроизводит эту версию звука {codec}.',
   'core.reason.sound_channels_unsupported': 'Звук имеет {source} каналов. Это устройство воспроизводит до {device}.',
@@ -108,9 +120,9 @@ export const ruTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Устройство слишком занято для этого качества.',
   'core.reason.power_saving': 'Включено энергосбережение.',
   'core.reason.low_memory': 'На устройстве мало памяти.',
-  'core.reason.decoders_in_use': 'Другое приложение использует видеодекодер.',
+  'core.reason.decoders_in_use': 'Другое приложение воспроизводит видео.',
   'core.reason.screen_hdcp_missing': 'Кабель или экран не пропускают защищённое видео.',
-  'core.reason.turned_off_by_user': 'Вы отключили это в настройках.',
+  'core.reason.turned_off_by_user': 'Эта функция отключена в настройках.',
   'core.reason.output_in_use': 'Другое приложение использует аудиовыход.',
   'core.reason.line_too_slow': 'Ваше подключение слишком медленное для этой версии.',
 
@@ -143,13 +155,13 @@ export const ruTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Этот файл повреждён.',
   'core.reason.source_protected': 'Этот файл защищён от копирования.',
   'core.reason.access_denied': 'У вас нет доступа к этому.',
-  'core.reason.server_error': 'На сервере произошла ошибка.',
+  'core.reason.server_error': 'На сервере возникла проблема.',
   'core.reason.server_busy': 'Сервер занят другими зрителями.',
   'core.reason.server_cannot_make': 'Этот сервер не может подготовить другую версию.',
-  'core.reason.offer_stale': 'Файл изменился. Запрашиваем снова.',
+  'core.reason.offer_stale': 'Файл изменился.',
   'core.reason.stopped_by_user': 'Остановлено.',
-  'core.reason.engine_failed': 'Проигрыватель не смог запуститься.',
-  'core.reason.unexplained_error': 'Плеер отказался от этого, и устройство не сказало почему.',
+  'core.reason.engine_failed': 'Проигрыватель не запускается.',
+  'core.reason.unexplained_error': 'Здесь это воспроизвести нельзя.',
   'core.reason.nothing_left': 'Ни одна версия этого здесь не воспроизводится: {reason}.',
 };
 

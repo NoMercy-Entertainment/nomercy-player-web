@@ -23,13 +23,13 @@
 export const arTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'لا توجد اتصالات إنترنت.',
-  'core.network.timeout': 'انتهت مهلة الاتصال. جاري إعادة المحاولة…',
+  'core.network.timeout': 'يستغرق الخادم وقتًا طويلًا للرد.',
   'core.network.serverError': 'يواجه الخادم مشاكل. حاول مرة أخرى بعد قليل.',
   'core.network.notFound': 'لم يتم العثور على هذا المحتوى.',
   'core.network.rateLimited': 'عدد الطلبات كثير جداً. يرجى تقليل السرعة.',
 
   // Auth
-  'core.auth.unauthenticated': 'قم بتسجيل الدخول مرة أخرى لتحديث جلستك.',
+  'core.auth.unauthenticated': 'عليك تسجيل الدخول من جديد.',
   'core.auth.forbidden': 'حسابك ليس لديه إمكانية الوصول إلى هذا المحتوى.',
   'core.auth.refreshFailed': 'تعذّر تحديث جلستك. يرجى تسجيل الدخول مرة أخرى.',
 
@@ -41,14 +41,26 @@ export const arTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'قد تنخفض إضاءة الشاشة أثناء التشغيل.',
 
   // Media
-  'core.media.unsupported': 'هذا الصيغة غير مدعومة من قبل متصفحك.',
+  'core.media.unsupported': 'لا يستطيع هذا الجهاز تشغيل هذا التنسيق.',
+
+  'core.player.problem': 'توجد مشكلة في المشغّل.',
+  'core.subtitles.unavailable': 'الترجمة غير متاحة.',
+  'core.cast.stopped': 'توقف البث إلى الجهاز الآخر.',
+  'core.cast.unavailable': 'البث إلى جهاز آخر غير متاح.',
+  'core.cast.requestFailed': 'لا يمكن لجهاز البث إكمال هذا الطلب.',
+  'core.lyrics.unavailable': 'كلمات الأغنية غير متاحة.',
+  'core.policy.outputPickUnavailable': 'لا يمكن تغيير مخرج الصوت على هذا الجهاز.',
+  'core.media.video': 'لا يشغّل هذا الجهاز هذا الفيديو.',
+  'core.media.screen': 'لا تستطيع هذه الشاشة عرض هذا الفيديو.',
+  'core.media.sound': 'لا يشغّل هذا الجهاز هذا الصوت.',
+  'core.media.output': 'مخرج الصوت لديك لا يقبل هذا الصوت.',
   'core.media.decodeFailed': 'فشل التشغيل — جاري التبديل إلى المصدر التالي المتاح.',
-  'core.media.allDecodeFailed': 'لا يوجد مصدر قابل للتشغيل متاح لهذا المحتوى.',
+  'core.media.allDecodeFailed': 'لا يمكن تشغيل هذا هنا.',
 
   // DRM
   'core.drm.outputProtection': 'شاشتك لا تفي بمتطلبات الحماية لهذا المحتوى.',
   'core.drm.licenseFailed': 'تعذّر الحصول على رخصة لهذا المحتوى.',
-  'core.drm.keySystemUnsupported': 'متصفحك لا يدعم نظام الحماية المطلوب.',
+  'core.drm.keySystemUnsupported': 'لا يستطيع هذا الجهاز تشغيل الملفات المحمية.',
 
   // State / dev
   'core.state.queueEmpty': 'لا شيء في قائمة الانتظار.',
@@ -81,7 +93,7 @@ export const arTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'الفيديو أثقل مما يتحمله هذا الجهاز.',
   'core.reason.video_bitrate_unsupported': 'يحمل الفيديو بيانات أكثر مما يستطيع هذا الجهاز قراءته.',
   'core.reason.video_interlaced_unsupported': 'لا يشغّل هذا الجهاز الفيديو المتشابك (Interlaced).',
-  'core.reason.screen_no_hdr': 'هذا الفيلم بتقنية HDR. هذه الشاشة لا تعرض HDR.',
+  'core.reason.screen_no_hdr': 'هذه الشاشة لا تعرض HDR.',
   'core.reason.screen_hdr_format_unsupported': 'لا تعرض هذه الشاشة {source}.',
   'core.reason.sound_version_unsupported': 'لا يشغّل هذا الجهاز هذه النسخة من صوت {codec}.',
   'core.reason.sound_channels_unsupported': 'للصوت {source} قنوات. يشغّل هذا الجهاز حتى {device}.',
@@ -108,9 +120,9 @@ export const arTranslations: Record<string, string> = {
   'core.reason.device_busy': 'الجهاز مشغول أكثر من اللازم لهذه الجودة.',
   'core.reason.power_saving': 'وضع توفير الطاقة مفعّل.',
   'core.reason.low_memory': 'ذاكرة الجهاز منخفضة.',
-  'core.reason.decoders_in_use': 'يستخدم تطبيق آخر مفكّك ترميز الفيديو.',
+  'core.reason.decoders_in_use': 'يستخدم تطبيق آخر تشغيل الفيديو.',
   'core.reason.screen_hdcp_missing': 'لا يسمح الكابل أو الشاشة بتشغيل الفيديو المحمي.',
-  'core.reason.turned_off_by_user': 'أوقفت هذا في الإعدادات.',
+  'core.reason.turned_off_by_user': 'هذا الخيار معطّل في الإعدادات.',
   'core.reason.output_in_use': 'يستخدم تطبيق آخر مخرج الصوت.',
   'core.reason.line_too_slow': 'اتصالك بطيء جداً لهذه النسخة.',
 
@@ -143,13 +155,13 @@ export const arTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'هذا الملف تالف.',
   'core.reason.source_protected': 'هذا الملف محمي من النسخ.',
   'core.reason.access_denied': 'ليس لديك صلاحية الوصول إلى هذا.',
-  'core.reason.server_error': 'واجه الخادم خطأً.',
+  'core.reason.server_error': 'توجد مشكلة في الخادم.',
   'core.reason.server_busy': 'الخادم مشغول مع مشاهدين آخرين.',
   'core.reason.server_cannot_make': 'لا يستطيع هذا الخادم إنشاء نسخة أخرى.',
-  'core.reason.offer_stale': 'تغيّر الملف. نطلب من جديد.',
+  'core.reason.offer_stale': 'تغيّر الملف.',
   'core.reason.stopped_by_user': 'تم الإيقاف.',
-  'core.reason.engine_failed': 'لم يستطع المشغّل البدء.',
-  'core.reason.unexplained_error': 'تخلى المشغل عنه، ولم يذكر الجهاز السبب.',
+  'core.reason.engine_failed': 'يتعذر بدء المشغّل.',
+  'core.reason.unexplained_error': 'لا يمكن تشغيل هذا هنا.',
   'core.reason.nothing_left': 'لا توجد نسخة من هذا تعمل هنا: {reason}.',
 };
 

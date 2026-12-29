@@ -23,13 +23,13 @@
 export const deTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Keine Internetverbindung.',
-  'core.network.timeout': 'Verbindungszeitüberschreitung. Erneut versuchen…',
+  'core.network.timeout': 'Der Server braucht zu lange zum Antworten.',
   'core.network.serverError': 'Der Server hat Probleme. Versuchen Sie es in einem Moment erneut.',
   'core.network.notFound': 'Dieser Inhalt konnte nicht gefunden werden.',
   'core.network.rateLimited': 'Zu viele Anfragen. Bitte verlangsamen Sie.',
 
   // Auth
-  'core.auth.unauthenticated': 'Melden Sie sich erneut an, um Ihre Sitzung zu aktualisieren.',
+  'core.auth.unauthenticated': 'Bitte melden Sie sich erneut an.',
   'core.auth.forbidden': 'Ihr Konto hat keinen Zugriff auf diesen Inhalt.',
   'core.auth.refreshFailed': 'Ihre Sitzung konnte nicht aktualisiert werden. Melden Sie sich erneut an.',
 
@@ -41,14 +41,26 @@ export const deTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Der Bildschirm kann sich während der Wiedergabe verdunkeln.',
 
   // Media
-  'core.media.unsupported': 'Dieses Format wird von Ihrem Browser nicht unterstützt.',
+  'core.media.unsupported': 'Dieses Gerät kann dieses Format nicht abspielen.',
+
+  'core.player.problem': 'Der Player hat ein Problem.',
+  'core.subtitles.unavailable': 'Untertitel sind nicht verfügbar.',
+  'core.cast.stopped': 'Die Übertragung wurde beendet.',
+  'core.cast.unavailable': 'Die Übertragung auf ein anderes Gerät ist nicht verfügbar.',
+  'core.cast.requestFailed': 'Das Empfangsgerät kann diese Anfrage nicht abschließen.',
+  'core.lyrics.unavailable': 'Der Liedtext ist nicht verfügbar.',
+  'core.policy.outputPickUnavailable': 'Die Audioausgabe lässt sich auf diesem Gerät nicht ändern.',
+  'core.media.video': 'Dieses Gerät spielt dieses Video nicht ab.',
+  'core.media.screen': 'Dieser Bildschirm kann dieses Video nicht zeigen.',
+  'core.media.sound': 'Dieses Gerät spielt dieses Audio nicht ab.',
+  'core.media.output': 'Ihr Audioausgang nimmt dieses Audio nicht an.',
   'core.media.decodeFailed': 'Wiedergabe fehlgeschlagen — Wechsel zur nächsten verfügbaren Quelle.',
-  'core.media.allDecodeFailed': 'Für diesen Inhalt ist keine abspielbare Quelle verfügbar.',
+  'core.media.allDecodeFailed': 'Das lässt sich hier nicht abspielen.',
 
   // DRM
   'core.drm.outputProtection': 'Ihre Anzeige erfüllt nicht die Schutzanforderungen für diesen Inhalt.',
   'core.drm.licenseFailed': 'Konnte keine Lizenz für diesen Inhalt erhalten.',
-  'core.drm.keySystemUnsupported': 'Ihr Browser unterstützt das erforderliche Schutzsystem nicht.',
+  'core.drm.keySystemUnsupported': 'Dieses Gerät kann geschützte Dateien nicht abspielen.',
 
   // State / dev
   'core.state.queueEmpty': 'Es gibt nichts in der Warteschlange.',
@@ -81,7 +93,7 @@ export const deTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Das Video ist für dieses Gerät zu anspruchsvoll.',
   'core.reason.video_bitrate_unsupported': 'Das Video enthält mehr Daten, als dieses Gerät lesen kann.',
   'core.reason.video_interlaced_unsupported': 'Dieses Gerät spielt kein Zeilensprung-Video ab.',
-  'core.reason.screen_no_hdr': 'Dieser Film ist in HDR. Dieser Bildschirm zeigt kein HDR.',
+  'core.reason.screen_no_hdr': 'Dieser Bildschirm zeigt kein HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Dieser Bildschirm zeigt {source} nicht.',
   'core.reason.sound_version_unsupported': 'Dieses Gerät spielt diese Version von {codec}-Audio nicht ab.',
   'core.reason.sound_channels_unsupported': 'Der Ton hat {source} Kanäle. Dieses Gerät spielt bis zu {device} ab.',
@@ -108,9 +120,9 @@ export const deTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Das Gerät ist für diese Qualität zu beschäftigt.',
   'core.reason.power_saving': 'Energiesparmodus ist aktiv.',
   'core.reason.low_memory': 'Das Gerät hat wenig Speicher.',
-  'core.reason.decoders_in_use': 'Eine andere App nutzt den Videodecoder.',
+  'core.reason.decoders_in_use': 'Eine andere App spielt gerade ein Video ab.',
   'core.reason.screen_hdcp_missing': 'Das Kabel oder der Bildschirm erlaubt geschützte Videos nicht.',
-  'core.reason.turned_off_by_user': 'Sie haben dies in den Einstellungen ausgeschaltet.',
+  'core.reason.turned_off_by_user': 'Diese Funktion ist in den Einstellungen ausgeschaltet.',
   'core.reason.output_in_use': 'Eine andere App nutzt den Audioausgang.',
   'core.reason.line_too_slow': 'Ihre Verbindung ist für diese Version zu langsam.',
 
@@ -143,13 +155,13 @@ export const deTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Diese Datei ist beschädigt.',
   'core.reason.source_protected': 'Diese Datei ist kopiergeschützt.',
   'core.reason.access_denied': 'Sie haben keinen Zugriff darauf.',
-  'core.reason.server_error': 'Der Server hatte einen Fehler.',
+  'core.reason.server_error': 'Der Server hat ein Problem.',
   'core.reason.server_busy': 'Der Server ist mit anderen Zuschauern beschäftigt.',
   'core.reason.server_cannot_make': 'Dieser Server kann keine weitere Version erstellen.',
-  'core.reason.offer_stale': 'Die Datei hat sich geändert. Wir fragen erneut nach.',
+  'core.reason.offer_stale': 'Die Datei hat sich geändert.',
   'core.reason.stopped_by_user': 'Gestoppt.',
-  'core.reason.engine_failed': 'Der Player konnte nicht starten.',
-  'core.reason.unexplained_error': 'Der Player hat es aufgegeben, und das Gerät hat nicht gesagt, warum.',
+  'core.reason.engine_failed': 'Der Player kann nicht starten.',
+  'core.reason.unexplained_error': 'Das lässt sich hier nicht abspielen.',
   'core.reason.nothing_left': 'Keine Version davon läuft hier: {reason}.',
 };
 

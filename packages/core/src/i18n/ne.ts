@@ -23,13 +23,13 @@
 export const neTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'इन्टरनेट जडान छैन।',
-  'core.network.timeout': 'जडान समय समाप्त। पुनः प्रयास गरीरहेको…',
+  'core.network.timeout': 'सर्भरले जवाफ दिन धेरै समय लगाइरहेको छ।',
   'core.network.serverError': 'सर्भरलाई समस्या छ। केही पलमा फेरि प्रयास गर्नुहोस्।',
   'core.network.notFound': 'त्यो सामग्री फेला पार्न सकिएन।',
   'core.network.rateLimited': 'अत्यधिक अनुरोध। कृपया ढिलो गर्नुहोस्।',
 
   // Auth
-  'core.auth.unauthenticated': 'आपको सत्र ताजा गर्न फेरि साइन इन गर्नुहोस्।',
+  'core.auth.unauthenticated': 'फेरि साइन इन गर्नुहोस्।',
   'core.auth.forbidden': 'आपको खाता यस सामग्रीमा पहुँच छैन।',
   'core.auth.refreshFailed': 'आपको सत्र ताजा गर्न सकिएन। फेरि साइन इन गर्नुहोस्।',
 
@@ -41,14 +41,26 @@ export const neTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'चलन समय स्क्रिन मन्द हुन सक्छ।',
 
   // Media
-  'core.media.unsupported': 'यो ढाँचा आपको ब्राउजरद्वारा समर्थित छैन।',
+  'core.media.unsupported': 'यो उपकरणले यो ढाँचा चलाउन सक्दैन।',
+
+  'core.player.problem': 'प्लेयरमा समस्या छ।',
+  'core.subtitles.unavailable': 'उपशीर्षक उपलब्ध छैन।',
+  'core.cast.stopped': 'कास्ट बन्द भएको छ।',
+  'core.cast.unavailable': 'कास्ट गर्न सकिँदैन।',
+  'core.cast.requestFailed': 'कास्ट गर्ने उपकरणले यो अनुरोध पूरा गर्न सक्दैन।',
+  'core.lyrics.unavailable': 'गीतका शब्दहरू उपलब्ध छैनन्।',
+  'core.policy.outputPickUnavailable': 'यो उपकरणमा ध्वनि आउटपुट बदल्न सकिँदैन।',
+  'core.media.video': 'यो उपकरणले यो भिडियो चलाउँदैन।',
+  'core.media.screen': 'यो स्क्रिनले यो भिडियो देखाउन सक्दैन।',
+  'core.media.sound': 'यो उपकरणले यो अडियो चलाउँदैन।',
+  'core.media.output': 'तपाईंको अडियो आउटपुटले यो अडियो स्वीकार गर्दैन।',
   'core.media.decodeFailed': 'चलन विफल - अर्को उपलब्ध स्रोतमा स्विच गरीरहेको।',
-  'core.media.allDecodeFailed': 'यस सामग्रीको लागि कुनै चलनयोग्य स्रोत उपलब्ध छैन।',
+  'core.media.allDecodeFailed': 'यो यहाँ चलाउन सकिँदैन।',
 
   // DRM
   'core.drm.outputProtection': 'आपको डिस्प्ले यस सामग्रीको सुरक्षा आवश्यकताहरू पूरा गर्दैन।',
   'core.drm.licenseFailed': 'यस सामग्रीको लागि लाइसेन्स प्राप्त गर्न सकिएन।',
-  'core.drm.keySystemUnsupported': 'आपको ब्राउजरले आवश्यक सुरक्षा प्रणाली समर्थन गर्दैन।',
+  'core.drm.keySystemUnsupported': 'यो उपकरणले सुरक्षित फाइलहरू चलाउन सक्दैन।',
 
   // State / dev
   'core.state.queueEmpty': 'लामबन्दीमा केही छैन।',
@@ -79,7 +91,7 @@ export const neTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'भिडियो यो उपकरणको लागि धेरै भारी छ।',
   'core.reason.video_bitrate_unsupported': 'भिडियोमा यो उपकरणले पढ्न सक्ने भन्दा बढी डेटा छ।',
   'core.reason.video_interlaced_unsupported': 'यो उपकरणले इन्टरलेस्ड भिडियो चलाउँदैन।',
-  'core.reason.screen_no_hdr': 'यो चलचित्र HDR मा छ। यो स्क्रिनले HDR देखाउँदैन।',
+  'core.reason.screen_no_hdr': 'यो स्क्रिनले HDR देखाउँदैन।',
   'core.reason.screen_hdr_format_unsupported': 'यो स्क्रिनले {source} देखाउँदैन।',
   'core.reason.sound_version_unsupported': 'यो उपकरणले {codec} अडियोको यो संस्करण चलाउँदैन।',
   'core.reason.sound_channels_unsupported': 'अडियोमा {source} च्यानल छन्। यो उपकरणले {device} सम्म चलाउँछ।',
@@ -102,9 +114,9 @@ export const neTranslations: Record<string, string> = {
   'core.reason.device_busy': 'यो गुणस्तरको लागि उपकरण धेरै व्यस्त छ।',
   'core.reason.power_saving': 'पावर बचत चालु छ।',
   'core.reason.low_memory': 'उपकरणमा मेमोरी धेरै कम छ।',
-  'core.reason.decoders_in_use': 'अर्को एपले भिडियो डिकोडर प्रयोग गरिरहेको छ।',
+  'core.reason.decoders_in_use': 'अर्को एपले भिडियो चलाइरहेको छ।',
   'core.reason.screen_hdcp_missing': 'केबल वा स्क्रिनले सुरक्षित भिडियोलाई अनुमति दिँदैन।',
-  'core.reason.turned_off_by_user': 'तपाईंले सेटिङमा यसलाई बन्द गर्नुभएको छ।',
+  'core.reason.turned_off_by_user': 'सेटिङमा यो बन्द छ।',
   'core.reason.output_in_use': 'अर्को एपले अडियो आउटपुट प्रयोग गरिरहेको छ।',
   'core.reason.line_too_slow': 'तपाईंको जडान यो संस्करणको लागि धेरै ढिलो छ।',
   'core.reason.system_says_smooth': 'राम्रोसँग चल्छ।',
@@ -131,13 +143,13 @@ export const neTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'यो फाइल बिग्रिएको छ।',
   'core.reason.source_protected': 'यो फाइल प्रतिलिपिबाट सुरक्षित छ।',
   'core.reason.access_denied': 'तपाईंलाई यसमा पहुँच छैन।',
-  'core.reason.server_error': 'सर्भरमा त्रुटि भयो।',
+  'core.reason.server_error': 'सर्भरमा समस्या छ।',
   'core.reason.server_busy': 'सर्भर अन्य दर्शकहरूसँग व्यस्त छ।',
   'core.reason.server_cannot_make': 'यो सर्भरले अर्को संस्करण बनाउन सक्दैन।',
-  'core.reason.offer_stale': 'फाइल बदलिएको छ। हामी यसलाई फेरि माग्छौं।',
+  'core.reason.offer_stale': 'फाइल बदलिएको छ।',
   'core.reason.stopped_by_user': 'रोकियो।',
-  'core.reason.engine_failed': 'प्लेयर सुरु हुन सकेन।',
-  'core.reason.unexplained_error': 'प्लेयरले यसलाई छोडिदियो, र उपकरणले कारण बताएन।',
+  'core.reason.engine_failed': 'प्लेयर सुरु हुन सक्दैन।',
+  'core.reason.unexplained_error': 'यो यहाँ चलाउन सकिँदैन।',
   'core.reason.nothing_left': 'यसको कुनै संस्करण यहाँ चल्दैन: {reason}।',
 };
 

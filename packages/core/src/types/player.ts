@@ -17,6 +17,7 @@ import type { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
 import type { PlayerReport } from '../core/playback-report';
 
 import type { AnyPluginCtor, Plugin, PluginEventMap } from '../core/plugin';
+import type { errorText } from '../errors/errorText';
 import type { Chapter } from './chapter';
 import type { AuthConfig, CastTarget } from './config';
 import type { DeviceCapabilities } from './device';
@@ -443,6 +444,9 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
    * have their own auto-namespaced `this.t()`.
    */
   t(key: string, vars?: Record<string, string>): string;
+
+  /** One localized sentence for an error, warning or itemFailed event. */
+  errorText: typeof errorText;
 
   /**
    * Active language tag. Read with no args; write with a string.

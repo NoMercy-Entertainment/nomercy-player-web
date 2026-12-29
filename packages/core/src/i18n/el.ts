@@ -23,13 +23,13 @@
 export const elTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Χωρίς σύνδεση διαδικτύου.',
-  'core.network.timeout': 'Σύνδεση λήξη. Δοκιμή ξανά…',
+  'core.network.timeout': 'Ο διακομιστής αργεί πολύ να απαντήσει.',
   'core.network.serverError': 'Ο διακομιστής αντιμετωπίζει προβλήματα. Δοκιμάστε ξανά σε λίγο.',
   'core.network.notFound': 'Δεν ήταν δυνατή η εύρεση αυτού του περιεχομένου.',
   'core.network.rateLimited': 'Πολλά αιτήματα. Παρακαλώ επιβραδύνετε.',
 
   // Auth
-  'core.auth.unauthenticated': 'Συνδεθείτε ξανά για να ανανεώσετε τη συνεδρία σας.',
+  'core.auth.unauthenticated': 'Συνδεθείτε ξανά.',
   'core.auth.forbidden': 'Ο λογαριασμός σας δεν έχει πρόσβαση σε αυτό το περιεχόμενο.',
   'core.auth.refreshFailed': 'Δεν ήταν δυνατή η ανανέωση της συνεδρίας σας. Συνδεθείτε ξανά.',
 
@@ -41,14 +41,26 @@ export const elTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Η οθόνη μπορεί να σκοτεινιάσει κατά την αναπαραγωγή.',
 
   // Media
-  'core.media.unsupported': 'Αυτή η μορφή δεν υποστηρίζεται από τον προγράμματος περιήγησής σας.',
+  'core.media.unsupported': 'Αυτή η συσκευή δεν υποστηρίζει αυτή τη μορφή.',
+
+  'core.player.problem': 'Υπάρχει πρόβλημα με το πρόγραμμα αναπαραγωγής.',
+  'core.subtitles.unavailable': 'Οι υπότιτλοι δεν είναι διαθέσιμοι.',
+  'core.cast.stopped': 'Η μετάδοση σταμάτησε.',
+  'core.cast.unavailable': 'Η μετάδοση σε άλλη συσκευή δεν είναι διαθέσιμη.',
+  'core.cast.requestFailed': 'Η συσκευή μετάδοσης δεν μπορεί να ολοκληρώσει αυτό το αίτημα.',
+  'core.lyrics.unavailable': 'Οι στίχοι δεν είναι διαθέσιμοι.',
+  'core.policy.outputPickUnavailable': 'Η έξοδος ήχου δεν μπορεί να αλλάξει σε αυτή τη συσκευή.',
+  'core.media.video': 'Αυτή η συσκευή δεν αναπαράγει αυτό το βίντεο.',
+  'core.media.screen': 'Αυτή η οθόνη δεν μπορεί να εμφανίσει αυτό το βίντεο.',
+  'core.media.sound': 'Αυτή η συσκευή δεν αναπαράγει αυτόν τον ήχο.',
+  'core.media.output': 'Η έξοδος ήχου σας δεν δέχεται αυτόν τον ήχο.',
   'core.media.decodeFailed': 'Αποτυχία αναπαραγωγής — εναλλαγή στην επόμενη διαθέσιμη πηγή.',
-  'core.media.allDecodeFailed': 'Δεν υπάρχει διαθέσιμη αναπαραγόμενη πηγή για αυτό το περιεχόμενο.',
+  'core.media.allDecodeFailed': 'Αυτό δεν μπορεί να αναπαραχθεί εδώ.',
 
   // DRM
   'core.drm.outputProtection': 'Η οθόνη σας δεν πληροί τις απαιτήσεις προστασίας για αυτό το περιεχόμενο.',
   'core.drm.licenseFailed': 'Δεν ήταν δυνατή η λήψη άδειας για αυτό το περιεχόμενο.',
-  'core.drm.keySystemUnsupported': 'Το πρόγραμμα περιήγησής σας δεν υποστηρίζει το απαιτούμενο σύστημα προστασίας.',
+  'core.drm.keySystemUnsupported': 'Αυτή η συσκευή δεν αναπαράγει προστατευμένα αρχεία.',
 
   // State / dev
   'core.state.queueEmpty': 'Δεν υπάρχει τίποτα στην ουρά.',
@@ -81,7 +93,7 @@ export const elTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Το βίντεο είναι πολύ απαιτητικό για αυτή τη συσκευή.',
   'core.reason.video_bitrate_unsupported': 'Το βίντεο περιέχει περισσότερα δεδομένα απ\' όσα μπορεί να διαβάσει αυτή η συσκευή.',
   'core.reason.video_interlaced_unsupported': 'Αυτή η συσκευή δεν αναπαράγει βίντεο interlaced.',
-  'core.reason.screen_no_hdr': 'Αυτή η ταινία είναι σε HDR. Αυτή η οθόνη δεν εμφανίζει HDR.',
+  'core.reason.screen_no_hdr': 'Αυτή η οθόνη δεν εμφανίζει HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Αυτή η οθόνη δεν εμφανίζει {source}.',
   'core.reason.sound_version_unsupported': 'Αυτή η συσκευή δεν αναπαράγει αυτή την έκδοση ήχου {codec}.',
   'core.reason.sound_channels_unsupported': 'Ο ήχος έχει {source} κανάλια. Αυτή η συσκευή αναπαράγει έως {device}.',
@@ -108,9 +120,9 @@ export const elTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Η συσκευή είναι πολύ απασχολημένη για αυτή την ποιότητα.',
   'core.reason.power_saving': 'Η εξοικονόμηση ενέργειας είναι ενεργή.',
   'core.reason.low_memory': 'Η συσκευή έχει λίγη μνήμη.',
-  'core.reason.decoders_in_use': 'Μια άλλη εφαρμογή χρησιμοποιεί τον αποκωδικοποιητή βίντεο.',
+  'core.reason.decoders_in_use': 'Μια άλλη εφαρμογή αναπαράγει βίντεο.',
   'core.reason.screen_hdcp_missing': 'Το καλώδιο ή η οθόνη δεν επιτρέπουν προστατευμένο βίντεο.',
-  'core.reason.turned_off_by_user': 'Το απενεργοποιήσατε στις ρυθμίσεις.',
+  'core.reason.turned_off_by_user': 'Αυτή η επιλογή είναι απενεργοποιημένη στις ρυθμίσεις.',
   'core.reason.output_in_use': 'Μια άλλη εφαρμογή χρησιμοποιεί την έξοδο ήχου.',
   'core.reason.line_too_slow': 'Η σύνδεσή σας είναι πολύ αργή για αυτή την έκδοση.',
 
@@ -143,13 +155,13 @@ export const elTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Αυτό το αρχείο είναι κατεστραμμένο.',
   'core.reason.source_protected': 'Αυτό το αρχείο προστατεύεται από αντιγραφή.',
   'core.reason.access_denied': 'Δεν έχετε πρόσβαση σε αυτό.',
-  'core.reason.server_error': 'Ο διακομιστής αντιμετώπισε σφάλμα.',
+  'core.reason.server_error': 'Ο διακομιστής έχει πρόβλημα.',
   'core.reason.server_busy': 'Ο διακομιστής είναι απασχολημένος με άλλους θεατές.',
   'core.reason.server_cannot_make': 'Αυτός ο διακομιστής δεν μπορεί να φτιάξει άλλη έκδοση.',
-  'core.reason.offer_stale': 'Το αρχείο άλλαξε. Ρωτάμε ξανά.',
+  'core.reason.offer_stale': 'Το αρχείο άλλαξε.',
   'core.reason.stopped_by_user': 'Σταμάτησε.',
-  'core.reason.engine_failed': 'Το πρόγραμμα αναπαραγωγής δεν μπόρεσε να ξεκινήσει.',
-  'core.reason.unexplained_error': 'Το πρόγραμμα αναπαραγωγής το εγκατέλειψε και η συσκευή δεν είπε γιατί.',
+  'core.reason.engine_failed': 'Το πρόγραμμα αναπαραγωγής δεν μπορεί να ξεκινήσει.',
+  'core.reason.unexplained_error': 'Αυτό δεν μπορεί να αναπαραχθεί εδώ.',
   'core.reason.nothing_left': 'Καμία έκδοση αυτού δεν παίζει εδώ: {reason}.',
 };
 

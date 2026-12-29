@@ -23,13 +23,13 @@
 export const knTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಇಲ್ಲ.',
-  'core.network.timeout': 'ಸಂಪರ್ಕ ಸಮಯ ಮುಕ್ತಾಯ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುತ್ತಿದೆ…',
+  'core.network.timeout': 'ಸರ್ವರ್ ಪ್ರತಿಕ್ರಿಯಿಸಲು ತುಂಬಾ ಸಮಯ ತೆಗೆದುಕೊಳ್ಳುತ್ತಿದೆ.',
   'core.network.serverError': 'ಸರ್ವರ್ ಸಮಸ್ಯೆ ಹೊಂದಿದೆ. ಇದೀಗ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   'core.network.notFound': 'ಆ ವಿಷಯ ಕಂಡುಬಂದಿಲ್ಲ.',
   'core.network.rateLimited': 'ಹೆಚ್ಚು ವಿನಂತಿ. ದಯವಿಟ್ಟು ನಿದಾನಗೊಳಿಸಿ.',
 
   // Auth
-  'core.auth.unauthenticated': 'ನಿಮ್ಮ ಸೆಷನ್ ಮರುಪ್ರಾರಂಭಿಸಲು ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
+  'core.auth.unauthenticated': 'ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
   'core.auth.forbidden': 'ನಿಮ್ಮ ಖಾತೆ ಈ ವಿಷಯಕ್ಕೆ ಪ್ರವೇಶ ಹೊಂದಿಲ್ಲ.',
   'core.auth.refreshFailed': 'ನಿಮ್ಮ ಸೆಷನ್ ಮರುಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಸೈನ್ ಇನ್ ಮಾಡಿ.',
 
@@ -41,14 +41,26 @@ export const knTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ಪ್ಲೇಬ್ಯಾಕ್ ಸಮಯದಲ್ಲಿ ಪರದೆ ಮರೆ ಮಾಡುವುದು ಮುಖ್ಯ.',
 
   // Media
-  'core.media.unsupported': 'ನಿಮ್ಮ ಬ್ರೌಜರ್ ಈ ಸ್ವರೂಪವನ್ನು ಸಮರ್ಥನೆ ಮಾಡುತ್ತಿಲ್ಲ.',
+  'core.media.unsupported': 'ಈ ಸಾಧನ ಈ ಸ್ವರೂಪವನ್ನು ಪ್ಲೇ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+
+  'core.player.problem': 'ಪ್ಲೇಯರ್‌ನಲ್ಲಿ ಸಮಸ್ಯೆ ಇದೆ.',
+  'core.subtitles.unavailable': 'ಉಪಶೀರ್ಷಿಕೆಗಳು ಲಭ್ಯವಿಲ್ಲ.',
+  'core.cast.stopped': 'ಕಾಸ್ಟಿಂಗ್ ನಿಂತಿದೆ.',
+  'core.cast.unavailable': 'ಕಾಸ್ಟ್ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+  'core.cast.requestFailed': 'ಕಾಸ್ಟ್ ಸಾಧನ ಈ ವಿನಂತಿಯನ್ನು ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+  'core.lyrics.unavailable': 'ಹಾಡಿನ ಸಾಹಿತ್ಯ ಲಭ್ಯವಿಲ್ಲ.',
+  'core.policy.outputPickUnavailable': 'ಈ ಸಾಧನದಲ್ಲಿ ಧ್ವನಿ ಔಟ್‌ಪುಟ್ ಬದಲಾಯಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+  'core.media.video': 'ಈ ಸಾಧನ ಈ ವೀಡಿಯೊ ಪ್ಲೇ ಮಾಡುವುದಿಲ್ಲ.',
+  'core.media.screen': 'ಈ ಪರದೆ ಈ ವೀಡಿಯೊ ತೋರಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.',
+  'core.media.sound': 'ಈ ಸಾಧನ ಈ ಧ್ವನಿ ಪ್ಲೇ ಮಾಡುವುದಿಲ್ಲ.',
+  'core.media.output': 'ನಿಮ್ಮ ಧ್ವನಿ ಔಟ್‌ಪುಟ್ ಈ ಧ್ವನಿಯನ್ನು ಸ್ವೀಕರಿಸುವುದಿಲ್ಲ.',
   'core.media.decodeFailed': 'ಪ್ಲೇಬ್ಯಾಕ್ ವಿಫಲ — ಮುಂದಿನ ಲಭ್ಯ ಸ್ಟೋರಿಗೆ ಬದಲಾಯಿಸುತ್ತಿದೆ.',
-  'core.media.allDecodeFailed': 'ಈ ವಿಷಯಕ್ಕೆ ಯಾವುದೇ ಪ್ಲೇಬಲ್ ಮೂಲ ಲಭ್ಯವಿಲ್ಲ.',
+  'core.media.allDecodeFailed': 'ಇದನ್ನು ಇಲ್ಲಿ ಪ್ಲೇ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.',
 
   // DRM
   'core.drm.outputProtection': 'ನಿಮ್ಮ ಡಿಸ್ಪ್ಲೇ ಈ ವಿಷಯದ ಸುರಕ್ಷೆ ಅಗತ್ಯವನ್ನು ಪೂರೈಸುತ್ತಿಲ್ಲ.',
   'core.drm.licenseFailed': 'ಈ ವಿಷಯಕ್ಕೆ ಲೈಸೆನ್ಸ್ ಪಡೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-  'core.drm.keySystemUnsupported': 'ನಿಮ್ಮ ಬ್ರೌಜರ್ ಅಗತ್ಯ ಸುರಕ್ಷೆ ವ್ಯವಸ್ಥೆಯನ್ನು ಸಮರ್ಥನೆ ಮಾಡುತ್ತಿಲ್ಲ.',
+  'core.drm.keySystemUnsupported': 'ಈ ಸಾಧನ ಸಂರಕ್ಷಿತ ಫೈಲ್‌ಗಳನ್ನು ಪ್ಲೇ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.',
 
   // State / dev
   'core.state.queueEmpty': 'ಕ್ಯೂಗಳಿಯಲ್ಲಿ ಯಾವುದೇ ಸಂವಾದ ಇಲ್ಲ.',
@@ -80,7 +92,7 @@ export const knTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ವೀಡಿಯೊ ಈ ಸಾಧನಕ್ಕೆ ತುಂಬಾ ಭಾರವಾಗಿದೆ.',
   'core.reason.video_bitrate_unsupported': 'ವೀಡಿಯೊದಲ್ಲಿ ಈ ಸಾಧನ ಓದಬಲ್ಲದಕ್ಕಿಂತ ಹೆಚ್ಚು ಡೇಟಾ ಇದೆ.',
   'core.reason.video_interlaced_unsupported': 'ಈ ಸಾಧನ ಇಂಟರ್ಲೇಸ್ಡ್ ವೀಡಿಯೊ ಪ್ಲೇ ಮಾಡುವುದಿಲ್ಲ.',
-  'core.reason.screen_no_hdr': 'ಈ ಚಲನಚಿತ್ರ HDR ನಲ್ಲಿದೆ. ಈ ಪರದೆ HDR ತೋರಿಸುವುದಿಲ್ಲ.',
+  'core.reason.screen_no_hdr': 'ಈ ಪರದೆ HDR ತೋರಿಸುವುದಿಲ್ಲ.',
   'core.reason.screen_hdr_format_unsupported': 'ಈ ಪರದೆ {source} ತೋರಿಸುವುದಿಲ್ಲ.',
   'core.reason.sound_version_unsupported': 'ಈ ಸಾಧನ ಈ ಆವೃತ್ತಿಯ {codec} ಧ್ವನಿ ಪ್ಲೇ ಮಾಡುವುದಿಲ್ಲ.',
   'core.reason.sound_channels_unsupported': 'ಧ್ವನಿಯಲ್ಲಿ {source} ಚಾನೆಲ್‌ಗಳಿವೆ. ಈ ಸಾಧನ {device} ಚಾನೆಲ್‌ವರೆಗೆ ಪ್ಲೇ ಮಾಡುತ್ತದೆ.',
@@ -103,9 +115,9 @@ export const knTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ಈ ಗುಣಮಟ್ಟಕ್ಕೆ ಸಾಧನ ತುಂಬಾ ಕಾರ್ಯನಿರತವಾಗಿದೆ.',
   'core.reason.power_saving': 'ಪವರ್ ಉಳಿತಾಯ ಆನ್ ಆಗಿದೆ.',
   'core.reason.low_memory': 'ಸಾಧನದಲ್ಲಿ ಮೆಮೊರಿ ಕಡಿಮೆ ಇದೆ.',
-  'core.reason.decoders_in_use': 'ಇನ್ನೊಂದು ಆಪ್ ವೀಡಿಯೊ ಡಿಕೋಡರ್ ಬಳಸುತ್ತಿದೆ.',
+  'core.reason.decoders_in_use': 'ಇನ್ನೊಂದು ಆ್ಯಪ್ ವೀಡಿಯೊ ಪ್ಲೇ ಮಾಡುತ್ತಿದೆ.',
   'core.reason.screen_hdcp_missing': 'ಕೇಬಲ್ ಅಥವಾ ಪರದೆ ರಕ್ಷಿತ ವೀಡಿಯೊಗೆ ಅನುಮತಿ ನೀಡುವುದಿಲ್ಲ.',
-  'core.reason.turned_off_by_user': 'ನೀವು ಇದನ್ನು ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಆಫ್ ಮಾಡಿದ್ದೀರಿ.',
+  'core.reason.turned_off_by_user': 'ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಇದು ಆಫ್ ಆಗಿದೆ.',
   'core.reason.output_in_use': 'ಇನ್ನೊಂದು ಆಪ್ ಧ್ವನಿ ಔಟ್‌ಪುಟ್ ಬಳಸುತ್ತಿದೆ.',
   'core.reason.line_too_slow': 'ನಿಮ್ಮ ಸಂಪರ್ಕ ಈ ಆವೃತ್ತಿಗೆ ತುಂಬಾ ನಿಧಾನ.',
   'core.reason.system_says_smooth': 'ಚೆನ್ನಾಗಿ ಪ್ಲೇ ಆಗುತ್ತದೆ.',
@@ -132,13 +144,13 @@ export const knTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ಈ ಫೈಲ್ ಹಾನಿಗೊಳಗಾಗಿದೆ.',
   'core.reason.source_protected': 'ಈ ಫೈಲ್ ನಕಲು ರಕ್ಷಿತವಾಗಿದೆ.',
   'core.reason.access_denied': 'ಇದಕ್ಕೆ ನಿಮಗೆ ಪ್ರವೇಶವಿಲ್ಲ.',
-  'core.reason.server_error': 'ಸರ್ವರ್‌ನಲ್ಲಿ ದೋಷ ಸಂಭವಿಸಿತು.',
+  'core.reason.server_error': 'ಸರ್ವರ್‌ನಲ್ಲಿ ಸಮಸ್ಯೆ ಇದೆ.',
   'core.reason.server_busy': 'ಸರ್ವರ್ ಇತರ ವೀಕ್ಷಕರೊಂದಿಗೆ ಕಾರ್ಯನಿರತವಾಗಿದೆ.',
   'core.reason.server_cannot_make': 'ಈ ಸರ್ವರ್ ಇನ್ನೊಂದು ಆವೃತ್ತಿ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.',
-  'core.reason.offer_stale': 'ಫೈಲ್ ಬದಲಾಗಿದೆ. ನಾವು ಮತ್ತೆ ಕೇಳುತ್ತೇವೆ.',
+  'core.reason.offer_stale': 'ಫೈಲ್ ಬದಲಾಗಿದೆ.',
   'core.reason.stopped_by_user': 'ನಿಲ್ಲಿಸಲಾಗಿದೆ.',
-  'core.reason.engine_failed': 'ಪ್ಲೇಯರ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.',
-  'core.reason.unexplained_error': 'ಪ್ಲೇಯರ್ ಅದನ್ನು ಕೈಬಿಟ್ಟಿತು, ಮತ್ತು ಸಾಧನ ಕಾರಣ ಹೇಳಲಿಲ್ಲ.',
+  'core.reason.engine_failed': 'ಪ್ಲೇಯರ್ ಪ್ರಾರಂಭವಾಗುತ್ತಿಲ್ಲ.',
+  'core.reason.unexplained_error': 'ಇದನ್ನು ಇಲ್ಲಿ ಪ್ಲೇ ಮಾಡಲು ಸಾಧ್ಯವಿಲ್ಲ.',
   'core.reason.nothing_left': 'ಇಲ್ಲಿ ಈ ವಿಷಯದ ಯಾವ ಆವೃತ್ತಿಯೂ ಪ್ಲೇ ಆಗುವುದಿಲ್ಲ: {reason}.',
 };
 

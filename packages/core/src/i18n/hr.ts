@@ -23,13 +23,13 @@
 export const hrTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Nema internet konekcije.',
-  'core.network.timeout': 'Isteklo vrijeme konekcije. Pokušaj ponovno…',
+  'core.network.timeout': 'Poslužitelju treba predugo da odgovori.',
   'core.network.serverError': 'Server ima problema. Pokušajte ponovno za trenutak.',
   'core.network.notFound': 'Taj sadržaj se ne može pronaći.',
   'core.network.rateLimited': 'Previše zahtjeva. Molimo usporrite.',
 
   // Auth
-  'core.auth.unauthenticated': 'Ponovno se prijavite da osvježite sesiju.',
+  'core.auth.unauthenticated': 'Ponovno se prijavite.',
   'core.auth.forbidden': 'Vaš račun nema pristupa ovom sadržaju.',
   'core.auth.refreshFailed': 'Sesija se ne može osvježiti. Ponovno se prijavite.',
 
@@ -41,14 +41,26 @@ export const hrTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Zaslon se može potamniti tijekom reprodukcije.',
 
   // Media
-  'core.media.unsupported': 'Ovaj oblik nije podržan od strane vašeg preglednika.',
+  'core.media.unsupported': 'Ovaj uređaj ne podržava ovaj format.',
+
+  'core.player.problem': 'Reproduktor ima problem.',
+  'core.subtitles.unavailable': 'Titlovi nisu dostupni.',
+  'core.cast.stopped': 'Prijenos je zaustavljen.',
+  'core.cast.unavailable': 'Emitiranje na drugi uređaj nije dostupno.',
+  'core.cast.requestFailed': 'Prijamni uređaj ne može izvršiti ovaj zahtjev.',
+  'core.lyrics.unavailable': 'Tekst pjesme nije dostupan.',
+  'core.policy.outputPickUnavailable': 'Izlaz zvuka ne može se promijeniti na ovom uređaju.',
+  'core.media.video': 'Ovaj uređaj ne reproducira ovaj video.',
+  'core.media.screen': 'Ovaj zaslon ne može prikazati ovaj video.',
+  'core.media.sound': 'Ovaj uređaj ne reproducira ovaj zvuk.',
+  'core.media.output': 'Vaš izlaz zvuka ne prima ovaj zvuk.',
   'core.media.decodeFailed': 'Reprodukcija nije uspjela — prebacivanje na sljedeći dostupan izvor.',
-  'core.media.allDecodeFailed': 'Nema dostupnog izlaza reprodukcije za ovaj sadržaj.',
+  'core.media.allDecodeFailed': 'Ovo se ovdje ne može reproducirati.',
 
   // DRM
   'core.drm.outputProtection': 'Vaš zaslon ne ispunjava zahtjeve zaštite za ovaj sadržaj.',
   'core.drm.licenseFailed': 'Nije moguće dobiti licencu za ovaj sadržaj.',
-  'core.drm.keySystemUnsupported': 'Vaš preglednik ne podržava potreban sustav zaštite.',
+  'core.drm.keySystemUnsupported': 'Ovaj uređaj ne može reproducirati zaštićene datoteke.',
 
   // State / dev
   'core.state.queueEmpty': 'Nema ničega u redu.',
@@ -81,7 +93,7 @@ export const hrTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video je prezahtjevan za ovaj uređaj.',
   'core.reason.video_bitrate_unsupported': 'Video sadrži više podataka nego što ovaj uređaj može pročitati.',
   'core.reason.video_interlaced_unsupported': 'Ovaj uređaj ne reproducira isprepleteni video.',
-  'core.reason.screen_no_hdr': 'Ovaj film je u HDR-u. Ovaj zaslon ne prikazuje HDR.',
+  'core.reason.screen_no_hdr': 'Ovaj zaslon ne prikazuje HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Ovaj zaslon ne prikazuje {source}.',
   'core.reason.sound_version_unsupported': 'Ovaj uređaj ne reproducira ovu verziju {codec} zvuka.',
   'core.reason.sound_channels_unsupported': 'Zvuk ima {source} kanala. Ovaj uređaj reproducira do {device}.',
@@ -108,9 +120,9 @@ export const hrTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Uređaj je prezauzet za ovu kvalitetu.',
   'core.reason.power_saving': 'Štednja energije je uključena.',
   'core.reason.low_memory': 'Uređaju je ponestalo memorije.',
-  'core.reason.decoders_in_use': 'Druga aplikacija koristi video dekoder.',
+  'core.reason.decoders_in_use': 'Druga aplikacija reproducira video.',
   'core.reason.screen_hdcp_missing': 'Kabel ili zaslon ne dopuštaju zaštićeni video.',
-  'core.reason.turned_off_by_user': 'Isključili ste ovo u postavkama.',
+  'core.reason.turned_off_by_user': 'Ova je mogućnost isključena u postavkama.',
   'core.reason.output_in_use': 'Druga aplikacija koristi izlaz zvuka.',
   'core.reason.line_too_slow': 'Vaša veza je prespora za ovu verziju.',
 
@@ -143,13 +155,13 @@ export const hrTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Ova datoteka je oštećena.',
   'core.reason.source_protected': 'Ova datoteka je zaštićena od kopiranja.',
   'core.reason.access_denied': 'Nemate pristup ovome.',
-  'core.reason.server_error': 'Server je imao grešku.',
+  'core.reason.server_error': 'Poslužitelj ima problem.',
   'core.reason.server_busy': 'Server je zauzet drugim gledateljima.',
   'core.reason.server_cannot_make': 'Ovaj server ne može napraviti još jednu verziju.',
-  'core.reason.offer_stale': 'Datoteka se promijenila. Ponovno pitamo.',
+  'core.reason.offer_stale': 'Datoteka se promijenila.',
   'core.reason.stopped_by_user': 'Zaustavljeno.',
-  'core.reason.engine_failed': 'Player se nije mogao pokrenuti.',
-  'core.reason.unexplained_error': 'Player je odustao od toga, a uređaj nije rekao zašto.',
+  'core.reason.engine_failed': 'Reproduktor se ne može pokrenuti.',
+  'core.reason.unexplained_error': 'Ovo se ovdje ne može reproducirati.',
   'core.reason.nothing_left': 'Nijedna verzija ovoga se ovdje ne reproducira: {reason}.',
 };
 

@@ -23,13 +23,13 @@
 export const bgTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Няма интернет свързаност.',
-  'core.network.timeout': 'Времето на свързване изтече. Повторен опит…',
+  'core.network.timeout': 'Сървърът се бави с отговора.',
   'core.network.serverError': 'Сървърът има проблеми. Опитайте отново за момент.',
   'core.network.notFound': 'Това съдържание не можеше да бъде намерено.',
   'core.network.rateLimited': 'Твърде много заявки. Моля, забавете.',
 
   // Auth
-  'core.auth.unauthenticated': 'Влезте отново, за да опресните сеанса си.',
+  'core.auth.unauthenticated': 'Влезте отново.',
   'core.auth.forbidden': 'Вашият акаунт нямаше достъп до това съдържание.',
   'core.auth.refreshFailed': 'Не можеше да опресните сеанса си. Влезте отново.',
 
@@ -41,14 +41,26 @@ export const bgTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Екранът може да потъмнее по време на възпроизвеждане.',
 
   // Media
-  'core.media.unsupported': 'Този формат не се поддържа от вашия браузър.',
+  'core.media.unsupported': 'Това устройство не поддържа този формат.',
+
+  'core.player.problem': 'Плейърът има проблем.',
+  'core.subtitles.unavailable': 'Няма налични субтитри.',
+  'core.cast.stopped': 'Предаването спря.',
+  'core.cast.unavailable': 'Предаването към друго устройство е недостъпно.',
+  'core.cast.requestFailed': 'Приемащото устройство не може да изпълни заявката.',
+  'core.lyrics.unavailable': 'Текстът на песента е недостъпен.',
+  'core.policy.outputPickUnavailable': 'Звуковият изход не може да се смени на това устройство.',
+  'core.media.video': 'Това устройство не възпроизвежда това видео.',
+  'core.media.screen': 'Този екран не може да покаже това видео.',
+  'core.media.sound': 'Това устройство не възпроизвежда този звук.',
+  'core.media.output': 'Звуковият ви изход не приема този звук.',
   'core.media.decodeFailed': 'Възпроизвеждането неуспешно — превключване към следващия достъпен източник.',
-  'core.media.allDecodeFailed': 'Няма налични възможни за възпроизвеждане източници за това съдържание.',
+  'core.media.allDecodeFailed': 'Това не може да се пусне тук.',
 
   // DRM
   'core.drm.outputProtection': 'Вашият дисплей не отговаря на изискванията за защита на това съдържание.',
   'core.drm.licenseFailed': 'Не можеше да се получи лицензия за това съдържание.',
-  'core.drm.keySystemUnsupported': 'Вашият браузър не поддържа необходимата система за защита.',
+  'core.drm.keySystemUnsupported': 'Това устройство не възпроизвежда защитени файлове.',
 
   // State / dev
   'core.state.queueEmpty': 'Няма нищо в опашката.',
@@ -81,7 +93,7 @@ export const bgTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Видеото е твърде тежко за това устройство.',
   'core.reason.video_bitrate_unsupported': 'Видеото съдържа повече данни, отколкото това устройство може да прочете.',
   'core.reason.video_interlaced_unsupported': 'Това устройство не възпроизвежда преплетено видео.',
-  'core.reason.screen_no_hdr': 'Този филм е в HDR. Този екран не показва HDR.',
+  'core.reason.screen_no_hdr': 'Този екран не показва HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Този екран не показва {source}.',
   'core.reason.sound_version_unsupported': 'Това устройство не възпроизвежда тази версия на звук {codec}.',
   'core.reason.sound_channels_unsupported': 'Звукът има {source} канала. Устройството възпроизвежда до {device}.',
@@ -108,9 +120,9 @@ export const bgTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Устройството е твърде заето за това качество.',
   'core.reason.power_saving': 'Режимът за пестене на енергия е включен.',
   'core.reason.low_memory': 'На устройството му свършва паметта.',
-  'core.reason.decoders_in_use': 'Друго приложение използва видео декодера.',
+  'core.reason.decoders_in_use': 'Друго приложение възпроизвежда видео.',
   'core.reason.screen_hdcp_missing': 'Кабелът или екранът не допускат защитено видео.',
-  'core.reason.turned_off_by_user': 'Изключихте това в настройките.',
+  'core.reason.turned_off_by_user': 'Това е изключено в настройките.',
   'core.reason.output_in_use': 'Друго приложение използва звуковия изход.',
   'core.reason.line_too_slow': 'Връзката ви е твърде бавна за тази версия.',
 
@@ -143,13 +155,13 @@ export const bgTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Този файл е повреден.',
   'core.reason.source_protected': 'Този файл е защитен от копиране.',
   'core.reason.access_denied': 'Нямате достъп до това.',
-  'core.reason.server_error': 'Сървърът даде грешка.',
+  'core.reason.server_error': 'Сървърът има проблем.',
   'core.reason.server_busy': 'Сървърът е зает с други зрители.',
   'core.reason.server_cannot_make': 'Този сървър не може да направи още една версия.',
-  'core.reason.offer_stale': 'Файлът се промени. Питаме отново.',
+  'core.reason.offer_stale': 'Файлът се промени.',
   'core.reason.stopped_by_user': 'Спряно.',
-  'core.reason.engine_failed': 'Плейърът не можа да стартира.',
-  'core.reason.unexplained_error': 'Плейърът се отказа от него и устройството не каза защо.',
+  'core.reason.engine_failed': 'Плейърът не може да стартира.',
+  'core.reason.unexplained_error': 'Това не може да се пусне тук.',
   'core.reason.nothing_left': 'Нито една версия на това не се възпроизвежда тук: {reason}.',
 };
 

@@ -23,13 +23,13 @@
 export const msTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Tiada sambungan Internet.',
-  'core.network.timeout': 'Hadnya sambungan. Sedang mencuba semula…',
+  'core.network.timeout': 'Pelayan mengambil masa terlalu lama untuk membalas.',
   'core.network.serverError': 'Pelayan mempunyai masalah. Cuba lagi dalam seketika.',
   'core.network.notFound': 'Kandungan itu tidak dapat ditemui.',
   'core.network.rateLimited': 'Terlalu banyak permintaan. Sila perlahan.',
 
   // Auth
-  'core.auth.unauthenticated': 'Daftar masuk lagi untuk menyegarkan sesi anda.',
+  'core.auth.unauthenticated': 'Sila log masuk semula.',
   'core.auth.forbidden': 'Akaun anda tidak mempunyai akses ke kandungan ini.',
   'core.auth.refreshFailed': 'Tidak dapat menyegarkan sesi anda. Daftar masuk lagi.',
 
@@ -41,14 +41,26 @@ export const msTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Skrin mungkin menjadi gelap semasa pemutaran.',
 
   // Media
-  'core.media.unsupported': 'Format ini tidak disokong oleh penyemak imbas anda.',
+  'core.media.unsupported': 'Peranti ini tidak dapat memainkan format ini.',
+
+  'core.player.problem': 'Pemain mengalami masalah.',
+  'core.subtitles.unavailable': 'Sari kata tidak tersedia.',
+  'core.cast.stopped': 'Penghantaran telah berhenti.',
+  'core.cast.unavailable': 'Penghantaran ke peranti lain tidak tersedia.',
+  'core.cast.requestFailed': 'Peranti penerima tidak dapat menyelesaikan permintaan ini.',
+  'core.lyrics.unavailable': 'Lirik tidak tersedia.',
+  'core.policy.outputPickUnavailable': 'Output bunyi tidak boleh ditukar pada peranti ini.',
+  'core.media.video': 'Peranti ini tidak memainkan video ini.',
+  'core.media.screen': 'Skrin ini tidak dapat memaparkan video ini.',
+  'core.media.sound': 'Peranti ini tidak memainkan bunyi ini.',
+  'core.media.output': 'Output bunyi anda tidak menerima bunyi ini.',
   'core.media.decodeFailed': 'Pemutaran gagal — beralih ke sumber seterusnya yang tersedia.',
-  'core.media.allDecodeFailed': 'Tiada sumber pemutaran tersedia untuk kandungan ini.',
+  'core.media.allDecodeFailed': 'Ini tidak dapat dimainkan di sini.',
 
   // DRM
   'core.drm.outputProtection': 'Paparan anda tidak memenuhi keperluan perlindungan untuk kandungan ini.',
   'core.drm.licenseFailed': 'Tidak dapat mendapatkan lesen untuk kandungan ini.',
-  'core.drm.keySystemUnsupported': 'Penyemak imbas anda tidak menyokong sistem perlindungan yang diperlukan.',
+  'core.drm.keySystemUnsupported': 'Peranti ini tidak dapat memainkan fail yang dilindungi.',
 
   // State / dev
   'core.state.queueEmpty': 'Tiada apa-apa dalam giliran.',
@@ -80,7 +92,7 @@ export const msTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video ini terlalu berat untuk peranti ini.',
   'core.reason.video_bitrate_unsupported': 'Video mengandungi lebih banyak data daripada yang boleh dibaca oleh peranti ini.',
   'core.reason.video_interlaced_unsupported': 'Peranti ini tidak memainkan video interlaced.',
-  'core.reason.screen_no_hdr': 'Filem ini ialah HDR. Skrin ini tidak memaparkan HDR.',
+  'core.reason.screen_no_hdr': 'Skrin ini tidak memaparkan HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Skrin ini tidak memaparkan {source}.',
   'core.reason.sound_version_unsupported': 'Peranti ini tidak memainkan versi bunyi {codec} ini.',
   'core.reason.sound_channels_unsupported': 'Bunyi mempunyai {source} saluran. Peranti ini memainkan sehingga {device} saluran.',
@@ -103,9 +115,9 @@ export const msTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Peranti terlalu sibuk untuk kualiti ini.',
   'core.reason.power_saving': 'Penjimatan kuasa dihidupkan.',
   'core.reason.low_memory': 'Peranti kekurangan memori.',
-  'core.reason.decoders_in_use': 'Aplikasi lain sedang menggunakan penyahkod video.',
+  'core.reason.decoders_in_use': 'Apl lain sedang memainkan video.',
   'core.reason.screen_hdcp_missing': 'Kabel atau skrin tidak membenarkan video yang dilindungi.',
-  'core.reason.turned_off_by_user': 'Anda mematikannya dalam tetapan.',
+  'core.reason.turned_off_by_user': 'Pilihan ini dimatikan dalam tetapan.',
   'core.reason.output_in_use': 'Aplikasi lain sedang menggunakan output bunyi.',
   'core.reason.line_too_slow': 'Sambungan anda terlalu perlahan untuk versi ini.',
   'core.reason.system_says_smooth': 'Dimainkan dengan baik.',
@@ -132,13 +144,13 @@ export const msTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Fail ini rosak.',
   'core.reason.source_protected': 'Fail ini dilindungi salinan.',
   'core.reason.access_denied': 'Anda tidak mempunyai akses kepada ini.',
-  'core.reason.server_error': 'Pelayan mengalami ralat.',
+  'core.reason.server_error': 'Pelayan mengalami masalah.',
   'core.reason.server_busy': 'Pelayan sibuk dengan penonton lain.',
   'core.reason.server_cannot_make': 'Pelayan ini tidak dapat membuat versi lain.',
-  'core.reason.offer_stale': 'Fail telah berubah. Kami tanya lagi.',
+  'core.reason.offer_stale': 'Fail telah berubah.',
   'core.reason.stopped_by_user': 'Dihentikan.',
   'core.reason.engine_failed': 'Pemain tidak dapat dimulakan.',
-  'core.reason.unexplained_error': 'Pemain berputus asa, dan peranti tidak memberitahu sebabnya.',
+  'core.reason.unexplained_error': 'Ini tidak dapat dimainkan di sini.',
   'core.reason.nothing_left': 'Tiada versi kandungan ini dimainkan di sini: {reason}.',
 };
 

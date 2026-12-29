@@ -7,6 +7,8 @@
 // -----------------------------------------------------------------------------
 
 import { describe, expect, it } from 'vitest';
+import { REASON_CODES, reasonTextKey } from '../adapters/quality/verdicts';
+import { errorKeys, partKeys, playerProblemKey, playerProblems } from '../errors/errorKeys';
 import { enTranslations } from '../i18n/en';
 
 const bundles = import.meta.glob<Record<string, string>>('../i18n/*.ts', {
@@ -14,12 +16,43 @@ const bundles = import.meta.glob<Record<string, string>>('../i18n/*.ts', {
   import: 'default',
 });
 
-const languages = Object.entries(bundles)
-  .map(([path, bundle]) => ({
-    language: path.replace(/^.*\/|\.ts$/g, ''),
-    bundle,
-  }))
-  .filter(({ language }) => language !== 'en');
+const languages = Object.entries(bundles).map(([path, bundle]) => ({
+  language: path.replace(/^.*\/|\.ts$/g, ''),
+  bundle,
+}));
+
+const sources = import.meta.glob<string>([
+  '../**/*.ts',
+  '../../../video-player/src/**/*.ts',
+  '../../../music-player/src/**/*.ts',
+  '!**/__tests__/**',
+  '!**/*.test.ts',
+  '!**/errorKeys.ts',
+  '!**/i18n/**',
+], {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+
+const keys = new Set([
+  ...Object.values(REASON_CODES).flat().map(reasonTextKey),
+  ...Object.values(errorKeys),
+  ...Object.values(partKeys),
+  playerProblemKey,
+]);
+
+function codesIn(source: string): string[] {
+  const literal = /['"`]([\w-]+:[\w-]+\/[\w-]+|core:not-implemented)['"`]/g;
+  const stages = /_runStage\(self, '(\w+)'/g;
+
+  return [
+    ...Array.from(source.matchAll(literal), (match) =>
+      match[1] ?? ''),
+    ...Array.from(source.matchAll(stages), (match) =>
+      `core:lifecycle/${match[1]}-failed`),
+  ];
+}
 
 /** Every reason key of a bundle with the placeholders its text takes. */
 function reasonPlaceholders(bundle: Record<string, string>): Record<string, string[]> {
@@ -30,7 +63,31 @@ function reasonPlaceholders(bundle: Record<string, string>): Record<string, stri
 
 describe('reason texts', () => {
   it('are there in every language of the player', () => {
-    expect(languages.length).toBeGreaterThan(70);
+    expect(languages).toHaveLength(79);
+  });
+
+  it('classifies the codes in core and both players', () => {
+    const covered = new Set<string>([...Object.keys(errorKeys), ...playerProblems]);
+    const codes = new Set(Object.values(sources).flatMap(codesIn));
+
+    expect(covered.size).toBe(Object.keys(errorKeys).length + playerProblems.length);
+    expect(codes).toContain('cast:session/lost');
+    expect(codes).toContain('core:not-implemented');
+    expect(codes).toContain('plugin:twitch/stream-unavailable');
+    expect(codes).toContain('plugin:lyrics/fetch-failed');
+    expect([...codes].filter((code) => !covered.has(code))).toEqual([]);
+  });
+
+  it.each(languages)('translates every viewer key in $language', ({ bundle }) => {
+    expect([...keys].filter((key) => !bundle[key]?.trim())).toEqual([]);
+  });
+
+  it('uses plain English for viewer messages', () => {
+    const forbidden = /\b(?:does not play|browser|codec|decoder|manifest|plugin|license)\b/i;
+    const violations = [...keys].filter((key) =>
+      forbidden.test(enTranslations[key]?.replace('{codec}', '') ?? ''));
+
+    expect(violations).toEqual([]);
   });
 
   it.each(languages)('has every reason key in $language, with the placeholders of the English text', ({ bundle }) => {

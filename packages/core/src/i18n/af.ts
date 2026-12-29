@@ -23,13 +23,13 @@
 export const afTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Geen internetverbinding.',
-  'core.network.timeout': 'Die verbinding het tyd uitgestel. Probeer weer…',
+  'core.network.timeout': 'Die bediener neem te lank om te antwoord.',
   'core.network.serverError': 'Die bediener het probleme. Probeer oor \'n oomblik weer.',
   'core.network.notFound': 'Daardie inhoud kon nie gevind word nie.',
   'core.network.rateLimited': 'Te veel versoeke. Vertraag asseblief.',
 
   // Auth
-  'core.auth.unauthenticated': 'Teken weer aan om jou sessie te verfris.',
+  'core.auth.unauthenticated': 'Meld weer aan.',
   'core.auth.forbidden': 'Jou rekening het geen toegang tot hierdie inhoud nie.',
   'core.auth.refreshFailed': 'Kon nie jou sessie verfris nie. Teken weer aan.',
 
@@ -41,14 +41,26 @@ export const afTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Die skerm kan tydens afspeling verduister.',
 
   // Media
-  'core.media.unsupported': 'Hierdie formaat word nie deur jou blaaier ondersteun nie.',
+  'core.media.unsupported': 'Hierdie toestel kan nie hierdie formaat speel nie.',
+
+  'core.player.problem': 'Die speler het \'n probleem.',
+  'core.subtitles.unavailable': 'Onderskrifte is nie beskikbaar nie.',
+  'core.cast.stopped': 'Uitsaai het gestop.',
+  'core.cast.unavailable': 'Uitsaai is nie beskikbaar nie.',
+  'core.cast.requestFailed': 'Die uitsaaitoestel kan nie hierdie versoek voltooi nie.',
+  'core.lyrics.unavailable': 'Liedjietekste is nie beskikbaar nie.',
+  'core.policy.outputPickUnavailable': 'Die klankuitset kan nie op hierdie toestel verander word nie.',
+  'core.media.video': 'Hierdie toestel speel nie hierdie video nie.',
+  'core.media.screen': 'Hierdie skerm kan nie hierdie video wys nie.',
+  'core.media.sound': 'Hierdie toestel speel nie hierdie klank nie.',
+  'core.media.output': 'Jou klankuitset neem nie hierdie klank aan nie.',
   'core.media.decodeFailed': 'Afspeling het misluk — skakel oor na die volgende beskikbare bron.',
-  'core.media.allDecodeFailed': 'Geen afspeelbare bron is beskikbaar vir hierdie inhoud nie.',
+  'core.media.allDecodeFailed': 'Dit kan nie hier speel nie.',
 
   // DRM
   'core.drm.outputProtection': 'Jou vertoon voldoen nie aan die beskermingsvereistes vir hierdie inhoud nie.',
   'core.drm.licenseFailed': 'Kon nie \'n lisensie vir hierdie inhoud kry nie.',
-  'core.drm.keySystemUnsupported': 'Jou blaaier ondersteun nie die vereiste beveiligingstelsel nie.',
+  'core.drm.keySystemUnsupported': 'Hierdie toestel kan nie beskermde lêers speel nie.',
 
   // State / dev
   'core.state.queueEmpty': 'Daar is niks in die tou nie.',
@@ -81,7 +93,7 @@ export const afTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Die video is te swaar vir hierdie toestel.',
   'core.reason.video_bitrate_unsupported': 'Die video bevat meer data as wat hierdie toestel kan lees.',
   'core.reason.video_interlaced_unsupported': 'Hierdie toestel speel nie interlaced video nie.',
-  'core.reason.screen_no_hdr': 'Hierdie fliek is in HDR. Hierdie skerm wys nie HDR nie.',
+  'core.reason.screen_no_hdr': 'Hierdie skerm wys nie HDR nie.',
   'core.reason.screen_hdr_format_unsupported': 'Hierdie skerm wys nie {source} nie.',
   'core.reason.sound_version_unsupported': 'Hierdie toestel speel nie hierdie weergawe van {codec}-klank nie.',
   'core.reason.sound_channels_unsupported': 'Die klank het {source} kanale. Hierdie toestel speel tot {device}.',
@@ -108,9 +120,9 @@ export const afTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Die toestel is te besig vir hierdie gehalte.',
   'core.reason.power_saving': 'Kragbesparing is aan.',
   'core.reason.low_memory': 'Die toestel het min geheue.',
-  'core.reason.decoders_in_use': 'Nog \'n app gebruik die video-dekodeerder.',
+  'core.reason.decoders_in_use': 'Nog \'n toepassing speel video.',
   'core.reason.screen_hdcp_missing': 'Die kabel of skerm laat beskermde video nie toe nie.',
-  'core.reason.turned_off_by_user': 'Jy het dit in die instellings afgeskakel.',
+  'core.reason.turned_off_by_user': 'Dit is in die instellings afgeskakel.',
   'core.reason.output_in_use': 'Nog \'n app gebruik die klankuitset.',
   'core.reason.line_too_slow': 'Jou verbinding is te stadig vir hierdie weergawe.',
 
@@ -143,13 +155,13 @@ export const afTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Hierdie lêer is beskadig.',
   'core.reason.source_protected': 'Hierdie lêer is teen kopiëring beskerm.',
   'core.reason.access_denied': 'Jy het geen toegang hiertoe nie.',
-  'core.reason.server_error': 'Die bediener het \'n fout gehad.',
+  'core.reason.server_error': 'Die bediener het \'n probleem.',
   'core.reason.server_busy': 'Die bediener is besig met ander kykers.',
   'core.reason.server_cannot_make': 'Hierdie bediener kan nie nog \'n weergawe maak nie.',
-  'core.reason.offer_stale': 'Die lêer het verander. Ons vra weer.',
+  'core.reason.offer_stale': 'Die lêer het verander.',
   'core.reason.stopped_by_user': 'Gestop.',
-  'core.reason.engine_failed': 'Die speler kon nie begin nie.',
-  'core.reason.unexplained_error': 'Die speler het dit laat vaar, en die toestel het nie gesê hoekom nie.',
+  'core.reason.engine_failed': 'Die speler kan nie begin nie.',
+  'core.reason.unexplained_error': 'Dit kan nie hier speel nie.',
   'core.reason.nothing_left': 'Geen weergawe hiervan speel hier nie: {reason}.',
 };
 

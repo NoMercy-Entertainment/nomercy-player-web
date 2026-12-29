@@ -13,7 +13,7 @@ import type {
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { Mock } from 'vitest';
 import type { VideoPlayerConfig } from '../types';
-import { mediaFormatError } from '@nomercy-entertainment/nomercy-player-core';
+import { mediaFormatError, PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { DEFAULT_RECOVERY_LIMITS } from '../adapters/video-backend/recovery-limits';
@@ -1165,10 +1165,17 @@ describe('a failure after the first load reaches the app one time, with its reas
     hls?.fire('manifestLoaded', { levels: [level(HEVC)] });
     fail(hls!, 'mediaError', 'manifestIncompatibleCodecsError');
 
-    expect(await opened).toMatchObject({
+    const failure = await opened;
+
+    expect(failure).toMatchObject({
       code: 'core:media/codec-unsupported',
       reason: 'video_codec_missing',
     });
+
+    if (!(failure instanceof PlayerError))
+      throw new TypeError('Expected a player error');
+
+    expect(player.errorText(failure)).toBe('This device cannot play H.265 (HEVC) video.');
   });
 
   it('only HDR on a screen without it, when the app refuses that, is screen_no_hdr', async () => {

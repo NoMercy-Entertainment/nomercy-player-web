@@ -23,13 +23,13 @@
 export const csTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Žádné připojení k internetu.',
-  'core.network.timeout': 'Vypršel časový limit připojení. Opakuji pokus…',
+  'core.network.timeout': 'Server odpovídá příliš pomalu.',
   'core.network.serverError': 'Server má problémy. Zkuste to za chvíli.',
   'core.network.notFound': 'Obsah se nepodařilo najít.',
   'core.network.rateLimited': 'Příliš mnoho žádostí. Zpomalte prosím.',
 
   // Auth
-  'core.auth.unauthenticated': 'Přihlaste se znovu, aby se vaše relace obnovila.',
+  'core.auth.unauthenticated': 'Přihlaste se znovu.',
   'core.auth.forbidden': 'Váš účet nemá přístup k tomuto obsahu.',
   'core.auth.refreshFailed': 'Vaši relaci se nepodařilo obnovit. Přihlaste se znovu.',
 
@@ -41,14 +41,26 @@ export const csTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Obrazovka se během přehrávání může ztmavit.',
 
   // Media
-  'core.media.unsupported': 'Tento formát není podporován vaším prohlížečem.',
+  'core.media.unsupported': 'Toto zařízení nepřehraje tento formát.',
+
+  'core.player.problem': 'Přehrávač má problém.',
+  'core.subtitles.unavailable': 'Titulky nejsou dostupné.',
+  'core.cast.stopped': 'Přenos se zastavil.',
+  'core.cast.unavailable': 'Odesílání do jiného zařízení není dostupné.',
+  'core.cast.requestFailed': 'Přijímací zařízení nemůže dokončit tento požadavek.',
+  'core.lyrics.unavailable': 'Text písně není dostupný.',
+  'core.policy.outputPickUnavailable': 'Na tomto zařízení nelze změnit zvukový výstup.',
+  'core.media.video': 'Toto zařízení nepřehraje toto video.',
+  'core.media.screen': 'Tato obrazovka nemůže zobrazit toto video.',
+  'core.media.sound': 'Toto zařízení nepřehraje tento zvuk.',
+  'core.media.output': 'Váš zvukový výstup nepřijímá tento zvuk.',
   'core.media.decodeFailed': 'Přehrávání se nezdařilo — přechod na další dostupný zdroj.',
-  'core.media.allDecodeFailed': 'Pro tento obsah není k dispozici žádný přehrávací zdroj.',
+  'core.media.allDecodeFailed': 'Toto zde nelze přehrát.',
 
   // DRM
   'core.drm.outputProtection': 'Váš displej nesplňuje požadavky na ochranu tohoto obsahu.',
   'core.drm.licenseFailed': 'Pro tento obsah se nepodařilo získat licenci.',
-  'core.drm.keySystemUnsupported': 'Váš prohlížeč nepodporuje požadovaný systém ochrany.',
+  'core.drm.keySystemUnsupported': 'Toto zařízení nepřehraje chráněné soubory.',
 
   // State / dev
   'core.state.queueEmpty': 'Ve frontě není nic.',
@@ -81,7 +93,7 @@ export const csTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Video je pro toto zařízení příliš náročné.',
   'core.reason.video_bitrate_unsupported': 'Video obsahuje více dat, než toto zařízení dokáže číst.',
   'core.reason.video_interlaced_unsupported': 'Toto zařízení nepřehrává prokládané video.',
-  'core.reason.screen_no_hdr': 'Tento film je v HDR. Tato obrazovka HDR nezobrazuje.',
+  'core.reason.screen_no_hdr': 'Tato obrazovka HDR nezobrazuje.',
   'core.reason.screen_hdr_format_unsupported': 'Tato obrazovka nezobrazuje {source}.',
   'core.reason.sound_version_unsupported': 'Toto zařízení nepřehraje tuto verzi zvuku {codec}.',
   'core.reason.sound_channels_unsupported': 'Zvuk má {source} kanálů. Zařízení přehraje až {device}.',
@@ -108,9 +120,9 @@ export const csTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Zařízení je pro tuto kvalitu příliš zaneprázdněné.',
   'core.reason.power_saving': 'Úsporný režim je zapnutý.',
   'core.reason.low_memory': 'Zařízení má málo paměti.',
-  'core.reason.decoders_in_use': 'Video dekodér používá jiná aplikace.',
+  'core.reason.decoders_in_use': 'Jiná aplikace přehrává video.',
   'core.reason.screen_hdcp_missing': 'Kabel nebo obrazovka nepovolují chráněné video.',
-  'core.reason.turned_off_by_user': 'Vypnuli jste to v nastavení.',
+  'core.reason.turned_off_by_user': 'Tato možnost je v nastavení vypnutá.',
   'core.reason.output_in_use': 'Zvukový výstup používá jiná aplikace.',
   'core.reason.line_too_slow': 'Vaše připojení je pro tuto verzi příliš pomalé.',
 
@@ -143,13 +155,13 @@ export const csTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Tento soubor je poškozený.',
   'core.reason.source_protected': 'Tento soubor je chráněn proti kopírování.',
   'core.reason.access_denied': 'Nemáte k tomu přístup.',
-  'core.reason.server_error': 'Server narazil na chybu.',
+  'core.reason.server_error': 'Server má problém.',
   'core.reason.server_busy': 'Server je zaneprázdněn dalšími diváky.',
   'core.reason.server_cannot_make': 'Tento server nedokáže vytvořit další verzi.',
-  'core.reason.offer_stale': 'Soubor se změnil. Zeptáme se znovu.',
+  'core.reason.offer_stale': 'Soubor se změnil.',
   'core.reason.stopped_by_user': 'Zastaveno.',
-  'core.reason.engine_failed': 'Přehrávač se nepodařilo spustit.',
-  'core.reason.unexplained_error': 'Přehrávač to vzdal a zařízení neřeklo proč.',
+  'core.reason.engine_failed': 'Přehrávač nelze spustit.',
+  'core.reason.unexplained_error': 'Toto zde nelze přehrát.',
   'core.reason.nothing_left': 'Žádná verze tohoto se tu nepřehraje: {reason}.',
 };
 

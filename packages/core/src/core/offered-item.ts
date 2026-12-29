@@ -583,7 +583,31 @@ export class OfferedItem {
   }
 }
 
-function nothingLeftError({ id }: BasePlaylistItem, session: OfferSession): MediaFormatError {
+function refusedCodec(
+  offer: SourceOffer | undefined,
+  verdicts: Record<string, Verdicts>,
+  reason: ReasonCode | undefined,
+): string | undefined {
+  if (!offer || !reason)
+    return undefined;
+
+  for (const source of [...offer.versions, ...offer.targets]) {
+    const parts = verdicts[source.id];
+
+    if (parts?.video_decoder?.reason === reason)
+      return source.video?.codec;
+
+    if (parts?.sound_decoder?.reason === reason && source.sound.length === 1)
+      return source.sound[0]?.codec;
+  }
+
+  return undefined;
+}
+
+function nothingLeftError({ id, offer }: BasePlaylistItem, session: OfferSession): MediaFormatError {
+  const verdicts = session.verdicts();
+  const codec = refusedCodec(offer, verdicts, session.because);
+
   return new MediaFormatError({
     code: 'core:media/nothing-left',
     scope: { kind: 'core' },
@@ -592,7 +616,10 @@ function nothingLeftError({ id }: BasePlaylistItem, session: OfferSession): Medi
     context: {
       id,
       because: session.because,
-      verdicts: session.verdicts(),
+      verdicts,
+      ...(codec
+        ? { codec }
+        : {}),
     },
   });
 }

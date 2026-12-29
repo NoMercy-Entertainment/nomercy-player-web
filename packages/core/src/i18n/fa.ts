@@ -23,13 +23,13 @@
 export const faTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'بدون اتصال اینترنتی.',
-  'core.network.timeout': 'اتصال منقضی شد. دوباره تلاش…',
+  'core.network.timeout': 'پاسخ سرور بیش از حد طول می‌کشد.',
   'core.network.serverError': 'سرور دارای مشکل است. لحظه ای بعد دوباره امحاولهکنید.',
   'core.network.notFound': 'آن محتوا پیدا نشد.',
   'core.network.rateLimited': 'درخواست های زیادی. لطفا آهسته تر انجام دهید.',
 
   // Auth
-  'core.auth.unauthenticated': 'دوباره وارد شوید تا نشست خود را تازه کنید.',
+  'core.auth.unauthenticated': 'دوباره وارد شوید.',
   'core.auth.forbidden': 'حساب شما دسترسی به این محتوا ندارد.',
   'core.auth.refreshFailed': 'نشست شما را نتوانست تازه کنید. دوباره وارد شوید.',
 
@@ -41,14 +41,26 @@ export const faTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'صفحه ممکن است در حین پخش تاریک شود.',
 
   // Media
-  'core.media.unsupported': 'این قالب توسط مرورگر شما پشتیبانی نمی شود.',
+  'core.media.unsupported': 'این دستگاه نمی‌تواند این قالب را پخش کند.',
+
+  'core.player.problem': 'پخش‌کننده مشکل دارد.',
+  'core.subtitles.unavailable': 'زیرنویس در دسترس نیست.',
+  'core.cast.stopped': 'پخش روی دستگاه دیگر متوقف شده است.',
+  'core.cast.unavailable': 'پخش روی دستگاه دیگر در دسترس نیست.',
+  'core.cast.requestFailed': 'دستگاه گیرنده نمی‌تواند این درخواست را انجام دهد.',
+  'core.lyrics.unavailable': 'متن ترانه در دسترس نیست.',
+  'core.policy.outputPickUnavailable': 'خروجی صدا روی این دستگاه قابل تغییر نیست.',
+  'core.media.video': 'این دستگاه این ویدیو را پخش نمی‌کند.',
+  'core.media.screen': 'این صفحه‌نمایش نمی‌تواند این ویدیو را نشان دهد.',
+  'core.media.sound': 'این دستگاه این صدا را پخش نمی‌کند.',
+  'core.media.output': 'خروجی صدای شما این صدا را نمی‌پذیرد.',
   'core.media.decodeFailed': 'پخش ناموفق — تغییر به منبع بعدی موجود.',
-  'core.media.allDecodeFailed': 'هیچ منبع پخش شدنی برای این محتوا موجود نیست.',
+  'core.media.allDecodeFailed': 'پخش این مورد در اینجا ممکن نیست.',
 
   // DRM
   'core.drm.outputProtection': 'نمایشگر شما الزامات حفاظت این محتوا را برآورده نمی کند.',
   'core.drm.licenseFailed': 'نتوانست مجوز برای این محتوا دریافت کند.',
-  'core.drm.keySystemUnsupported': 'مرورگر شما سیستم حفاظت مورد نیاز را پشتیبانی نمی کند.',
+  'core.drm.keySystemUnsupported': 'این دستگاه نمی‌تواند فایل‌های محافظت‌شده را پخش کند.',
 
   // State / dev
   'core.state.queueEmpty': 'چیزی در صف نیست.',
@@ -81,7 +93,7 @@ export const faTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ویدیو برای این دستگاه خیلی سنگین است.',
   'core.reason.video_bitrate_unsupported': 'ویدیو داده بیشتری از آنچه این دستگاه می‌تواند بخواند دارد.',
   'core.reason.video_interlaced_unsupported': 'این دستگاه ویدیوی اینترلیس‌شده را پخش نمی‌کند.',
-  'core.reason.screen_no_hdr': 'این فیلم HDR است. این صفحه‌نمایش HDR را نشان نمی‌دهد.',
+  'core.reason.screen_no_hdr': 'این صفحه‌نمایش HDR را نشان نمی‌دهد.',
   'core.reason.screen_hdr_format_unsupported': 'این صفحه‌نمایش {source} را نشان نمی‌دهد.',
   'core.reason.sound_version_unsupported': 'این دستگاه این نسخه از صدای {codec} را پخش نمی‌کند.',
   'core.reason.sound_channels_unsupported': 'صدا {source} کانال دارد. این دستگاه تا {device} را پخش می‌کند.',
@@ -108,9 +120,9 @@ export const faTranslations: Record<string, string> = {
   'core.reason.device_busy': 'دستگاه برای این کیفیت خیلی مشغول است.',
   'core.reason.power_saving': 'حالت صرفه‌جویی انرژی روشن است.',
   'core.reason.low_memory': 'حافظهٔ دستگاه کم است.',
-  'core.reason.decoders_in_use': 'برنامهٔ دیگری از دیکدر ویدیو استفاده می‌کند.',
+  'core.reason.decoders_in_use': 'برنامهٔ دیگری در حال پخش ویدیو است.',
   'core.reason.screen_hdcp_missing': 'کابل یا صفحه‌نمایش ویدیوی محافظت‌شده را مجاز نمی‌کند.',
-  'core.reason.turned_off_by_user': 'شما این را در تنظیمات خاموش کرده‌اید.',
+  'core.reason.turned_off_by_user': 'این گزینه در تنظیمات خاموش است.',
   'core.reason.output_in_use': 'برنامهٔ دیگری از خروجی صدا استفاده می‌کند.',
   'core.reason.line_too_slow': 'اتصال شما برای این نسخه خیلی کند است.',
 
@@ -143,13 +155,13 @@ export const faTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'این فایل خراب است.',
   'core.reason.source_protected': 'این فایل در برابر کپی محافظت شده است.',
   'core.reason.access_denied': 'شما به این دسترسی ندارید.',
-  'core.reason.server_error': 'سرور خطایی داشت.',
+  'core.reason.server_error': 'سرور مشکل دارد.',
   'core.reason.server_busy': 'سرور با بینندگان دیگر مشغول است.',
   'core.reason.server_cannot_make': 'این سرور نمی‌تواند نسخهٔ دیگری بسازد.',
-  'core.reason.offer_stale': 'فایل تغییر کرده است. دوباره می‌پرسیم.',
+  'core.reason.offer_stale': 'فایل تغییر کرده است.',
   'core.reason.stopped_by_user': 'متوقف شد.',
-  'core.reason.engine_failed': 'پخش‌کننده نتوانست شروع شود.',
-  'core.reason.unexplained_error': 'پخش‌کننده از آن دست کشید و دستگاه نگفت چرا.',
+  'core.reason.engine_failed': 'پخش‌کننده اجرا نمی‌شود.',
+  'core.reason.unexplained_error': 'پخش این مورد در اینجا ممکن نیست.',
   'core.reason.nothing_left': 'هیچ نسخه‌ای از این اینجا پخش نمی‌شود: {reason}.',
 };
 

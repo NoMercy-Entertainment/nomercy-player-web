@@ -23,13 +23,13 @@
 export const esTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Sin conexión a Internet.',
-  'core.network.timeout': 'Conexión agotado el tiempo. Reintentar…',
+  'core.network.timeout': 'El servidor tarda demasiado en responder.',
   'core.network.serverError': 'El servidor tiene problemas. Vuelve a intentarlo en un momento.',
   'core.network.notFound': 'Ese contenido no se pudo encontrar.',
   'core.network.rateLimited': 'Demasiadas solicitudes. Por favor reduce la velocidad.',
 
   // Auth
-  'core.auth.unauthenticated': 'Inicia sesión nuevamente para actualizar tu sesión.',
+  'core.auth.unauthenticated': 'Vuelve a iniciar sesión.',
   'core.auth.forbidden': 'Tu cuenta no tiene acceso a este contenido.',
   'core.auth.refreshFailed': 'No se pudo actualizar tu sesión. Vuelve a iniciar sesión.',
 
@@ -41,14 +41,26 @@ export const esTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'La pantalla puede atenuarse durante la reproducción.',
 
   // Media
-  'core.media.unsupported': 'Tu navegador no es compatible con este formato.',
+  'core.media.unsupported': 'Este dispositivo no admite este formato.',
+
+  'core.player.problem': 'El reproductor tiene un problema.',
+  'core.subtitles.unavailable': 'Los subtítulos no están disponibles.',
+  'core.cast.stopped': 'La transmisión se ha detenido.',
+  'core.cast.unavailable': 'No se puede transmitir a otro dispositivo.',
+  'core.cast.requestFailed': 'El dispositivo receptor no puede completar esta solicitud.',
+  'core.lyrics.unavailable': 'La letra no está disponible.',
+  'core.policy.outputPickUnavailable': 'La salida de sonido no se puede cambiar en este dispositivo.',
+  'core.media.video': 'Este dispositivo no reproduce este vídeo.',
+  'core.media.screen': 'Esta pantalla no puede mostrar este vídeo.',
+  'core.media.sound': 'Este dispositivo no reproduce este sonido.',
+  'core.media.output': 'Tu salida de sonido no acepta este sonido.',
   'core.media.decodeFailed': 'Reproducción fallida — cambio a la siguiente fuente disponible.',
-  'core.media.allDecodeFailed': 'No hay fuente reproducible disponible para este contenido.',
+  'core.media.allDecodeFailed': 'Esto no se puede reproducir aquí.',
 
   // DRM
   'core.drm.outputProtection': 'Tu pantalla no cumple con los requisitos de protección para este contenido.',
   'core.drm.licenseFailed': 'No se pudo obtener una licencia para este contenido.',
-  'core.drm.keySystemUnsupported': 'Tu navegador no admite el sistema de protección requerido.',
+  'core.drm.keySystemUnsupported': 'Este dispositivo no puede reproducir archivos protegidos.',
 
   // State / dev
   'core.state.queueEmpty': 'No hay nada en la cola.',
@@ -81,7 +93,7 @@ export const esTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'El vídeo es demasiado exigente para este dispositivo.',
   'core.reason.video_bitrate_unsupported': 'El vídeo tiene más datos de los que este dispositivo puede leer.',
   'core.reason.video_interlaced_unsupported': 'Este dispositivo no reproduce vídeo entrelazado.',
-  'core.reason.screen_no_hdr': 'Esta película está en HDR. Esta pantalla no muestra HDR.',
+  'core.reason.screen_no_hdr': 'Esta pantalla no muestra HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Esta pantalla no muestra {source}.',
   'core.reason.sound_version_unsupported': 'Este dispositivo no reproduce esta versión de sonido {codec}.',
   'core.reason.sound_channels_unsupported': 'El sonido tiene {source} canales. Este dispositivo reproduce hasta {device}.',
@@ -108,9 +120,9 @@ export const esTranslations: Record<string, string> = {
   'core.reason.device_busy': 'El dispositivo está demasiado ocupado para esta calidad.',
   'core.reason.power_saving': 'El ahorro de energía está activado.',
   'core.reason.low_memory': 'El dispositivo tiene poca memoria.',
-  'core.reason.decoders_in_use': 'Otra aplicación usa el decodificador de vídeo.',
+  'core.reason.decoders_in_use': 'Otra aplicación está reproduciendo vídeo.',
   'core.reason.screen_hdcp_missing': 'El cable o la pantalla no permiten vídeo protegido.',
-  'core.reason.turned_off_by_user': 'Lo desactivaste en los ajustes.',
+  'core.reason.turned_off_by_user': 'Esta opción está desactivada en los ajustes.',
   'core.reason.output_in_use': 'Otra aplicación usa la salida de sonido.',
   'core.reason.line_too_slow': 'Tu conexión es demasiado lenta para esta versión.',
 
@@ -143,13 +155,13 @@ export const esTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Este archivo está dañado.',
   'core.reason.source_protected': 'Este archivo está protegido contra copias.',
   'core.reason.access_denied': 'No tienes acceso a esto.',
-  'core.reason.server_error': 'El servidor tuvo un error.',
+  'core.reason.server_error': 'El servidor tiene un problema.',
   'core.reason.server_busy': 'El servidor está ocupado con otros espectadores.',
   'core.reason.server_cannot_make': 'Este servidor no puede crear otra versión.',
-  'core.reason.offer_stale': 'El archivo cambió. Volvemos a preguntar.',
+  'core.reason.offer_stale': 'El archivo cambió.',
   'core.reason.stopped_by_user': 'Detenido.',
-  'core.reason.engine_failed': 'El reproductor no pudo iniciarse.',
-  'core.reason.unexplained_error': 'El reproductor desistió y el dispositivo no dijo por qué.',
+  'core.reason.engine_failed': 'El reproductor no puede iniciarse.',
+  'core.reason.unexplained_error': 'Esto no se puede reproducir aquí.',
   'core.reason.nothing_left': 'Ninguna versión de esto se reproduce aquí: {reason}.',
 };
 

@@ -26,7 +26,7 @@
  *   - remaining time toggle on click
  */
 
-import { PlayerError } from '@nomercy-entertainment/nomercy-player-core';
+import { makePlayerErrorEvent, PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
@@ -374,15 +374,20 @@ describe('DesktopUiPlugin — playback feedback', () => {
     expect(msgEl!.textContent?.length).toBeGreaterThan(0);
   });
 
-  it('a playback error shows the generic error message', async () => {
+  it('explains why the title is missing', async () => {
     const player = await makePlayer();
+    const error = new PlayerError({
+      code: 'core:media/load-failed',
+      scope: { kind: 'core' },
+      context: { httpStatus: 404 },
+    });
 
-    player.emit('error', { error: new PlayerError({ code: 'core:media/decode-failed', scope: { kind: 'core' } }) } as never);
+    player.emit('error', makePlayerErrorEvent(error, 'error', error.scope));
 
     const msgEl = player.container.querySelector('.player-message')!;
 
     expect(msgEl.classList.contains('visible')).toBe(true);
-    expect(msgEl.textContent).toBe('Something went wrong trying to play this item');
+    expect(msgEl.textContent).toBe('This file is not on the server now.');
   });
 
   it('an offline Twitch channel keeps its channel message', async () => {

@@ -23,13 +23,13 @@
 export const srTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Нема интернет повезаности.',
-  'core.network.timeout': 'Повезаност је истекла. Покушавам поново…',
+  'core.network.timeout': 'Сервер преспоро одговара.',
   'core.network.serverError': 'Сервер има проблеме. Покушајте поново за тренутак.',
   'core.network.notFound': 'Тај садржај се не може пронаћи.',
   'core.network.rateLimited': 'Превише захтева. Молим вас, успорите.',
 
   // Auth
-  'core.auth.unauthenticated': 'Пријавите се поново да освежите вашу сесију.',
+  'core.auth.unauthenticated': 'Пријавите се поново.',
   'core.auth.forbidden': 'Ваш налог нема приступа овом садржају.',
   'core.auth.refreshFailed': 'Није могуће освежити вашу сесију. Пријавите се поново.',
 
@@ -41,14 +41,26 @@ export const srTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Екран може постати тамнији током пуштања.',
 
   // Media
-  'core.media.unsupported': 'Овај формат није подржан од стране вашег прегледача.',
+  'core.media.unsupported': 'Овај уређај не подржава овај формат.',
+
+  'core.player.problem': 'Плејер има проблем.',
+  'core.subtitles.unavailable': 'Титлови нису доступни.',
+  'core.cast.stopped': 'Пренос је заустављен.',
+  'core.cast.unavailable': 'Пренос на други уређај није доступан.',
+  'core.cast.requestFailed': 'Пријемни уређај не може да изврши овај захтев.',
+  'core.lyrics.unavailable': 'Текст песме није доступан.',
+  'core.policy.outputPickUnavailable': 'На овом уређају није могуће променити излаз звука.',
+  'core.media.video': 'Овај уређај не пушта овај видео.',
+  'core.media.screen': 'Овај екран не може да прикаже овај видео.',
+  'core.media.sound': 'Овај уређај не пушта овај звук.',
+  'core.media.output': 'Ваш звучни излаз не прима овај звук.',
   'core.media.decodeFailed': 'Пуштање је неуспешно — пребацивање на следећи доступни извор.',
-  'core.media.allDecodeFailed': 'Ниједан извор за пуштање није доступан за овај садржај.',
+  'core.media.allDecodeFailed': 'Ово не може да се пусти овде.',
 
   // DRM
   'core.drm.outputProtection': 'Ваш приказ не испуњава захтеве заштите за овај садржај.',
   'core.drm.licenseFailed': 'Није могуће добити лиценцу за овај садржај.',
-  'core.drm.keySystemUnsupported': 'Ваш прегледач не подржава потребан систем заштите.',
+  'core.drm.keySystemUnsupported': 'Овај уређај не може да пушта заштићене датотеке.',
 
   // State / dev
   'core.state.queueEmpty': 'Ничега нема у реду.',
@@ -81,7 +93,7 @@ export const srTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Видео је превише захтеван за овај уређај.',
   'core.reason.video_bitrate_unsupported': 'Видео садржи више података него што овај уређај може да чита.',
   'core.reason.video_interlaced_unsupported': 'Овај уређај не пушта преплетени видео.',
-  'core.reason.screen_no_hdr': 'Овај филм је у HDR-у. Овај екран не приказује HDR.',
+  'core.reason.screen_no_hdr': 'Овај екран не приказује HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Овај екран не приказује {source}.',
   'core.reason.sound_version_unsupported': 'Овај уређај не пушта ову верзију звука {codec}.',
   'core.reason.sound_channels_unsupported': 'Звук има {source} канала. Овај уређај пушта до {device}.',
@@ -108,9 +120,9 @@ export const srTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Уређај је превише заузет за овај квалитет.',
   'core.reason.power_saving': 'Уштеда енергије је укључена.',
   'core.reason.low_memory': 'Уређају понестаје меморије.',
-  'core.reason.decoders_in_use': 'Друга апликација користи видео декодер.',
+  'core.reason.decoders_in_use': 'Друга апликација пушта видео.',
   'core.reason.screen_hdcp_missing': 'Кабл или екран не дозвољавају заштићени видео.',
-  'core.reason.turned_off_by_user': 'Ви сте то искључили у подешавањима.',
+  'core.reason.turned_off_by_user': 'Ово је искључено у подешавањима.',
   'core.reason.output_in_use': 'Друга апликација користи звучни излаз.',
   'core.reason.line_too_slow': 'Ваша веза је преспора за ову верзију.',
 
@@ -143,13 +155,13 @@ export const srTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Овај фајл је оштећен.',
   'core.reason.source_protected': 'Овај фајл је заштићен од копирања.',
   'core.reason.access_denied': 'Немате приступ томе.',
-  'core.reason.server_error': 'Сервер је имао грешку.',
+  'core.reason.server_error': 'Сервер има проблем.',
   'core.reason.server_busy': 'Сервер је заузет другим гледаоцима.',
   'core.reason.server_cannot_make': 'Овај сервер не може да направи другу верзију.',
-  'core.reason.offer_stale': 'Фајл се променио. Питамо поново.',
+  'core.reason.offer_stale': 'Фајл се променио.',
   'core.reason.stopped_by_user': 'Заустављено.',
-  'core.reason.engine_failed': 'Плејер није могао да се покрене.',
-  'core.reason.unexplained_error': 'Плејер је одустао од тога, а уређај није рекао зашто.',
+  'core.reason.engine_failed': 'Плејер не може да се покрене.',
+  'core.reason.unexplained_error': 'Ово не може да се пусти овде.',
   'core.reason.nothing_left': 'Ниједна верзија овога овде не пушта се: {reason}.',
 };
 

@@ -23,13 +23,13 @@
 export const tgTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Ҳеч гуна алоқаи интернетӣ нест.',
-  'core.network.timeout': 'Вақти алоқа ихтиёр шуд. Аз нав кӯшиш…',
+  'core.network.timeout': 'Сервер хеле дер ҷавоб медиҳад.',
   'core.network.serverError': 'Сервер дорои мушкилот аст. Баъд аз вақте аз нав кӯшиш кунед.',
   'core.network.notFound': 'Ин мундариҷа ёфт нашуда.',
   'core.network.rateLimited': 'Бисёр сўратҳо. Лутфан суст кунед.',
 
   // Auth
-  'core.auth.unauthenticated': 'Барои аз нав кардани сеанси худ дубора ворид шавед.',
+  'core.auth.unauthenticated': 'Дубора ворид шавед.',
   'core.auth.forbidden': 'Ҳисоби шумо ба ин мундариҷа дастрасӣ надорад.',
   'core.auth.refreshFailed': 'Наметавон сеанси худро аз нав кард. Дубора ворид шавед.',
 
@@ -41,14 +41,26 @@ export const tgTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Экран метавонад ҳангоми пахш торик шавад.',
 
   // Media
-  'core.media.unsupported': 'Ин формат дар браузери шумо ҳимоя нашудаст.',
+  'core.media.unsupported': 'Ин дастгоҳ ин форматро дастгирӣ намекунад.',
+
+  'core.player.problem': 'Плеер мушкил дорад.',
+  'core.subtitles.unavailable': 'Зернависҳо дастрас нестанд.',
+  'core.cast.stopped': 'Интиқол қатъ шуд.',
+  'core.cast.unavailable': 'Интиқол ба дастгоҳи дигар дастрас нест.',
+  'core.cast.requestFailed': 'Дастгоҳи қабулкунанда ин дархостро иҷро карда наметавонад.',
+  'core.lyrics.unavailable': 'Матни суруд дастрас нест.',
+  'core.policy.outputPickUnavailable': 'Дар ин дастгоҳ баромади садоро тағйир додан мумкин нест.',
+  'core.media.video': 'Ин дастгоҳ ин видеоро пахш намекунад.',
+  'core.media.screen': 'Ин экран ин видеоро нишон дода наметавонад.',
+  'core.media.sound': 'Ин дастгоҳ ин аудиоро пахш намекунад.',
+  'core.media.output': 'Баровардани аудиои шумо ин аудиоро қабул намекунад.',
   'core.media.decodeFailed': 'Пахш ноком буд — гузарифт ба сарчашмаи оқибаи дастрас.',
-  'core.media.allDecodeFailed': 'Барои ин мундариҷа ҳеч гуна сарчашмаи пахшконанда дастрас нест.',
+  'core.media.allDecodeFailed': 'Инро дар ин ҷо пахш кардан мумкин нест.',
 
   // DRM
   'core.drm.outputProtection': 'Намойишгари шумо талабҳои ҳимояи ин мундариҷаро қонеъ намекунад.',
   'core.drm.licenseFailed': 'Наметавон иҷозатномаи ин мундариҷаро гирифт.',
-  'core.drm.keySystemUnsupported': 'Браузери шумо системаи ҳимояи паст кунандаро ҳимояд намекунад.',
+  'core.drm.keySystemUnsupported': 'Ин дастгоҳ файлҳои ҳифзшударо пахш намекунад.',
 
   // State / dev
   'core.state.queueEmpty': 'Дар пайдабуни ҳеч чизе нест.',
@@ -81,7 +93,7 @@ export const tgTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Видео барои ин дастгоҳ хеле вазнин аст.',
   'core.reason.video_bitrate_unsupported': 'Видео маълумоти аз он зиёдтар дорад, ки ин дастгоҳ хонда тавонад.',
   'core.reason.video_interlaced_unsupported': 'Ин дастгоҳ видеои interlaced-ро пахш намекунад.',
-  'core.reason.screen_no_hdr': 'Ин филм дар HDR аст. Ин экран HDR-ро нишон намедиҳад.',
+  'core.reason.screen_no_hdr': 'Ин экран HDR-ро нишон намедиҳад.',
   'core.reason.screen_hdr_format_unsupported': 'Ин экран {source}-ро нишон намедиҳад.',
   'core.reason.sound_version_unsupported': 'Ин дастгоҳ ин версияи аудиои {codec}-ро пахш намекунад.',
   'core.reason.sound_channels_unsupported': 'Аудио {source} канал дорад. Ин дастгоҳ то {device} пахш мекунад.',
@@ -108,9 +120,9 @@ export const tgTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Барои ин сифат дастгоҳ хеле банд аст.',
   'core.reason.power_saving': 'Сарфаи энергия фаъол аст.',
   'core.reason.low_memory': 'Дар дастгоҳ хотира кам аст.',
-  'core.reason.decoders_in_use': 'Барномаи дигар декодери видеоро истифода мебарад.',
+  'core.reason.decoders_in_use': 'Барномаи дигар видео пахш мекунад.',
   'core.reason.screen_hdcp_missing': 'Кабел ё экран видеои муҳофизатшударо иҷозат намедиҳад.',
-  'core.reason.turned_off_by_user': 'Шумо инро дар танзимот хомӯш кардед.',
+  'core.reason.turned_off_by_user': 'Ин имконот дар танзимот хомӯш аст.',
   'core.reason.output_in_use': 'Барномаи дигар баровардани аудиоро истифода мебарад.',
   'core.reason.line_too_slow': 'Пайвастшавии шумо барои ин версия хеле суст аст.',
 
@@ -143,13 +155,13 @@ export const tgTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Ин файл вайрон шудааст.',
   'core.reason.source_protected': 'Ин файл аз нусхабардорӣ муҳофизат шудааст.',
   'core.reason.access_denied': 'Шумо ба ин дастрасӣ надоред.',
-  'core.reason.server_error': 'Сервер хато дод.',
+  'core.reason.server_error': 'Сервер мушкил дорад.',
   'core.reason.server_busy': 'Сервер бо бинандагони дигар банд аст.',
   'core.reason.server_cannot_make': 'Ин сервер версияи дигарро тайёр карда наметавонад.',
-  'core.reason.offer_stale': 'Файл тағйир ёфт. Дубора мепурсем.',
+  'core.reason.offer_stale': 'Файл тағйир ёфт.',
   'core.reason.stopped_by_user': 'Бозистода шуд.',
-  'core.reason.engine_failed': 'Плеер оғоз нашуд.',
-  'core.reason.unexplained_error': 'Плеер аз он даст кашид, ва дастгоҳ сабабашро нагуфт.',
+  'core.reason.engine_failed': 'Плеер оғоз намешавад.',
+  'core.reason.unexplained_error': 'Инро дар ин ҷо пахш кардан мумкин нест.',
   'core.reason.nothing_left': 'Ҳеҷ версияи ин дар ин ҷо пахш намешавад: {reason}.',
 };
 

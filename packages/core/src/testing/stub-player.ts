@@ -50,6 +50,7 @@ import { isUnsafeTranslationKey } from '../adapters/translator/translator';
 import { RepeatState, ShuffleState } from '../core/mixins/state-mutators';
 import { reportText } from '../core/playback-report';
 import { buildResolvedUrl, joinPrefix } from '../core/resolved-url';
+import { errorText } from '../errors/errorText';
 import {
   AudioTrackState,
   BufferState,
@@ -275,6 +276,8 @@ export class StubPlayer extends EventEmitter<BaseEventMap> implements IPlayer<Ba
 
     this._urlResolver = resolver;
   }
+
+  errorText = errorText;
 
   t(key: string, vars?: Record<string, string>): string {
     const bundle = this._translations[this._language];

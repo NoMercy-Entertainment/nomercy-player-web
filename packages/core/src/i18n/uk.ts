@@ -23,13 +23,13 @@
 export const ukTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Немає підключення до Інтернету.',
-  'core.network.timeout': 'Вичерпано час очікування з\'єднання. Повторна спроба…',
+  'core.network.timeout': 'Сервер надто довго не відповідає.',
   'core.network.serverError': 'Сервер має проблеми. Повторіть спробу за момент.',
   'core.network.notFound': 'Цей вміст не знайдено.',
   'core.network.rateLimited': 'Надто багато запитів. Будь ласка, повільніше.',
 
   // Auth
-  'core.auth.unauthenticated': 'Увійдіть ще раз, щоб оновити сеанс.',
+  'core.auth.unauthenticated': 'Увійдіть знову.',
   'core.auth.forbidden': 'Ваш обліковий запис не має доступу до цього вмісту.',
   'core.auth.refreshFailed': 'Не вдалося оновити сеанс. Увійдіть ще раз.',
 
@@ -41,14 +41,26 @@ export const ukTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Екран може потемніти під час відтворення.',
 
   // Media
-  'core.media.unsupported': 'Цей формат не підтримується вашим браузером.',
+  'core.media.unsupported': 'Цей пристрій не підтримує цей формат.',
+
+  'core.player.problem': 'У програвачі виникла проблема.',
+  'core.subtitles.unavailable': 'Субтитри недоступні.',
+  'core.cast.stopped': 'Трансляція зупинилася.',
+  'core.cast.unavailable': 'Трансляція на інший пристрій недоступна.',
+  'core.cast.requestFailed': 'Пристрій-отримувач не може виконати цей запит.',
+  'core.lyrics.unavailable': 'Текст пісні недоступний.',
+  'core.policy.outputPickUnavailable': 'На цьому пристрої не можна змінити вихід звуку.',
+  'core.media.video': 'Цей пристрій не відтворює це відео.',
+  'core.media.screen': 'Цей екран не може показати це відео.',
+  'core.media.sound': 'Цей пристрій не відтворює цей звук.',
+  'core.media.output': 'Ваш вихід звуку не приймає цей звук.',
   'core.media.decodeFailed': 'Відтворення не вдалося — перехід до наступного доступного джерела.',
-  'core.media.allDecodeFailed': 'Для цього вмісту немає доступного джерела для відтворення.',
+  'core.media.allDecodeFailed': 'Тут це неможливо відтворити.',
 
   // DRM
   'core.drm.outputProtection': 'Ваш дисплей не відповідає вимогам захисту для цього вмісту.',
   'core.drm.licenseFailed': 'Не вдалося отримати ліцензію на цей вміст.',
-  'core.drm.keySystemUnsupported': 'Ваш браузер не підтримує необхідну систему захисту.',
+  'core.drm.keySystemUnsupported': 'Цей пристрій не відтворює захищені файли.',
 
   // State / dev
   'core.state.queueEmpty': 'У черзі нічого нема.',
@@ -80,7 +92,7 @@ export const ukTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Відео занадто важке для цього пристрою.',
   'core.reason.video_bitrate_unsupported': 'Відео містить більше даних, ніж цей пристрій може прочитати.',
   'core.reason.video_interlaced_unsupported': 'Цей пристрій не відтворює відео з черезрядковою розгорткою.',
-  'core.reason.screen_no_hdr': 'Цей фільм у HDR. Цей екран не показує HDR.',
+  'core.reason.screen_no_hdr': 'Цей екран не показує HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Цей екран не показує {source}.',
   'core.reason.sound_version_unsupported': 'Цей пристрій не відтворює цю версію звуку {codec}.',
   'core.reason.sound_channels_unsupported': 'Звук має {source} каналів. Цей пристрій відтворює до {device}.',
@@ -107,9 +119,9 @@ export const ukTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Пристрій занадто зайнятий для цієї якості.',
   'core.reason.power_saving': 'Увімкнено режим економії енергії.',
   'core.reason.low_memory': 'На пристрої мало пам\'яті.',
-  'core.reason.decoders_in_use': 'Інший застосунок використовує відеодекодер.',
+  'core.reason.decoders_in_use': 'Інший застосунок відтворює відео.',
   'core.reason.screen_hdcp_missing': 'Кабель або екран не дозволяють захищене відео.',
-  'core.reason.turned_off_by_user': 'Ви вимкнули це в налаштуваннях.',
+  'core.reason.turned_off_by_user': 'Цю функцію вимкнено в налаштуваннях.',
   'core.reason.output_in_use': 'Інший застосунок використовує вихід звуку.',
   'core.reason.line_too_slow': 'Ваше з\'єднання занадто повільне для цієї версії.',
 
@@ -142,13 +154,13 @@ export const ukTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Цей файл пошкоджено.',
   'core.reason.source_protected': 'Цей файл захищено від копіювання.',
   'core.reason.access_denied': 'У вас немає доступу до цього.',
-  'core.reason.server_error': 'На сервері сталася помилка.',
+  'core.reason.server_error': 'На сервері виникла проблема.',
   'core.reason.server_busy': 'Сервер зайнятий іншими глядачами.',
   'core.reason.server_cannot_make': 'Цей сервер не може створити іншу версію.',
-  'core.reason.offer_stale': 'Файл змінився. Ми запитуємо знову.',
+  'core.reason.offer_stale': 'Файл змінився.',
   'core.reason.stopped_by_user': 'Зупинено.',
-  'core.reason.engine_failed': 'Програвач не зміг запуститися.',
-  'core.reason.unexplained_error': 'Плеєр відмовився від цього, і пристрій не сказав чому.',
+  'core.reason.engine_failed': 'Програвач не запускається.',
+  'core.reason.unexplained_error': 'Тут це неможливо відтворити.',
   'core.reason.nothing_left': 'Жодна версія цього тут не відтворюється: {reason}.',
 };
 

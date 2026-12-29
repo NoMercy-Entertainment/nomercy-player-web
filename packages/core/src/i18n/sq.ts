@@ -23,13 +23,13 @@
 export const sqTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'Nuk ka lidhje interneti.',
-  'core.network.timeout': 'Lidhja ka përfunduar. Duke provuar përsëri…',
+  'core.network.timeout': 'Serveri vonon shumë të përgjigjet.',
   'core.network.serverError': 'Serveri ka probleme. Provoni përsëri në një moment.',
   'core.network.notFound': 'Ai përmbajtje nuk mund të gjendet.',
   'core.network.rateLimited': 'Shumë kërkesa. Ju lutemi, ngadalësoni.',
 
   // Auth
-  'core.auth.unauthenticated': 'Hyni përsëri për të rifreskuar seancën tuaj.',
+  'core.auth.unauthenticated': 'Hyni përsëri.',
   'core.auth.forbidden': 'Llogaria juaj nuk ka qasje në këtë përmbajtje.',
   'core.auth.refreshFailed': 'Nuk mund të rifreskohej seanca juaj. Hyni përsëri.',
 
@@ -41,14 +41,26 @@ export const sqTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'Ekrani mund të zbehet gjatë luajtjes.',
 
   // Media
-  'core.media.unsupported': 'Ky format nuk mbështetet nga shfletuesi juaj.',
+  'core.media.unsupported': 'Kjo pajisje nuk e mbështet këtë format.',
+
+  'core.player.problem': 'Luajtësi ka një problem.',
+  'core.subtitles.unavailable': 'Titrat nuk janë të disponueshëm.',
+  'core.cast.stopped': 'Transmetimi ka ndaluar.',
+  'core.cast.unavailable': 'Transmetimi në pajisje tjetër nuk është i disponueshëm.',
+  'core.cast.requestFailed': 'Pajisja marrëse nuk mund ta përfundojë këtë kërkesë.',
+  'core.lyrics.unavailable': 'Teksti i këngës nuk është i disponueshëm.',
+  'core.policy.outputPickUnavailable': 'Dalja e zërit nuk mund të ndryshohet në këtë pajisje.',
+  'core.media.video': 'Kjo pajisje nuk e luan këtë video.',
+  'core.media.screen': 'Ky ekran nuk mund ta shfaqë këtë video.',
+  'core.media.sound': 'Kjo pajisje nuk e luan këtë audio.',
+  'core.media.output': 'Dalja juaj audio nuk e pranon këtë audio.',
   'core.media.decodeFailed': 'Luajtja dështoi — kalim në burimin tjetër të disponueshëm.',
-  'core.media.allDecodeFailed': 'Nuk ka burimi i disponueshëm luajthm për këtë përmbajtje.',
+  'core.media.allDecodeFailed': 'Kjo nuk mund të luhet këtu.',
 
   // DRM
   'core.drm.outputProtection': 'Ekrani juaj nuk plotëson kërkesat e mbrojtjes për këtë përmbajtje.',
   'core.drm.licenseFailed': 'Nuk mund të merret një licencë për këtë përmbajtje.',
-  'core.drm.keySystemUnsupported': 'Shfletuesi juaj nuk mbështet sistemin e mbrojtjes të kërkuar.',
+  'core.drm.keySystemUnsupported': 'Kjo pajisje nuk mund të luajë skedarë të mbrojtur.',
 
   // State / dev
   'core.state.queueEmpty': 'Nuk ka asgjë në radhë.',
@@ -81,7 +93,7 @@ export const sqTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'Videoja është shumë e rëndë për këtë pajisje.',
   'core.reason.video_bitrate_unsupported': 'Videoja ka më shumë të dhëna se sa mund të lexojë kjo pajisje.',
   'core.reason.video_interlaced_unsupported': 'Kjo pajisje nuk luan video të ndërlidhur.',
-  'core.reason.screen_no_hdr': 'Ky film është në HDR. Ky ekran nuk shfaq HDR.',
+  'core.reason.screen_no_hdr': 'Ky ekran nuk shfaq HDR.',
   'core.reason.screen_hdr_format_unsupported': 'Ky ekran nuk shfaq {source}.',
   'core.reason.sound_version_unsupported': 'Kjo pajisje nuk luan këtë version të audios {codec}.',
   'core.reason.sound_channels_unsupported': 'Audio ka {source} kanale. Kjo pajisje luan deri në {device}.',
@@ -108,9 +120,9 @@ export const sqTranslations: Record<string, string> = {
   'core.reason.device_busy': 'Pajisja është shumë e zënë për këtë cilësi.',
   'core.reason.power_saving': 'Kursimi i energjisë është i ndezur.',
   'core.reason.low_memory': 'Pajisja ka pak memorie.',
-  'core.reason.decoders_in_use': 'Një aplikacion tjetër përdor dekoderin e videos.',
+  'core.reason.decoders_in_use': 'Një aplikacion tjetër po luan video.',
   'core.reason.screen_hdcp_missing': 'Kablloja ose ekrani nuk lejon video të mbrojtur.',
-  'core.reason.turned_off_by_user': 'Ju e keni fikur këtë në cilësimet.',
+  'core.reason.turned_off_by_user': 'Ky opsion është i çaktivizuar te cilësimet.',
   'core.reason.output_in_use': 'Një aplikacion tjetër përdor daljen audio.',
   'core.reason.line_too_slow': 'Lidhja juaj është shumë e ngadaltë për këtë version.',
 
@@ -143,13 +155,13 @@ export const sqTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'Ky skedar është i dëmtuar.',
   'core.reason.source_protected': 'Ky skedar është i mbrojtur nga kopjimi.',
   'core.reason.access_denied': 'Ju nuk keni qasje në këtë.',
-  'core.reason.server_error': 'Serveri pati një gabim.',
+  'core.reason.server_error': 'Serveri ka një problem.',
   'core.reason.server_busy': 'Serveri është i zënë me shikues të tjerë.',
   'core.reason.server_cannot_make': 'Ky server nuk mund të bëjë një version tjetër.',
-  'core.reason.offer_stale': 'Skedari ndryshoi. Pyesim përsëri.',
+  'core.reason.offer_stale': 'Skedari ndryshoi.',
   'core.reason.stopped_by_user': 'U ndal.',
-  'core.reason.engine_failed': 'Luajtësi nuk mundi të nisej.',
-  'core.reason.unexplained_error': 'Luajtësi hoqi dorë prej tij, dhe pajisja nuk tha pse.',
+  'core.reason.engine_failed': 'Luajtësi nuk mund të nisë.',
+  'core.reason.unexplained_error': 'Kjo nuk mund të luhet këtu.',
   'core.reason.nothing_left': 'Asnjë version i kësaj nuk luhet këtu: {reason}.',
 };
 

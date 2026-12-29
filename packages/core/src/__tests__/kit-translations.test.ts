@@ -61,7 +61,9 @@ describe('kit core.* translations — zero-config default', () => {
     const player = makePlayer('kit-i18n-default').setup({});
 
     await player.ready();
-    expect(player.t('core.network.timeout')).toBe('The connection timed out. Trying again…');
+
+    expect(player.t('core.network.timeout'))
+      .toBe('The server takes too long to respond.');
   });
 
   it('does not return the raw key for a kit core.* key (the pre-fix regression)', async () => {
@@ -111,7 +113,9 @@ describe('kit core.* translations — non-English lazy loading', () => {
     const player = makePlayer('kit-i18n-nl').setup({ language: 'nl' });
 
     await player.ready();
-    expect(player.t('core.network.timeout')).toBe('De verbinding duurde te lang. Opnieuw proberen…');
+
+    expect(player.t('core.network.timeout'))
+      .toBe('De server reageert niet op tijd.');
   });
 
   it('language() to a new kit language lazy-loads on demand and resolves', async () => {
@@ -119,7 +123,9 @@ describe('kit core.* translations — non-English lazy loading', () => {
 
     await player.ready();
     await player.language('de');
-    expect(player.t('core.network.timeout')).toBe('Verbindungszeitüberschreitung. Erneut versuchen…');
+
+    expect(player.t('core.network.timeout'))
+      .toBe('Der Server braucht zu lange zum Antworten.');
   });
 
   it('a non-active kit language is NOT loaded eagerly', async () => {
@@ -131,7 +137,9 @@ describe('kit core.* translations — non-English lazy loading', () => {
     expect(player.translation('de', 'core.network.timeout')).toBeUndefined();
 
     await player.language('de');
-    expect(player.translation('de', 'core.network.timeout')).toBe('Verbindungszeitüberschreitung. Erneut versuchen…');
+
+    expect(player.translation('de', 'core.network.timeout'))
+      .toBe('Der Server braucht zu lange zum Antworten.');
   });
 
   it('English stays resolvable as the fallback even while a non-English language is active', async () => {
@@ -141,6 +149,8 @@ describe('kit core.* translations — non-English lazy loading', () => {
     // A key present only conceptually in English (simulated by asserting the
     // German bundle mirrors it) — real fallback contract: unknown / not-yet-
     // loaded languages fall through to the seeded English bundle.
-    expect(player.translation('en', 'core.network.timeout')).toBe('The connection timed out. Trying again…');
+
+    expect(player.translation('en', 'core.network.timeout'))
+      .toBe('The server takes too long to respond.');
   });
 });

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use `player.errorText(error)` for a translated explanation when a track cannot play.
+
 ### Added
 
 - `beforeCrossfade` and `crossfadeStart` carry `durationSeconds`, the same unit as on the native apps. `duration` stays in milliseconds.

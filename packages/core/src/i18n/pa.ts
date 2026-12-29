@@ -23,13 +23,13 @@
 export const paTranslations: Record<string, string> = {
   // Network
   'core.network.offline': 'ਇੰਟਰਨੈੱਟ ਸੰਪਰਕ ਨਹੀਂ।',
-  'core.network.timeout': 'ਸੰਪਰਕ ਸਮਾਈ ਖਤਮ ਹੋ ਗਈ। ਫਿਰ ਤੋਂ ਕੋਸ਼ਿਸ਼ ਕਰ ਰਿਹਾ ਹਾਂ…',
+  'core.network.timeout': 'ਸਰਵਰ ਜਵਾਬ ਦੇਣ ਵਿੱਚ ਬਹੁਤ ਸਮਾਂ ਲੈ ਰਿਹਾ ਹੈ।',
   'core.network.serverError': 'ਸਰਵਰ ਨੂੰ ਸਮੱਸਿਆਵਾਂ ਹਨ। ਇੱਕ ਪਲ ਵਿੱਚ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।',
   'core.network.notFound': 'ਉਹ ਸਮੱਗਰੀ ਨਹੀਂ ਲੱਭੀ ਜਾ ਸਕੀ।',
   'core.network.rateLimited': 'ਬਹੁਤ ਸਾਰੀਆਂ ਬੇਨਤੀਆਂ। ਕਿਰਪਾ ਕਰਕੇ ਹੌਲੀ ਕਰੋ।',
 
   // Auth
-  'core.auth.unauthenticated': 'ਆਪਣੇ ਸੈਸ਼ਨ ਨੂੰ ਤਾਜ਼ਾ ਕਰਨ ਲਈ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।',
+  'core.auth.unauthenticated': 'ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।',
   'core.auth.forbidden': 'ਆਪਣੇ ਖਾਤੇ ਨੂੰ ਇਸ ਸਮੱਗਰੀ ਤੱਕ ਪਹੁੰਚ ਨਹੀਂ ਹੈ।',
   'core.auth.refreshFailed': 'ਆਪਣੇ ਸੈਸ਼ਨ ਨੂੰ ਤਾਜ਼ਾ ਨਹੀਂ ਕਰ ਸਕੇ। ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।',
 
@@ -41,14 +41,26 @@ export const paTranslations: Record<string, string> = {
   'core.policy.wakeLockDenied': 'ਪਲੇਬੈਕ ਦੌਰਾਨ ਸਕ੍ਰੀਨ ਹਲਕਾ ਹੋ ਸਕਦਾ ਹੈ।',
 
   // Media
-  'core.media.unsupported': 'ਇਹ ਸਮਰੂਪ ਆਪਣੇ ਬ੍ਰਾਊਜ਼ਰ ਦੁਆਰਾ ਸਮਰਥਿਤ ਨਹੀਂ ਹੈ।',
+  'core.media.unsupported': 'ਇਹ ਡਿਵਾਈਸ ਇਸ ਫਾਰਮੈਟ ਨੂੰ ਨਹੀਂ ਚਲਾ ਸਕਦੀ।',
+
+  'core.player.problem': 'ਪਲੇਅਰ ਵਿੱਚ ਸਮੱਸਿਆ ਹੈ।',
+  'core.subtitles.unavailable': 'ਉਪਸਿਰਲੇਖ ਉਪਲਬਧ ਨਹੀਂ ਹਨ।',
+  'core.cast.stopped': 'ਕਾਸਟਿੰਗ ਰੁਕ ਗਈ ਹੈ।',
+  'core.cast.unavailable': 'ਕਾਸਟ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ।',
+  'core.cast.requestFailed': 'ਕਾਸਟ ਡਿਵਾਈਸ ਇਹ ਬੇਨਤੀ ਪੂਰੀ ਨਹੀਂ ਕਰ ਸਕਦੀ।',
+  'core.lyrics.unavailable': 'ਗੀਤ ਦੇ ਬੋਲ ਉਪਲਬਧ ਨਹੀਂ ਹਨ।',
+  'core.policy.outputPickUnavailable': 'ਇਸ ਡਿਵਾਈਸ ਤੇ ਸਾਊਂਡ ਆਉਟਪੁੱਟ ਨਹੀਂ ਬਦਲੀ ਜਾ ਸਕਦੀ।',
+  'core.media.video': 'ਇਹ ਡਿਵਾਈਸ ਇਹ ਵੀਡੀਓ ਨਹੀਂ ਚਲਾਉਂਦੀ।',
+  'core.media.screen': 'ਇਹ ਸਕ੍ਰੀਨ ਇਹ ਵੀਡੀਓ ਨਹੀਂ ਦਿਖਾ ਸਕਦੀ।',
+  'core.media.sound': 'ਇਹ ਡਿਵਾਈਸ ਇਹ ਆਡੀਓ ਨਹੀਂ ਚਲਾਉਂਦੀ।',
+  'core.media.output': 'ਤੁਹਾਡਾ ਆਡੀਓ ਆਉਟਪੁੱਟ ਇਹ ਆਡੀਓ ਨਹੀਂ ਲੈਂਦਾ।',
   'core.media.decodeFailed': 'ਪਲੇਬੈਕ ਵਿਫਲ - ਅਗਲੇ ਉਪਲਬਧ ਸ੍ਰੋਤ ਵਿਚ ਸਵਿਚ ਕਰ ਰਿਹਾ ਹਾਂ।',
-  'core.media.allDecodeFailed': 'ਇਸ ਸਮੱਗਰੀ ਲਈ ਕੋਈ ਚਲਾਯੋਗ ਸ੍ਰੋਤ ਉਪਲਬਧ ਨਹੀਂ ਹੈ।',
+  'core.media.allDecodeFailed': 'ਇਹ ਇੱਥੇ ਨਹੀਂ ਚੱਲ ਸਕਦਾ।',
 
   // DRM
   'core.drm.outputProtection': 'ਆਪਣੀ ਡਿਸਪਲੇ ਇਸ ਸਮੱਗਰੀ ਲਈ ਸੁਰੱਖਿਆ ਲੋੜਾਂ ਪੂਰੀਆਂ ਨਹੀਂ ਕਰਦੀ।',
   'core.drm.licenseFailed': 'ਇਸ ਸਮੱਗਰੀ ਲਈ ਲਾਇਸੈਂਸ ਨਹੀਂ ਮਿਲ ਸਕਿਆ।',
-  'core.drm.keySystemUnsupported': 'ਆਪਣਾ ਬ੍ਰਾਊਜ਼ਰ ਲੋੜੀਂਦੀ ਸੁਰੱਖਿਆ ਪ੍ਰਣਾਲੀ ਨੂੰ ਸਮਰਥਨ ਨਹੀਂ ਕਰਦਾ।',
+  'core.drm.keySystemUnsupported': 'ਇਹ ਡਿਵਾਈਸ ਸੁਰੱਖਿਅਤ ਫਾਈਲਾਂ ਨਹੀਂ ਚਲਾ ਸਕਦੀ।',
 
   // State / dev
   'core.state.queueEmpty': 'ਕਤਾਰ ਵਿੱਚ ਕੁਝ ਵੀ ਨਹੀਂ।',
@@ -79,7 +91,7 @@ export const paTranslations: Record<string, string> = {
   'core.reason.video_level_unsupported': 'ਵੀਡੀਓ ਇਸ ਡਿਵਾਈਸ ਲਈ ਬਹੁਤ ਭਾਰੀ ਹੈ।',
   'core.reason.video_bitrate_unsupported': 'ਵੀਡੀਓ ਵਿੱਚ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਵੱਧ ਡੇਟਾ ਹੈ।',
   'core.reason.video_interlaced_unsupported': 'ਇਹ ਡਿਵਾਈਸ ਇੰਟਰਲੇਸਡ ਵੀਡੀਓ ਨਹੀਂ ਚਲਾਉਂਦੀ।',
-  'core.reason.screen_no_hdr': 'ਇਹ ਫਿਲਮ HDR ਵਿੱਚ ਹੈ। ਇਹ ਸਕ੍ਰੀਨ HDR ਨਹੀਂ ਦਿਖਾਉਂਦੀ।',
+  'core.reason.screen_no_hdr': 'ਇਹ ਸਕ੍ਰੀਨ HDR ਨਹੀਂ ਦਿਖਾਉਂਦੀ।',
   'core.reason.screen_hdr_format_unsupported': 'ਇਹ ਸਕ੍ਰੀਨ {source} ਨਹੀਂ ਦਿਖਾਉਂਦੀ।',
   'core.reason.sound_version_unsupported': 'ਇਹ ਡਿਵਾਈਸ {codec} ਆਡੀਓ ਦਾ ਇਹ ਵਰਜਨ ਨਹੀਂ ਚਲਾਉਂਦੀ।',
   'core.reason.sound_channels_unsupported': 'ਆਡੀਓ ਵਿੱਚ {source} ਚੈਨਲ ਹਨ। ਇਹ ਡਿਵਾਈਸ {device} ਤੱਕ ਚਲਾਉਂਦੀ ਹੈ।',
@@ -102,9 +114,9 @@ export const paTranslations: Record<string, string> = {
   'core.reason.device_busy': 'ਡਿਵਾਈਸ ਇਸ ਕੁਆਲਿਟੀ ਲਈ ਬਹੁਤ ਰੁੱਝੀ ਹੋਈ ਹੈ।',
   'core.reason.power_saving': 'ਪਾਵਰ ਬਚਤ ਚਾਲੂ ਹੈ।',
   'core.reason.low_memory': 'ਡਿਵਾਈਸ ਕੋਲ ਮੈਮੋਰੀ ਬਹੁਤ ਘੱਟ ਹੈ।',
-  'core.reason.decoders_in_use': 'ਇੱਕ ਹੋਰ ਐਪ ਵੀਡੀਓ ਡੀਕੋਡਰ ਵਰਤ ਰਹੀ ਹੈ।',
+  'core.reason.decoders_in_use': 'ਦੂਜੀ ਐਪ ਵੀਡੀਓ ਚਲਾ ਰਹੀ ਹੈ।',
   'core.reason.screen_hdcp_missing': 'ਕੇਬਲ ਜਾਂ ਸਕ੍ਰੀਨ ਸੁਰੱਖਿਅਤ ਵੀਡੀਓ ਦੀ ਆਗਿਆ ਨਹੀਂ ਦਿੰਦੀ।',
-  'core.reason.turned_off_by_user': 'ਤੁਸੀਂ ਇਹ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬੰਦ ਕੀਤਾ ਹੈ।',
+  'core.reason.turned_off_by_user': 'ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਇਹ ਬੰਦ ਹੈ।',
   'core.reason.output_in_use': 'ਇੱਕ ਹੋਰ ਐਪ ਆਡੀਓ ਆਉਟਪੁੱਟ ਵਰਤ ਰਹੀ ਹੈ।',
   'core.reason.line_too_slow': 'ਤੁਹਾਡਾ ਕਨੈਕਸ਼ਨ ਇਸ ਵਰਜਨ ਲਈ ਬਹੁਤ ਹੌਲੀ ਹੈ।',
   'core.reason.system_says_smooth': 'ਚੰਗਾ ਚੱਲਦਾ ਹੈ।',
@@ -131,13 +143,13 @@ export const paTranslations: Record<string, string> = {
   'core.reason.source_corrupt': 'ਇਹ ਫਾਈਲ ਖਰਾਬ ਹੈ।',
   'core.reason.source_protected': 'ਇਹ ਫਾਈਲ ਨਕਲ ਤੋਂ ਸੁਰੱਖਿਅਤ ਹੈ।',
   'core.reason.access_denied': 'ਤੁਹਾਨੂੰ ਇਸ ਤੱਕ ਪਹੁੰਚ ਨਹੀਂ ਹੈ।',
-  'core.reason.server_error': 'ਸਰਵਰ ਨਾਲ ਇੱਕ ਗਲਤੀ ਹੋਈ।',
+  'core.reason.server_error': 'ਸਰਵਰ ਵਿੱਚ ਸਮੱਸਿਆ ਹੈ।',
   'core.reason.server_busy': 'ਸਰਵਰ ਹੋਰ ਦਰਸ਼ਕਾਂ ਨਾਲ ਰੁੱਝਾ ਹੋਇਆ ਹੈ।',
   'core.reason.server_cannot_make': 'ਇਹ ਸਰਵਰ ਹੋਰ ਵਰਜਨ ਨਹੀਂ ਬਣਾ ਸਕਦਾ।',
-  'core.reason.offer_stale': 'ਫਾਈਲ ਬਦਲ ਗਈ ਹੈ। ਅਸੀਂ ਇਸਨੂੰ ਫਿਰ ਮੰਗਦੇ ਹਾਂ।',
+  'core.reason.offer_stale': 'ਫਾਈਲ ਬਦਲ ਗਈ ਹੈ।',
   'core.reason.stopped_by_user': 'ਰੋਕਿਆ ਗਿਆ।',
-  'core.reason.engine_failed': 'ਪਲੇਅਰ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋ ਸਕਿਆ।',
-  'core.reason.unexplained_error': 'ਪਲੇਅਰ ਨੇ ਇਸਨੂੰ ਛੱਡ ਦਿੱਤਾ, ਅਤੇ ਡਿਵਾਈਸ ਨੇ ਕਾਰਨ ਨਹੀਂ ਦੱਸਿਆ।',
+  'core.reason.engine_failed': 'ਪਲੇਅਰ ਸ਼ੁਰੂ ਨਹੀਂ ਹੋ ਰਿਹਾ।',
+  'core.reason.unexplained_error': 'ਇਹ ਇੱਥੇ ਨਹੀਂ ਚੱਲ ਸਕਦਾ।',
   'core.reason.nothing_left': 'ਇਸ ਦਾ ਕੋਈ ਵਰਜਨ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ: {reason}।',
 };
 
