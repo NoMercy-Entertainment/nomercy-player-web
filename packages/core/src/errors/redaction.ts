@@ -10,7 +10,8 @@
 
 const HIDDEN = '***';
 const ADDRESS = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/?#"']*@)?([^\s?#"']*)(\?[^\s#"']*)?(#[^\s"']*)?/gi;
-const HEADER_LINE = /\b(authorization|cookie|x-api-key|x-auth-token)(\s*[:=]\s*)(?!bearer\b|basic\b|\*)[^\s,;"']+/gi;
+// A quoted value ends at its quote, any other one at the end of its line.
+const HEADER_LINE = /\b(set-cookie|cookie|proxy-authorization|authorization|x-api-key|x-auth-token)(\\*["']?\s*[:=]\s*)(?:(["'])(?:\\.|(?!\3)[^\\\r\n])*\3(?=\s*(?:[,}\]\r\n]|$))|\S[^\r\n]*)/gi;
 const BEARER = /\b(bearer|basic)\s+[\w.~+/=-]+/gi;
 const SECRET_PAIR = /\b(access_token|refresh_token|token|api_key|apikey|password|secret|signature|sig)=[^\s&"']+/gi;
 const SECRET_NAME = /^(?:authorization|proxy-authorization|(?:set-)?cookie|x-api-key|api[-_]?key|password|[\w-]*(?:token|secret))$/i;
@@ -32,7 +33,9 @@ export function redactedText(text: string): string {
     .replace(ADDRESS, (_found, scheme: string, _user: string, place: string, query?: string, fragment?: string) => {
       return scheme + place + hiddenParts(query, fragment);
     })
-    .replace(HEADER_LINE, `$1$2${HIDDEN}`)
+    .replace(HEADER_LINE, (_found, name: string, separator: string, quote = '') => {
+      return `${name}${separator}${quote}${HIDDEN}${quote}`;
+    })
     .replace(BEARER, `$1 ${HIDDEN}`)
     .replace(SECRET_PAIR, `$1=${HIDDEN}`);
 }
@@ -86,32 +89,93 @@ function cleanObject(value: object, seen: Map<unknown, unknown>): unknown {
       : list;
   }
 
+  if (typeof Headers !== 'undefined' && value instanceof Headers)
+    return clean(Object.fromEntries(value), seen);
+
   if (!isPlain(value))
-    return cleanThrown(value);
+    return cleanThrown(value, seen);
 
   return rebuilt(value, (key, entry) => {
-    return SECRET_NAME.test(key) && typeof entry === 'string'
-      ? HIDDEN
-      : clean(entry, seen);
+    return cleanEntry(key, entry, seen);
   });
 }
 
+/** A header map tells what a value is by its name alone. */
+function cleanEntry(name: string, value: unknown, seen: Map<unknown, unknown>): unknown {
+  return value != null && SECRET_NAME.test(name)
+    ? HIDDEN
+    : clean(value, seen);
+}
+
 /** An error, a DOM exception or a server answer: copied only when it would tell a secret. */
-function cleanThrown(value: object): unknown {
+function cleanThrown(value: object, seen: Map<unknown, unknown>): unknown {
   if ('url' in value && typeof value.url === 'string' && 'headers' in value)
     return safeAnswer(value, value.url);
 
   if (!('message' in value) || typeof value.message !== 'string')
     return value;
 
+  // The fields of a DOM exception cannot be moved to another object.
+  return value instanceof Error && !isDomException(value)
+    ? cleanError(value, seen)
+    : plainCopy(value, value.message);
+}
+
+function isDomException(value: object): boolean {
+  return typeof DOMException !== 'undefined' && value instanceof DOMException;
+}
+
+/** The copy keeps the class, so a listener still reads its code, reason and part. */
+function cleanError(error: Error, seen: Map<unknown, unknown>): Error {
+  const copy = Object.create(Object.getPrototypeOf(error)) as Error;
+  let changed = false;
+
+  seen.set(error, copy);
+
+  for (const key of new Set(['message', 'stack', ...Object.getOwnPropertyNames(error)])) {
+    const value: unknown = Reflect.get(error, key);
+    const next = cleanEntry(key, value, seen);
+
+    changed ||= next !== value;
+
+    Object.defineProperty(copy, key, {
+      value: next,
+      writable: true,
+      configurable: true,
+      enumerable: Object.prototype.propertyIsEnumerable.call(error, key),
+    });
+  }
+
+  return hideToString(error, copy) || changed
+    ? copy
+    : error;
+}
+
+/** A class can name an address in its own `toString`. */
+function hideToString(error: Error, copy: Error): boolean {
+  if (error.toString === Error.prototype.toString)
+    return false;
+
+  const told = String(error);
+  const safe = redactedText(told);
+
+  if (safe === told)
+    return false;
+
+  Object.defineProperty(copy, 'toString', { value: () => safe });
+
+  return true;
+}
+
+function plainCopy(value: object, message: string): object {
   const stack = 'stack' in value && typeof value.stack === 'string'
     ? value.stack
     : '';
 
-  if (redactedText(value.message) === value.message && redactedText(stack) === stack)
+  if (redactedText(message) === message && redactedText(stack) === stack)
     return value;
 
-  const copy = new Error(redactedText(value.message));
+  const copy = new Error(redactedText(message));
 
   copy.name = 'name' in value
     ? String(value.name)

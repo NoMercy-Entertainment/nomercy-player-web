@@ -56,6 +56,21 @@ const RESUMABLE_PHASES_FOR_ERROR = ['ready', 'playing', 'paused', 'ended'] as co
 // Loads whose caller reports the failure itself, after its own retries.
 export const callerReportedLoads = new WeakSet<LoadOptions>();
 
+/** A play() that raced a failed load left PLAYING with nothing to play. */
+function restorePlayState(self: Internals, prior: PlayState): void {
+  const wasPlaying = self._playState === PlayState.PLAYING;
+
+  if (self._playState !== PlayState.LOADING && !wasPlaying) return;
+
+  self._playState = prior === PlayState.PLAYING
+    ? PlayState.PAUSED
+    : prior;
+
+  if (wasPlaying) {
+    self.emit('pause', {});
+  }
+}
+
 export const loadingMethods = {
   /**
    * Load a single playlist item into the player. Dispatches `beforeLoad`
@@ -80,7 +95,8 @@ export const loadingMethods = {
    * skips the phase flash, and including re-loads out of `ERROR`. On success
    * an undisturbed `LOADING` settles to `PAUSED` (media ready, position
    * held); a `play()` / `pause()` / `stop()` that landed mid-load owns the
-   * state instead. On failure the state this load displaced is restored.
+   * state instead. On failure the state this load displaced is restored, and a
+   * `play()` that landed mid-load ends with `pause`.
    *
    * `opts.startAt` — begin playback at this timestamp (seconds). Forwarded
    * to the backend as a load hint so engines that support it (hls.js
@@ -378,11 +394,10 @@ export const loadingMethods = {
         this._transitionPhase(priorPhase);
       }
 
-      // Put back the play state this load displaced — but only while the
-      // failed load still owns it: a newer load() (epoch moved on), a
-      // raced transport call, or a fatal now owns the field.
-      if (isLatest() && this._playState === PlayState.LOADING) {
-        this._playState = priorPlayState;
+      // Nothing plays after a failed load, so a play() that raced it does not stand.
+      // A newer load() (epoch moved on) or a pause or stop owns the field.
+      if (isLatest()) {
+        restorePlayState(this, priorPlayState);
       }
 
       // A load a newer one replaced is no failed start of its item.

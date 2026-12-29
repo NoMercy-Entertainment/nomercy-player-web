@@ -12,6 +12,7 @@ import type {
   BackendLoaderState,
   BackendState,
   DisplayRangeProbe,
+  ErrorPart,
   HdrOnSdrFallback,
   HostState,
   IStreamSource,
@@ -105,6 +106,7 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
     rawCodec?: string;
     status?: number;
     reason?: ReasonCode;
+    part?: ErrorPart;
   };
   /**
    * The backend is about to retry after a fatal HLS error. Consumers can

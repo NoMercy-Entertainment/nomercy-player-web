@@ -12,6 +12,7 @@ import type {
   LogLevel,
   LogSink,
 } from './ILogger';
+import { redacted } from '../../errors/redaction';
 import { LEVEL_RANK } from './ILogger';
 
 /**
@@ -142,6 +143,8 @@ export class Logger implements ILogger {
     if (LEVEL_RANK[lvl] > LEVEL_RANK[this.level()]) return;
 
     const sinks = this.allSinks();
+    const said = args.map((entry) =>
+      redacted(entry));
 
     // When no sinks are registered, write directly to the console.
     if (sinks.length === 0 && typeof console !== 'undefined') {
@@ -156,13 +159,13 @@ export class Logger implements ILogger {
       const fn = consoleFor[lvl];
 
       if (fn) {
-        fn.call(console, this.prefix, ...args);
+        fn.call(console, this.prefix, ...said);
       }
     }
 
     for (const sink of sinks) {
       try {
-        sink(lvl, this.prefix, args);
+        sink(lvl, this.prefix, said);
       } catch {
         // Sink misbehavior must never kill the dispatch chain.
       }

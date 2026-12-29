@@ -122,6 +122,36 @@ async function _loadWithAuthRetry(
   }
 }
 
+// Loads the queue's current or first item into an empty engine, which never settles
+// a play(). An item without a url is the app's to load.
+async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
+  const backend = self._resolveBackend() as { hasSource?: () => boolean } | undefined;
+
+  if (self._offered?.viewer || self._openLoads || backend?.hasSource?.() !== false)
+    return true;
+
+  const current = (self as { item?: () => BasePlaylistItem | undefined }).item?.();
+  const item = current ?? self._queueList?.get()[0];
+
+  if (item && !self._offered && (item.url || item.offer)) {
+    try {
+      await self.load(item);
+    } catch {
+      // The load told the failure with `itemFailed`.
+      return false;
+    }
+
+    if (backend.hasSource())
+      return true;
+  } else if (current !== undefined) {
+    return true;
+  }
+
+  self.emit('playPrevented', { reason: 'nothing-loaded' });
+
+  return false;
+}
+
 /**
  * Load `item` into the backend then begin playback. Used by `next()` and
  * `previous()` — the repeat-mode branches all do the same two steps; this
@@ -246,14 +276,7 @@ export const transportMethods = {
       return;
     }
 
-    // play() on an element with no source never settles; a load on its way brings one.
-    const idle = !this._offered?.viewer && !this._openLoads && (this as { item?: () => unknown }).item?.() === undefined;
-
-    if (idle && (this._resolveBackend() as { hasSource?: () => boolean } | undefined)?.hasSource?.() === false) {
-      this.emit('playPrevented', { reason: 'nothing-loaded' });
-
-      return;
-    }
+    if (!await _hasSomethingToPlay(this)) return;
 
     const priorPhase = this._phase;
     const loadEpoch = this._loadEpoch;

@@ -45,6 +45,8 @@ An app that changes nothing keeps playing `url`, as before.
 - A server that answers 429 is told as busy (`server_busy`).
 - A playlist that does not come, or names no pieces, ends with its reason.
 - `play()`, `togglePlayback()` and `restart()` with nothing loaded answer `playPrevented` with the reason `nothing-loaded`.
+- `play()` after a new `queue(items)` loads and plays its first item. It said `playing` and nothing played. An app that loads the item itself keeps working.
+- A load that fails after `play()` no longer says `playing`. You get `pause`.
 - Every load and wait ends when its source is dropped.
 - The picture size for automatic quality follows the box around the video, not the picture in it.
 - When a request to `sourceRequester` gets no answer and nothing else plays, `core:media/nothing-left` names `system_no_answer` as `because`.
@@ -58,6 +60,7 @@ An app that changes nothing keeps playing `url`, as before.
 - The end of an item on the TV is reported once, also without a routing backend.
 - The cast sender removes its message listener, and the receiver page title names no app.
 - Errors and error events carry no sign-in data any more: not in an address, a request header or a message.
+- A `Cookie`, `Set-Cookie`, `Authorization`, `Proxy-Authorization` or `X-Api-Key` line is hidden to its end, so no later cookie stays readable. Log lines are cleaned too. A cleaned error keeps its class, `code`, `reason` and `part`.
 - A failed load of translations or chapters writes a log line.
 - A television that does not have the track you pick says so, and a refused volume command is told.
 - A failing source gets one more try. A failure names a part of the server or the engine only when something proves it.
