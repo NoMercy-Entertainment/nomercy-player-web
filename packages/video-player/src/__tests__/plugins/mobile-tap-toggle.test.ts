@@ -130,6 +130,8 @@ describe('Rule 5 — mobile tap-toggle', () => {
     //   2. touchstart (bubble) → desktop-ui sees .active already true → no-op (no bumpActivity).
     //   3. onSingle (300 ms later) → wasControlsVisibleAtTapStart() returns true (snapshot) → emits activity:false.
     // Net: controls hidden. Snapshot is consumed and cleared.
+    vi.useFakeTimers();
+
     const player = new NMVideoPlayer('test').setup({});
 
     player.addPlugin(desktopUiPlugin, { inactivityMs: 4000 });
@@ -156,7 +158,7 @@ describe('Rule 5 — mobile tap-toggle', () => {
     leftBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     // Wait past the doubleTap single-tap delay.
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await vi.advanceTimersByTimeAsync(350);
 
     // Controls must now be HIDDEN — tap-to-hide works.
     expect(isActive(player), 'after zone click while visible: .active must be removed (tap hides)').toBe(false);
@@ -180,12 +182,10 @@ describe('Rule 5 — mobile tap-toggle', () => {
     container.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
     expect(isActive(player), 'after tap 1 touchstart: still visible (no-op)').toBe(true);
 
-    vi.useRealTimers();
-
     const leftBox = findZoneBox(container, '1', '2')!;
 
     leftBox.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await vi.advanceTimersByTimeAsync(350);
     expect(isActive(player), 'after tap 1 zone click: hidden').toBe(false);
 
     // Tap 2 — show (touchstart wakes controls when activityActive=false).
@@ -196,7 +196,7 @@ describe('Rule 5 — mobile tap-toggle', () => {
     container.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
     expect(isActive(player), 'after tap 3 touchstart: still visible (no-op)').toBe(true);
     leftBox.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await vi.advanceTimersByTimeAsync(350);
     expect(isActive(player), 'after tap 3 zone click: hidden again').toBe(false);
   });
 
@@ -227,8 +227,6 @@ describe('Rule 5 — mobile tap-toggle', () => {
     vi.advanceTimersByTime(4500);
     expect(isActive(player), 'precondition: controls hidden before tap').toBe(false);
 
-    vi.useRealTimers();
-
     const container = document.getElementById('test')!;
     const leftBox = findZoneBox(container, '1', '2')!;
 
@@ -248,7 +246,7 @@ describe('Rule 5 — mobile tap-toggle', () => {
 
     // 300 ms later, the same tap's onSingle fires (click on the zone).
     leftBox.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise<void>((resolve) => setTimeout(resolve, 350));
+    await vi.advanceTimersByTimeAsync(350);
 
     // Controls MUST remain shown — the snapshot told onSingle "user was tapping
     // from a hidden state", so it must NOT hide (snapshot=false → skip emit).

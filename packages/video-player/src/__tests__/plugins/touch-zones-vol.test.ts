@@ -67,10 +67,12 @@ describe('TouchZonesPlugin — mobile volume zones', () => {
     expect(volUpBox).toBeDefined();
 
     // Double-tap: two clicks within doubleTapThreshold.
+    vi.useFakeTimers();
     volUpBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.advanceTimersByTimeAsync(50);
     volUpBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await vi.advanceTimersByTimeAsync(350);
+    vi.useRealTimers();
 
     expect(volUpSpy).toHaveBeenCalledTimes(1);
   });
@@ -92,10 +94,12 @@ describe('TouchZonesPlugin — mobile volume zones', () => {
 
     expect(volDownBox).toBeDefined();
 
+    vi.useFakeTimers();
     volDownBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await vi.advanceTimersByTimeAsync(50);
     volDownBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 350));
+    await vi.advanceTimersByTimeAsync(350);
+    vi.useRealTimers();
 
     expect(volDownSpy).toHaveBeenCalledTimes(1);
   });
