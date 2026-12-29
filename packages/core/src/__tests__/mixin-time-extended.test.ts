@@ -290,6 +290,29 @@ describe('timeMethods — extended (TM-E)', () => {
     expect(seekArgs[0]).toBe(0);
   });
 
+  it.each([
+    { title: 'a seek past a known duration lands on the end', live: false, lands: 100 },
+    { title: 'a live stream is not limited to its duration', live: true, lands: 150 },
+  ])('$title', async ({ live, lands }) => {
+    const player = makeSetupPlayer('tm-end');
+
+    await player.ready();
+    setDuration(player, 100);
+
+    const seekArgs: number[] = [];
+
+    (player as unknown as { backend: () => unknown }).backend = (): unknown => ({
+      currentTime: (seconds: number): void => { seekArgs.push(seconds); },
+      isLive: (): boolean => live,
+    });
+
+    await player.time(150);
+    setPosition(player, 90);
+    await (player as unknown as { forward: (seconds: number) => Promise<void> }).forward(60);
+
+    expect(seekArgs).toEqual([lands, lands]);
+  });
+
   it('playbackRates() returns the fixed list [0.5, 0.75, 1, 1.25, 1.5, 2]', () => {
     const player = makePlayer('tm-rates');
 

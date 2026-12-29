@@ -50,6 +50,14 @@ function _emptyTimeRanges(): TimeRanges {
 // Mixin: time / position
 // ──────────────────────────────────────────────────────────────────────────
 
+/** Where a seek lands: not before the start, and not past the end of a title whose length is known. */
+export function seekTarget(self: Internals, seconds: number): number {
+  const length = self._internalDuration;
+  const ends = Number.isFinite(length) && length > 0 && !self._resolveBackend()?.isLive?.();
+
+  return Math.max(0, ends ? Math.min(seconds, length) : seconds);
+}
+
 export const timeMethods = {
   /**
    * Get or seek to a playback position in seconds.
@@ -62,15 +70,16 @@ export const timeMethods = {
    *   forwards the position to the backend. The setter returns a
    *   `Promise<void>` so callers can `await` the full seek cycle.
    *
-   * Negative values are clamped to 0. `opts.source` flows through to the
-   * `seek` / `seeked` payloads so listeners can attribute the seek origin.
+   * Negative values are clamped to 0, and values past a known duration to the
+   * duration; a live source has no end to clamp to. `opts.source` flows through
+   * to the `seek` / `seeked` payloads so listeners can attribute the seek origin.
    */
   time(this: Internals, seconds?: number, opts: ActionOptions = {}): number | Promise<void> {
     if (seconds === undefined)
       return this._internalCurrentTime;
 
     this._assertReady();
-    const target = Math.max(0, seconds);
+    const target = seekTarget(this, seconds);
 
     return (async () => {
       const result = await this._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
@@ -90,7 +99,7 @@ export const timeMethods = {
       }
 
       this._seekingTransition(() => {
-        this._internalCurrentTime = Math.max(0, result.data.time);
+        this._internalCurrentTime = seekTarget(this, result.data.time);
 
         this.emit('seek', {
           time: this._internalCurrentTime,

@@ -75,6 +75,8 @@ export interface BackendShape {
   buffered?: () => number;
   bufferedRanges?: () => TimeRanges;
   seekable?: () => TimeRanges;
+  /** `true` while the source is still growing, so its duration is not an end to stop at. */
+  isLive?: () => boolean;
   volume?: (level: number) => void;
   mute?: () => void;
   unmute?: () => void;

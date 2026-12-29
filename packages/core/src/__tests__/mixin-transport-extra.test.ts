@@ -12,7 +12,7 @@
  * transport-depth.test.ts (slice 02) covers play/pause/stop/volume/mute/
  * playbackRate/repeatState. This file covers the REMAINING uncovered paths:
  *
- *  - forward(): default and custom seconds, _dispatchSeek target, clamp-none
+ *  - forward(): default and custom seconds, _dispatchSeek target
  *  - rewind(): clamps to 0, beforeSeek preventDefault → seekPrevented
  *  - restart(): beforeSeek prevents → play() skipped; proceeds → play() called
  *  - play() beforePlay preventDefault → playPrevented event

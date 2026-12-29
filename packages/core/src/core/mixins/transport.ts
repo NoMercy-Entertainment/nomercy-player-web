@@ -14,6 +14,7 @@ import { reportItemFailed } from '../item-failure';
 import { SKIP_SECONDS } from '../playback-methods';
 import { PlayState, RepeatState } from '../state';
 import { callerReportedLoads } from './loading';
+import { seekTarget } from './time';
 
 /**
  * The transport mixin's slice of player state — composed into `PlayerCoreState`.
@@ -60,9 +61,9 @@ async function _dispatchSeek(
   }
 
   // A listener that changed data.time chose an absolute target, as in time().
-  const finalTime = result.data.time === beforeSeekTime
+  const finalTime = seekTarget(self, result.data.time === beforeSeekTime
     ? targetTime
-    : Math.max(0, result.data.time);
+    : result.data.time);
 
   self._seekingTransition(() => {
     self._internalCurrentTime = finalTime;
@@ -599,8 +600,7 @@ export const transportMethods = {
   /**
    * Seek forwards by `seconds` (default 5). Dispatches `beforeSeek` with
    * the positive delta in `time`; preventable via `preventDefault()` (emits
-   * `seekPrevented`). No upper clamp — backends that don't support seeking
-   * past `duration` will snap to the end on their own.
+   * `seekPrevented`). Clamped to a known duration, as `time()` is.
    */
   async forward(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
     this._assertReady();
