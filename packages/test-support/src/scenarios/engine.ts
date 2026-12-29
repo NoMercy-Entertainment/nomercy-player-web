@@ -26,6 +26,9 @@ const HDR_LEVELS = [
 /** The made-up sign-in of a scenario with `setup.signedIn`. */
 export const SIGN_IN = 'made-up-sign-in';
 
+const subtitleFiles: ReadonlyArray<{ url: string; served?: string }> =
+	items.flatMap((item) => item.subtitles ?? []);
+
 /** A server that has the subtitle files and nothing else, so no scenario reaches the network. */
 function subtitleServer(asked: Asked[]): typeof fetch {
 	return (input, init) => {
@@ -37,7 +40,12 @@ function subtitleServer(asked: Asked[]): typeof fetch {
 			signedIn: inAddress || request.headers.get('Authorization') === `Bearer ${SIGN_IN}`,
 		});
 
-		return Promise.resolve(request.url.endsWith('.vtt')
+		const served = subtitleFiles.find((file) => file.url === request.url)?.served;
+
+		if (served === 'never')
+			return new Promise(() => {});
+
+		return Promise.resolve(request.url.endsWith('.vtt') && served !== 'missing'
 			? new Response(WORDS)
 			: new Response('', { status: 404 }));
 	};
