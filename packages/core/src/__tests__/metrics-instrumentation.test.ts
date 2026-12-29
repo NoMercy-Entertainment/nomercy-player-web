@@ -124,6 +124,46 @@ describe('metrics instrumentation', () => {
     expect(mockPlayer.metrics().rebufferRatio).toBeCloseTo(0.6);
   });
 
+  it('says that the engine waits or stalled when the player does', async () => {
+    const mockPlayer = make('m6', { metricsIntervalMs: 0 });
+
+    await mockPlayer.ready();
+
+    const told: string[] = [];
+
+    mockPlayer.on('backend:waiting', () =>
+      told.push('waiting'));
+
+    mockPlayer.on('backend:stalled', (data: { time: number }) =>
+      told.push(`stalled ${data.time}`));
+
+    mockPlayer.emit('waiting');
+    mockPlayer.emit('stalled');
+
+    expect(told).toEqual(['waiting', 'stalled 0']);
+  });
+
+  it('counts a dry stream until the player plays again, not a load or a seek', async () => {
+    const mockPlayer = make('m7', { metricsIntervalMs: 0 });
+
+    await mockPlayer.ready();
+
+    // The wait of a new item, then of a seek.
+    for (const start of ['item', 'seek']) {
+      mockPlayer.emit(start, {});
+      mockPlayer.emit('waiting');
+      vi.advanceTimersByTime(20);
+      mockPlayer.emit('canplay');
+      mockPlayer.emit('playing');
+    }
+
+    mockPlayer.emit('waiting');
+    vi.advanceTimersByTime(60);
+    mockPlayer.emit('playing');
+
+    expect(mockPlayer.metrics().rebufferRatio).toBeCloseTo(0.6);
+  });
+
   it('recordMetric writes custom fields to the snapshot', async () => {
     const mockPlayer = make('m5', { metricsIntervalMs: 0 });
 
