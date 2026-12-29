@@ -10,6 +10,7 @@ import type { PlayerPhase } from '../../types';
 import type { Internals } from '../state';
 
 import { EventEmitter } from '../../adapters/event-bus/default';
+import { redactedPayload } from '../../errors/redaction';
 import { PlayState } from '../state';
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -282,6 +283,6 @@ export const containerClassEmitMethods = {
       _applyContainerClassRule(this.container, rule, data, this._playState);
     }
 
-    EventEmitter.prototype.emit.call(this, event, data);
+    EventEmitter.prototype.emit.call(this, event, redactedPayload(String(event), data));
   },
 } as const;

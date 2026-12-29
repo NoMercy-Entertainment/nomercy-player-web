@@ -10,6 +10,7 @@ import type { ErrorPart, ReasonCode } from '../adapters/quality/verdicts';
 import type { ErrorScope } from './code';
 import type { Severity } from './severity';
 import { partOfReason, reasonOfError } from './reason';
+import { redacted, redactedText } from './redaction';
 
 export interface PlayerErrorInit {
   code: string;
@@ -64,7 +65,7 @@ export class PlayerError extends Error {
   readonly part?: ErrorPart;
 
   constructor(init: PlayerErrorInit) {
-    super(init.message ?? init.code);
+    super(redactedText(init.message ?? init.code));
     this.code = init.code;
 
     if (init.id !== undefined) {
@@ -73,14 +74,14 @@ export class PlayerError extends Error {
 
     this.severity = init.severity ?? 'error';
     this.scope = init.scope;
-    this.cause = init.cause;
+    this.cause = redacted(init.cause);
 
     if (init.context !== undefined) {
-      this.context = init.context;
+      this.context = redacted(init.context);
     }
 
     if (init.suggestion !== undefined) {
-      this.suggestion = init.suggestion;
+      this.suggestion = redactedText(init.suggestion);
     }
 
     const reason = init.reason ?? reasonOfError(init.code, init.context);
