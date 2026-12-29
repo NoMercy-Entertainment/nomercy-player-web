@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
 import { DesktopUiPlugin, desktopUiPlugin } from '../../plugins/desktop-ui';
+import { keyHandlerPlugin } from '../../plugins/key-handler';
 
 type ResizeCallback = (entries: Array<{ contentRect: { width: number } }>) => void;
 const MockResizeObserver = vi.fn(function (this: unknown, _cb: ResizeCallback) {
@@ -220,6 +221,8 @@ describe('DesktopUiPlugin — menu open / close', () => {
     const player = await makePlayer();
     const container = player.container;
 
+    await player.addPlugin(keyHandlerPlugin).ready();
+
     const shortcutsOverlay = container.querySelector<HTMLElement>('#nmplayer-keybinds-dialog');
 
     expect(shortcutsOverlay).not.toBeNull();
@@ -240,6 +243,8 @@ describe('DesktopUiPlugin — menu open / close', () => {
   it('Escape key closes shortcuts overlay when no menu is open', async () => {
     const player = await makePlayer();
     const container = player.container;
+
+    await player.addPlugin(keyHandlerPlugin).ready();
 
     container.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
     const shortcutsOverlay = container.querySelector<HTMLElement>('#nmplayer-keybinds-dialog');

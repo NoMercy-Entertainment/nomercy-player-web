@@ -31,6 +31,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NMVideoPlayer } from '../../index';
 import { DesktopUiPlugin, desktopUiPlugin } from '../../plugins/desktop-ui';
 import { KeyHandlerPlugin, keyHandlerPlugin } from '../../plugins/key-handler';
+import { tvKeyHandlerPlugin } from '../../plugins/tv-key-handler';
 
 type ResizeCallback = (entries: Array<{ contentRect: { width: number } }>) => void;
 const MockResizeObserver = vi.fn(function (this: unknown, _cb: ResizeCallback) {
@@ -62,6 +63,7 @@ describe('DesktopUiPlugin — shortcuts overlay visibility', () => {
     const player = new NMVideoPlayer('test').setup({});
 
     await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(keyHandlerPlugin).ready();
 
     const overlay = document.querySelector<HTMLDivElement>('#nmplayer-keybinds-dialog');
 
@@ -84,6 +86,7 @@ describe('DesktopUiPlugin — shortcuts overlay visibility', () => {
     const player = new NMVideoPlayer('test').setup({});
 
     await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(keyHandlerPlugin).ready();
 
     const overlay = document.querySelector<HTMLDivElement>('#nmplayer-keybinds-dialog');
 
@@ -104,6 +107,7 @@ describe('DesktopUiPlugin — shortcuts overlay visibility', () => {
     const player = new NMVideoPlayer('test').setup({});
 
     await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(keyHandlerPlugin).ready();
 
     const overlay = document.querySelector<HTMLDivElement>('#nmplayer-keybinds-dialog');
 
@@ -117,6 +121,107 @@ describe('DesktopUiPlugin — shortcuts overlay visibility', () => {
     const orphan = document.querySelector('#nmplayer-keybinds-dialog');
 
     expect(orphan, 'overlay must be removed from DOM after plugin removal').toBeNull();
+  });
+});
+
+describe('DesktopUiPlugin — shortcuts show only while a key handler answers them', () => {
+  beforeEach(() => {
+    (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
+    const div = document.createElement('div');
+
+    div.id = 'test';
+    div.className = 'nomercyplayer';
+    document.body.appendChild(div);
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
+    document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+  });
+
+  /** Plays once, then presses `?`, and tells what the viewer got to see. */
+  function playAndAsk(player: NMVideoPlayer): { isNoticed: boolean; isListed: boolean } {
+    const notice = vi.fn();
+
+    player.on('display-message', notice);
+    player.emit('play', {});
+
+    player.container.dispatchEvent(new KeyboardEvent('keydown', {
+      key: '?',
+      shiftKey: true,
+      bubbles: true,
+    }));
+
+    return {
+      isNoticed: notice.mock.calls.length > 0,
+      isListed: document.querySelector('#nmplayer-keybinds-dialog')!.classList.contains('keybinds-dialog-visible'),
+    };
+  }
+
+  const nothing = {
+    isNoticed: false,
+    isListed: false,
+  };
+  const both = {
+    isNoticed: true,
+    isListed: true,
+  };
+
+  it('shows neither notice nor list without a key handler', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.addPlugin(desktopUiPlugin).ready();
+
+    expect(playAndAsk(player)).toEqual(nothing);
+  });
+
+  it('shows neither when controls are disabled', async () => {
+    const player = new NMVideoPlayer('test').setup({ disableControls: true });
+
+    await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(keyHandlerPlugin).ready();
+
+    expect(playAndAsk(player)).toEqual(nothing);
+  });
+
+  it('shows neither while the key handler is disabled', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(keyHandlerPlugin).ready();
+    player.getPlugin(KeyHandlerPlugin)!.disable();
+
+    expect(playAndAsk(player)).toEqual(nothing);
+  });
+
+  it('shows both when the key handler comes after the desktop UI', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(keyHandlerPlugin).ready();
+
+    expect(playAndAsk(player)).toEqual(both);
+  });
+
+  it('shows both when the key handler comes before the desktop UI', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.addPlugin(keyHandlerPlugin).ready();
+    await player.addPlugin(desktopUiPlugin).ready();
+
+    expect(playAndAsk(player)).toEqual(both);
+  });
+
+  it('shows both with the TV key handler', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.addPlugin(desktopUiPlugin).ready();
+    await player.addPlugin(tvKeyHandlerPlugin).ready();
+
+    expect(playAndAsk(player)).toEqual(both);
   });
 });
 

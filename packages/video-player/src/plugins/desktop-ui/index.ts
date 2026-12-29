@@ -626,6 +626,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   declare toggleShortcuts: () => void;
   declare showShortcuts: () => void;
   declare hideShortcuts: () => void;
+  declare hasKeyHandler: () => boolean;
 
   declare bumpActivity: () => void;
   declare maybeHide: () => void;

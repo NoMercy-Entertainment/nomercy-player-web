@@ -282,6 +282,7 @@ export interface DesktopUiInternals {
   toggleShortcuts(): void;
   showShortcuts(): void;
   hideShortcuts(): void;
+  hasKeyHandler(): boolean;
   wireSliderBar(): void;
   wireMenuKeyboardNav(): void;
 

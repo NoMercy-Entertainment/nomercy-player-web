@@ -196,6 +196,8 @@ export const domMethods = {
     if (sessionStorage.getItem('nmplayer-keybinds-hint-shown')) return;
 
     this.once('play', () => {
+      if (!this.hasKeyHandler()) return;
+
       this.player.emit('display-message', {
         text: this.t('shortcuts.hintToast'),
         ms: 12000,
