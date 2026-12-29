@@ -256,14 +256,18 @@ export class OfferedItem {
     if (!source)
       return undefined;
 
-    const id = this._player._resolveBackend()?.playingVersion?.() ?? source.id;
-    const move = await this._session.review(id, source.url);
+    const backend = this._player._resolveBackend();
+    const id = backend?.playingVersion?.() ?? source.id;
+    const held = backend?.setOpenVersions
+      ? source.versions
+      : [];
+    const move = await this._session.review(id, source.url, held);
 
     if (!move || source !== this._movable())
       return undefined;
 
     // A better source does not go over a picked quality, and nothing cuts a crossfade.
-    const isHeld = !move.isRefused &&
+    const isHeld = !move.isRefused && !move.versions &&
       (this._player._qualityState === QualityState.MANUAL ||
         this._player._holdsBetterSource?.() === true);
 
@@ -277,6 +281,17 @@ export class OfferedItem {
   }
 
   private async _follow(source: OpenSource, id: string, move: SourceMove): Promise<void> {
+    if (move.versions) {
+      this._player._resolveBackend()?.setOpenVersions?.(move.versions);
+
+      this._current = {
+        ...source,
+        versions: move.versions,
+      };
+
+      return;
+    }
+
     const atSeconds = this._player._internalCurrentTime;
 
     this._session.wantedSeconds = atSeconds;

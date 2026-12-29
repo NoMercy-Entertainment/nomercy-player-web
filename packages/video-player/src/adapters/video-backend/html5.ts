@@ -170,8 +170,6 @@ interface HlsInstance extends HlsLevelChoice {
   recoverMediaError(): void;
   /** Where a live stream plays in step; `null` for a stream that is not live. */
   liveSyncPosition?: number | null;
-  /** The levels after it move up one place. */
-  removeLevel(index: number): void;
 }
 
 const CODEC_LABELS: Array<[RegExp, string]> = [
@@ -401,6 +399,8 @@ export class Html5VideoBackend
       ? new OfferedVersions(url, opts.versions)
       : undefined;
 
+    this._variants.setOffered(this._offered);
+
     this._sampler.forget();
 
     return this._open(url, opts);
@@ -629,7 +629,7 @@ export class Html5VideoBackend
     hls: HlsInstance,
     warmedLevelUrl: string | undefined,
   ): Promise<void> {
-    this._offered?.keepOpen(hls);
+    this._offered?.match(hls.levels);
     await this._prepareLevels(hls);
 
     if (this.hls !== hls) return;
@@ -645,7 +645,7 @@ export class Html5VideoBackend
       ? hls.levels.findIndex((level) => level.uri === warmedLevelUrl)
       : -1;
     const bandwidth = this._bandwidth() ?? hls.bandwidthEstimate ?? 0;
-    const startLevel = this._variants.startLevel(warmedLevel, bandwidth) ?? warmedLevel;
+    const startLevel = this._variants.startLevel(warmedLevel, hls.levels, bandwidth) ?? warmedLevel;
 
     if (startLevel >= 0 && hls.autoLevelEnabled !== false) {
       hls.startLevel = startLevel;
@@ -664,10 +664,35 @@ export class Html5VideoBackend
 
   /** A new hls.js instance does not know what the viewer picked. */
   private _holdPick(hls: HlsInstance): void {
+    this._dropRefusedPick(hls);
+
     if (this._pickedLevel === undefined) return;
 
     hls.startLevel = this._pickedLevel;
     hls.loadLevel = this._pickedLevel;
+  }
+
+  /** A refused level is no pick: automatic quality takes over, and the player hears it. */
+  private _dropRefusedPick(hls: HlsInstance): void {
+    const level = this._pickedLevel;
+
+    if (level === undefined || !this._variants.isRefused(hls.levels[level])) return;
+
+    this._pickedLevel = undefined;
+    hls.nextLevel = -1;
+    this.emit('quality:failed', { level });
+  }
+
+  setOpenVersions(versions: ReadonlyArray<SourceVersion>): void {
+    if (!this._offered) return;
+
+    this._offered.open(versions);
+    this._variants.askAgain();
+
+    if (this.hls) {
+      this._dropRefusedPick(this.hls);
+      void this._prepareLevels(this.hls);
+    }
   }
 
   playingVersion(): string | undefined {
@@ -926,8 +951,8 @@ export class Html5VideoBackend
 
   private _createStandbyHls(Hls: HlsConstructor, startPosition: number): HlsInstance {
     const playingLevel = this.currentLevel();
-    const offered = this._offered;
-    const hls: HlsInstance = new Hls({
+
+    return new Hls({
       ...this._hlsControllers(Hls),
       ...(playingLevel >= 0
         ? { startLevel: playingLevel }
@@ -938,12 +963,6 @@ export class Html5VideoBackend
       startPosition,
       xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
     });
-
-    // The number of a level must mean the same in both decoders.
-    hls.on(Hls.Events.MANIFEST_PARSED, () =>
-      offered?.keepOpen(hls));
-
-    return hls;
   }
 
   override currentTime(): number;
@@ -1503,6 +1522,8 @@ export class Html5VideoBackend
       : idx;
 
     if (!this.hls) return;
+
+    this._dropRefusedPick(this.hls);
 
     // currentLevel would flush the whole buffer and stall; nextLevel switches at the next fragment.
     this.hls.nextLevel = this._pickedLevel ?? -1;
@@ -2616,7 +2637,7 @@ export class Html5VideoBackend
         const isTooLarge = playingHeight > (sizeCeiling?.height ?? Infinity);
         const hdrPeerIdx = this._levelIsHdr[playingIdx] || isTooLarge
           ? undefined
-          : otherRangePeer(this.hls.levels, playingIdx);
+          : this._openRangePeer(playingIdx);
 
         if (hdrPeerIdx !== undefined) {
           // hls.js holds its own choice under the cap, and a peer of the same height sorts above it.
@@ -2640,7 +2661,7 @@ export class Html5VideoBackend
         if (this._levelIsHdr[playingIdx]) {
           moveToLevel(
             this.hls,
-            otherRangePeer(this.hls.levels, playingIdx) ?? ceiling.index,
+            this._openRangePeer(playingIdx) ?? ceiling.index,
           );
         }
 
@@ -2673,6 +2694,13 @@ export class Html5VideoBackend
     // Re-emit the level list so overlay plugins can update their menus
     // to show or hide HDR variants without waiting for the next user action.
     this._emitLevels();
+  }
+
+  private _openRangePeer(playing: number): number | undefined {
+    const levels = this.hls?.levels ?? [];
+
+    return otherRangePeer(levels, playing, (index) =>
+      !this._variants.isRefused(levels[index]));
   }
 
   private _screen(): VariantPane {

@@ -1478,7 +1478,7 @@ export const mediaTracksMethods = {
         return 'auto';
 
       const levelList = mediaTracksMethods.qualityLevels.call(this);
-      const track = levelList[storedIdx];
+      const track = levelList.find((level) => level.index === storedIdx);
 
       if (!track)
         return 'auto';

@@ -69,6 +69,8 @@ export interface BackendShape {
   canStartAt?: boolean;
   /** Id of the version that plays, when the backend can tell it apart from the others. */
   playingVersion?: () => string | undefined;
+  /** The versions of the loaded url that may play now; takes effect without a new load. */
+  setOpenVersions?: (versions: ReadonlyArray<SourceVersion>) => void;
   currentTime?: (seconds: number) => void;
   buffered?: () => number;
   bufferedRanges?: () => TimeRanges;

@@ -18,6 +18,7 @@
 - A level that the viewer picked and that does not load gives automatic quality again.
 - A live stream no longer stays paused after a decode error that hls.js recovered from. When the same picture fails again and there is no other version, the player goes past it.
 - The notice about keyboard shortcuts and the `?` list show only while a key handler plugin is active and `disableControls` is off.
+- A version of the offer that becomes possible after the screen, sound output or load changes is taken from the same playlist, without a new load.
 
 ## [2.16.4] — 2026-12-28
 

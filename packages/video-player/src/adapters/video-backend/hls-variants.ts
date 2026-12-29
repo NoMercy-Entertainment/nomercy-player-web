@@ -216,6 +216,7 @@ export function moveToLevel(hls: HlsLevelChoice, index: number): void {
 export function otherRangePeer(
   levels: ReadonlyArray<HlsLevel>,
   playing: number,
+  isOpen: (index: number) => boolean,
 ): number | undefined {
   const variants = levels.map(toVideoVariant);
   const current = variants[playing];
@@ -224,6 +225,7 @@ export function otherRangePeer(
     return undefined;
 
   const peers = variants.filter((variant) =>
+    isOpen(variant.index) &&
     variant.dynamicRange !== current.dynamicRange &&
     variant.height === current.height &&
     isSameCodec(variant, current));
@@ -244,6 +246,20 @@ export class HlsVariants {
   /** The family was chosen without a measured connection, so one move to a better one is open. */
   private _mayMoveUp = false;
   private _startBitrateLimit: number | undefined;
+  /** The offer names which levels are closed; without one only the device closes levels. */
+  private _offered: { leavesOut: (level: HlsLevel) => boolean } | undefined;
+  /** The open list changed, so the best level of it is taken at the next fragment. */
+  private _hasNewList = false;
+
+  setOffered(offered: { leavesOut: (level: HlsLevel) => boolean } | undefined): void {
+    this._offered = offered;
+  }
+
+  /** The list of open levels changed; the device is asked again, as the reason may be gone. */
+  askAgain(): void {
+    this._capabilities = new VariantCapabilities(this._host.judgeOptions());
+    this._hasNewList = true;
+  }
 
   /** Shares what playback showed, and what the device is short of, with the player. */
   setHostState(host: HostState): void {
@@ -260,6 +276,7 @@ export class HlsVariants {
   reset(): void {
     this._chosen = [];
     this._mayMoveUp = false;
+    this._hasNewList = false;
     this._failed.clear();
   }
 
@@ -314,8 +331,11 @@ export class HlsVariants {
     }));
   }
 
-  isRefused(level: HlsLevel): boolean {
-    return isUnplayable(this._answers.get(level)?.verdicts ?? {});
+  /** The one list: automatic quality, the quality list and a pick all read this. */
+  isRefused(level: HlsLevel | undefined): boolean {
+    return level !== undefined &&
+      (this._offered?.leavesOut(level) === true ||
+        isUnplayable(this._answers.get(level)?.verdicts ?? {}));
   }
 
   /** Every level with its verdicts, against the screen and the connection as they are now. */
@@ -330,12 +350,12 @@ export class HlsVariants {
    * until the screen changes. `false` when the browser could answer nothing.
    */
   steer(hls: HlsLevelChoice, pane: VariantPane, bandwidth: number | undefined): boolean {
-    const answered = this.answered(hls.levels);
+    const open = this._openVariants(hls.levels);
 
-    if (answered.every(isUnanswered))
+    if (open.every(isUnanswered))
       return false;
 
-    this._chosen = this._choose(answered, pane, bandwidth);
+    this._chosen = this._choose(open, pane, bandwidth);
     this._isChosenForHdr = pane.hdr;
     const [best] = this._chosen;
 
@@ -343,7 +363,8 @@ export class HlsVariants {
       return false;
 
     this._limitTo(hls, best);
-    this._leaveOtherFamily(hls, answered[hls.loadLevel], best);
+    this._takeFromNewList(hls);
+    this._leaveOtherFamily(hls, this.answered(hls.levels)[hls.loadLevel], best);
 
     return true;
   }
@@ -356,7 +377,7 @@ export class HlsVariants {
 
     if (!isOpen || !current || !bandwidth) return;
 
-    const ranked = this._ranked(this.answered(hls.levels), pane);
+    const ranked = this._ranked(this._openVariants(hls.levels), pane);
     const better = betterVariants(ranked, current, bandwidth);
     const [best] = better;
     const next = fittingVariant(better, bandwidth * BANDWIDTH_SHARE_TO_MOVE_UP);
@@ -369,23 +390,39 @@ export class HlsVariants {
     hls.nextAutoLevel = next.index;
   }
 
-  /** The level to start on; `undefined` leaves it to hls.js. */
-  startLevel(warmedLevel: number, bandwidth: number): number | undefined {
-    return this._isChosen(warmedLevel)
-      ? warmedLevel
-      : fittingVariant(this._chosen, bandwidth)?.index;
+  /** The level to start on; `undefined` leaves it to hls.js, when every level is open. */
+  startLevel(
+    warmedLevel: number,
+    levels: ReadonlyArray<HlsLevel>,
+    bandwidth: number,
+  ): number | undefined {
+    if (this._isChosen(warmedLevel))
+      return warmedLevel;
+
+    const chosen = fittingVariant(this._chosen, bandwidth)?.index;
+    const isAnyRefused = levels.some((level) => this.isRefused(level));
+
+    // Left alone, hls.js measures the line with level 0, open or not.
+    return chosen ?? (isAnyRefused
+      ? fittingVariant(this._openVariants(levels), bandwidth)?.index
+      : undefined);
   }
 
   /** `level` when hls.js may take it by itself, else the best level that fits. */
-  allowedLevel(level: number, levels: ReadonlyArray<HlsLevelHealth>, bandwidth: number): number {
-    if (level < 0 || this._isChosen(level))
+  allowedLevel(level: number, levels: ReadonlyArray<HlsLevel>, bandwidth: number): number {
+    const isRefused = this.isRefused(levels[level]);
+
+    if (level < 0 || (this._isChosen(level) && !isRefused))
       return level;
 
     // hls.js also leaves the family when its levels fail to load, and then it is right.
     const working = this._chosen.filter(({ index }) =>
-      !levels[index]?.loadError && !levels[index]?.fragmentError);
+      !this.isRefused(levels[index]) && !levels[index]?.loadError && !levels[index]?.fragmentError);
+    const fallback = isRefused
+      ? fittingVariant(this._openVariants(levels), bandwidth)?.index
+      : undefined;
 
-    return fittingVariant(working, bandwidth)?.index ?? level;
+    return fittingVariant(working, bandwidth)?.index ?? fallback ?? level;
   }
 
   /** Every level with the verdicts from the last time the device was asked. */
@@ -394,6 +431,19 @@ export class HlsVariants {
       ...toVideoVariant(level, index),
       answer: this._answers.get(level) ?? NO_ANSWER,
     }));
+  }
+
+  private _openVariants(levels: ReadonlyArray<HlsLevel>): AnsweredVariant[] {
+    return this.answered(levels).filter(({ index }) => !this.isRefused(levels[index]));
+  }
+
+  private _takeFromNewList(hls: HlsLevelChoice): void {
+    const next = fittingVariant(this._chosen, hls.bandwidthEstimate ?? 0);
+
+    if (!this._hasNewList || !next || hls.autoLevelEnabled === false) return;
+
+    this._hasNewList = false;
+    hls.nextAutoLevel = next.index;
   }
 
   private _ranked(
@@ -420,7 +470,10 @@ export class HlsVariants {
   ): AnsweredVariant[] {
     const ranked = this._ranked(answered, pane);
     const [best] = ranked;
-    const [current] = this._chosen;
+    // A new open list is ranked afresh, or the family on screen hides a better one.
+    const current = this._hasNewList
+      ? undefined
+      : this._chosen[0];
     const kept = current && this._isChosenForHdr === pane.hdr
       ? ranked.filter((variant) => isSameFamily(variant, current))
       : [];

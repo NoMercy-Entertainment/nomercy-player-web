@@ -14,6 +14,7 @@ import type {
   HdrOnSdrFallback,
   PlayerError,
   QualityLevel,
+  SourceVersion,
   SubtitleTrack,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -149,6 +150,10 @@ export class CastBackend implements IVideoBackend {
 
   playingVersion(): string | undefined {
     return this.inner.playingVersion?.();
+  }
+
+  setOpenVersions(versions: ReadonlyArray<SourceVersion>): void {
+    this.inner.setOpenVersions?.(versions);
   }
 
   async load(url: string, opts?: Parameters<IVideoBackend['load']>[1]): Promise<void> {

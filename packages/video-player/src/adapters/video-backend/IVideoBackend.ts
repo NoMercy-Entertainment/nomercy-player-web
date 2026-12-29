@@ -212,6 +212,8 @@ export interface IVideoBackend {
   }): Promise<void>;
   /** Id of the version that plays; `undefined` when the backend cannot tell. */
   playingVersion?(): string | undefined;
+  /** The versions of the loaded url that may play now; takes effect without a new load. */
+  setOpenVersions?(versions: ReadonlyArray<SourceVersion>): void;
   /** Ends the source for a reason the backend cannot see itself, for example a screen that refuses protected video. Before the first load ends, `load()` rejects with `cause`. */
   stopSource?(cause: PlayerError): void;
   unload(): void;

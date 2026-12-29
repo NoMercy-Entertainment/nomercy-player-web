@@ -488,4 +488,18 @@ describe('the walk through an offer', () => {
 
     expect(next?.versions.map(({ id }) => id)).toEqual(['v:h264']);
   });
+
+  it('gives the new list of a playlist when a better level of it opens', async () => {
+    const url = 'https://media.example.com/master.m3u8';
+    const [hevc, h264] = [HEVC, H264].map((source) => ({
+      ...source,
+      url,
+      variantUri: `${source.id}.m3u8`,
+    }));
+    const walk = session(offerOf([hevc!, h264!]));
+    const move = await walk.review('v:h264', url, [h264!]);
+
+    expect(move?.versions?.map(({ id }) => id)).toEqual(['v:hevc', 'v:h264']);
+    expect(await walk.review('v:h264', url, [hevc!, h264!])).toBeUndefined();
+  });
 });

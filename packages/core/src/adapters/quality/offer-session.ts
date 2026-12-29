@@ -69,6 +69,17 @@ export interface SourceMove {
   /** What keeps that source from playing; only set when it is refused. */
   refusal?: Pick<SourceRefused, 'part' | 'verdict'>;
   isWorthIt: SourceFilter;
+  /** The versions of the same url that play now, the best first; set when no new load is needed. */
+  versions?: ReadonlyArray<SourceVersion>;
+}
+
+function isSameList(
+  held: ReadonlyArray<SourceVersion>,
+  here: ReadonlyArray<SourceVersion>,
+): boolean {
+  const ids = new Set(held.map(({ id }) => id));
+
+  return ids.size === here.length && here.every(({ id }) => ids.has(id));
 }
 
 function orderOf(judged: JudgedSource | undefined): number {
@@ -163,8 +174,12 @@ export class OfferSession {
     });
   }
 
-  /** What the answer of the device says now about `id` and its `url`. Requests nothing. */
-  async review(id: string, url: string): Promise<SourceMove | undefined> {
+  /** What the device says now about `id` and its `url`; `held` is empty when the engine is fixed. */
+  async review(
+    id: string,
+    url: string,
+    held: ReadonlyArray<SourceVersion> = [],
+  ): Promise<SourceMove | undefined> {
     const { ranked, judged } = await this._options.answer(this._offer, this._known);
     const from = judged.find(({ source }) => source.id === id);
 
@@ -179,22 +194,40 @@ export class OfferSession {
       (isRequestable(entry.source) || entry.source.url !== url) &&
       (isRefused || !this._stuttered.has(entry.source.id)) &&
       orderOf(entry) < orderOf(from);
-    const hasBetter = ranked.some((entry) =>
-      this._isOpen(entry.source) && isWorthIt(entry, judged));
-
-    if (!hasBetter)
-      return undefined;
-
+    const open = ranked.filter(({ source }) => this._isOpen(source));
+    const better = open.find((entry) => isWorthIt(entry, judged));
+    const here = held.length === 0
+      ? []
+      : open.flatMap(({ source }) =>
+          !isRequestable(source) && source.url === url
+            ? [source]
+            : []);
+    // A source that is refused and still listed for this url is left with a new load.
+    const staysHere = here.length > 0 && !(isRefused && here.some((version) => version.id === id));
+    const isBeatenHere = staysHere && better !== undefined &&
+      open.findIndex(({ source }) => source.id === here[0]?.id) < open.indexOf(better);
     const refusal = isRefused
       ? refusalOf(from.verdicts) ?? unheardOrHeavy(from.verdicts)
       : undefined;
-
-    return {
+    const move: SourceMove = {
       isRefused,
       isWorthIt,
       ...(refusal
         ? { refusal }
         : {}),
+    };
+
+    if (better && !isBeatenHere)
+      return move;
+
+    if (here.length === 0 || isSameList(held, here))
+      return undefined;
+
+    this._judged = judged;
+
+    return {
+      ...move,
+      versions: here,
     };
   }
 

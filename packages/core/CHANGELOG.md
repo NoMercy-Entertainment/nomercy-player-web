@@ -28,6 +28,7 @@ An app that changes nothing keeps playing `url`, as before.
 
 - The picture size for automatic quality follows the box around the video, not the picture in it.
 - When a request to `sourceRequester` gets no answer and nothing else plays, `core:media/nothing-left` names `system_no_answer` as `because`.
+- A better version at the same url that becomes possible after the device changed is taken without a new load.
 
 ## [2.16.1] — 2026-12-27
 

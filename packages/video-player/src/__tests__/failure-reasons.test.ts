@@ -53,6 +53,7 @@ interface FakeHls {
   startLevel: number;
   loadLevel: number;
   nextLevel: number;
+  nextAutoLevel: number;
   autoLevelEnabled: boolean;
   autoLevelCapping: number;
   bandwidthEstimate: number;
@@ -107,6 +108,7 @@ vi.mock('hls.js', () => {
     currentLevel = -1;
     startLevel = -1;
     autoLevelCapping = -1;
+    nextAutoLevel = -1;
     autoLevelEnabled = true;
     bandwidthEstimate = 40_000_000;
     loads = 0;
@@ -150,10 +152,6 @@ vi.mock('hls.js', () => {
     startLoad(position?: number): void {
       this.loads += 1;
       this.loadedFrom.push(position);
-    }
-
-    removeLevel(index: number): void {
-      this.levels = this.levels.filter((_level, position) => position !== index);
     }
 
     loadSource(): void {}
@@ -203,6 +201,7 @@ let element: HTMLVideoElement;
 let playing: Playing;
 let mediaError: { code: number; message: string } | null;
 let refusedCodecs: string[];
+let refusedHeight: number | undefined;
 let refusals: SourceRefused[];
 let failures: Array<ReasonCode | undefined>;
 let ask: Mock<typeof fetch>;
@@ -388,10 +387,6 @@ function show(hls: FakeHls, index: number): void {
   hls.fire('levelSwitched', { level: index });
 }
 
-function addressesOf({ levels }: FakeHls): string[] {
-  return levels.map(({ uri }) => uri);
-}
-
 function fail(
   hls: FakeHls,
   type: string,
@@ -447,6 +442,7 @@ beforeEach(async () => {
   refusals = [];
   failures = [];
   refusedCodecs = [];
+  refusedHeight = undefined;
   mediaError = null;
 
   playing = {
@@ -465,7 +461,8 @@ beforeEach(async () => {
         const type = `${video?.contentType ?? ''} ${audio?.contentType ?? ''}`;
 
         return {
-          supported: !refusedCodecs.some((codec) => type.includes(codec)),
+          supported: !refusedCodecs.some((codec) => type.includes(codec)) &&
+            (refusedHeight === undefined || video?.height !== refusedHeight),
           smooth: true,
           powerEfficient: true,
         };
@@ -674,21 +671,69 @@ describe('a playlist that an offer names the versions of', () => {
     ]);
   });
 
-  it('takes a version that the device refuses out of the playlist, the standby too', async () => {
+  function listed(): number[] {
+    return player.qualityLevels().map(({ index }) => index);
+  }
+
+  /** The screen says it changed, and the player takes its quiet time. */
+  async function turnScreen(): Promise<void> {
+    const screens: ReadonlyArray<unknown> = [globalThis.screen];
+
+    screens
+      .filter((screen): screen is Pick<EventTarget, 'dispatchEvent'> =>
+        typeof screen === 'object' && screen !== null && 'dispatchEvent' in screen)
+      .forEach((screen) =>
+        screen.dispatchEvent(new Event('change')));
+
+    await vi.advanceTimersByTimeAsync(1_000);
+  }
+
+  it('keeps every level, and shows and starts only what the offer leaves open', async () => {
     refusedCodecs = ['hvc1', 'hev1'];
-    const hls = await openOffer(sizes, SIZES, 1);
-    const open = addressesOf(hls);
+    const hls = await openOffer(sizes, SIZES, 3);
+    const all = player.qualityLevels({ includeUnsupported: true });
 
-    backend.setStandbyDecoder(true);
-    void backend.prerollAt(100);
-    const standby = created.at(-1)!;
-
-    standby.levels = [...SIZES];
-    standby.fire('manifestParsed');
-
-    expect(open).toEqual([SIZES[1]?.uri, SIZES[3]?.uri]);
-    expect([created.length, addressesOf(standby)]).toEqual([2, open]);
+    expect([hls.levels.length, listed(), hls.startLevel]).toEqual([4, [1, 3], 3]);
+    expect(all.map(({ supported }) => supported)).toEqual([false, true, false, true]);
     expect(told).toEqual(['chosen h264-1080']);
+  });
+
+  it('shows the picked level of a list with blocked levels in it', async () => {
+    refusedCodecs = ['hvc1', 'hev1'];
+    await openOffer(sizes, SIZES, 3);
+
+    player.quality(3);
+
+    expect(player.quality()).toMatchObject({
+      index: 3,
+      track: { index: 3 },
+    });
+  });
+
+  it('gives the choice back when the viewer picks a blocked level', async () => {
+    refusedCodecs = ['hvc1', 'hev1'];
+    const hls = await openOffer(sizes, SIZES, 3);
+
+    player.quality(2);
+
+    expect([hls.nextLevel, hls.autoLevelEnabled, player.quality()]).toEqual([-1, true, 'auto']);
+  });
+
+  it('takes a level back after a screen change, at the next fragment', async () => {
+    const heights = [level(HEVC, SOUND, 720), level(HEVC)];
+
+    refusedHeight = 1080;
+    const hls = await openOffer(heights.map(versionOf), heights, 0);
+    const before = listed();
+
+    refusedHeight = undefined;
+    await turnScreen();
+
+    expect([before, listed(), hls.nextAutoLevel, hls.nextLevel, created.length])
+      .toEqual([[0], [0, 1], 1, -1, 1]);
+
+    expect([told, refusals.map(({ id }) => id)])
+      .toEqual([['chosen hevc-720'], ['hevc-1080']]);
   });
 
   it('does not enter a version again that failed', async () => {
@@ -696,9 +741,9 @@ describe('a playlist that an offer names the versions of', () => {
     const next = openNext(1, SIZES);
 
     fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+    await next;
 
-    expect(addressesOf(await next)).toEqual([SIZES[0], SIZES[1], SIZES[3]].map((size) =>
-      size?.uri));
+    expect(listed()).toEqual([0, 1, 3]);
   });
 
   it('refuses the level that did not load, and not the one on screen', async () => {
@@ -714,8 +759,9 @@ describe('a playlist that an offer names the versions of', () => {
       await vi.advanceTimersByTimeAsync(60_000);
     }
 
-    expect(addressesOf(await next)).toEqual([SIZES[0], SIZES[1], SIZES[3]].map((size) =>
-      size?.uri));
+    await next;
+
+    expect(listed()).toEqual([0, 1, 3]);
   });
 
   it('leaves the levels to hls.js when the version is the whole playlist', async () => {
@@ -742,8 +788,8 @@ describe('a playlist that an offer names the versions of', () => {
 
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([addressesOf(opened), opened.audioTrack, opened.config.startPosition])
-      .toEqual([[LADDER[1]?.uri], 1, 42]);
+    expect([listed(), opened.audioTrack, opened.config.startPosition])
+      .toEqual([[1], 1, 42]);
 
     expect([told, refusals.map(({ id }) => id), failures])
       .toEqual([['chosen hevc-1080', 'switched hevc-1080 h264-1080'], ['hevc-1080'], []]);

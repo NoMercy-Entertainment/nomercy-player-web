@@ -10,6 +10,7 @@ import type {
   SourceChosen,
   SourceRefused,
   SourceSwitched,
+  SourceVersion,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { HostState } from '@nomercy-entertainment/nomercy-player-core';
 import shared from '@nomercy-entertainment/test-support/variant-ranking.json';
@@ -921,5 +922,103 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
 
       expect([fatal, created.length]).toEqual([['bufferAppendError'], 1]);
     });
+  });
+});
+
+describe('Html5VideoBackend with a playlist that is only partly open', () => {
+  const MASTER = 'https://example.invalid/master.m3u8';
+  const H264_ONLY = ['h264-360', 'h264-1080', 'h264-1440'];
+  const FIRST_H264 = EVERY_CODEC.indexOf('h264-360');
+
+  /** The versions of an offer for the levels named in `names`. */
+  function versionsFor(names: ReadonlyArray<string>): SourceVersion[] {
+    return levelsFor(names).map(({ name, uri, bitrate, width, height, frameRate }) => ({
+      id: name,
+      url: MASTER,
+      variantUri: uri,
+      container: 'hls_fmp4',
+      bitrate,
+      video: {
+        codec: 'H264',
+        width,
+        height,
+        frameRate,
+        bitDepth: 8,
+        range: 'sdr',
+      },
+      sound: [],
+    }));
+  }
+
+  async function startOpen(open: ReadonlyArray<string>): Promise<FakeHls> {
+    const instance = created.length;
+
+    void backend.load(MASTER, { versions: versionsFor(open) });
+    const hls = await vi.waitUntil(() => created[instance]);
+
+    hls.levels = levelsFor(EVERY_CODEC);
+    await parseManifest(hls);
+
+    return hls;
+  }
+
+  function automatic(hls: FakeHls, picked: number): number {
+    const Controller = hls.config.abrController;
+
+    if (!Controller)
+      throw new Error('hls.js got no level controller');
+
+    const controller = new Controller(hls);
+
+    controller.nextAutoLevel = picked;
+
+    return controller.nextAutoLevel;
+  }
+
+  it('starts on an open level and never lets automatic quality take another', async () => {
+    const hls = await startOpen(H264_ONLY);
+    const open = EVERY_CODEC.flatMap((name, index) =>
+      H264_ONLY.includes(name)
+        ? [index]
+        : []);
+    const taken = EVERY_CODEC.map((_name, index) => automatic(hls, index));
+
+    expect(open).toContain(hls.startLevel);
+    expect(taken.filter((index) => !open.includes(index))).toEqual([]);
+    expect(backend.qualityLevels().map(({ index }) => index)).toEqual(open);
+  });
+
+  it('names a start level too when the browser answers nothing', async () => {
+    Reflect.deleteProperty(navigator, 'mediaCapabilities');
+    const hls = await startOpen(['h264-360']);
+
+    expect([hls.startLevel, automatic(hls, 0)]).toEqual([FIRST_H264, FIRST_H264]);
+  });
+
+  it('gives a pick back when that level is closed while it plays', async () => {
+    const hls = await startOpen(H264_ONLY);
+    const failed: number[] = [];
+
+    backend.on('quality:failed', ({ level }) =>
+      failed.push(level));
+
+    backend.setQuality(EVERY_CODEC.indexOf('h264-1080'));
+    backend.setOpenVersions(versionsFor(['h264-360']));
+
+    expect([failed, hls.nextLevel]).toEqual([[EVERY_CODEC.indexOf('h264-1080')], -1]);
+  });
+
+  it('takes a better version that opens, without a new load', async () => {
+    refused = ['av01'];
+    const hls = await startOpen(['hevc-360', 'h264-360']);
+    const count = created.length;
+
+    hls.bandwidthEstimate = 40_000_000;
+    refused = [];
+    backend.setOpenVersions(versionsFor(EVERY_CODEC));
+    await vi.waitUntil(() => hls.nextAutoLevel >= 0);
+
+    expect([EVERY_CODEC[hls.nextAutoLevel], hls.loadLevel, created.length])
+      .toEqual(['av1-1080', -1, count]);
   });
 });
