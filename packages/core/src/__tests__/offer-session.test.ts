@@ -206,6 +206,49 @@ describe('loading an offered item', () => {
     }
   });
 
+  it('chooses for the next title without the default sound of the last one', async () => {
+    const player = makePlayer((contentType) => !contentType.includes('ec-3'));
+    const chosen: string[] = [];
+    const bilingual = {
+      ...HEVC,
+      sound: [
+        {
+          codec: 'Aac',
+          channels: 2,
+          language: 'en',
+        },
+        {
+          codec: 'Eac3',
+          channels: 6,
+          language: 'ja',
+        },
+      ],
+    } as const satisfies SourceVersion;
+
+    player.backend = () => ({
+      load: async () => {},
+      audioTracks: () => [{
+        id: 'ja',
+        language: 'ja',
+        label: 'Japanese',
+        default: true,
+      }],
+    });
+
+    player.on('source:chosen', ({ id }) =>
+      chosen.push(id));
+
+    try {
+      await player.ready();
+      await player.load({ id: 'series', url: 'https://media.example.com/series.mp4' });
+      await player.load({ id: 'film', offer: offerOf([bilingual, H264]) });
+
+      expect(chosen).toEqual([bilingual.id]);
+    } finally {
+      await player.dispose();
+    }
+  });
+
   it('restores a near audio match once when a replacement never announces its tracks', async () => {
     const player = makePlayer(() => true);
     const selected: Array<number | null> = [];

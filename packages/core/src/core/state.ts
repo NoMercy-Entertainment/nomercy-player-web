@@ -315,6 +315,8 @@ export interface MixinSurface {
   _transitionPhase(next: PlayerPhase): void;
   _endItem(): void;
   _resolveBackend(): BackendShape | undefined;
+  /** Whether the engine is built already. `_peekBackend()` builds it. */
+  _hasBackend?(): boolean;
   _peekBackend(): unknown;
   _peekBackendTyped<S extends object>(): S | undefined;
   _assertReady(): void;
