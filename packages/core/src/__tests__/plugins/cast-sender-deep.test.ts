@@ -949,6 +949,29 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
       expect(item.media.metadata['images']).toEqual([{ url: 'https://example.com/next.jpg' }]);
     });
 
+    it('cast-behavior 19: keeps the subtitle files of the load on the follow-up', async () => {
+      await castOwnMedia();
+      const getMediaSession = (fakeSdk.session as unknown as { getMediaSession: () => { media: Record<string, unknown> } }).getMediaSession;
+      const playing = getMediaSession();
+
+      playing.media['tracks'] = [{ trackId: 1 }];
+
+      playing.media['customData'] = {
+        subtitles: [{ id: 2 }],
+        activeSubtitle: 2,
+        themeColor: '#000000',
+      };
+
+      (fakeSdk.session as unknown as Record<string, unknown>)['getMediaSession'] = () => playing;
+
+      sendMeta();
+
+      const request = queueUpdateItems.mock.calls[0]![0] as { items: Array<{ media: { tracks?: unknown; customData?: unknown } }> };
+
+      expect(request.items[0]!.media.tracks).toEqual([{ trackId: 1 }]);
+      expect(request.items[0]!.media.customData).toEqual({ subtitles: [{ id: 2 }], activeSubtitle: 2 });
+    });
+
     it('carries the backdrop and themeColor of the metadata in customData', async () => {
       await castOwnMedia();
 
