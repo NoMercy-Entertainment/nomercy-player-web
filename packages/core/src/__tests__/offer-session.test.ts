@@ -493,8 +493,7 @@ describe('the walk through an offer', () => {
   ])('skips the failed file under a fresh version id in $id at $file.url', async ({ id, file }) => {
     const original = { ...HEVC, fileId: 'film' };
     const repeated = {
-      ...HEVC,
-      id: 'v:again',
+      ...version('v:again', 'H265'),
       ...file,
     };
     const walk = session(offerOf([original], [FIRST]), async () => ({
@@ -513,8 +512,8 @@ describe('the walk through an offer', () => {
 
   it('keeps a different variant of a failed file available after refresh', async () => {
     const alternative = {
-      ...HEVC,
-      id: 'v:other',
+      ...version('v:other', 'H265'),
+      url: HEVC.url,
       variantUri: 'other.m3u8',
     };
     const walk = session(offerOf([HEVC], [FIRST]), async () => ({
