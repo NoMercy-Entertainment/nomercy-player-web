@@ -1,27 +1,36 @@
 /** Plays one scenario on a real player over the fake engine and tells what does not fit. */
 import type { FakeEngine } from './engine';
-import type { ExpectedEvent, Failure, Outcome, Scenario, ScenarioItem, State, Step } from './format';
+import type {
+	ExpectedEvent,
+	Failure,
+	Outcome,
+	Scenario,
+	ScenarioItem,
+	State,
+	Step,
+	Value,
+} from './format';
 
 import items from '../../../core/scenarios/player/items.json';
 import { fakeEngine } from './engine';
 
 const SETTLE_TURNS = 10;
 
-type Listener = (data: unknown) => void;
-type Told = { name: string; data: unknown };
+type Listener = (data: Value) => void;
+type Told = { name: string; data: Value };
 
 /** What a runner needs of a player; both players have it. */
 export interface ScenarioPlayer {
 	on: (event: string, listener: Listener) => void;
-	onAll: (listener: (name: string, data: unknown) => void) => void;
-	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => unknown>>;
+	onAll: (listener: (name: string, data: Value) => void) => void;
+	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Value>>;
 	element: () => HTMLMediaElement | undefined;
 	open: (given: ScenarioItem[]) => Promise<void>;
 	state: () => Required<State>;
 	dispose: () => Promise<void>;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: Value): value is Record<string, Value> {
 	return typeof value === 'object' && value !== null;
 }
 
@@ -60,10 +69,16 @@ function missingEvent(expected: readonly ExpectedEvent[], told: readonly Told[])
 		const at = told.findIndex((one, place) => place >= from && fits(event, one));
 
 		if (at < 0) {
-			const same = told.filter(({ name }) => name === event.name).map(({ data }) => JSON.stringify(data));
+			const same = told
+				.filter(({ name }) => name === event.name)
+				.map(({ data }) => JSON.stringify(data));
 
-			return [`event ${JSON.stringify(event)} did not come in order; "${event.name}" came with [${same.join(', ')}]`];
+			return [
+				`event ${JSON.stringify(event)} did not come in order; "${event.name}" came with [${same.join(', ')}]`,
+				`told: ${told.map(({ name }) => name).join(', ')}`,
+			];
 		}
+
 		from = at + 1;
 	}
 
@@ -72,24 +87,35 @@ function missingEvent(expected: readonly ExpectedEvent[], told: readonly Told[])
 
 function failureOf({ data }: Told): Failure | undefined {
 	const error = isRecord(data)
-		? data.error
+		? data['error']
 		: undefined;
 
 	if (!isRecord(error))
 		return undefined;
 
 	return {
-		code: String(error.code),
-		reason: String(error.reason),
-		part: String(error.part),
+		code: String(error['code']),
+		reason: String(error['reason']),
+		part: String(error['part']),
 	};
 }
 
-function wrongFailure(name: string, expected: Failure | undefined, told: readonly Told[]): string[] {
+/** A failed item is told with `itemFailed`; a fatal failure with `error` as well. */
+const FAILURE_EVENTS = {
+	error: ['error', 'itemFailed'],
+	warning: ['warning'],
+} as const;
+
+function wrongFailure(
+	name: keyof typeof FAILURE_EVENTS,
+	expected: Failure | undefined,
+	told: readonly Told[],
+): string[] {
 	if (!expected)
 		return [];
 
-	const found = told.filter((one) => one.name === name).map(failureOf);
+	const names: readonly string[] = FAILURE_EVENTS[name];
+	const found = told.filter((one) => names.includes(one.name)).map(failureOf);
 	const isThere = found.some((one) => JSON.stringify(one) === JSON.stringify({
 		code: expected.code,
 		reason: expected.reason,
@@ -120,30 +146,45 @@ function wrongOpened(expected: readonly string[] | undefined, opened: readonly s
 		: [`should have opened ${wanted.join(', ')}, opened ${opened.join(', ')}`];
 }
 
-function wrongs(then: Outcome, told: readonly Told[], state: Required<State>, opened: readonly string[]): string[] {
+function cameAndShouldNot(never: readonly string[], told: readonly Told[]): string[] {
 	const names = new Set(told.map(({ name }) => name));
 
-	return [
-		...missingEvent(then.events, told),
-		...(then.never ?? []).filter((name) => names.has(name)).map((name) => `"${name}" came and should not`),
-		...wrongFailure('error', then.error, told),
-		...wrongFailure('warning', then.warning, told),
-		...wrongValues(then.state, state),
-		...wrongOpened(then.opened, opened),
-	];
+	return never
+		.filter((name) => names.has(name))
+		.map((name) => `"${name}" came and should not`);
 }
 
-function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): unknown {
+function wrongs(
+	then: Outcome,
+	told: readonly Told[],
+	state: Required<State>,
+	opened: readonly string[],
+): string[] {
+	return missingEvent(then.events, told).concat(
+		cameAndShouldNot(then.never ?? [], told),
+		wrongFailure('error', then.error, told),
+		wrongFailure('warning', then.warning, told),
+		wrongValues(then.state, state),
+		wrongOpened(then.opened, opened),
+	);
+}
+
+function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): Value {
 	if (step.refuse) {
 		player.on(step.refuse, (event) => {
-			if (isRecord(event) && typeof event.preventDefault === 'function')
-				event.preventDefault();
+			if (isRecord(event) && typeof event['preventDefault'] === 'function') {
+				event['preventDefault']();
+			}
 		});
+
 		return undefined;
 	}
 
-	if (step.engine)
-		return engine.tell(step);
+	if (step.engine) {
+		engine.tell(step);
+
+		return undefined;
+	}
 
 	const call = player.calls[step.call ?? ''];
 
@@ -153,24 +194,35 @@ function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): unkno
 	return call(step, itemsOf(step.items ?? []));
 }
 
+/** A step that says when or how the first item loads, so it has no data before that step. */
+function decidesTheFirstItem({ engine, what }: Step): boolean {
+	return engine === 'ready' || what === 'playlist' || what === 'empty_playlist';
+}
+
 /** Every way in which the player did not keep the promise; an empty list is a pass. */
-export async function runScenario(scenario: Scenario, build: () => ScenarioPlayer): Promise<string[]> {
+export async function runScenario(
+	scenario: Scenario,
+	build: () => ScenarioPlayer,
+): Promise<string[]> {
 	const player = build();
-	const failsToOpen = scenario.steps.some(({ what }) => what === 'playlist' || what === 'empty_playlist');
-	const engine = fakeEngine(player.element, failsToOpen);
+	const engine = fakeEngine(player.element, scenario.steps.some(decidesTheFirstItem));
 	const told: Told[] = [];
 
 	try {
 		await player.open(itemsOf(scenario.queue));
+		await settle();
+
 		player.onAll((name, data) => told.push({
 			name,
 			data,
 		}));
+
 		for (const { name } of scenario.then.events.filter((event) => event.name.startsWith('before'))) {
-			player.on(name, (data) => told.push({
-				name,
-				data,
-			}));
+			player.on(name, (data) =>
+				told.push({
+					name,
+					data,
+				}));
 		}
 
 		for (const step of scenario.steps) {
@@ -180,8 +232,7 @@ export async function runScenario(scenario: Scenario, build: () => ScenarioPlaye
 		}
 
 		return wrongs(scenario.then, told, player.state(), engine.opened);
-	}
-	finally {
+	} finally {
 		await player.dispose();
 		engine.remove();
 	}

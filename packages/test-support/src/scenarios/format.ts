@@ -9,12 +9,14 @@ export interface Step {
 	level?: number;
 	what?: string;
 	status?: number;
-	wait_seconds?: number;
-}
+	wait_seconds?: number; }
+
+/** What a player passes with an event, or answers on a call. */
+export type Value = string | number | boolean | object | null | undefined;
 
 export interface ExpectedEvent {
 	name: string;
-	with?: Readonly<Record<string, unknown>>;
+	with?: Readonly<Record<string, string | number | boolean>>;
 }
 
 export interface Failure {

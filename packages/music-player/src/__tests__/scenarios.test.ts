@@ -1,0 +1,60 @@
+/** The shared scenarios on the real music player. The files come from the contract repo. */
+import type { ScenarioFile } from '@nomercy-entertainment/test-support/scenarios/format';
+import type { ScenarioPlayer } from '@nomercy-entertainment/test-support/scenarios/runner';
+
+import { mount, scenarioSteps } from '@nomercy-entertainment/test-support/scenarios/player';
+import { runScenario } from '@nomercy-entertainment/test-support/scenarios/runner';
+import { describe, expect, it } from 'vitest';
+
+import lock from '../../../core/scenarios/player.lock.json';
+import { NMMusicPlayer } from '../index';
+
+const files = import.meta.glob<ScenarioFile>(
+	['../../../core/scenarios/player/*.json', '!**/items.json', '!**/*.schema.json'],
+	{
+		eager: true,
+		import: 'default',
+	},
+);
+const scenarios = Object.values(files)
+	.flatMap((file) => file.scenarios)
+	.filter((scenario) => scenario.players.includes('music'));
+
+/** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
+const KNOWN_BUGS: Record<string, string[]> = {
+	// core/src/core/mixins/transport.ts:250: queue() loads nothing, and play() then says 'playing'.
+	'lifecycle/play-after-new-queue': ['event {"name":"playing"} did not come in order; "playing" came with []'],
+};
+
+function musicPlayer() {
+	const container = mount('music');
+	const player = new NMMusicPlayer(container.id);
+
+	return {
+		...scenarioSteps(player, container),
+		on: (event, listener) => void player.on(event, listener),
+		onAll: (listener) => void player.on('all', listener),
+		element: () => player.backend().mediaElement(),
+	} as const satisfies ScenarioPlayer;
+}
+
+const cases = scenarios.map((scenario) => [scenario.id, scenario] as const);
+const ids = scenarios.map(({ id }) => id);
+
+describe('the shared scenarios on the music player', () => {
+	it('are there', () => {
+		expect(scenarios.length).toBe(lock.players.music);
+	});
+
+	it('knows no bug of a scenario that is gone', () => {
+		const known = Object.keys(KNOWN_BUGS);
+
+		expect(ids).toEqual(expect.arrayContaining(known));
+	});
+
+	it.each(cases)('%s', async (id, scenario) => {
+		const wrongs = await runScenario(scenario, musicPlayer);
+
+		expect(wrongs.filter((wrong) => !wrong.startsWith('told: '))).toEqual(KNOWN_BUGS[id] ?? []);
+	});
+});

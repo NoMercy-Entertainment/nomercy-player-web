@@ -51,7 +51,9 @@ const STRICT_FILES = [
   'packages/video-player/src/__tests__/plugins/ass-subtitles*.ts',
   'packages/video-player/src/__tests__/plugins/libass-workflow.test.ts',
   'packages/video-player/src/__tests__/plugins/libass.test.ts',
-];
+  'packages/test-support/src/scenarios/**/*.ts',
+  'packages/*/src/__tests__/scenarios.test.ts',
+  'packages/core/src/__tests__/scenario-lock.test.ts',];
 
 const standard = await antfu({
   ignores: [

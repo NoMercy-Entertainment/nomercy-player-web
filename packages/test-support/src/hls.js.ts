@@ -25,6 +25,7 @@ class FakeHls {
   nextLevel = -1;
   autoLevelCapping = -1;
   bandwidthEstimate = 0;
+  config: Record<string, unknown> = {};
 
   private _listeners = new Map<string, HlsListener[]>();
 
@@ -71,8 +72,20 @@ class FakeHls {
     FakeHls.onLoadSource?.(this, url);
   }
 
-  detachMedia(): void { /* stub */ }
-  destroy(): void { /* stub */ }
+  /** Set by the scenarios' fake engine: hls.js empties the element it lets go of. */
+  static onDetach: ((media: HTMLVideoElement) => void) | undefined;
+
+  detachMedia(): void { this.release(); }
+  destroy(): void { this.release(); }
+
+  private release(): void {
+    if (this.media) {
+      FakeHls.onDetach?.(this.media);
+    }
+
+    this.media = undefined;
+  }
+
   startLoad(): void { /* stub */ }
   stopLoad(): void { /* stub */ }
   recoverMediaError(): void { /* stub */ }

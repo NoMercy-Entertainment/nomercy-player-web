@@ -5,12 +5,16 @@
   "private": true,
   "description": "Test helpers shared by the player packages. Never published.",
   "license": "Apache-2.0",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
   "exports": {
     "./cast-sender": "./src/cast-sender.ts",
     "./handshake/cases.json": "./src/handshake/cases.json",
     "./handshake/handshake.schema.json": "./src/handshake/handshake.schema.json",
     "./hls.js": "./src/hls.js.ts",
     "./scenarios/format": "./src/scenarios/format.ts",
+    "./scenarios/player": "./src/scenarios/player.ts",
     "./scenarios/runner": "./src/scenarios/runner.ts",
     "./variant-ranking.json": "./src/variant-ranking.json",
     "./web-audio": "./src/web-audio.ts",

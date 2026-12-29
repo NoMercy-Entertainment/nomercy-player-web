@@ -1,9 +1,9 @@
-/** The browser under a real player, faked: what a scenario's engine does and what it was asked to open. */
-import type { Step } from './format';
+/** What a scenario's engine does, said to the real player through the faked browser and hls.js. */
+import type { Step, Value } from './format';
 
 import FakeHls from '../hls.js';
+import { fakeElements } from './media-element';
 
-const LENGTH_SECONDS = 100;
 const PIECE_SECONDS = 6;
 
 export interface FakeEngine {
@@ -13,32 +13,29 @@ export interface FakeEngine {
 	remove: () => void;
 }
 
-interface Place {
-	seconds: number;
-}
-
 /** What hls.js says when the server or the stream fails, per thing that fails. */
-function hlsFailure({ what, status }: Step, seconds: number): Record<string, unknown> {
+function hlsFailure({ what, status }: Step, seconds: number): Record<string, Value> {
 	const piece = Math.floor(seconds / PIECE_SECONDS) + 1;
+	const network = {
+		fatal: true,
+		type: FakeHls.ErrorTypes['NETWORK_ERROR'],
+	};
 
 	switch (what) {
 		case 'playlist':
 			return {
-				fatal: true,
-				type: FakeHls.ErrorTypes.NETWORK_ERROR,
+				...network,
 				details: 'manifestLoadError',
 				response: { code: status },
 			};
 		case 'empty_playlist':
 			return {
-				fatal: true,
-				type: FakeHls.ErrorTypes.NETWORK_ERROR,
+				...network,
 				details: 'levelEmptyError',
 			};
 		case 'piece':
 			return {
-				fatal: true,
-				type: FakeHls.ErrorTypes.NETWORK_ERROR,
+				...network,
 				details: 'fragLoadError',
 				response: { code: status },
 				frag: {
@@ -54,72 +51,51 @@ function hlsFailure({ what, status }: Step, seconds: number): Record<string, unk
 	}
 }
 
-function fakeElements(places: WeakMap<HTMLMediaElement, Place>): () => void {
-	const real = Object.getOwnPropertyDescriptors(HTMLMediaElement.prototype);
-
-	Object.defineProperties(HTMLMediaElement.prototype, {
-		duration: {
-			configurable: true,
-			get: () => LENGTH_SECONDS,
-		},
-		currentTime: {
-			configurable: true,
-			get(this: HTMLMediaElement) {
-				return places.get(this)?.seconds ?? 0;
-			},
-			set(this: HTMLMediaElement, seconds: number) {
-				places.set(this, { seconds });
-				this.dispatchEvent(new Event('seeking'));
-				this.dispatchEvent(new Event('seeked'));
-			},
-		},
-	});
-
-	return () => {
-		for (const name of ['duration', 'currentTime'] as const) {
-			const descriptor = real[name];
-
-			if (descriptor)
-				Object.defineProperty(HTMLMediaElement.prototype, name, descriptor);
-		}
-	};
-}
-
-function sayReady(element: HTMLMediaElement): void {
-	for (const name of ['loadedmetadata', 'durationchange', 'loadeddata', 'canplay'])
-		element.dispatchEvent(new Event(name));
-}
-
-/** `failsToOpen`: the stream never gets ready, because a step of the scenario says how it fails. */
-export function fakeEngine(element: () => HTMLMediaElement | undefined, failsToOpen: boolean): FakeEngine {
+/** `holdsFirstItem`: the first item gets no data until a step says so, or says how it fails. */
+export function fakeEngine(
+	element: () => HTMLMediaElement | undefined,
+	holdsFirstItem: boolean,
+) {
 	const opened: string[] = [];
-	const places = new WeakMap<HTMLMediaElement, Place>();
-	const removeElements = fakeElements(places);
-	const { load } = HTMLMediaElement.prototype;
+	let isHeld = holdsFirstItem;
+	let arrive: (() => void) | undefined;
 	let stream: FakeHls | undefined;
 
-	HTMLMediaElement.prototype.load = function loadFake(this: HTMLMediaElement) {
-		if (!this.src)
-			return;
+	function ask(url: string, ready: () => void): void {
+		opened.push(url);
+		arrive = ready;
 
-		opened.push(this.src);
-		places.delete(this);
-		queueMicrotask(() => sayReady(this));
-	};
+		if (!isHeld) {
+			queueMicrotask(ready);
+		}
+	}
+
+	const elements = fakeElements((loading) => {
+		ask(loading.src, () =>
+			elements.ready(loading));
+	});
 
 	FakeHls.onLoadSource = (hls, url) => {
 		stream = hls;
-		opened.push(url);
 
-		if (failsToOpen)
-			return;
+		ask(url, () => {
+			hls.fire(FakeHls.Events['MANIFEST_PARSED'], { levels: hls.levels });
 
-		queueMicrotask(() => {
-			hls.fire(FakeHls.Events.MANIFEST_PARSED, { levels: hls.levels });
-			hls.media?.dispatchEvent(new Event('loadedmetadata'));
-			hls.media?.dispatchEvent(new Event('canplay'));
+			// Read late: hls.js takes a source before or after it has the element.
+			if (hls.media) {
+				elements.ready(hls.media);
+			}
 		});
 	};
+
+	FakeHls.onDetach = (media) => media.load();
+
+	function fail(step: Step, playing: HTMLMediaElement): void {
+		if (!stream)
+			throw new TypeError('This item is no stream, so it cannot fail like one');
+
+		stream.fire(FakeHls.Events['ERROR'], hlsFailure(step, playing.currentTime));
+	}
 
 	return {
 		opened,
@@ -129,27 +105,33 @@ export function fakeEngine(element: () => HTMLMediaElement | undefined, failsToO
 			if (!playing)
 				throw new TypeError('The player has no media element');
 
+			const said = String(step.engine);
+
 			switch (step.engine) {
+				case 'ready':
+					isHeld = false;
+					arrive?.();
+					break;
 				case 'time':
-					places.set(playing, { seconds: step.seconds ?? 0 });
-					playing.dispatchEvent(new Event('timeupdate'));
+					elements.moveTo(playing, step.seconds ?? 0);
+					break;
+				case 'ended':
+					elements.end(playing);
 					break;
 				case 'quality':
-					stream?.fire(FakeHls.Events.LEVEL_SWITCHED, { level: step.level });
+					stream?.fire(FakeHls.Events['LEVEL_SWITCHED'], { level: step.level });
 					break;
 				case 'fails':
-					if (!stream)
-						throw new TypeError('This item is no stream, so it cannot fail like one');
-					stream.fire(FakeHls.Events.ERROR, hlsFailure(step, playing.currentTime));
+					fail(step, playing);
 					break;
 				default:
-					playing.dispatchEvent(new Event(String(step.engine)));
+					playing.dispatchEvent(new Event(said));
 			}
 		},
 		remove() {
-			removeElements();
-			HTMLMediaElement.prototype.load = load;
+			elements.remove();
 			FakeHls.onLoadSource = undefined;
+			FakeHls.onDetach = undefined;
 		},
-	};
+	} as const satisfies FakeEngine;
 }
