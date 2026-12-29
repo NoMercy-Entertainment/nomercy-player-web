@@ -12,6 +12,9 @@ export interface Step {
 	wait_seconds?: number;
 	/** The call runs after `queue()` and before the player is ready. */
 	before_ready?: boolean;
+	/** `ActionOptions` of the call. */
+	source?: string;
+	silent?: boolean;
 }
 
 /** What a player passes with an event, or answers on a call. */

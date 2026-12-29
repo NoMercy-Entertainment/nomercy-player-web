@@ -93,11 +93,7 @@ export class TransitionPlugin extends Plugin<NMMusicPlayer, TransitionOptions, T
     this.on('beforeSeek', this.onBeforeSeek);
     this.on('beforePause', this.onBeforePause);
     this.on('item', this.onItem);
-    this.on('queue', this.onQueueChange);
-    this.on('queue:remove', this.onQueueChange);
-    this.on('queue:insert', this.onQueueChange);
-    this.on('queue:move', this.onQueueChange);
-    this.on('queue:prepend', this.onQueueChange);
+    this.on('queue:mutated', this.onQueueChange);
     this.on('repeat', this.onRepeat);
   }
 

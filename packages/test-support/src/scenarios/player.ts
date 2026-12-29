@@ -1,6 +1,7 @@
 /** The part of a scenario player that is the same for every player library. */
 import type { ScenarioItem, Step, Value } from './format';
 import type { Done, ScenarioPlayer } from './runner';
+import type { ActionOptions } from '@nomercy-entertainment/nomercy-player-core';
 
 import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
@@ -49,9 +50,9 @@ export interface Playable<Item> {
 	duration: () => number;
 	seekToIndex: (position: number) => Done;
 	load: (item: Item) => Done;
-	queueAppend: (items: Item[]) => Done;
-	queueInsert: (item: Item, index: number) => Done;
-	queueRemove: (id: string) => Done;
+	queueAppend: (items: Item[], opts?: ActionOptions) => Done;
+	queueInsert: (item: Item, index: number, opts?: ActionOptions) => Done;
+	queueRemove: (id: string, opts?: ActionOptions) => Done;
 	repeatState: (state: RepeatState) => Done;
 	/** Only the video player has subtitles. */
 	subtitle?: {
@@ -92,6 +93,20 @@ function firstOf(items: ScenarioItem[]): ScenarioItem {
 		throw new TypeError('This step needs an item');
 
 	return first;
+}
+
+function optionsOf({ source, silent }: Step): ActionOptions {
+	const options: ActionOptions = {};
+
+	if (source !== undefined) {
+		options.source = source;
+	}
+
+	if (silent !== undefined) {
+		options.silent = silent;
+	}
+
+	return options;
 }
 
 function repeatMode(value: Step['value']): RepeatState {
@@ -161,9 +176,10 @@ export function scenarioSteps<Item>(
 			seekToIndex: ({ value }) => player.seekToIndex(Number(value)),
 			item: ({ value }) => player.item(String(value)),
 			load: (_step, given) => player.load(one(given)),
-			queueAppend: (_step, given) => player.queueAppend(all(given)),
-			queueInsert: ({ value }, given) => player.queueInsert(one(given), Number(value)),
-			queueRemove: ({ value }) => player.queueRemove(String(value)),
+			queueAppend: (step, given) => player.queueAppend(all(given), optionsOf(step)),
+			queueInsert: (step, given) =>
+				player.queueInsert(one(given), Number(step.value), optionsOf(step)),
+			queueRemove: (step) => player.queueRemove(String(step.value), optionsOf(step)),
 			repeatState: ({ value }) => player.repeatState(repeatMode(value)),
 			dispose: () => player.dispose(),
 			crossfadeTo: (_step, given) => player.crossfadeTo?.(one(given)),

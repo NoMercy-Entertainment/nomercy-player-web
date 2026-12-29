@@ -26,6 +26,7 @@
 - A chosen subtitle or description file that does not load gives the warning `subtitle:sidecar-load-failed` with the reason. It stays chosen and the item plays on.
 - A chosen subtitle or description file that is not WebVTT gives the warning `subtitle:sidecar-parse-failed`.
 - A title that gives up while it plays no longer leaves `playState()` at `playing`. The player emits `pause` before `itemFailed`, and `play` again if the line returns and the picture plays on.
+- The queue methods obey `source` and `silent`: `source` is on the queue event, `silent` sends none. The new `queue:mutated` event follows every change.
 
 ## [2.17.0] — 2026-12-29
 

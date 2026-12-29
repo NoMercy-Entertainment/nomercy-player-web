@@ -40,6 +40,9 @@ export interface QueueState<T extends BasePlaylistItem = BasePlaylistItem> {
    */
   _queueWired: boolean;
 
+  /** `ActionOptions` of the queue change that is running. */
+  _queueCall?: ActionOptions | undefined;
+
   /**
    * Monotonic counter bumped on each `current()` write call. The autoplay
    *  continuation in `current()` checks this before calling `play()` so that
@@ -72,6 +75,40 @@ export function applyPendingSelection(self: Internals): void {
   self._queueList.setCurrent(target);
 }
 
+/** The one place a queue event obeys the `ActionOptions` of the call that caused it. */
+function _tell(self: Internals, event: string, data?: object): void {
+  const call = self._queueCall;
+
+  if (call?.silent) return;
+
+  const source = call?.source;
+
+  if (source === undefined) {
+    self.emit(event, data);
+
+    return;
+  }
+
+  const copy = Array.isArray(data)
+    ? [...data]
+    : { ...data };
+
+  self.emit(event, Object.assign(copy, { source }));
+}
+
+/** Run a queue change under the options of its call; a listener may change the queue again. */
+function _asCalled(self: Internals, opts: ActionOptions | undefined, change: () => void): void {
+  const outer = self._queueCall;
+
+  self._queueCall = opts;
+
+  try {
+    change();
+  } finally {
+    self._queueCall = outer;
+  }
+}
+
 // ──────────────────────────────────────────────────────────────────────────
 // Wire the MediaList events to the player event bus. Idempotent — safe to
 // call before every queue mutation.
@@ -82,34 +119,36 @@ function _wireQueue(self: Internals): void {
 
   self._queueWired = true;
 
-  self._queueList.on('change', ({ items }) =>
-    self.emit('queue', items));
+  self._queueList.on('change', ({ items }) => {
+    _tell(self, 'queue', items);
+    self.emit('queue:mutated');
+  });
 
   self._queueList.on('append', (data) =>
-    self.emit('queue:append', data));
+    _tell(self, 'queue:append', data));
 
   self._queueList.on('prepend', (data) =>
-    self.emit('queue:prepend', data));
+    _tell(self, 'queue:prepend', data));
 
   self._queueList.on('insert', (data) =>
-    self.emit('queue:insert', data));
+    _tell(self, 'queue:insert', data));
 
   self._queueList.on('remove', (data) =>
-    self.emit('queue:remove', data));
+    _tell(self, 'queue:remove', data));
 
   self._queueList.on('move', (data) =>
-    self.emit('queue:move', data));
+    _tell(self, 'queue:move', data));
 
   self._queueList.on('clear', (data) => {
     delete self._toldItemId;
-    self.emit('queue:clear', data);
+    _tell(self, 'queue:clear', data);
   });
 
   self._queueList.on('shuffle', () =>
-    self.emit('queue:shuffle'));
+    _tell(self, 'queue:shuffle'));
 
   self._queueList.on('sort', () =>
-    self.emit('queue:sort'));
+    _tell(self, 'queue:sort'));
 
   self._queueList.on('item', (data) => {
     self._toldItemId = data.item?.id;
@@ -216,13 +255,17 @@ export const queueMethods = {
    * with the new array. After setup, `item` follows in a microtask when the
    * current item changed and nothing picked one in between.
    */
-  queue(this: Internals, items?: BasePlaylistItem[], _opts?: ActionOptions): ReadonlyArray<BasePlaylistItem> | void {
+  queue(this: Internals, items?: BasePlaylistItem[], opts?: ActionOptions): ReadonlyArray<BasePlaylistItem> | void {
     _wireQueue(this);
 
     if (items === undefined)
       return this._queueList.get();
 
-    this._queueList.set(_ingest(this, items) as BasePlaylistItem[]);
+    const next = _ingest(this, items) as BasePlaylistItem[];
+
+    _asCalled(this, opts, () =>
+      this._queueList.set(next));
+
     _tellReplacedCurrent(this);
   },
 
@@ -230,18 +273,24 @@ export const queueMethods = {
    * Append one item or an array of items to the end of the queue. Emits
    * `queue:append` with the added item(s) and index range.
    */
-  queueAppend(this: Internals, item: BasePlaylistItem | BasePlaylistItem[], _opts?: ActionOptions): void {
+  queueAppend(this: Internals, item: BasePlaylistItem | BasePlaylistItem[], opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.append(_ingest(this, item));
+    const added = _ingest(this, item);
+
+    _asCalled(this, opts, () =>
+      this._queueList.append(added));
   },
 
   /**
    * Prepend one item or an array of items to the start of the queue. Emits
    * `queue:prepend` with the added item(s).
    */
-  queuePrepend(this: Internals, item: BasePlaylistItem | BasePlaylistItem[], _opts?: ActionOptions): void {
+  queuePrepend(this: Internals, item: BasePlaylistItem | BasePlaylistItem[], opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.prepend(_ingest(this, item));
+    const added = _ingest(this, item);
+
+    _asCalled(this, opts, () =>
+      this._queueList.prepend(added));
   },
 
   /**
@@ -249,27 +298,34 @@ export const queueMethods = {
    * position shift right. Emits `queue:insert` with the item(s) and insertion
    * index.
    */
-  queueInsert(this: Internals, item: BasePlaylistItem | BasePlaylistItem[], index: number, _opts?: ActionOptions): void {
+  queueInsert(this: Internals, item: BasePlaylistItem | BasePlaylistItem[], index: number, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.insert(_ingest(this, item), index);
+    const added = _ingest(this, item);
+
+    _asCalled(this, opts, () =>
+      this._queueList.insert(added, index));
   },
 
   /**
    * Remove the item with the given `id` from the queue. No-op when the id is
    * not found. Emits `queue:remove` with the removed item and its former index.
    */
-  queueRemove(this: Internals, id: string | number, _opts?: ActionOptions): void {
+  queueRemove(this: Internals, id: string | number, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.remove(id);
+
+    _asCalled(this, opts, () =>
+      this._queueList.remove(id));
   },
 
   /**
    * Remove the item at the given zero-based `index`. No-op when `index` is
    * out of range. Emits `queue:remove`.
    */
-  queueRemoveAt(this: Internals, index: number, _opts?: ActionOptions): void {
+  queueRemoveAt(this: Internals, index: number, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.removeAt(index);
+
+    _asCalled(this, opts, () =>
+      this._queueList.removeAt(index));
   },
 
   /**
@@ -277,34 +333,42 @@ export const queueMethods = {
    * No-op when either index is out of range. Emits `queue:move` with the
    * old and new indices.
    */
-  queueMove(this: Internals, from: number, to: number, _opts?: ActionOptions): void {
+  queueMove(this: Internals, from: number, to: number, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.move(from, to);
+
+    _asCalled(this, opts, () =>
+      this._queueList.move(from, to));
   },
 
   /**
    * Remove all items from the queue. Emits `queue:clear`.
    */
-  queueClear(this: Internals, _opts?: ActionOptions): void {
+  queueClear(this: Internals, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.clear();
+
+    _asCalled(this, opts, () =>
+      this._queueList.clear());
   },
 
   /**
    * Randomly reorder all items in the queue in-place. Emits `queue:shuffle`.
    */
-  queueShuffle(this: Internals, _opts?: ActionOptions): void {
+  queueShuffle(this: Internals, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.shuffle();
+
+    _asCalled(this, opts, () =>
+      this._queueList.shuffle());
   },
 
   /**
    * Sort the queue in-place using `compare` (same contract as
    * `Array.prototype.sort`). Emits `queue:sort`.
    */
-  queueSort(this: Internals, compare: (itemA: BasePlaylistItem, itemB: BasePlaylistItem) => number, _opts?: ActionOptions): void {
+  queueSort(this: Internals, compare: (itemA: BasePlaylistItem, itemB: BasePlaylistItem) => number, opts?: ActionOptions): void {
     _wireQueue(this);
-    this._queueList.sort(compare);
+
+    _asCalled(this, opts, () =>
+      this._queueList.sort(compare));
   },
 
   /**

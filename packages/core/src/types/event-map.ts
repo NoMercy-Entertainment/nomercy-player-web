@@ -241,27 +241,42 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   /** An item was picked, or after setup a `queue()` changed the current one (in a microtask). */
   item: { item: I | undefined; index: number };
   /** The queue changed. */
-  queue: I[];
+  queue: I[] & { source?: ActionSource };
+  /** The queue changed, silent calls included; for parts that keep state from the queue. */
+  'queue:mutated': void;
   /** Items were added at the end of the queue. */
-  'queue:append': { items: I[]; from: number };
+  'queue:append': {
+    items: I[];
+    from: number;
+    source?: ActionSource;
+  };
   /** Items were added at the start of the queue. */
-  'queue:prepend': { items: I[] };
+  'queue:prepend': { items: I[]; source?: ActionSource };
   /** Items were added inside the queue. */
-  'queue:insert': { items: I[]; index: number };
+  'queue:insert': {
+    items: I[];
+    index: number;
+    source?: ActionSource;
+  };
   /** Items were removed from the queue. */
   'queue:remove': {
     id: string | number;
     index: number;
     item: I;
+    source?: ActionSource;
   };
   /** An item moved to another place in the queue. */
-  'queue:move': { from: number; to: number };
+  'queue:move': {
+    from: number;
+    to: number;
+    source?: ActionSource;
+  };
   /** The queue was emptied. */
-  'queue:clear': { previousLength: number };
+  'queue:clear': { previousLength: number; source?: ActionSource };
   /** The queue was put in a random order. */
-  'queue:shuffle': void;
+  'queue:shuffle': { source?: ActionSource } | void;
   /** The queue was sorted. */
-  'queue:sort': void;
+  'queue:sort': { source?: ActionSource } | void;
   /**
    * Fires from `next()` when there is nothing to move to: the end of a
    * non-repeating queue, or an empty queue under any repeat mode. An item
