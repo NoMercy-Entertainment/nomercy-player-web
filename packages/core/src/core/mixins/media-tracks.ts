@@ -83,6 +83,9 @@ export interface MediaTracksState {
   /** Monotonic counter bumped on each `_resolveAndEmitChapters` call. Stale chapter fetches bail when epoch differs. */
   _chapterEpoch?: number;
 
+  /** Monotonic counter of `_swapSidecarTracks` calls, so the newest file swap wins. */
+  _swapEpoch?: number;
+
   /** Set from `chapterSource`; replaces both inline chapters and the VTT sidecar fetch. */
   _chapterLoader?: (item: BasePlaylistItem) => Promise<Chapter[]>;
 
@@ -1015,13 +1018,16 @@ export const mediaTracksMethods = {
 
   /** @internal */
   async _swapSidecarTracks(this: Internals, item: BasePlaylistItem): Promise<boolean> {
-    const epoch = (this._chapterEpoch ?? 0) + 1;
+    const swap = (this._swapEpoch ?? 0) + 1;
 
-    this._chapterEpoch = epoch;
+    this._swapEpoch = swap;
     const resolved: ItemWithTracks = await this.resolveItemTrackUrls(item);
 
-    if (this._chapterEpoch !== epoch || this.item()?.id !== item.id)
+    if (this._swapEpoch !== swap || this.item()?.id !== item.id)
       return false;
+
+    // The new files win over a chapter load still running for the old ones.
+    this._chapterEpoch = (this._chapterEpoch ?? 0) + 1;
 
     const subtitle = mediaTracksMethods.subtitle.call(this);
     const chosen = subtitle && 'track' in subtitle

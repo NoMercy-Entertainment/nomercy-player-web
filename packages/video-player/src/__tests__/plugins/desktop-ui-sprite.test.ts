@@ -142,9 +142,13 @@ describe('DesktopUiPlugin — sprite URL resolution', () => {
     }]);
 
     await player.replaceSidecarTracks({ previewSpriteUrl: 'http://example.test/second.vtt' });
-    await vi.waitUntil(() => loadSpy.mock.calls.length > 0);
+    // queue() tells its first item in a microtask, so the first file is asked for too.
+    await vi.waitUntil(() => loadSpy.mock.calls.length > 1);
 
-    expect(loadSpy.mock.lastCall?.[0]).toBe('http://example.test/second.vtt');
+    expect(loadSpy.mock.calls.map((call) => call[0])).toEqual([
+      'http://example.test/first.vtt',
+      'http://example.test/second.vtt',
+    ]);
   });
 
   it('does not call loadSpriteSet when item has neither previewSpriteUrl nor thumbnails track', async () => {
