@@ -364,11 +364,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // A non-item source (crossfadeToSource) ending is not the item's end.
       if ((this as unknown as { _mountedItemId?: string | number })._mountedItemId === SOURCE_MOUNT_ID) return;
 
-      if (internals._phase !== 'ended') {
-        internals._transitionPhase('ended');
-      }
-
-      this.emit('ended', undefined);
+      this._endItem();
     });
   }
 

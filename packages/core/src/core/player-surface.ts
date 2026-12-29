@@ -53,6 +53,10 @@ import type { QueueMethods } from './queue-methods';
 export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem> extends PlaybackMethods, QueueMethods<T> {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
+  /** `startAt` of the last `item()` pick; the setup priming loads that pick again. */
+  _pickedStartAt?: number | undefined;
+  /** Called by the library when its backend reports the end. */
+  _endItem: () => void;
 
   ready: () => Promise<void>;
   dispose: () => Promise<void>;

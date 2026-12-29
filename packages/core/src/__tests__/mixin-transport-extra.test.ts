@@ -12,7 +12,7 @@
  * transport-depth.test.ts (slice 02) covers play/pause/stop/volume/mute/
  * playbackRate/repeatState. This file covers the REMAINING uncovered paths:
  *
- *  - forward(): default and custom seconds, _dispatchSeek target, clamp-none
+ *  - forward(): default and custom seconds, _dispatchSeek target
  *  - rewind(): clamps to 0, beforeSeek preventDefault → seekPrevented
  *  - restart(): beforeSeek prevents → play() skipped; proceeds → play() called
  *  - play() beforePlay preventDefault → playPrevented event
@@ -685,6 +685,41 @@ describe('next() — repeat modes', () => {
     await player.next({ source: 'auto-advance' });
 
     expect(nextEvents).toHaveLength(1);
+  });
+
+  it('next() does not play when a listener refuses the load', async () => {
+    const player = setupPlayer();
+    const backend = makeSimpleBackend({
+      load: vi.fn().mockResolvedValue(undefined),
+    });
+
+    installBackend(player, backend);
+    await player.ready();
+
+    player.queue([
+      {
+        id: 'i1',
+        url: '/i1.mp3',
+      },
+      {
+        id: 'i2',
+        url: '/i2.mp3',
+      },
+    ]);
+
+    player.on('beforeLoad' as never, (data: { preventDefault: () => void }) =>
+      data.preventDefault());
+
+    const prevented = vi.fn();
+
+    player.on('loadPrevented' as never, prevented);
+
+    await player.next();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(prevented).toHaveBeenCalledTimes(1);
+    expect(backend.load).not.toHaveBeenCalled();
+    expect(backend.play).not.toHaveBeenCalled();
   });
 
   it('next() from the user with repeat:ONE moves to the next item', async () => {

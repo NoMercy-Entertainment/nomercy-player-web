@@ -8,6 +8,8 @@ import { fakeElements } from './media-element';
 const PIECE_SECONDS = 6;
 /** What every subtitle file of a scenario item says. */
 const WORDS = 'WEBVTT\n\n00:00:00.000 --> 00:01:00.000\nThese are the words.\n';
+const BROKEN_WORDS = '<html><body>Something went wrong.</body></html>';
+const LATE_MS = 5000;
 const HDR_LEVELS = [
 	{
 		height: 1080,
@@ -26,6 +28,9 @@ const HDR_LEVELS = [
 /** The made-up sign-in of a scenario with `setup.signedIn`. */
 export const SIGN_IN = 'made-up-sign-in';
 
+const subtitleFiles: ReadonlyArray<{ url: string; served?: string }> =
+	items.flatMap((item) => item.subtitles ?? []);
+
 /** A server that has the subtitle files and nothing else, so no scenario reaches the network. */
 function subtitleServer(asked: Asked[]): typeof fetch {
 	return (input, init) => {
@@ -37,9 +42,20 @@ function subtitleServer(asked: Asked[]): typeof fetch {
 			signedIn: inAddress || request.headers.get('Authorization') === `Bearer ${SIGN_IN}`,
 		});
 
-		return Promise.resolve(request.url.endsWith('.vtt')
-			? new Response(WORDS)
-			: new Response('', { status: 404 }));
+		const served = subtitleFiles.find((file) => file.url === request.url)?.served;
+
+		if (served === 'never')
+			return new Promise(() => {});
+
+		const answer = request.url.endsWith('.vtt') && served !== 'missing'
+			? new Response(served === 'broken'
+					? BROKEN_WORDS
+					: WORDS)
+			: new Response('', { status: 404 });
+
+		return served === 'late'
+			? new Promise((resolve) => setTimeout(resolve, LATE_MS, answer))
+			: Promise.resolve(answer);
 	};
 }
 
@@ -144,7 +160,12 @@ export function fakeEngine(
 			hls.levels = HDR_LEVELS;
 		}
 
-		hls.audioTracks = (item?.sound ?? []).map((lang, index) => ({ lang, name: lang, default: index === 0 }));
+		hls.audioTracks = (item?.sound ?? []).map((lang, index) => ({
+			lang,
+			name: lang,
+			default: index === 0,
+		}));
+
 		hls.audioTrack = 0;
 
 		ask(url, () => {

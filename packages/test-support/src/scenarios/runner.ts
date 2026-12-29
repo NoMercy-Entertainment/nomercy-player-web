@@ -18,6 +18,9 @@ import { fakeEngine } from './engine';
 
 const SETTLE_TURNS = 10;
 
+/** What a step's call gives back: nothing, or the end of its work. */
+export type Done = Promise<void> | void;
+
 type Listener = (data: Value) => void;
 type Told = { name: string; data: Value };
 type Reached = ReturnType<ScenarioPlayer['state']> & { cues: number };
@@ -26,7 +29,7 @@ type Reached = ReturnType<ScenarioPlayer['state']> & { cues: number };
 export interface ScenarioPlayer {
 	on: (event: string, listener: Listener) => void;
 	onAll: (listener: (name: string, data: Value) => void) => void;
-	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Value>>;
+	calls: Readonly<Record<string, (step: Step, given: ScenarioItem[]) => Done>>;
 	element: () => HTMLMediaElement | undefined;
 	open: (given: ScenarioItem[], early: () => void, setup: Setup) => Promise<void>;
 	/** `cues` is counted by the runner from the cue events. */
@@ -157,7 +160,7 @@ function wrongFailure(
 
 /** How many cues the player last said are showing. */
 function cuesShowing(told: readonly Told[]): number {
-	const last = told.findLast(({ name }) => name === 'subtitleCue')?.data;
+	const last = told.filter(({ name }) => name === 'subtitleCue').at(-1)?.data;
 	const cues = isRecord(last)
 		? last['cues']
 		: undefined;
@@ -177,10 +180,11 @@ function wrongValues(expected: State, state: Reached): string[] {
 	const now = new Map<string, Value>(Object.entries(state));
 	const fields = new Map<string, Value>(Object.entries(state.fields));
 
-	return Object.entries(expected).flatMap(([key, value]) => key === 'fields' && isRecord(value)
-		? Object.entries(value).flatMap(([field, wanted]) =>
-			different(`fields.${field}`, wanted, fields.get(field)))
-		: different(key, value, now.get(key)));
+	return Object.entries(expected).flatMap(([key, value]) =>
+		key === 'fields' && isRecord(value)
+			? Object.entries(value).flatMap(([field, wanted]) =>
+					different(`fields.${field}`, wanted, fields.get(field)))
+			: different(key, value, now.get(key)));
 }
 
 function wrongOpened(expected: readonly string[] | undefined, opened: readonly string[]): string[] {
@@ -199,7 +203,9 @@ function wrongAsked(expected: readonly Asked[] | undefined, asked: readonly Aske
 		return [];
 
 	const said = (all: readonly Asked[]): string => all
-		.map(({ address, signedIn }) => `${address}${signedIn ? ' signed in' : ''}`)
+		.map(({ address, signedIn }) => `${address}${signedIn
+			? ' signed in'
+			: ''}`)
 		.join(', ');
 
 	return said(expected) === said(asked)
@@ -231,7 +237,7 @@ function wrongs(
 	);
 }
 
-function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): Value {
+function takeStep(player: ScenarioPlayer, engine: FakeEngine, step: Step): Done {
 	if (step.refuse) {
 		player.on(step.refuse, (event) => {
 			if (isRecord(event) && typeof event['preventDefault'] === 'function') {

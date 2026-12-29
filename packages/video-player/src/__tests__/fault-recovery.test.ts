@@ -456,6 +456,42 @@ describe('faults of a stream', () => {
 
       expect(openAgain).not.toHaveBeenCalled();
     });
+
+    // hls.js also says this for a full piece that was buffered before, on a slow line or a quality switch.
+    it.each([
+      ['all of it', 8],
+      ['all but its last frames', 7.9],
+    ])('is left alone when the buffer holds %s', (_name, end) => {
+      const { recovery, openAgain, element } = setup();
+
+      Object.assign(element, {
+        buffered: {
+          length: 1,
+          start: () => 0,
+          end: () => end,
+        },
+      });
+
+      recovery.takes(empty(6));
+
+      expect(openAgain).not.toHaveBeenCalled();
+    });
+
+    it('opens the stream again when the buffer stops before it', () => {
+      const { recovery, openAgain, element } = setup();
+
+      Object.assign(element, {
+        buffered: {
+          length: 1,
+          start: () => 0,
+          end: () => 6,
+        },
+      });
+
+      recovery.takes(empty(6));
+
+      expect(openAgain).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

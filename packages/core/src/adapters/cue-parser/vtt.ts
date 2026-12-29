@@ -220,6 +220,11 @@ export function parseVttSprite(text: string, baseUrl?: string): CueList<VTTSprit
 // Internals
 // ─────────────────────────────────────────────────────────────────────────
 
+/** Whether `text` opens with the WebVTT signature; `WEBVTTfoo` does not. */
+export function isWebVtt(text: string): boolean {
+  return /^\s*WEBVTT(?:\s|$)/u.test(text);
+}
+
 function parseRaw(text: string): RawCue[] {
   if (!text)
     return [];
@@ -236,21 +241,8 @@ function parseRaw(text: string): RawCue[] {
   if (blocks.length === 0)
     return [];
 
-  // First block must contain WEBVTT magic. Per W3C WebVTT 1.0, the
-  // "WEBVTT" string must be followed by a U+0020 SPACE, U+0009 TAB, end of
-  // line, or end of file — `WEBVTTfoo` is NOT valid.
-  const first = blocks[0]?.trim();
-
-  if (!first)
+  if (!isWebVtt(text))
     return [];
-
-  if (first === 'WEBVTT') {
-    // ok
-  } else if (first.startsWith('WEBVTT ') || first.startsWith('WEBVTT\t') || first.startsWith('WEBVTT\n')) {
-    // "WEBVTT - description" / tab / newline variants — valid header forms.
-  } else {
-    return [];
-  }
 
   const cues: RawCue[] = [];
 

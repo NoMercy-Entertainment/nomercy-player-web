@@ -22,25 +22,8 @@ const scenarios = Object.values(files)
 
 /** Known bugs: what goes wrong today against the right promise. A fixed bug fails its test. */
 const KNOWN_BUGS: Record<string, string[]> = {
-	// core/src/core/mixins/media-tracks.ts:1634 goes back a chapter up to 10 s in, not 1 s.
-	'controls/previous-chapter-window': [
-		'event {"name":"seek","with":{"time":30}} did not come in order; "seek" came with [{"time":0}, {"time":0}]',
-	],
-	// core/src/core/mixins/time.ts:73 limits a seek below 0 and not past the end.
-	'controls/seek-stays-inside': [
-		'event {"name":"seek","with":{"time":100}} did not come in order; "seek" came with [{"time":150}, {"time":0}]',
-	],
-	// core/src/adapters/media-list/default.ts:276 removeAt tells no "item" for a new current item.
+	// Telling it on removal would make app sync report a start of a title that does not play yet.
 	'queue/current-change-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
-	// core/src/adapters/media-list/default.ts:55 set tells no "item" for the first item.
-	'queue/first-item-is-told': ['event {"name":"item"} did not come in order; "item" came with []'],
-	// core/src/core/mixins/queue.ts:386 plays after a load that beforeLoad refused.
-	'queue/load-refused': [
-		'"playing" came and should not',
-		'playing should be false, is true',
-	],
-	// video-player/src/index.ts:1657 plays a picked item with no startAt, so no resume.
-	'queue/starts-at-saved-place': ['seconds should be 25, is 0'],
 	// core/src/core/mixins/media-tracks.ts:1178: the track that is already on is fetched again.
 	'subtitles/words-fetched-once': [
 		'should have asked [https://media.example.com/words.vtt signed in], ' +
@@ -53,7 +36,16 @@ function videoPlayer() {
 	const player = new NMVideoPlayer(container.id);
 
 	return {
-		...scenarioSteps(player, container),
+		// The public item type asks an `id` per subtitle file; the shared items name none.
+		...scenarioSteps(player, container, ({ subtitles, ...item }) => ({
+			...item,
+			...(subtitles && {
+				subtitles: subtitles.map((file) => ({
+					...file,
+					id: file.url,
+				})),
+			}),
+		})),
 		on: (event, listener) => void player.on(event, listener),
 		onAll: (listener) => void player.on('all', (name, data) =>
 			listener(name, isValue(data)

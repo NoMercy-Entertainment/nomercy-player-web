@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `playState()` is no longer `playing` after the last track ended. No `pause` event comes for it.
+
 ## [2.13.0] — 2026-12-29
 
 ### Added

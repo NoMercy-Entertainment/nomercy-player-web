@@ -681,6 +681,8 @@ __metadata:
 "@nomercy-entertainment/test-support@workspace:*, @nomercy-entertainment/test-support@workspace:packages/test-support":
   version: 0.0.0-use.local
   resolution: "@nomercy-entertainment/test-support@workspace:packages/test-support"
+  dependencies:
+    "@nomercy-entertainment/nomercy-player-core": "workspace:*"
   languageName: unknown
   linkType: soft
 

@@ -67,7 +67,7 @@ import { NextItemWarmup } from './player/next-item-warmup';
 import { normalizeVideoPlaylistItem } from './player/normalize-item';
 import { VideoPreloadStrategy } from './player/preload';
 import { withSidecarTracks } from './player/sidecar-tracks';
-import { pickStartItem } from './player/start-selection';
+import { pickStartItem, resumeTimeOf } from './player/start-selection';
 import {
   matchSubtitleTrack,
   sameSubtitleTrack,
@@ -832,18 +832,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     });
 
     on('ended', () => {
-      const from = this._phase;
-
-      if (from !== 'ended') {
-        this._phase = 'ended';
-
-        this.emit('phase', {
-          from,
-          to: 'ended',
-        });
-      }
-
-      this.emit('ended', undefined);
+      this._endItem();
     });
 
     // Sync `_playState` with the actual element. Without this, every
@@ -1667,9 +1656,14 @@ function keepSubtitleStyle(player: NMVideoPlayer<VideoPlaylistItem>, store: ISub
           : undefined;
 
         if (preselected) {
+          const startAt = this._pickedStartAt ?? resumeTimeOf(preselected);
+
           this.item(preselected, {
             autoplay: wantsAutoplay,
             source: 'auto-play',
+            ...(startAt !== undefined
+              ? { startAt }
+              : {}),
           });
 
           return;

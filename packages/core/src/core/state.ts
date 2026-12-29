@@ -227,6 +227,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
   /** Monotonic counter bumped on each `load()` call; stale continuations bail when epoch mismatches. Bumped by both `loadingMethods` and `queueMethods`. */
   _loadEpoch?: number;
 
+  /** The `_loadEpoch` of the last load a `beforeLoad` listener refused; nothing plays after it. */
+  _refusedLoadEpoch?: number;
+
   /** `load()` calls still running; `play()` waits for their source. */
   _openLoads?: number;
 
@@ -243,6 +246,15 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
    * before the media switch — and `_mediaIsStale()` is that gap.
    */
   _mountedItemId?: string | number;
+
+  /** Id of the item the last `item` event told. */
+  _toldItemId?: string | number | undefined;
+
+  /** `startAt` of the last `item()` pick; the setup priming loads that pick again. */
+  _pickedStartAt?: number | undefined;
+
+  /** `dispose()` was called and no listener has refused it. */
+  _disposeAsked?: boolean;
 
   /** The item that plays from an offer; `undefined` for an item with only a `url`. */
   _offered?: OfferedItem | undefined;
@@ -298,6 +310,7 @@ export interface MixinSurface {
   audioTrackMode(): AudioTrackState;
   audioTrackMode(idx: number): void;
   _transitionPhase(next: PlayerPhase): void;
+  _endItem(): void;
   _resolveBackend(): BackendShape | undefined;
   _peekBackend(): unknown;
   _peekBackendTyped<S extends object>(): S | undefined;
@@ -517,6 +530,9 @@ export function initPlayerCoreState(player: object, opts: { className: string })
   target._internalCurrentTime = 0;
   target._internalDuration = 0;
   delete target._mountedItemId;
+  delete target._toldItemId;
+  delete target._pickedStartAt;
+  delete target._disposeAsked;
   target._itemEndingSoonEmitted = false;
   target._playbackRate = 1;
   target._queueList = new MediaList();

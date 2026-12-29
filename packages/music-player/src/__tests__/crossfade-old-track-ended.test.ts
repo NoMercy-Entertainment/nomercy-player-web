@@ -139,6 +139,25 @@ describe('the outgoing track ending during a crossfade', () => {
     expect(paused).toHaveBeenCalledTimes(pauses);
   });
 
+  it('is not playing after its last track ended, and no pause is told', async () => {
+    const player = makePlayer('cf-ended-state');
+
+    player.setup({ playlist: [TRACK_A] });
+    await player.ready();
+
+    const backend = player.backend() as unknown as {
+      emit: (event: string, payload: unknown) => void;
+    };
+    const paused = vi.fn();
+
+    backend.emit('play', new Event('play'));
+    player.on('pause', paused);
+    backend.emit('ended', new Event('ended'));
+
+    expect(player.playState()).toBe('paused');
+    expect(paused).not.toHaveBeenCalled();
+  });
+
   it('moves the cursor to the incoming track without loading it again', async () => {
     const player = makePlayer('cf-ended-2');
 

@@ -30,10 +30,10 @@ import type {
   ItemWithTracks,
   SidecarTrack,
 } from './sidecar-util';
-import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
+import { isWebVtt, parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
-import { stateError } from '../../errors';
+import { makePlayerErrorEvent, PlayerError, stateError } from '../../errors';
 import { failureType } from '../../errors/failure-type';
 import { AudioTrackState, QualityState } from '../../types';
 
@@ -41,6 +41,7 @@ import { appendAuthTokenParam } from '../append-auth-token-param';
 import { authFetch } from '../auth-fetch';
 import { transportOptions } from '../auth-fetch/transport';
 import { fillChapterGaps } from '../chapters/fill-gaps';
+import { CHAPTER_GRACE_SECONDS } from '../chapters/grace';
 
 import { CueTracker } from '../cues/tracker';
 import { buildResolvedUrl, joinPrefix } from '../resolved-url';
@@ -81,6 +82,9 @@ export interface MediaTracksState {
 
   /** Monotonic counter bumped on each `_resolveAndEmitChapters` call. Stale chapter fetches bail when epoch differs. */
   _chapterEpoch?: number;
+
+  /** Monotonic counter of `_swapSidecarTracks` calls, so the newest file swap wins. */
+  _swapEpoch?: number;
 
   /** Set from `chapterSource`; replaces both inline chapters and the VTT sidecar fetch. */
   _chapterLoader?: (item: BasePlaylistItem) => Promise<Chapter[]>;
@@ -302,6 +306,60 @@ const DESCRIPTION_CHANNEL: SidecarChannel = {
   trackerId: 'description-sidecar',
 };
 
+/** A chosen text file that never arrived: the item plays on and the choice stays. */
+function _warnSidecarNotLoaded(
+  self: Internals,
+  file: { url: string; language: string | undefined },
+  cause: unknown,
+): void {
+  const failure = cause instanceof PlayerError
+    ? cause
+    : undefined;
+  const status = failure?.context?.['httpStatus'];
+  const error = new PlayerError({
+    code: 'subtitle:sidecar-load-failed',
+    severity: 'warning',
+    scope: {
+      kind: 'cue',
+      id: 'vtt',
+    },
+    message: `subtitle file did not load (${failure?.message ?? 'unknown'}): ${file.url}`,
+    cause,
+    ...(failure?.reason !== undefined
+      ? { reason: failure.reason }
+      : {}),
+    context: {
+      url: file.url,
+      language: file.language,
+      ...(status !== undefined
+        ? { httpStatus: status }
+        : {}),
+    },
+  });
+
+  self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
+}
+
+/** A chosen text file that arrived and is not WebVTT: no cues, the item plays on. */
+function _warnSidecarUnreadable(self: Internals, url: string, language: string | undefined): void {
+  const error = new PlayerError({
+    code: 'subtitle:sidecar-parse-failed',
+    severity: 'warning',
+    scope: {
+      kind: 'cue',
+      id: 'vtt',
+    },
+    message: `subtitle file could not be read: ${url}`,
+    context: {
+      url,
+      language,
+      parser: 'vtt',
+    },
+  });
+
+  self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
+}
+
 /**
  * Fetch + parse a sidecar VTT and start a `CueTracker` whose `enter` /
  * `exit` events feed the player-level `subtitleCue` channel. Active cue
@@ -333,10 +391,15 @@ async function _startSidecarSubtitle(
       signal: ctrl.signal,
       responseType: 'text',
     });
-  } catch {
+  } catch (cause) {
     ctrl.abort();
 
     if ((self[channel.epoch] ?? 0) !== epoch) return;
+
+    _warnSidecarNotLoaded(self, {
+      url: track.url,
+      language: track.language,
+    }, cause);
 
     self.emit(channel.event, {
       cues: [],
@@ -350,6 +413,10 @@ async function _startSidecarSubtitle(
   if ((self[channel.epoch] ?? 0) !== epoch) return;
 
   delete self[channel.abort];
+
+  if (!isWebVtt(raw)) {
+    _warnSidecarUnreadable(self, track.url, track.language);
+  }
 
   const cueList = parseVttSubtitles(raw);
   const tracker = new CueTracker<VTTSubtitlePayload>(cueList, { trackerId: channel.trackerId });
@@ -975,13 +1042,16 @@ export const mediaTracksMethods = {
 
   /** @internal */
   async _swapSidecarTracks(this: Internals, item: BasePlaylistItem): Promise<boolean> {
-    const epoch = (this._chapterEpoch ?? 0) + 1;
+    const swap = (this._swapEpoch ?? 0) + 1;
 
-    this._chapterEpoch = epoch;
+    this._swapEpoch = swap;
     const resolved: ItemWithTracks = await this.resolveItemTrackUrls(item);
 
-    if (this._chapterEpoch !== epoch || this.item()?.id !== item.id)
+    if (this._swapEpoch !== swap || this.item()?.id !== item.id)
       return false;
+
+    // The new files win over a chapter load still running for the old ones.
+    this._chapterEpoch = (this._chapterEpoch ?? 0) + 1;
 
     const subtitle = mediaTracksMethods.subtitle.call(this);
     const chosen = subtitle && 'track' in subtitle
@@ -1608,9 +1678,9 @@ export const mediaTracksMethods = {
   },
 
   /**
-   * Seek to the previous chapter. UX rule: if more than 10 seconds into the
-   * current chapter, jumps to that chapter's start instead of the previous
-   * one (the common "restart this chapter" behaviour of media remotes).
+   * Seek to the previous chapter. UX rule: if more than one second
+   * (`CHAPTER_GRACE_SECONDS`) into the current chapter, jumps to that
+   * chapter's start instead of the previous one.
    * No-op when the chapter list is empty or before the first chapter.
    */
   previousChapter(this: Internals, opts?: ActionOptions): void {
@@ -1631,7 +1701,7 @@ export const mediaTracksMethods = {
     if (currentIdx < 0) return;
 
     const intoChapter = currentTime - list[currentIdx]!.start;
-    const targetIdx = (intoChapter > 10 || currentIdx === 0)
+    const targetIdx = (intoChapter > CHAPTER_GRACE_SECONDS || currentIdx === 0)
       ? currentIdx
       : currentIdx - 1;
 

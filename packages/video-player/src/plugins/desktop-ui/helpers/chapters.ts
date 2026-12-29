@@ -22,6 +22,8 @@
 
 import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
 
+import { CHAPTER_GRACE_SECONDS } from '@nomercy-entertainment/nomercy-player-core';
+
 /**
  * Find the title of the chapter whose range covers `time`.
  * Returns `undefined` when no chapter covers the position.
@@ -45,7 +47,7 @@ export function previousChapter(player: IVideoPlayer<VideoPlaylistItem>): void {
   const currentTime = player.time?.() ?? 0;
 
   for (let i = chapters.length - 1; i >= 0; i--) {
-    if (chapters[i]!.start < currentTime - 1) {
+    if (chapters[i]!.start < currentTime - CHAPTER_GRACE_SECONDS) {
       void player.time?.(chapters[i]!.start);
 
       return;
@@ -64,7 +66,7 @@ export function nextChapter(player: IVideoPlayer<VideoPlaylistItem>): void {
   const currentTime = player.time?.() ?? 0;
 
   for (let i = 0; i < chapters.length; i++) {
-    if (chapters[i]!.start > currentTime + 1) {
+    if (chapters[i]!.start > currentTime + CHAPTER_GRACE_SECONDS) {
       void player.time?.(chapters[i]!.start);
 
       return;

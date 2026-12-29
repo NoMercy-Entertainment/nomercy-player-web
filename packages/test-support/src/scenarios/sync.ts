@@ -1,11 +1,12 @@
 /**
- * Copies the shared player scenarios from the contract repo and locks them.
+ * Copies the shared player scenarios and cases from the contract repo and locks them.
  * Use: node packages/test-support/src/scenarios/sync.ts <contract repo folder>
+ * A folder without one of the two leaves that copy as it is.
  */
 import type { ScenarioFile } from './format';
 
 import { createHash } from 'node:crypto';
-import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -20,9 +21,11 @@ if (!kit) {
 }
 
 const source = resolve(kit, 'player-scenarios');
-const names = readdirSync(source)
-	.filter((name) => name.endsWith('.json'))
-	.toSorted();
+const names = existsSync(source)
+	? readdirSync(source)
+			.filter((name) => name.endsWith('.json'))
+			.toSorted()
+	: [];
 const files: Record<string, string> = {};
 const players = {
 	video: 0,
@@ -60,10 +63,31 @@ for (const name of names) {
 	}
 }
 
-const locked = JSON.stringify({
-	players,
-	files,
-}, null, 2);
+if (names.length > 0) {
+	const locked = JSON.stringify({
+		players,
+		files,
+	}, null, 2);
 
-writeFileSync(lock, `${locked}\n`);
-process.stdout.write(`video ${players.video}, music ${players.music} scenarios\n`);
+	writeFileSync(lock, `${locked}\n`);
+	process.stdout.write(`video ${players.video}, music ${players.music} scenarios\n`);
+}
+
+const originCases = resolve(kit, 'contract/cases/media-origins.json');
+
+if (existsSync(originCases)) {
+	const copy = fileURLToPath(new URL(`${scenarios}media-origins.json`, import.meta.url));
+	const casesLock = fileURLToPath(new URL(`${scenarios}cases.lock.json`, import.meta.url));
+
+	// The contract repo indents with tabs, this repo with two spaces.
+	const spaced = readFileSync(originCases, 'utf8')
+		.replaceAll(/^\t+/gm, (tabs) =>
+			'  '.repeat(tabs.length));
+
+	writeFileSync(copy, spaced);
+
+	const hashes = { files: { 'media-origins.json': hashOf(readFileSync(copy, 'utf8')) } };
+
+	writeFileSync(casesLock, `${JSON.stringify(hashes, null, 2)}\n`);
+	process.stdout.write('media origin cases\n');
+}

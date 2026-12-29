@@ -20,6 +20,15 @@ export interface StartSelection {
   resumeTime?: number;
 }
 
+/** Seconds `item` should start at from its saved progress; absent when new or finished. */
+export function resumeTimeOf(item: VideoPlaylistItem): number | undefined {
+  const saved = item.progress;
+
+  return saved && saved.percentage <= 90
+    ? saved.time || undefined
+    : undefined;
+}
+
 export function pickStartItem(items: ReadonlyArray<VideoPlaylistItem>): StartSelection {
   const withProgress = items.filter((item) => item.progress);
 
@@ -32,9 +41,9 @@ export function pickStartItem(items: ReadonlyArray<VideoPlaylistItem>): StartSel
   if (mostRecent.progress!.percentage > 90)
     return { index: Math.min(index + 1, items.length - 1) };
 
-  const resumeTime = mostRecent.progress!.time;
+  const resumeTime = resumeTimeOf(mostRecent);
 
-  return resumeTime
+  return resumeTime !== undefined
     ? {
         index,
         resumeTime,

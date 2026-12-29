@@ -1544,7 +1544,7 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents).toHaveLength(0);
   });
 
-  it('previousChapter() restarts current chapter when > 10 seconds in', () => {
+  it('previousChapter() restarts current chapter when more than a second in', () => {
     const chapters: Chapter[] = [
       {
         index: 0,
@@ -1571,7 +1571,7 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents[0]!.title).toBe('Act 1');
   });
 
-  it('previousChapter() goes to previous chapter when within 10 seconds of current chapter start', () => {
+  it('previousChapter() goes to the chapter before within the first second of a chapter', () => {
     const chapters: Chapter[] = [
       {
         index: 0,
@@ -1586,7 +1586,7 @@ describe('chapters() / chapter navigation', () => {
         title: 'Act 1',
       },
     ];
-    const player = setupWithChapters(chapters, 65);
+    const player = setupWithChapters(chapters, 60.5);
     const chapterEvents: Array<{ index: number; title: string }> = [];
 
     player.on('chapter' as never, (data: { index: number; title: string }) =>
@@ -1617,7 +1617,7 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents).toHaveLength(0);
   });
 
-  it('previousChapter() on first chapter at <=10s in restarts chapter 0', () => {
+  it('previousChapter() on the first chapter restarts it', () => {
     const chapters: Chapter[] = [
       {
         index: 0,

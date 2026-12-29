@@ -20,6 +20,7 @@ export interface Stallable {
   currentTime: number;
   duration: number;
   readyState?: number;
+  buffered?: TimeRanges;
 }
 
 export interface StallWatchHost {

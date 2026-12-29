@@ -165,6 +165,8 @@ export const loadingMethods = {
     );
 
     if (beforeResult.prevented) {
+      this._refusedLoadEpoch = epoch;
+
       this.emit('loadPrevented', {
         reason: beforeResult.reason ?? 'listener-prevented',
         cause: beforeResult.cause,
