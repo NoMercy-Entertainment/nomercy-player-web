@@ -65,6 +65,59 @@ export interface Receiver {
 interface QueueItem {
   itemId?: number;
   media?: CastMedia;
+  activeTrackIds?: number[];
+}
+
+/** Google's `queueData`, as far as the receiver reads it. */
+interface QueueList {
+  items: QueueItem[];
+  startIndex?: number;
+}
+
+const FILE_ENDING = /\.(?:m3u8|mpd|mp4|mkv|webm|m4v|ts|mov|mp3|flac|m4a|aac|ogg|opus|wav)$/i;
+
+/** One file under a new address: a renewed token changes only the query. */
+function samePlace(held: string | undefined, sent: string | undefined): boolean {
+  if (held === undefined || sent === undefined)
+    return false;
+
+  if (held === sent)
+    return true;
+
+  const path = sent.split('?')[0] ?? '';
+
+  return FILE_ENDING.test(path) && held.split('?')[0] === path;
+}
+
+/** A load of an item of `held` gets the list put back on it, so the next item still follows. */
+function queueOf(request: any, held: QueueList | null): QueueList | null {
+  const sent = request.queueData as QueueList | undefined;
+
+  if (sent?.items?.length)
+    return sent;
+
+  const media = request.media as CastMedia | undefined;
+  const at = held?.items.findIndex((item) => samePlace(item.media?.contentId, media?.contentId)) ?? -1;
+
+  if (held === null || media === undefined || at < 0)
+    return null;
+
+  const items = held.items.map((item, index) =>
+    index === at
+      ? {
+          ...item,
+          media,
+          activeTrackIds: request.activeTrackIds,
+        }
+      : item);
+
+  request.queueData = {
+    ...held,
+    items,
+    startIndex: at,
+  };
+
+  return request.queueData as QueueList;
 }
 
 /** `false` when the app refuses, throws or does not answer in time. */
@@ -102,6 +155,7 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   const pickColor = options.pickColor ?? ((url: string) => dominantColor.fromUrl(url));
   const picked = new Map<string, string | null>();
   let current: CastMedia | null = null;
+  let queued: QueueList | null = null;
   let duration = 0;
   let screen = hasDisplay && options.screen !== false;
   let feed: FeedEntry[] = [];
@@ -195,7 +249,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     try {
       const previous = current;
 
-      current = request.media ?? null;
+      queued = queueOf(request, queued);
+      current = request.media ?? queued?.items[queued.startIndex ?? 0]?.media ?? null;
       duration = current?.duration ?? 0;
 
       // A feed sent before the first load (a sender feeds on connect) belongs to that load.
