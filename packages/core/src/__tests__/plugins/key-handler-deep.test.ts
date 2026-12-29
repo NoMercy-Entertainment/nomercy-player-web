@@ -438,7 +438,7 @@ describe('KeyHandlerPlugin — deep behavioral coverage', () => {
     expect(spaceFn).toHaveBeenCalledOnce();
   });
 
-  it('ArrowLeft calls player.rewind(5)', async () => {
+  it('ArrowLeft calls player.rewind() without a number', async () => {
     const mockPlayer = makePlayer('kh-arrowleft').setup({});
 
     mockPlayer.addPlugin(KeyHandlerPlugin);
@@ -449,10 +449,10 @@ describe('KeyHandlerPlugin — deep behavioral coverage', () => {
     (mockPlayer as MockPlayer & { rewind: (secs: number) => void }).rewind = rewindFn;
 
     dispatch('ArrowLeft');
-    expect(rewindFn).toHaveBeenCalledWith(5);
+    expect(rewindFn).toHaveBeenCalledWith();
   });
 
-  it('ArrowRight calls player.forward(5)', async () => {
+  it('ArrowRight calls player.forward() without a number', async () => {
     const mockPlayer = makePlayer('kh-arrowright').setup({});
 
     mockPlayer.addPlugin(KeyHandlerPlugin);
@@ -463,7 +463,7 @@ describe('KeyHandlerPlugin — deep behavioral coverage', () => {
     (mockPlayer as MockPlayer & { forward: (secs: number) => void }).forward = forwardFn;
 
     dispatch('ArrowRight');
-    expect(forwardFn).toHaveBeenCalledWith(5);
+    expect(forwardFn).toHaveBeenCalledWith();
   });
 
   it('ArrowUp calls player.volumeUp()', async () => {

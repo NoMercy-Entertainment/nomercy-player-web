@@ -42,7 +42,9 @@ const keys = new Set([
   playerProblemKey,
 ]);
 
-function codesIn(source: string): string[] {
+function codesIn(text: string): string[] {
+  // A code in a doc comment is an example, not a code a player writes.
+  const source: string = text.replaceAll(/^\s*(?:\/\*|\*|\/\/).*$/gm, '');
   const literal = /['"`]([\w-]+:[\w-]+\/[\w-]+|core:not-implemented)['"`]/g;
   const stages = /_runStage\(self, '(\w+)'/g;
 
