@@ -112,27 +112,20 @@ test.describe('keyboard (KeyHandlerPlugin default bindings)', () => {
       const backend = player.backend();
 
       await backend.play();
-
+      // Paused: only the key can move the position from here on.
+      backend.pause();
       // player.time(n) is the public seek API. Seek to 2.5 s.
       await player.time(2.5);
-
-      // Wait for the seek to settle.
-      await new Promise<void>((r) => setTimeout(r, 150));
 
       return player.time() as number;
     });
 
-    // Verify we are actually near 2.5 s before pressing the key.
-    // Abort if the seek didn't land (edge-case on slow CI).
-    expect(timeBefore).toBeGreaterThan(0);
+    expect(timeBefore).toBeCloseTo(2.5, 1);
 
     await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(200);
-    const posAfterRewind = await page.evaluate(() => (window as any).playerBasic.time() as number);
 
-    // After rewinding from ~2.5 s by 5 s the position should be near 0
-    // (clamped). It must be strictly less than where we were before.
-    expect(posAfterRewind).toBeLessThan(timeBefore);
+    // Rewinding from 2.5 s by 5 s is clamped to the start.
+    await expect.poll(() => page.evaluate(() => (window as any).playerBasic.time() as number)).toBeLessThan(0.1);
   });
 
   test('ArrowRight advances position', async ({ page }) => {
@@ -143,20 +136,15 @@ test.describe('keyboard (KeyHandlerPlugin default bindings)', () => {
       const backend = player.backend();
 
       await backend.play();
-      // Seek to beginning.
+      // Paused: playback alone would also raise the position.
+      backend.pause();
       await player.time(0);
-      await new Promise<void>((r) => setTimeout(r, 150));
     });
 
-    const timeBefore = await page.evaluate(() => (window as any).playerBasic.time());
-
     await page.keyboard.press('ArrowRight');
-    await page.waitForTimeout(200);
-    const timeAfter = await page.evaluate(() => (window as any).playerBasic.time());
 
-    // After forwarding from ~0 s the position must be greater (or clamped at
-    // end — in which case timeAfter >= duration).
-    expect(timeAfter).toBeGreaterThan(timeBefore);
+    // Forwarding 5 s on a 3 s track is clamped to the end.
+    await expect.poll(() => page.evaluate(() => (window as any).playerBasic.time() as number)).toBeGreaterThan(2.5);
   });
 
   test('ArrowUp increases volume', async ({ page }) => {
