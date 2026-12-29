@@ -464,7 +464,14 @@ describe('faults of a stream', () => {
     ])('is left alone when the buffer holds %s', (_name, end) => {
       const { recovery, openAgain, element } = setup();
 
-      Object.assign(element, { buffered: { length: 1, start: () => 0, end: () => end } });
+      Object.assign(element, {
+        buffered: {
+          length: 1,
+          start: () => 0,
+          end: () => end,
+        },
+      });
+
       recovery.takes(empty(6));
 
       expect(openAgain).not.toHaveBeenCalled();
@@ -473,7 +480,14 @@ describe('faults of a stream', () => {
     it('opens the stream again when the buffer stops before it', () => {
       const { recovery, openAgain, element } = setup();
 
-      Object.assign(element, { buffered: { length: 1, start: () => 0, end: () => 6 } });
+      Object.assign(element, {
+        buffered: {
+          length: 1,
+          start: () => 0,
+          end: () => 6,
+        },
+      });
+
       recovery.takes(empty(6));
 
       expect(openAgain).toHaveBeenCalledTimes(1);
