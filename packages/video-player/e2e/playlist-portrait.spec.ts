@@ -220,6 +220,7 @@ test('an episode menu opened before the list arrives fills when it does', async 
 
   await page.route('**/held-list.json', async (route) => {
     await held;
+
     await route.fulfill({
       json: Array.from({ length: 20 }, (_season, seasonIndex) => ({
         id: `s${seasonIndex + 1}e1`,
