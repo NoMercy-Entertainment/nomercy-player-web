@@ -207,7 +207,9 @@ test.describe('Render: touch zones root computed layout', () => {
   });
 
   test('desktop layout has 3 .nm-touch-box children', async ({ page }) => {
-    // Headless Chromium has no touch support → detectMobile() returns false → 3 zones.
+    // Headless Chromium reports the host's digitizer in maxTouchPoints, so the
+    // test sets the desktop condition it names.
+    await page.addInitScript(() => Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 0 }));
     await page.goto('/e2e/fixture-full.html');
     await page.waitForFunction(() => (window as any).__playerReady === true, { timeout: 10_000 });
 
