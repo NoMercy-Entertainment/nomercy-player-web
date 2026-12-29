@@ -44,6 +44,13 @@ export function isValue(data: unknown): data is Value {
 	return typeof data !== 'symbol' && typeof data !== 'bigint';
 }
 
+/** A page with another screen to hand to, so only a refusal can stop a hand-over. */
+const OTHER_SCREEN = {
+	framework: {
+		CastContext: { getInstance: () => ({ requestSession: () => Promise.resolve() }) },
+	},
+};
+
 let mounts = 0;
 
 /** A new element in the page for one player to live in. */
@@ -79,6 +86,7 @@ export function scenarioSteps(
 			subtitle: ({ value }) => player.subtitle?.(Number(value)),
 		},
 		async open(given) {
+			Reflect.set(globalThis, 'cast', OTHER_SCREEN);
 			player.setup({});
 			player.queue(given);
 			await player.ready();
@@ -94,6 +102,7 @@ export function scenarioSteps(
 		}),
 		async dispose() {
 			await player.dispose();
+			Reflect.deleteProperty(globalThis, 'cast');
 			container.remove();
 		},
 	} as const satisfies Pick<ScenarioPlayer, 'calls' | 'open' | 'state' | 'dispose'>;

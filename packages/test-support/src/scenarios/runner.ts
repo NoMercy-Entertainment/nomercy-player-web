@@ -107,6 +107,23 @@ function failureOf({ data }: Told): Failure | undefined {
 	};
 }
 
+function wordsOf(cue: Value): string {
+	return isRecord(cue)
+		? String(cue['plainText'])
+		: '';
+}
+
+/** What an expectation can name in an event: a cue is read by its words. */
+function heardData(name: string, data: Value): Value {
+	const cues = name === 'subtitleCue' && isRecord(data)
+		? data['cues']
+		: undefined;
+
+	return Array.isArray(cues)
+		? { words: cues.map(wordsOf).join(' ') }
+		: data;
+}
+
 /** A failed item is told with `itemFailed`; a fatal failure with `error` as well. */
 const FAILURE_EVENTS = {
 	error: ['error', 'itemFailed'],
@@ -223,7 +240,7 @@ export async function runScenario(
 			if (isStepping || ['itemFailed', 'error', 'warning'].includes(name)) {
 				told.push({
 					name,
-					data,
+					data: heardData(name, data),
 				});
 			}
 		});
