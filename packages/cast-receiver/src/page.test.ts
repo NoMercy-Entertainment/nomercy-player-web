@@ -16,3 +16,11 @@ describe('the receiver page another app casts to', () => {
     expect(/<title>(.*)<\/title>/u.exec(page)?.[1]).toBe('Cast Receiver');
   });
 });
+
+describe('the receiver in a Cast device browser', () => {
+  it('cast-behavior 43: the page is built for Chrome 80, so no newer syntax than ES2019', () => {
+    const config = readFileSync('vite.config.ts', 'utf8');
+
+    expect(/target: '(.*)'/u.exec(config)?.[1]).toBe('es2019');
+  });
+});

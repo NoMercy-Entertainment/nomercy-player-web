@@ -9,6 +9,7 @@
 /** What a cast start needs, shared by `transferTo('cast')` and the cast sender plugin. */
 
 import type { CastConfig, CastCredentials } from '../types';
+import { browserPolicyError } from '../errors';
 
 /** The library's own receiver (packages/cast-receiver); `'CC1AD845'` selects Google's Default Media Receiver. */
 export const DEFAULT_CAST_RECEIVER_APP_ID = '67363BCF';
@@ -96,6 +97,63 @@ export async function askCastCredentials(cfg: CastConfig | undefined): Promise<C
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** A start or a load with no answer in this time has failed; a later answer changes nothing. */
+export const CAST_ANSWER_MS = 30_000;
+
+/** `answer`, or `late()` as the rejection when it does not settle in time. */
+export function withinCastWait<T>(answer: Promise<T>, late: () => Error): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(late()), CAST_ANSWER_MS);
+  });
+
+  return Promise.race([answer, limit]).finally(() => clearTimeout(timer));
+}
+
+interface SessionContext {
+  requestSession: () => Promise<unknown>;
+  endCurrentSession?: (stopCasting?: boolean) => void;
+}
+
+/** The start each context is waiting for, so a second tap opens no second picker. */
+const starting = new WeakMap<object, Promise<unknown>>();
+/** Contexts whose start was given up on and has not answered yet. */
+const abandoned = new WeakSet<object>();
+
+/** True while a session that starts on this context belongs to a start that already failed. */
+export function isCastStartAbandoned(context: object): boolean {
+  return abandoned.has(context);
+}
+
+/** `requestSession()`, shared by all callers, failing after {@link CAST_ANSWER_MS}. */
+export function requestCastSession(context: SessionContext): Promise<unknown> {
+  const running = starting.get(context);
+
+  if (running)
+    return running;
+
+  abandoned.delete(context);
+
+  const answer = context.requestSession();
+  const start = withinCastWait(answer, () => {
+    abandoned.add(context);
+
+    answer.then(
+      () => {
+        context.endCurrentSession?.(true);
+        abandoned.delete(context);
+      },
+      () => abandoned.delete(context),
+    );
+
+    return browserPolicyError('core:policy/castStartTimeout', `The cast start got no answer in ${CAST_ANSWER_MS}ms`);
+  }).finally(() => starting.delete(context));
+
+  starting.set(context, start);
+
+  return start;
 }
 
 /** Options first, then the sign-in data: both must be set before the device picker opens. */

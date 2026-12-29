@@ -11,7 +11,7 @@ import type { Internals } from '../state';
 import { browserPolicyError } from '../../errors';
 
 import { CastState as _CastStateEnum } from '../../types';
-import { prepareCastStart } from '../cast-start';
+import { prepareCastStart, requestCastSession } from '../cast-start';
 
 /**
  * The cast mixin's slice of player state — composed into `PlayerCoreState`.
@@ -262,7 +262,7 @@ export const castMethods = {
           // Google Cast SDK injects `cast` onto globalThis; not in lib types — accessed via local interface.
           const castGlobal = globalThis as unknown as _CastGlobal;
 
-          await castGlobal.cast.framework.CastContext.getInstance().requestSession();
+          await requestCastSession(castGlobal.cast.framework.CastContext.getInstance());
           setState(_CastStateEnum.CONNECTED);
         } catch (err) {
           setState(_CastStateEnum.AVAILABLE);

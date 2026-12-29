@@ -155,6 +155,8 @@ export class FakeCastSender {
   readonly heldLoads: HeldAnswer[] = [];
   readonly commands: string[] = [];
   endedByApp = 0;
+  /** `stopCasting` of each session the app ended. */
+  readonly stopped: boolean[] = [];
 
   remote: FakeRemoteState = { ...EMPTY_REMOTE };
   session: FakeCastSession | null = null;
@@ -255,7 +257,8 @@ export class FakeCastSender {
           this.startSession();
         });
       },
-      endCurrentSession: () => {
+      endCurrentSession: (stopCasting?: boolean) => {
+        this.stopped.push(stopCasting === true);
         this.endedByApp++;
         this.session = null;
         this.remote.isConnected = false;

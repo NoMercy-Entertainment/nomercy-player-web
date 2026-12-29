@@ -49,14 +49,17 @@ export async function settle(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-export async function mount(opts: CastSenderOptions = {}, cast?: CastConfig): Promise<Mounted> {
+export async function mount(
+  opts: CastSenderOptions = {},
+  cast?: CastConfig,
+  plugin: CastSenderPlugin = new CastSenderPlugin(),
+): Promise<Mounted> {
   const player = new StubPlayer();
   let item: TestItem | undefined = FIRST;
 
   Reflect.set(player, 'item', () => item);
   Reflect.set(player, 'options', { cast });
 
-  const plugin = new CastSenderPlugin();
   const lifecycle = new LifecycleRegistry();
   const events: Array<[string, unknown]> = [];
   const names = ['cast:error', 'cast:connected', 'cast:disconnected', 'cast:media-changed'];
