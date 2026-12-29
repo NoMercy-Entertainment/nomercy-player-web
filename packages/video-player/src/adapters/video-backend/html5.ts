@@ -757,7 +757,11 @@ export class Html5VideoBackend
     });
 
     // hls.js adds its bandwidth sample on this event, before this listener runs.
-    hlsInstance.on(Hls.Events.FRAG_BUFFERED, () => {
+    hlsInstance.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+      if (data?.frag?.type === 'main') {
+        this._recovery.placed(data.frag);
+      }
+
       this._variants.moveUp(hlsInstance, this._screen());
     });
 
