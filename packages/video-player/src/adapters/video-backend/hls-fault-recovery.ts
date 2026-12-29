@@ -75,6 +75,8 @@ export class HlsFaultRecovery {
   /** Pieces hls.js was left to try once more, in another rendition if it has one. */
   private readonly _triedAgain = new Set<string>();
   private readonly _leftOut = new Set<string>();
+  /** Kept over `reset`: opening again resets, and one piece gets one new open. */
+  private readonly _reopenedFor = new Set<string>();
   /** When each piece that is still being made was missed first. */
   private readonly _awaited = new Map<string, number>();
   private _awaitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -91,6 +93,8 @@ export class HlsFaultRecovery {
       limits: () => this.limits(),
       onLost: () => this._end('core:network/stalled', 'network_unreachable', 'Nothing came in for too long.'),
       onSlow: () => this._warn('core:network/slow-line', 'line_too_slow', 'The line is too slow for this stream.'),
+      onStanding: () => this._warn('core:media/stalled', 'source_corrupt', 'The picture stands and nothing more is asked for.'),
+      onStuck: () => this._end('core:media/stalled', 'source_corrupt', 'The picture stood and nothing more was asked for.'),
     });
   }
 
@@ -200,6 +204,9 @@ export class HlsFaultRecovery {
     if (failure.details === 'fragLoadError' && (status === 404 || status === 410))
       return this._absentPiece(failure, status);
 
+    if (failure.details === 'bufferAppendNoProgress')
+      return this._reopenForEmptyPiece(failure.frag);
+
     if (!failure.fatal)
       return false;
 
@@ -208,6 +215,20 @@ export class HlsFaultRecovery {
       return this._host.isLoading() && this._retryPlaylist(failure.details, status);
 
     return false;
+  }
+
+  /** hls.js keeps such a piece as loaded; a new open reads the pieces in one run. */
+  private _reopenForEmptyPiece(frag: HlsFailure['frag']): boolean {
+    const end = (frag?.start ?? 0) + (frag?.duration ?? 0);
+    const piece = `${this._host.url()}:${frag?.sn}`;
+
+    if (end <= this._host.element().currentTime || this._reopenedFor.has(piece))
+      return false;
+
+    this._reopenedFor.add(piece);
+    this._host.openAgain();
+
+    return true;
   }
 
   private _absentPiece(failure: HlsFailure, status: number): boolean {

@@ -19,6 +19,7 @@ export interface Stallable {
   ended: boolean;
   currentTime: number;
   duration: number;
+  readyState?: number;
 }
 
 export interface StallWatchHost {
@@ -28,6 +29,10 @@ export interface StallWatchHost {
   /** No bytes come: a silent request, or no line at all. */
   onLost: () => void;
   onSlow: () => void;
+  /** The picture stands, the line is well and no request is under way. */
+  onStanding: () => void;
+  /** It stood like that for the whole wait. */
+  onStuck: () => void;
 }
 
 /** Looks one time per second whether the picture stands, and why. */
@@ -39,6 +44,8 @@ export class StallWatch {
   private _quietSince: number | undefined;
   private _lastSeconds = -1;
   private _slowSeconds = 0;
+  private _isAnswered = false;
+  private _toldStanding = false;
 
   constructor(private readonly _host: StallWatchHost) {}
 
@@ -53,7 +60,16 @@ export class StallWatch {
       }
     });
 
-    request.addEventListener('error', () => { this._lastFailureAt = Date.now(); });
+    // A refused request fires `load`, not `error`.
+    request.addEventListener('load', () => { this._isAnswered = !('status' in request) || Number(request.status) < 400; });
+    request.addEventListener('abort', () => { this._isAnswered = false; });
+    request.addEventListener('timeout', () => { this._isAnswered = false; });
+
+    request.addEventListener('error', () => {
+      this._isAnswered = false;
+      this._lastFailureAt = Date.now();
+    });
+
     request.addEventListener('loadend', () => { this._open.delete(request); });
   }
 
@@ -84,7 +100,10 @@ export class StallWatch {
     if (this._host.isLoading())
       return true;
 
-    const isAtEnd = element.duration > 0 && element.currentTime >= element.duration - END_SECONDS;
+    // An element that still waits for data has not reached its end.
+    const isAtEnd = (element.readyState ?? 4) >= 3 &&
+      element.duration > 0 &&
+      element.currentTime >= element.duration - END_SECONDS;
 
     return isStanding && !element.paused && !element.ended && !isAtEnd;
   }
@@ -99,6 +118,7 @@ export class StallWatch {
 
     if (!this._isStalled()) {
       this._quietSince = undefined;
+      this._toldStanding = false;
 
       return;
     }
@@ -107,6 +127,12 @@ export class StallWatch {
 
     this._quietSince ??= now;
     this._countSlow(now);
+
+    if (!this._host.isLoading() && this._open.size === 0 && this._isAnswered) {
+      this._tickStanding(now - Math.max(this._quietSince, this._lastByteAt));
+
+      return;
+    }
 
     const { silentPieceSeconds, noLineSeconds } = this._host.limits();
     // Requests that fail since the last byte mean the line is away, not that one piece hangs.
@@ -118,6 +144,18 @@ export class StallWatch {
     if (now - Math.max(this._quietSince, this._lastByteAt) >= allowed * TICK_MS) {
       this.stop();
       this._host.onLost();
+    }
+  }
+
+  private _tickStanding(quietMs: number): void {
+    const { slowLineSeconds, silentPieceSeconds } = this._host.limits();
+
+    if (quietMs >= silentPieceSeconds * TICK_MS) {
+      this.stop();
+      this._host.onStuck();
+    } else if (quietMs >= slowLineSeconds * TICK_MS && !this._toldStanding) {
+      this._toldStanding = true;
+      this._host.onStanding();
     }
   }
 
