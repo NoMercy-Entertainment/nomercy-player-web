@@ -10,12 +10,14 @@ import type {
   BaseEventMap,
   BasePlaylistItem,
   CastConfig,
+  CastCredentials,
   IPlayer,
   Translations,
   WithCurrentItem,
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
-import { castReceiverAppId, ensureCastSdkLoaded } from '../../core/mixins/cast';
+import { askCastCredentials, configureCastContext, prepareCastStart } from '../../core/cast-start';
+import { ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
 import { BrowserPolicyError } from '../../errors';
@@ -263,12 +265,25 @@ export interface ChromeCastMediaCtors {
 interface ChromeCastGlobal {
   cast?: {
     media?: ChromeCastMediaCtors & { DEFAULT_MEDIA_RECEIVER_APP_ID?: string };
-    AutoJoinPolicy?: { ORIGIN_SCOPED?: string };
   };
 }
 
 /** How long a resumed session may take to report what the receiver plays. */
 const RESUME_SETTLE_MS = 2000;
+
+/** A load that carried sign-in data passes on the message only, and not even that when it repeats the token. */
+function loadFailure(err: unknown, secret: string | undefined): Error {
+  const error = err instanceof Error
+    ? err
+    : new Error(String(err));
+
+  if (!secret)
+    return error;
+
+  return new Error(error.message.includes(secret)
+    ? 'Cast load failed'
+    : error.message);
+}
 
 /** Cast exists only in Chromium browsers, which define a `chrome` object. */
 function isChromium(): boolean {
@@ -306,6 +321,7 @@ export class CastSenderPlugin<
   private available: boolean = false;
   private device: string | null = null;
   private sdkReady: Promise<boolean> | null = null;
+  private renewingSignIn: boolean = false;
   private contextListeners: Array<{ event: string; handler: CastContextEventHandler }> = [];
 
   /**
@@ -478,12 +494,52 @@ export class CastSenderPlugin<
 
       const { type, reason } = (message ?? {}) as { type?: unknown; reason?: unknown };
 
+      if (type === 'credentials') {
+        void this.renewSignIn();
+      }
+
       if (type !== 'error' || typeof reason !== 'string') return;
 
       this.emit('cast:error', {
         error: new Error(reason),
         reason,
       });
+    });
+  }
+
+  /** Answers a receiver that asks for sign-in data; asks that arrive while one runs share its answer. */
+  private async renewSignIn(): Promise<void> {
+    if (this.renewingSignIn) return;
+
+    this.renewingSignIn = true;
+
+    const signIn = await this.signIn();
+
+    this.renewingSignIn = false;
+
+    if (!signIn) return;
+
+    this.sendToReceiver({
+      type: 'credentials',
+      credentials: signIn.credentials,
+      credentialsType: signIn.credentialsType,
+    });
+  }
+
+  private async signIn(): Promise<CastCredentials | undefined> {
+    const answer = await askCastCredentials(this.playerCastConfig());
+
+    if (answer.failed) {
+      this.reportSignInFailure();
+    }
+
+    return answer.signIn;
+  }
+
+  private reportSignInFailure(): void {
+    this.emit('cast:error', {
+      error: new Error('cast credentials unavailable'),
+      reason: 'credentials-unavailable',
     });
   }
 
@@ -524,6 +580,10 @@ export class CastSenderPlugin<
     }
 
     try {
+      if ((await prepareCastStart(this.playerCastConfig(), this.opts?.chromecastAppId)).failed) {
+        this.reportSignInFailure();
+      }
+
       await ctx.requestSession();
       await this.startSession(false);
     } catch (err) {
@@ -690,15 +750,8 @@ export class CastSenderPlugin<
     if (!fw || !ctx)
       return false;
 
-    const chromeCast = (globalThis as { chrome?: ChromeCastGlobal }).chrome?.cast;
-    const opts: CastSenderOptions = this.opts ?? {};
-
     try {
-      ctx.setOptions?.({
-        receiverApplicationId: opts.chromecastAppId ?? castReceiverAppId(this.playerCastConfig()),
-        autoJoinPolicy: chromeCast?.AutoJoinPolicy?.ORIGIN_SCOPED,
-        resumeSavedSession: this.playerCastConfig()?.resumeSavedSession ?? true,
-      });
+      configureCastContext(this.playerCastConfig(), this.opts?.chromecastAppId);
     } catch { /* SDK in a bad state — keep its defaults. */ }
 
     const events = fw.CastContextEventType;
@@ -1253,6 +1306,7 @@ export class CastSenderPlugin<
     if (!rawUrl) return;
 
     const contentType = this.receiverContentType(itemWithMedia);
+    let secret: string | undefined;
 
     try {
       // Receiver fetches the URL itself — push auth via the player's
@@ -1284,14 +1338,18 @@ export class CastSenderPlugin<
         request['autoplay'] = autoplay;
       }
 
+      const signIn = await this.signIn();
+
+      if (signIn) {
+        secret = signIn.credentials;
+        request['credentials'] = signIn.credentials;
+        request['credentialsType'] = signIn.credentialsType;
+      }
+
       this.lastSentContentId = url;
       await session.loadMedia(request);
     } catch (err) {
-      this.emit('cast:error', {
-        error: err instanceof Error
-          ? err
-          : new Error(String(err)),
-      });
+      this.emit('cast:error', { error: loadFailure(err, secret) });
     }
   }
 

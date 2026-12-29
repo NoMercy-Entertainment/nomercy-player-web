@@ -488,6 +488,7 @@ export type {
   BeforeEvent,
   CanPlayResult,
   CastConfig,
+  CastCredentials,
   CastTarget,
   Chapter,
   CueEventPayload,

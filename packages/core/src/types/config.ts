@@ -131,12 +131,24 @@ export interface DrmConfig {
  */
 export type CastTarget = 'cast' | 'airplay' | 'remote-playback' | 'local';
 
+/** An app's sign-in data for its own receiver. */
+export interface CastCredentials {
+  credentials: string;
+  /** How the receiver reads `credentials`; the Cast SDK's default is `'web'`. */
+  credentialsType?: string;
+}
+
 /**
- * Cast / Chromecast configuration for `transferTo('cast')`. All fields
- * optional — leave unset to use the Cast Web Sender SDK's own defaults
- * with the standard Google media receiver.
+ * Cast / Chromecast configuration, read by `transferTo('cast')` and by the cast
+ * sender plugin. All fields optional: unset casts to the library's web receiver.
  */
 export interface CastConfig {
+  /** Open the app's own Android TV app when the TV has it (Cast Connect). Default `false`: the web receiver. */
+  androidReceiverCompatible?: boolean;
+
+  /** The receiver's sign-in data, asked at each start, each load and on request: hand back a valid token. */
+  credentials?: () => CastCredentials | undefined | Promise<CastCredentials | undefined>;
+
   /**
    * Auto-inject the Cast Web Sender SDK on first `transferTo('cast')`.
    * When `false` (the default), `transferTo('cast')` throws
@@ -149,9 +161,9 @@ export interface CastConfig {
   autoLoad?: boolean;
 
   /**
-   * Cast receiver application ID. Defaults to the standard Google media
-   * receiver. Set this to your custom receiver's app ID (registered in the
-   * Google Cast Developer Console) to cast to a custom receiver app.
+   * Cast receiver application ID, registered in the Google Cast Developer
+   * Console. Default: the library's own receiver; `'CC1AD845'` is Google's
+   * Default Media Receiver.
    */
   receiverApplicationId?: string;
 
