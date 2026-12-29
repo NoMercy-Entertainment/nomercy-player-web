@@ -7,7 +7,12 @@
 // -----------------------------------------------------------------------------
 
 import type { AnsweredVariant } from './variant-ranking';
-import type { Part, Verdict, Verdicts } from './verdicts';
+import type {
+  Part,
+  Value,
+  Verdict,
+  Verdicts,
+} from './verdicts';
 import { isLoadReason } from './verdicts';
 
 /** The source that plays now, with a verdict for every part it has. */
@@ -56,9 +61,22 @@ export function refusalOf(verdicts: Verdicts): Pick<SourceRefused, 'part' | 'ver
   return undefined;
 }
 
+/** The reason of a change that no part explains: what was measured, and no guess. */
+export function unexplainedVerdict(atSeconds: number, values: Record<string, Value>): Verdict {
+  return {
+    answer: 'not_known',
+    reason: 'unexplained_error',
+    values,
+    proof: {
+      kind: 'measured',
+      atSeconds,
+    },
+  };
+}
+
 /**
  * Why automatic quality left `from` for `to`: a short load, the line or the screen. `undefined`
- * when none explains it, for example after a smaller picture box: a guess is no reason.
+ * when none explains it, for example after a smaller picture box.
  */
 export function switchReason(from: AnsweredVariant, to: AnsweredVariant): Verdict | undefined {
   const { video_decoder: oldPicture, line: oldLine, screen: oldScreen } = from.answer.verdicts;

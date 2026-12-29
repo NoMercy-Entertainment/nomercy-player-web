@@ -213,6 +213,12 @@ type Refusal =
 export type Verdict = { proof: Proof } & (
   { answer: 'plays_well' | 'plays'; reason: AcceptedReason } |
   { answer: 'not_known'; reason: UnknownReason } |
+  /** No part explains it; `values` holds what was measured. */
+  {
+    answer: 'not_known';
+    reason: 'unexplained_error';
+    values: Record<string, Value>;
+  } |
   Refusal
 );
 
