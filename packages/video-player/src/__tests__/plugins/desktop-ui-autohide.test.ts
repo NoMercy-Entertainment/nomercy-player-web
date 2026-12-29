@@ -85,13 +85,10 @@ describe('DesktopUiPlugin — auto-hide (controls hide after 4 s)', () => {
     container.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
 
     // Simulate focus arriving on a button (as happens after a click).
-    const bottomBar = container.querySelector<HTMLElement>('.nm-bottom-bar');
+    const bottomBar = container.querySelector<HTMLElement>('.bottom-bar');
 
-    if (bottomBar) {
-      bottomBar.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    } else {
-      container.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    }
+    expect(bottomBar).not.toBeNull();
+    bottomBar!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
 
     // Clear the activity events recorded so far (the bumpActivity ones).
     activityEvents.length = 0;
@@ -119,14 +116,13 @@ describe('DesktopUiPlugin — auto-hide (controls hide after 4 s)', () => {
     }) as never);
 
     const container = document.getElementById('test')!;
-    const bottomBar = container.querySelector<HTMLElement>('.nm-bottom-bar');
+    const bottomBar = container.querySelector<HTMLElement>('.bottom-bar');
 
-    // Simulate a synthesised mouseenter on the bottom bar (as mobile browsers
-    // emit after a touch). Previously this set _isControlsHovered = true with
-    // no matching mouseleave, permanently blocking maybeHide().
-    if (bottomBar) {
-      bottomBar.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
-    }
+    // A tap fires pointerenter (touch) and a synthesised mouseenter, with no
+    // matching leave. Neither may lock the controls open.
+    expect(bottomBar).not.toBeNull();
+    bottomBar!.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }));
+    bottomBar!.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
 
     // Arm the inactivity timer via a touchstart (simulates a tap).
     container.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));

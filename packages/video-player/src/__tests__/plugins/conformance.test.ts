@@ -325,7 +325,9 @@ describePlugin(AssSubtitlesPlugin, (ctx) => {
   });
 
   it('subtitle(null) resolves without throwing', async () => {
-    await expect(ctx.plugin.subtitle(null)).resolves.not.toThrow();
+    await ctx.plugin.subtitle(null);
+
+    expect(ctx.plugin.subtitle()).toBeNull();
   });
 
   it('fonts() getter returns a readonly array', () => {
@@ -335,7 +337,9 @@ describePlugin(AssSubtitlesPlugin, (ctx) => {
   });
 
   it('fonts(urls) setter resolves without throwing', async () => {
-    await expect(ctx.plugin.fonts(['https://example.test/font.ttf'])).resolves.not.toThrow();
+    await ctx.plugin.fonts(['https://example.test/font.ttf']);
+
+    expect(ctx.plugin.fonts()).toEqual(['https://example.test/font.ttf']);
   });
 });
 
@@ -455,9 +459,8 @@ describe('Plugin conformance: touch-zones (real player)', () => {
       // Desktop layout (no touch): [left-back, center, right-forward]
       const centerBox = boxes[1] as HTMLElement | undefined;
 
-      if (!centerBox) return;
-
-      centerBox.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(centerBox).toBeDefined();
+      centerBox!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       vi.advanceTimersByTime(350);
 
       expect(togglePlayback).toHaveBeenCalledTimes(1);
