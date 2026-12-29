@@ -270,8 +270,8 @@ export class MediaList<T extends BasePlaylistItem> extends EventEmitter<MediaLis
    *
    * Cursor adjustment: if `index` is before the cursor, the cursor decrements
    * by one. If `index` equals the cursor, the cursor stays at the same index
-   * (now pointing at the next item), clamps to the new last index if it
-   * fell off the end, and `item` fires. Then `remove` and `change`.
+   * (now pointing at the next item) and clamps to the new last index if it
+   * fell off the end. Fires `remove` then `change`.
    */
   removeAt(index: number): void {
     if (index < 0 || index >= this.items.length) return;
@@ -280,22 +280,14 @@ export class MediaList<T extends BasePlaylistItem> extends EventEmitter<MediaLis
 
     if (!removed) return;
 
-    const wasCurrent = index === this.cursor;
-
     if (this.items.length === 0) {
       this.cursor = -1;
     } else if (index < this.cursor) {
       this.cursor -= 1;
-    } else if (this.cursor >= this.items.length) {
-      this.cursor = this.items.length - 1;
-    }
-
-    // Before `remove`, the order the native list uses.
-    if (wasCurrent) {
-      this.emit('item', {
-        item: this.current(),
-        index: this.cursor,
-      });
+    } else if (index === this.cursor) {
+      if (this.cursor >= this.items.length) {
+        this.cursor = this.items.length - 1;
+      }
     }
 
     this.emit('remove', {
