@@ -200,6 +200,27 @@ describe('Rule 5 — mobile tap-toggle', () => {
     expect(isActive(player), 'after tap 3 zone click: hidden again').toBe(false);
   });
 
+  it('a tap in the middle toggles playback, also while the controls are hidden', async () => {
+    vi.useFakeTimers();
+    const player = new NMVideoPlayer('test').setup({});
+
+    player.addPlugin(desktopUiPlugin, { inactivityMs: 4000 });
+    player.addPlugin(touchZonesPlugin);
+    await player.ready();
+    const playback = vi.spyOn(player, 'togglePlayback').mockResolvedValue(undefined);
+    const center = Array.from(player.container.querySelectorAll<HTMLElement>('.nm-touch-box'))
+      .find((box) => box.style.gridRowStart === '3');
+
+    player.container.classList.remove('active');
+    center?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    center?.dispatchEvent(new TouchEvent('touchstart', { bubbles: true }));
+    center?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(isActive(player)).toBe(true);
+    expect(playback).toHaveBeenCalledTimes(1);
+  });
+
   it('RACE REGRESSION: single physical tap from hidden — touchstart wakes, onSingle 300ms later does NOT hide', async () => {
     // Models the exact race the coordinator identified:
     //   1. touchstart on zone box (capture on root) → touch-zones snapshots .active=false

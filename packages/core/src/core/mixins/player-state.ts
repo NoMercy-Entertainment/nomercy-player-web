@@ -20,6 +20,7 @@ import {
 } from '../../types';
 
 import { runDispatchBefore } from '../dispatch';
+import { PlayState } from '../state';
 
 /**
  * The player-state mixin's slice of player state — composed into
@@ -75,6 +76,8 @@ export interface BackendShape {
   buffered?: () => number;
   bufferedRanges?: () => TimeRanges;
   seekable?: () => TimeRanges;
+  /** `true` while the source is still growing, so its duration is not an end to stop at. */
+  isLive?: () => boolean;
   volume?: (level: number) => void;
   mute?: () => void;
   unmute?: () => void;
@@ -94,6 +97,17 @@ function _isBackendShape(value: unknown): value is BackendShape {
 // ──────────────────────────────────────────────────────────────────────────
 
 export const playerStateMethods = {
+  /** The item played out: not playing any more, and no `pause` is told for it. */
+  _endItem(this: Internals): void {
+    this._transitionPhase('ended');
+
+    if (this._playState === PlayState.PLAYING) {
+      this._playState = PlayState.PAUSED;
+    }
+
+    this.emit('ended', undefined);
+  },
+
   /**
    * Move the player to a new lifecycle phase and emit `phase` with
    * `{ from, to }`. No-ops when `next` matches the current phase so

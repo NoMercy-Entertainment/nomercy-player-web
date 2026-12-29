@@ -391,6 +391,7 @@ export function repaintPane(
   if (id === 'playlist') {
     const imageBaseUrl = opts?.imageBaseUrl ??
       (player as { options?: VideoPlayerConfig }).options?.baseImageUrl;
+    const hadSeason = menus.panes.playlist.querySelector('.playlist-seasons-scroll-container .is-active') !== null;
 
     renderPlaylistPane(menus.panes.playlist, player, listen, closeOnPick, {
       // The player config is the single place a consumer sets an image base.
@@ -401,6 +402,11 @@ export function repaintPane(
         ? { imageBaseUrl }
         : {}),
     });
+
+    // A list that arrives in an open menu was never scrolled by the opening.
+    if (!hadSeason) {
+      showPlayingSeason(menus.panes.playlist);
+    }
   }
 
   if (id === 'subtitleSettings') {

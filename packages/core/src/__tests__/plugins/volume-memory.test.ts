@@ -87,7 +87,13 @@ describe('VolumeMemoryPlugin', () => {
   });
 
   it('restores the chosen level on unmute after a muted reload', async () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ level: 70, muted: true }));
+    const original = makePlayer('vm-before-reload');
+    const originalPlugin = startPlugin(original);
+
+    await original.volume(70);
+    await original.mute();
+    originalPlugin.dispose();
+
     const player = makePlayer('vm-2');
 
     startPlugin(player);

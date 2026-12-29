@@ -44,6 +44,7 @@ describe('TouchZonesPlugin', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
   });
@@ -242,6 +243,44 @@ describe('TouchZonesPlugin', () => {
   // ── Left/right zone single-tap — show/hide controls toggle ───────────────
 
   describe('seek zone single-tap', () => {
+    it('counts touchend and its following click as one tap on a seek zone', async () => {
+      const player = setup();
+
+      await player.addPlugin(touchZonesPlugin).ready();
+      const seek = vi.spyOn(player, 'rewind').mockResolvedValue(undefined);
+      const activity = vi.fn();
+      const box = findZoneBox(player.container, '1', '2');
+
+      player.container.classList.add('active');
+      player.on('activity', activity);
+      box?.dispatchEvent(new TouchEvent('touchend', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(10);
+      box?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.advanceTimersByTimeAsync(300);
+
+      expect(seek).not.toHaveBeenCalled();
+      expect(activity.mock.calls).toEqual([[{ active: false }]]);
+    });
+
+    it('centers the mobile seek indicator vertically on the player', async () => {
+      vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1);
+      const player = setup();
+
+      await player.addPlugin(touchZonesPlugin).ready();
+      vi.spyOn(player, 'rewind').mockResolvedValue(undefined);
+      const box = findZoneBox(player.container, '1', '2');
+      const root = player.container.querySelector('.nm-touch-zones-root');
+
+      if (!box)
+        throw new Error('Seek zone missing');
+
+      await clickTwice(box, 50);
+      const indicator = player.container.querySelector('.nm-seek-indicator--visible');
+
+      expect(indicator?.parentElement).toBe(root);
+      expect(indicator && getComputedStyle(indicator).top).toBe('50%');
+    });
+
     it('does NOT emit activity when controls are hidden (left zone) — container touchstart handles wake', async () => {
       const player = setup();
 

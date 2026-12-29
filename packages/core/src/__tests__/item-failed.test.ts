@@ -357,4 +357,64 @@ describe('itemFailed', () => {
       expect(failed[0]!.item).toMatchObject({ id: 'b' });
     });
   });
+
+  describe('play() after the item failed to open', () => {
+    interface Engine {
+      load: () => Promise<void>;
+      play: () => Promise<void>;
+      hasSource: () => boolean;
+    }
+    type Playable = MockPlayer & {
+      backend: () => Engine;
+      play: () => Promise<void>;
+      playState: () => string;
+    };
+
+    // A failed open leaves the source in the element, and a play() on it never settles.
+    function stuck(load: () => Promise<void>): { player: Playable; play: ReturnType<typeof vi.fn> } {
+      const { player } = setup(async () => {});
+      const play = vi.fn(() => new Promise<void>(() => {}));
+
+      (player as unknown as Playable).backend = (): Engine => ({
+        load,
+        play,
+        hasSource: () => true,
+      });
+
+      return {
+        player: player as unknown as Playable,
+        play,
+      };
+    }
+
+    it('opens the item again, and never says that it plays', async () => {
+      const load = vi.fn(async () => { throw streamFailure('core:auth/forbidden', 403); });
+      const { player, play } = stuck(load);
+
+      await player.ready();
+      await player.load(ITEMS[0]!).catch(() => {});
+      void player.play();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(play).not.toHaveBeenCalled();
+      expect(player.playState()).not.toBe('playing');
+    });
+
+    it('plays when the second try opens it', async () => {
+      let tries = 0;
+      const { player, play } = stuck(async () => {
+        if (++tries === 1)
+          throw streamFailure('manifestLoadError', 500);
+      });
+
+      await player.ready();
+      await player.load(ITEMS[0]!).catch(() => {});
+      void player.play();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      expect(play).toHaveBeenCalledTimes(1);
+      expect(player.playState()).toBe('playing');
+    });
+  });
 });

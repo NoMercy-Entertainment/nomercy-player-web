@@ -238,7 +238,7 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   warning: PlayerErrorEvent;
   /** A note that needs no action. */
   info: PlayerErrorEvent;
-  /** The current item changed. */
+  /** An item was picked, or after setup a `queue()` changed the current one (in a microtask). */
   item: { item: I | undefined; index: number };
   /** The queue changed. */
   queue: I[];
@@ -264,9 +264,9 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   'queue:sort': void;
   /**
    * Fires from `next()` when there is nothing to move to: the end of a
-   * non-repeating queue, or an empty queue under any repeat mode. A track
-   * ending on its own does not reach it, because nothing calls `next()`
-   * without an auto-advance plugin registered.
+   * non-repeating queue, or an empty queue under any repeat mode. An item
+   * ending on its own reaches it only with auto advance: video's
+   * `autoAdvance` (on by default) or music's `AutoAdvancePlugin`.
    */
   'queue:exhausted': void;
   /** Fires from `next()` when an item's media is missing (HTTP 404 or 410) and the player moves on. */

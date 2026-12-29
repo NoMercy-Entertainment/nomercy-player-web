@@ -30,10 +30,10 @@ import type {
   ItemWithTracks,
   SidecarTrack,
 } from './sidecar-util';
-import { parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
+import { isWebVtt, parseVtt, parseVttSubtitles } from '../../adapters/cue-parser/vtt';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import { defaultIdGenerator } from '../../adapters/id-generator/default';
-import { stateError } from '../../errors';
+import { makePlayerErrorEvent, PlayerError, stateError } from '../../errors';
 import { failureType } from '../../errors/failure-type';
 import { AudioTrackState, QualityState } from '../../types';
 
@@ -41,11 +41,13 @@ import { appendAuthTokenParam } from '../append-auth-token-param';
 import { authFetch } from '../auth-fetch';
 import { transportOptions } from '../auth-fetch/transport';
 import { fillChapterGaps } from '../chapters/fill-gaps';
+import { CHAPTER_GRACE_SECONDS } from '../chapters/grace';
 
 import { CueTracker } from '../cues/tracker';
 import { buildResolvedUrl, joinPrefix } from '../resolved-url';
 
 import { hasSubtitlesField, hasTracksField, normalizeLanguage } from './sidecar-util';
+import { isSeekValue } from './time';
 
 /**
  * Runtime state for one active sidecar VTT subtitle track.
@@ -74,13 +76,21 @@ export interface MediaTracksState {
   _currentAudioTrackIdx: number | null;
 
   /** The audio pick a `reportsAudioTrackApplied` backend has not yet reported as applied. */
-  _pendingAudioApply?: { index: number; settle: (applied: boolean) => void };
+  _pendingAudioApply?: {
+    index: number;
+    /** Kept, because the index names another track once the list changes. */
+    language: string | undefined;
+    settle: (applied: boolean) => void;
+  };
 
   /** Currently-selected quality index or 'auto'. Written by `quality(idx)`. */
   _currentQualityIdx: number | 'auto';
 
   /** Monotonic counter bumped on each `_resolveAndEmitChapters` call. Stale chapter fetches bail when epoch differs. */
   _chapterEpoch?: number;
+
+  /** Monotonic counter of `_swapSidecarTracks` calls, so the newest file swap wins. */
+  _swapEpoch?: number;
 
   /** Set from `chapterSource`; replaces both inline chapters and the VTT sidecar fetch. */
   _chapterLoader?: (item: BasePlaylistItem) => Promise<Chapter[]>;
@@ -170,7 +180,7 @@ async function fetchChaptersVtt(url: string, self: Internals): Promise<Chapter[]
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...transportOptions(self.options),
+      ...transportOptions(self.options, self._baseUrl),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
@@ -218,6 +228,7 @@ function _awaitAudioApply(self: Internals, index: number): Promise<boolean> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const entry = {
       index,
+      language: mediaTracksMethods.audioTracks.call(self)[index]?.language,
       settle: (applied: boolean): void => {
         clearTimeout(timer);
 
@@ -302,6 +313,60 @@ const DESCRIPTION_CHANNEL: SidecarChannel = {
   trackerId: 'description-sidecar',
 };
 
+/** A chosen text file that never arrived: the item plays on and the choice stays. */
+function _warnSidecarNotLoaded(
+  self: Internals,
+  file: { url: string; language: string | undefined },
+  cause: unknown,
+): void {
+  const failure = cause instanceof PlayerError
+    ? cause
+    : undefined;
+  const status = failure?.context?.['httpStatus'];
+  const error = new PlayerError({
+    code: 'subtitle:sidecar-load-failed',
+    severity: 'warning',
+    scope: {
+      kind: 'cue',
+      id: 'vtt',
+    },
+    message: `subtitle file did not load (${failure?.message ?? 'unknown'}): ${file.url}`,
+    cause,
+    ...(failure?.reason !== undefined
+      ? { reason: failure.reason }
+      : {}),
+    context: {
+      url: file.url,
+      language: file.language,
+      ...(status !== undefined
+        ? { httpStatus: status }
+        : {}),
+    },
+  });
+
+  self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
+}
+
+/** A chosen text file that arrived and is not WebVTT: no cues, the item plays on. */
+function _warnSidecarUnreadable(self: Internals, url: string, language: string | undefined): void {
+  const error = new PlayerError({
+    code: 'subtitle:sidecar-parse-failed',
+    severity: 'warning',
+    scope: {
+      kind: 'cue',
+      id: 'vtt',
+    },
+    message: `subtitle file could not be read: ${url}`,
+    context: {
+      url,
+      language,
+      parser: 'vtt',
+    },
+  });
+
+  self.emit('warning', makePlayerErrorEvent(error, 'warning', error.scope));
+}
+
 /**
  * Fetch + parse a sidecar VTT and start a `CueTracker` whose `enter` /
  * `exit` events feed the player-level `subtitleCue` channel. Active cue
@@ -328,15 +393,20 @@ async function _startSidecarSubtitle(
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...transportOptions(self.options),
+      ...transportOptions(self.options, self._baseUrl),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'text',
     });
-  } catch {
+  } catch (cause) {
     ctrl.abort();
 
     if ((self[channel.epoch] ?? 0) !== epoch) return;
+
+    _warnSidecarNotLoaded(self, {
+      url: track.url,
+      language: track.language,
+    }, cause);
 
     self.emit(channel.event, {
       cues: [],
@@ -350,6 +420,10 @@ async function _startSidecarSubtitle(
   if ((self[channel.epoch] ?? 0) !== epoch) return;
 
   delete self[channel.abort];
+
+  if (!isWebVtt(raw)) {
+    _warnSidecarUnreadable(self, track.url, track.language);
+  }
 
   const cueList = parseVttSubtitles(raw);
   const tracker = new CueTracker<VTTSubtitlePayload>(cueList, { trackerId: channel.trackerId });
@@ -721,7 +795,7 @@ async function _startNativeSubtitle(self: Internals, track: {
           ...(self._authConfig !== undefined
             ? { auth: self._authConfig }
             : {}),
-          ...transportOptions(self.options),
+          ...transportOptions(self.options, self._baseUrl),
           liveAuth: () => self._authConfig,
           signal: native.abort.signal,
           responseType: 'text',
@@ -975,13 +1049,16 @@ export const mediaTracksMethods = {
 
   /** @internal */
   async _swapSidecarTracks(this: Internals, item: BasePlaylistItem): Promise<boolean> {
-    const epoch = (this._chapterEpoch ?? 0) + 1;
+    const swap = (this._swapEpoch ?? 0) + 1;
 
-    this._chapterEpoch = epoch;
+    this._swapEpoch = swap;
     const resolved: ItemWithTracks = await this.resolveItemTrackUrls(item);
 
-    if (this._chapterEpoch !== epoch || this.item()?.id !== item.id)
+    if (this._swapEpoch !== swap || this.item()?.id !== item.id)
       return false;
+
+    // The new files win over a chapter load still running for the old ones.
+    this._chapterEpoch = (this._chapterEpoch ?? 0) + 1;
 
     const subtitle = mediaTracksMethods.subtitle.call(this);
     const chosen = subtitle && 'track' in subtitle
@@ -1126,6 +1203,17 @@ export const mediaTracksMethods = {
       const targetIdx = result.data.track;
 
       this._offered?.viewer?.pickSubtitle(targetIdx);
+
+      // A file that is in, or on its way, is not fetched again; a failed one is.
+      const isStillOn = targetIdx !== null &&
+        targetIdx === this._currentSubtitleIdx &&
+        (this._sidecarSubtitle !== undefined || this._sidecarAbort?.signal.aborted === false);
+
+      if (isStillOn) {
+        this.emit('subtitle', { track: targetIdx });
+
+        return;
+      }
 
       // Tear down any in-flight sidecar tracker first; switching tracks
       // (or to null) must release the prior cue stream so it doesn't
@@ -1366,7 +1454,8 @@ export const mediaTracksMethods = {
    * Read or write the active audio track.
    *
    * `audioTrack()` — returns `{ index, track }` for the currently-selected
-   * audio track, or `null` when no explicit selection has been made.
+   * audio track. Reads the file's default until a track is picked, or
+   * `null` when no track is available.
    *
    * `audioTrack(idx)` — dispatches `beforeAudioTrack` with the requested
    * index. A listener may `preventDefault()` to cancel, in which case
@@ -1377,19 +1466,22 @@ export const mediaTracksMethods = {
    */
   audioTrack(this: Internals, idx?: number): CurrentAudioTrackSelection | null | Promise<void> {
     if (idx === undefined) {
-      const storedIdx = this._currentAudioTrackIdx;
-
-      if (storedIdx === null)
+      // Asking for the list would build the engine, and before that nothing plays.
+      if (this._hasBackend?.() === false)
         return null;
 
       const trackList = mediaTracksMethods.audioTracks.call(this);
-      const track = trackList[storedIdx];
+      const index = this._currentAudioTrackIdx ?? Math.max(
+        0,
+        trackList.findIndex((track) => track.default === true),
+      );
+      const track = trackList[index];
 
       if (!track)
         return null;
 
       return {
-        index: storedIdx,
+        index,
         track,
       };
     }
@@ -1575,7 +1667,7 @@ export const mediaTracksMethods = {
     const list = this.chapters();
     const chapter = list[idx];
 
-    if (!chapter) return;
+    if (!chapter || !isSeekValue(chapter.start)) return;
 
     const ret = this.time(chapter.start, opts);
 
@@ -1608,9 +1700,9 @@ export const mediaTracksMethods = {
   },
 
   /**
-   * Seek to the previous chapter. UX rule: if more than 10 seconds into the
-   * current chapter, jumps to that chapter's start instead of the previous
-   * one (the common "restart this chapter" behaviour of media remotes).
+   * Seek to the previous chapter. UX rule: if more than one second
+   * (`CHAPTER_GRACE_SECONDS`) into the current chapter, jumps to that
+   * chapter's start instead of the previous one.
    * No-op when the chapter list is empty or before the first chapter.
    */
   previousChapter(this: Internals, opts?: ActionOptions): void {
@@ -1631,7 +1723,7 @@ export const mediaTracksMethods = {
     if (currentIdx < 0) return;
 
     const intoChapter = currentTime - list[currentIdx]!.start;
-    const targetIdx = (intoChapter > 10 || currentIdx === 0)
+    const targetIdx = (intoChapter > CHAPTER_GRACE_SECONDS || currentIdx === 0)
       ? currentIdx
       : currentIdx - 1;
 

@@ -346,3 +346,109 @@ describe('queueMethods — extended (Q-E)', () => {
     expect(removeFired).toBe(true);
   });
 });
+
+describe('`item` after queue() replaces the current item', () => {
+  beforeEach(() => MockPlayer._resetRegistry());
+  afterEach(() => { MockPlayer._resetRegistry(); document.body.innerHTML = ''; });
+
+  const turn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+  function hearing(player: MockPlayer): string[] {
+    const told: string[] = [];
+
+    player.on('item' as keyof BaseEventMap, (data: unknown) => {
+      told.push(String((data as { item?: BasePlaylistItem }).item?.id));
+    });
+
+    return told;
+  }
+
+  async function readyPlayer(id: string): Promise<MockPlayer> {
+    const player = makePlayer(id).setup({});
+
+    await player.ready();
+
+    return player;
+  }
+
+  it('queue(x) alone tells x once', async () => {
+    const player = await readyPlayer('told-1');
+    const told = hearing(player);
+
+    player.queue([makeItem('x')]);
+    await turn();
+    player.queue([makeItem('x'), makeItem('z')]);
+    await turn();
+
+    expect(told).toEqual(['x']);
+  });
+
+  it('queue(x) then item(y) in the same turn tells only y', async () => {
+    const player = await readyPlayer('told-2');
+    const told = hearing(player);
+
+    player.queue([makeItem('x'), makeItem('y')]);
+    player.item('y');
+    await turn();
+
+    expect(told).toEqual(['y']);
+  });
+
+  it('queue(x), a turn later item(y), tells x and then y', async () => {
+    const player = await readyPlayer('told-3');
+    const told = hearing(player);
+
+    player.queue([makeItem('x'), makeItem('y')]);
+    await turn();
+    player.item('y');
+    await turn();
+
+    expect(told).toEqual(['x', 'y']);
+  });
+
+  it('a second queue in the same turn tells nothing of the first', async () => {
+    const player = await readyPlayer('told-4');
+    const told = hearing(player);
+
+    player.queue([makeItem('x')]);
+    player.queue([makeItem('y')]);
+    await turn();
+
+    expect(told).toEqual(['y']);
+  });
+
+  it('dispose() in the same turn tells nothing', async () => {
+    const player = await readyPlayer('told-5');
+    const told = hearing(player);
+
+    player.queue([makeItem('x')]);
+    player.dispose();
+    await turn();
+
+    expect(told).toEqual([]);
+  });
+
+  it('a queue filled again after it was emptied tells its item again', async () => {
+    const player = await readyPlayer('told-6');
+    const told = hearing(player);
+
+    player.queue([makeItem('x')]);
+    await turn();
+    player.queueClear();
+    player.queue([makeItem('x')]);
+    await turn();
+
+    expect(told).toEqual(['x', 'x']);
+  });
+
+  it('a queue() during setup tells nothing', async () => {
+    const player = makePlayer('told-7').setup({});
+    const told = hearing(player);
+
+    player.queue([makeItem('x')]);
+    await player.ready();
+    await turn();
+
+    expect(told).toEqual([]);
+  });
+});

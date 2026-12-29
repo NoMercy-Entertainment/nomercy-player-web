@@ -213,7 +213,11 @@ export type {
 export {
   adaptationVariants,
   BANDWIDTH_SHARE_TO_MOVE_UP,
+  BANDWIDTH_SHARE_TO_STAY,
+  bandwidthShareToMoveUp,
+  bandwidthShareToStay,
   betterVariants,
+  bufferToKeep,
   DEFAULT_START_BITRATE_LIMIT,
   isSameCodec,
   isSameFamily,
@@ -345,6 +349,7 @@ export { retryConfigFor } from './core/auth-fetch/policy';
 // Malformed-chapter safety net — gap-fills a Chapter[] against a known duration
 export { CHAPTER_GAP_EPSILON_SECONDS, fillChapterGaps } from './core/chapters/fill-gaps';
 export type { ChapterGapFillResult } from './core/chapters/fill-gaps';
+export { CHAPTER_GRACE_SECONDS } from './core/chapters/grace';
 // Mixin + factory
 export { composeMixins } from './core/compose';
 export { mergeConfig } from './core/config-merge';

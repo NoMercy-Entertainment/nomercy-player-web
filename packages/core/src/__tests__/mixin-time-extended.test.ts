@@ -142,7 +142,45 @@ describe('timeMethods — extended (TM-E)', () => {
     expect(data.remaining).toBe(0);
   });
 
+  it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])(
+    'ignores an invalid seek to %s even with a known duration',
+    async (seconds) => {
+      const player = makeSetupPlayer('tm-invalid');
+      const seeks: BaseEventMap['seek'][] = [];
+
+      setDuration(player, 100);
+      setPosition(player, 40);
+
+      player.on('seek', (event) =>
+        seeks.push(event));
+
+      await player.time(seconds);
+
+      expect(player.time()).toBe(40);
+      expect(seeks).toEqual([]);
+    },
+  );
+
   describe('seekByPercentage()', () => {
+    it.each([NaN, Infinity, -Infinity, Number.MAX_VALUE])(
+      'ignores an invalid percentage of %s before starting a seek',
+      (percentage) => {
+        const player = makeSetupPlayer('tm-invalid-percent');
+        const seeks: BaseEventMap['beforeSeek'][] = [];
+
+        setDuration(player, 100);
+        setPosition(player, 40);
+
+        player.on('beforeSeek', (event) =>
+          seeks.push(event));
+
+        player.seekByPercentage(percentage);
+
+        expect(seeks).toEqual([]);
+        expect(player.time()).toBe(40);
+      },
+    );
+
     it('TM-E4: seekByPercentage(50) on a 100s clip schedules seek to 50s', () => {
       const player = makeSetupPlayer('tm-4');
 
@@ -288,6 +326,37 @@ describe('timeMethods — extended (TM-E)', () => {
     await player.time(-5);
 
     expect(seekArgs[0]).toBe(0);
+  });
+
+  it.each([
+    {
+      title: 'a seek past a known duration lands on the end',
+      live: false,
+      lands: 100,
+    },
+    {
+      title: 'a live stream is not limited to its duration',
+      live: true,
+      lands: 150,
+    },
+  ])('$title', async ({ live, lands }) => {
+    const player = makeSetupPlayer('tm-end');
+
+    await player.ready();
+    setDuration(player, 100);
+
+    const seekArgs: number[] = [];
+
+    (player as unknown as { backend: () => unknown }).backend = (): unknown => ({
+      currentTime: (seconds: number): void => { seekArgs.push(seconds); },
+      isLive: (): boolean => live,
+    });
+
+    await player.time(150);
+    setPosition(player, 90);
+    await (player as unknown as { forward: (seconds: number) => Promise<void> }).forward(60);
+
+    expect(seekArgs).toEqual([lands, lands]);
   });
 
   it('playbackRates() returns the fixed list [0.5, 0.75, 1, 1.25, 1.5, 2]', () => {

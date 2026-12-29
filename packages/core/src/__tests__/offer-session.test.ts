@@ -16,12 +16,17 @@ import type {
   SourceRequester,
   SourceVersion,
 } from '../adapters/quality/source-offer';
+import type { BackendShape } from '../core/mixins/player-state';
+import type { OfferedItem } from '../core/offered-item';
+import type { AudioTrack, BasePlayerConfig, BasePlaylistItem } from '../types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HostState } from '../adapters/quality/host-state';
 import { OfferSession } from '../adapters/quality/offer-session';
 import { SourceJudge } from '../adapters/quality/source-judge';
 import { answerOffer } from '../adapters/quality/source-ranking';
 import { REQUEST_TIMEOUT_MS } from '../adapters/quality/target-requests';
+import { composeMixins, playerCoreMethods } from '../index';
+import { MockPlayerBase } from './helpers/mock-player-base';
 
 const BOX = {
   widthPx: 1920,
@@ -134,6 +139,169 @@ function offerOf(versions: SourceVersion[], targets: RequestableSource[] = []): 
     targets,
   };
 }
+
+class OfferPlayer extends MockPlayerBase {
+  declare setup: (config: BasePlayerConfig) => this;
+  declare ready: () => Promise<void>;
+  declare dispose: () => Promise<void>;
+  declare load: (item: BasePlaylistItem) => Promise<void>;
+  declare play: () => Promise<void>;
+  declare _offered: OfferedItem | undefined;
+  backend?: () => BackendShape;
+}
+
+composeMixins(OfferPlayer.prototype, ...playerCoreMethods);
+
+describe('loading an offered item', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    OfferPlayer._resetRegistry();
+    document.getElementById('offer-player')?.remove();
+  });
+
+  function makePlayer(supports: (contentType: string) => boolean): OfferPlayer {
+    const container = document.createElement('div');
+
+    container.id = 'offer-player';
+    document.body.appendChild(container);
+
+    vi.stubGlobal('navigator', {
+      userAgent: navigator.userAgent,
+      language: navigator.language,
+      mediaCapabilities: {
+        decodingInfo: async ({ video, audio }: MediaDecodingConfiguration) => ({
+          supported: supports(video?.contentType ?? audio?.contentType ?? ''),
+          smooth: true,
+          powerEfficient: true,
+        }),
+      },
+    });
+
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably');
+
+    return new OfferPlayer(container.id).setup({});
+  }
+
+  const item = { id: 'film', offer: offerOf([HEVC, H264]) } as const satisfies BasePlaylistItem;
+
+  it('uses the browser decoder answers when no platform was supplied', async () => {
+    const player = makePlayer((contentType) => !contentType.includes('hvc1'));
+    const loaded: string[] = [];
+    const chosen: string[] = [];
+
+    player.backend = () => ({ load: async (url) => { loaded.push(url); } });
+
+    player.on('source:chosen', ({ id }) =>
+      chosen.push(id));
+
+    try {
+      await player.ready();
+      await player.load(item);
+
+      expect(chosen).toEqual([H264.id]);
+      expect(loaded).toEqual([H264.url]);
+    } finally {
+      await player.dispose();
+    }
+  });
+
+  it('chooses for the next title without the default sound of the last one', async () => {
+    const player = makePlayer((contentType) => !contentType.includes('ec-3'));
+    const chosen: string[] = [];
+    const bilingual = {
+      ...HEVC,
+      sound: [
+        {
+          codec: 'Aac',
+          channels: 2,
+          language: 'en',
+        },
+        {
+          codec: 'Eac3',
+          channels: 6,
+          language: 'ja',
+        },
+      ],
+    } as const satisfies SourceVersion;
+
+    player.backend = () => ({
+      load: async () => {},
+      audioTracks: () => [{
+        id: 'ja',
+        language: 'ja',
+        label: 'Japanese',
+        default: true,
+      }],
+    });
+
+    player.on('source:chosen', ({ id }) =>
+      chosen.push(id));
+
+    try {
+      await player.ready();
+      await player.load({ id: 'series', url: 'https://media.example.com/series.mp4' });
+      await player.load({ id: 'film', offer: offerOf([bilingual, H264]) });
+
+      expect(chosen).toEqual([bilingual.id]);
+    } finally {
+      await player.dispose();
+    }
+  });
+
+  it('restores a near audio match once when a replacement never announces its tracks', async () => {
+    const player = makePlayer(() => true);
+    const selected: Array<number | null> = [];
+    const warnings: string[] = [];
+    const applied: number[] = [];
+    let loads = 0;
+    const tracks: ReadonlyArray<AudioTrack> = [{
+      id: 'original',
+      language: 'en',
+      label: 'English stereo',
+      default: true,
+    }];
+    const replacement: ReadonlyArray<AudioTrack> = [{
+      id: 'replacement',
+      language: 'en',
+      label: 'English surround',
+    }];
+    const backend = {
+      load: async () => { loads += 1; },
+      audioTracks: () =>
+        loads === 1
+          ? tracks
+          : replacement,
+      setAudioTrack: (index: number) => { applied.push(index); },
+    };
+
+    player.backend = () => backend;
+
+    player.on('audioTrack', ({ id }) =>
+      selected.push(id));
+
+    player.on('warning', ({ error }) =>
+      warnings.push(error.code));
+
+    try {
+      await player.ready();
+      await player.load(item);
+      await player.play();
+      await player._offered?.stopped({ code: 3 }, { wasPlaying: true });
+      await vi.waitFor(() => expect(selected).toEqual([0]));
+
+      player.emit('timeUpdate', { time: 1 });
+      player.emit('timeUpdate', { time: 2 });
+
+      expect(loads).toBe(2);
+      expect(applied).toEqual([0]);
+      expect(selected).toEqual([0]);
+      expect(warnings).toEqual([]);
+    } finally {
+      await player.dispose();
+    }
+  });
+});
 
 describe('the walk through an offer', () => {
   beforeEach(() => {

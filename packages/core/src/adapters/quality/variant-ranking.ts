@@ -135,8 +135,106 @@ function lowestBitrate(variants: ReadonlyArray<VideoVariant>): number {
 /** In bits per second. hls.js trusts no unmeasured connection above 5 Mbps either. */
 export const DEFAULT_START_BITRATE_LIMIT = 5_000_000;
 
-/** Share of a measured connection a better family may use; hls.js moves up at the same 0.7. */
+/** Keep the startup margin until about one piece is safe. */
 export const BANDWIDTH_SHARE_TO_MOVE_UP = 0.7;
+export const BANDWIDTH_SHARE_TO_STAY = 0.95;
+const BUFFER_LOW_SECONDS = 3;
+const BUFFER_FULL_SECONDS = 9;
+const BUFFERED_UP_SHARE = 0.86;
+const PIECES_TO_KEEP = 2;
+const REQUESTS_FOR_FIRST_PIECE = 2;
+const MIN_HEIGHT_RATIO = 1.1;
+
+/** Leave a gap below the stay threshold even with three pieces in reserve. */
+export function bandwidthShareToMoveUp(seconds: number): number {
+  if (!(seconds > BUFFER_LOW_SECONDS))
+    return BANDWIDTH_SHARE_TO_MOVE_UP;
+
+  if (seconds >= BUFFER_FULL_SECONDS)
+    return BUFFERED_UP_SHARE;
+
+  const progress = (seconds - BUFFER_LOW_SECONDS) / (BUFFER_FULL_SECONDS - BUFFER_LOW_SECONDS);
+
+  return BANDWIDTH_SHARE_TO_MOVE_UP + progress * (BUFFERED_UP_SHARE - BANDWIDTH_SHARE_TO_MOVE_UP);
+}
+
+interface BufferHold {
+  seconds: number;
+  duration: number;
+  wait: number;
+  bitrate: number;
+  bandwidth: number | undefined;
+  latest: number | undefined;
+}
+
+/** Spend only the buffer above the low-water mark on one more piece at this quality. */
+export function bandwidthShareToStay(sample: BufferHold): number {
+  const { bandwidth, latest, duration } = sample;
+
+  if (!bandwidth || !latest)
+    return BANDWIDTH_SHARE_TO_STAY;
+
+  if (duration <= 0 || !Number.isFinite(bandwidth))
+    return BANDWIDTH_SHARE_TO_STAY;
+
+  const available = sample.seconds - BUFFER_LOW_SECONDS - sample.wait;
+  const share = available / duration;
+
+  // An average can still look fast after the last piece showed a sustained drop.
+  if (Math.min(latest, bandwidth) * share < sample.bitrate)
+    return BANDWIDTH_SHARE_TO_STAY;
+
+  return Math.max(BANDWIDTH_SHARE_TO_STAY, share);
+}
+
+interface BufferUpgrade {
+  levels: ReadonlyArray<{ height?: number; bitrate?: number }>;
+  current: number;
+  next: number;
+  bandwidth: number | undefined;
+  seconds: number;
+  duration: number;
+  wait: number;
+  metered: boolean;
+  replaced: boolean;
+}
+
+/** Seconds to keep before replacing a lower picture. Undefined leaves the buffer intact. */
+export function bufferToKeep(sample: BufferUpgrade): number | undefined {
+  const {
+    bandwidth,
+    seconds,
+    duration,
+    wait,
+  } = sample;
+  const current = sample.levels[sample.current];
+  const next = sample.levels[sample.next];
+
+  if (sample.metered || sample.replaced) return;
+
+  if (!bandwidth || !Number.isFinite(bandwidth)) return;
+
+  if (!current?.height || !next?.height) return;
+
+  if (next.height < current.height * MIN_HEIGHT_RATIO) return;
+
+  if (!current.bitrate || !next.bitrate) return;
+
+  if (next.bitrate <= current.bitrate) return;
+
+  if (duration <= 0 || next.bitrate > bandwidth * bandwidthShareToMoveUp(seconds)) return;
+
+  const load = REQUESTS_FOR_FIRST_PIECE * wait + duration * next.bitrate / bandwidth;
+  const reserve = Math.max(PIECES_TO_KEEP * duration, load);
+  // hls.js checks again after removal. Keep enough for the same step to still fit.
+  const keep = next.bitrate <= bandwidth * bandwidthShareToMoveUp(reserve)
+    ? reserve
+    : Math.max(reserve, BUFFER_FULL_SECONDS);
+
+  return seconds > keep
+    ? keep
+    : undefined;
+}
 
 /** The families that may play here, best first. */
 function startableFamilies(ranked: ReadonlyArray<AnsweredVariant>): AnsweredVariant[][] {
@@ -200,6 +298,7 @@ export function betterVariants(
   ranked: ReadonlyArray<AnsweredVariant>,
   current: VideoVariant,
   measuredBandwidth: number,
+  seconds = 0,
 ): AnsweredVariant[] {
   const families = startableFamilies(ranked);
   const currentRank = families.findIndex((family) =>
@@ -207,7 +306,7 @@ export function betterVariants(
 
   return families
     .slice(0, Math.max(currentRank, 0))
-    .find((family) => fits(family, measuredBandwidth * BANDWIDTH_SHARE_TO_MOVE_UP)) ?? [];
+    .find((family) => fits(family, measuredBandwidth * bandwidthShareToMoveUp(seconds))) ?? [];
 }
 
 /** The variants that bandwidth may move between: the best one and its smaller family. */

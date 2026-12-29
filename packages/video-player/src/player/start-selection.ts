@@ -20,6 +20,21 @@ export interface StartSelection {
   resumeTime?: number;
 }
 
+export function isValidStartTime(seconds: number | undefined): seconds is number {
+  return typeof seconds === 'number' && seconds >= 0 && seconds <= Number.MAX_SAFE_INTEGER;
+}
+
+/** Seconds `item` should start at from its saved progress; absent when new or finished. */
+export function resumeTimeOf(item: VideoPlaylistItem): number | undefined {
+  const saved = item.progress;
+
+  const canResume = saved && saved.percentage <= 90 && isValidStartTime(saved.time);
+
+  return canResume
+    ? saved.time || undefined
+    : undefined;
+}
+
 export function pickStartItem(items: ReadonlyArray<VideoPlaylistItem>): StartSelection {
   const withProgress = items.filter((item) => item.progress);
 
@@ -32,9 +47,9 @@ export function pickStartItem(items: ReadonlyArray<VideoPlaylistItem>): StartSel
   if (mostRecent.progress!.percentage > 90)
     return { index: Math.min(index + 1, items.length - 1) };
 
-  const resumeTime = mostRecent.progress!.time;
+  const resumeTime = resumeTimeOf(mostRecent);
 
-  return resumeTime
+  return resumeTime !== undefined
     ? {
         index,
         resumeTime,

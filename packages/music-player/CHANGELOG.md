@@ -3,7 +3,12 @@
 ## [Unreleased]
 
 ### Added
+
 - `beforeCrossfade` and `crossfadeStart` carry `durationSeconds`, the same unit as on the native apps. `duration` stays in milliseconds.
+
+### Fixed
+
+- `playState()` is no longer `playing` after the last track ended. No `pause` event comes for it.
 
 ## [2.13.0] — 2026-12-29
 

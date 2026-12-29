@@ -213,7 +213,21 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
   }
 
   private async exchangeLicense(session: MediaKeySession, challenge: ArrayBuffer): Promise<void> {
-    await session.update(await this.fetchLicense(challenge));
+    const license = await this.fetchLicense(challenge);
+
+    if (license.byteLength === 0) {
+      throw new DrmError({
+        code: 'core:drm/license-empty',
+        severity: 'error',
+        scope: {
+          kind: 'plugin',
+          id: DrmPlugin.id,
+        },
+        message: 'DrmPlugin: the license server returned an empty license.',
+      });
+    }
+
+    await session.update(license);
   }
 
   private async tryHandshake(keySystem: string | undefined): Promise<void> {

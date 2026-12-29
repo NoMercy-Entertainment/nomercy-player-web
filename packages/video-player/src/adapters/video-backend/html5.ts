@@ -23,7 +23,7 @@ import type {
   VariantPane,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { AbrController } from 'hls.js';
+import type { AbrController, Events } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
@@ -44,6 +44,7 @@ import type { FaultRecoveryOptions } from './recovery-limits';
 import {
   abrCeiling,
   appendAuthTokenParam,
+  BANDWIDTH_SHARE_TO_STAY,
   createAuthorizationXhrSetup,
   destroyHlsInstance,
   detectDisplayHdr,
@@ -68,7 +69,6 @@ import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
-  BANDWIDTH_SHARE_TO_STAY,
   createFamilyAbrController,
   HlsVariants,
   measuredBandwidth,
@@ -156,7 +156,7 @@ interface HlsConstructor {
   new(config?: Record<string, unknown>): HlsInstance;
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
-  Events: Record<
+  Events: { BUFFER_FLUSHING: Events.BUFFER_FLUSHING } & Record<
     'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
     'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED' | 'MEDIA_ATTACHED',
     string
@@ -426,7 +426,8 @@ export class Html5VideoBackend
     this._reopenedAt = undefined;
     this._pickedLevel = undefined;
     this._restart.forget();
-    this._recovery.reset();
+    this._isEndedByRecovery = false;
+    this._recovery.forget();
     this._plainFault.reset();
 
     this._offered = opts?.versions
@@ -658,11 +659,20 @@ export class Html5VideoBackend
 
     return {
       abrBandWidthFactor: BANDWIDTH_SHARE_TO_STAY,
+      abrEwmaFastVoD: 3,
+      abrEwmaSlowVoD: 4,
       ...(loader
         ? { loader: createWarmLoader(loader, this._seekPrefetch.entries) }
         : {}),
       ...(abrController
-        ? { abrController: createFamilyAbrController(abrController, this._variants) }
+        ? {
+            abrController: createFamilyAbrController(
+              abrController,
+              this._variants,
+              Hls.Events.BUFFER_FLUSHING,
+              (instance) => instance === this.hls && this._pickedLevel === undefined,
+            ),
+          }
         : {}),
     };
   }
@@ -840,7 +850,9 @@ export class Html5VideoBackend
     escalate: (code, reason, message) => {
       this.hls?.stopLoad();
       this._escalateHlsError(code, message, { reason });
+      this._isEndedByRecovery = true;
     },
+    hold: () => this.element.pause(),
     warn: (error) => this.emit('warning', { error }),
     retrying: (details, attempt, maxAttempts) => {
       this._recoveringFromOutage = true;
@@ -986,7 +998,7 @@ export class Html5VideoBackend
   private _live = false;
 
   isLive(): boolean {
-    return this._live;
+    return this._live || (!this.hls && this.element.duration === Number.POSITIVE_INFINITY);
   }
 
   private _setLive(live: boolean): void {
@@ -1196,7 +1208,7 @@ export class Html5VideoBackend
 
   unload(): void {
     this.abortLoad();
-    this._recovery.reset();
+    this._recovery.forget();
     this._standby?.dispose();
     this._seekPrefetch.clear();
     this._state = 'idle';
@@ -1875,6 +1887,9 @@ export class Html5VideoBackend
       this.emit('timeupdate', event);
     });
 
+    track('durationchange', (event) =>
+      this.emit('durationchange', event));
+
     track('waiting', (event) =>
       this.emit('waiting', event));
 
@@ -1904,14 +1919,21 @@ export class Html5VideoBackend
       this._sampler.start();
     });
 
-    track('play', () =>
-      this._recovery.watch());
+    track('play', () => {
+      this._takeUpAgain();
+      this._recovery.watch();
+    });
 
     track('pause', () =>
       this._sampler.stop());
 
-    track('seeking', () =>
-      this._sampler.restart());
+    track('seeking', () => {
+      this._sampler.restart();
+
+      if (this._takeUpAgain() && !this.element.paused) {
+        this._recovery.watch();
+      }
+    });
 
     track('emptied', () =>
       this._sampler.restart());
@@ -2255,6 +2277,7 @@ export class Html5VideoBackend
     // is healthy again, so prior retry attempts shouldn't count toward the cap.
     this.hls.on(Hls.Events.FRAG_LOADED, () => {
       this._recovery.loaded();
+      this._recoveringFromOutage = false;
 
       if (this._netRetryCount > 0) {
         this._netRetryCount = 0;
@@ -2290,6 +2313,7 @@ export class Html5VideoBackend
   /** The first load ended, so a failure from here on reaches nobody through `load()`. */
   private _isOpen = false;
   private _isStopped = false;
+  private _isEndedByRecovery = false;
   private _stoppedWhileLoading: PlayerError | undefined;
   private _isScreenRefused = false;
   /** Where the source was opened again after broken data; the same place twice is the source. */
@@ -2303,7 +2327,7 @@ export class Html5VideoBackend
   });
 
   private _watchedSource(): WatchedSource | undefined {
-    if (!this._isOpen || this._isStopped || this._switch)
+    if (!this._isOpen || this._isStopped || this._switch || this._recoveringFromOutage)
       return undefined;
 
     const { index, videoCodec, soundCodecs } = this._playingVariant();
@@ -2623,6 +2647,21 @@ export class Html5VideoBackend
     this._openAgain(url, next).catch(() => {
       this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
     });
+  }
+
+  /** The viewer moves in a source that was ended: it is watched and can end again. */
+  private _takeUpAgain(): boolean {
+    if (!this._isEndedByRecovery)
+      return false;
+
+    this._isEndedByRecovery = false;
+    this._isStopped = false;
+    this._hadError = false;
+    this._state = 'ready';
+    this._recovery.loaded();
+    this.hls?.startLoad();
+
+    return true;
   }
 
   private _openAtViewer(): void {

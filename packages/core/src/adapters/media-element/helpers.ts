@@ -227,6 +227,9 @@ export function attachDomBridgesTo(
   track('timeupdate', (ev) =>
     emit('timeupdate', ev));
 
+  track('durationchange', (ev) =>
+    emit('durationchange', ev));
+
   track('waiting', (ev) =>
     emit('waiting', ev));
 

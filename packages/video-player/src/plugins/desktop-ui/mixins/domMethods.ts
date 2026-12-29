@@ -230,7 +230,18 @@ export const domMethods = {
       this._activityState.isScrubbing = false;
       this.sliderRefs.sliderBar.classList.remove('slider-scrubbing');
       this.sliderRefs.sliderPop.style.setProperty('--visibility', '0');
+      const liveWindow = this._isLive()
+        ? this._liveWindow()
+        : null;
+      const duration = liveWindow
+        ? liveWindow.end - liveWindow.start
+        : this.resolveDuration();
+
+      if (!Number.isFinite(duration) || duration <= 0) return;
+
       const scrub = this.getScrubTime(event);
+
+      if (!Number.isFinite(scrub.scrubTimePlayer)) return;
 
       this.sliderRefs.sliderNipple.style.left = `${scrub.scrubTime}%`;
       void this.player.time?.(scrub.scrubTimePlayer);
@@ -306,6 +317,14 @@ export const domMethods = {
     const container = this.player.container;
 
     if (container) {
+      const onVideoProgress = (event: Event): void => {
+        if (event.target === this.player.videoElement) {
+          this.applyTime(this.player.time());
+        }
+      };
+
+      this.listen(container, 'progress', onVideoProgress, { capture: true });
+
       this.listen(container, 'mousemove', (event: Event) => {
         const me = event as MouseEvent;
         const dx = me.clientX - this._lastMouseX;
@@ -362,7 +381,11 @@ export const domMethods = {
         this.bumpActivity();
         const target = event.target as HTMLElement;
 
-        if (target.tagName === 'VIDEO' && !this.opts?.disableClickToPause && !(this.player as { options?: VideoPlayerConfig }).options?.disableClickToPause) {
+        const usesTouchZones = this.player.getPluginById('touch-zones') !== undefined;
+        const clickToPauseDisabled = this.opts?.disableClickToPause ||
+          (this.player as { options?: VideoPlayerConfig }).options?.disableClickToPause;
+
+        if (target === this.player.videoElement && !usesTouchZones && !clickToPauseDisabled) {
           void this.player.togglePlayback();
         }
       });

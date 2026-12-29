@@ -567,6 +567,53 @@ describe('subtitle() — setter paths', () => {
     }
   });
 
+  it('fetches a file once while its track stays on, and again after it did not load', async () => {
+    const player = setupPlayer();
+    const item: BasePlaylistItem & { subtitles: SubtitleTrack[] } = {
+      id: 'item-1',
+      title: 'Test',
+      url: '/test.mp4',
+      subtitles: [
+        {
+          id: 'eng',
+          language: 'eng',
+          kind: 'subtitles',
+          label: 'English (Full)',
+          url: '/eng.vtt',
+        },
+      ],
+    };
+
+    player.queue([item] as never);
+    player.item(item as never);
+
+    let status = 404;
+    const fetchSpy = vi.fn().mockImplementation(async () => new Response('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nHello\n', {
+      status,
+      headers: { 'content-type': 'text/vtt' },
+    }));
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    vi.stubGlobal('fetch', fetchSpy);
+
+    try {
+      await player.subtitle(0);
+      await settle();
+      const failed = fetchSpy.mock.calls.length;
+
+      status = 200;
+      await player.subtitle(0);
+      await settle();
+      expect(fetchSpy.mock.calls.length).toBe(failed + 1);
+
+      await player.subtitle(0);
+      await settle();
+      expect(fetchSpy.mock.calls.length).toBe(failed + 1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('drops a slow sidecar fetch that was superseded by subtitle(null)', async () => {
     const player = setupPlayer();
     const item: BasePlaylistItem & { subtitles: SubtitleTrack[] } = {
@@ -1046,10 +1093,41 @@ describe('audioTracks() / audioTrack()', () => {
     expect(player.audioTracks()).toHaveLength(0);
   });
 
-  it('audioTrack() returns null when no selection', () => {
+  it('audioTrack() returns null when no tracks are known', () => {
     const player = setupPlayer();
 
     expect(player.audioTrack()).toBeNull();
+  });
+
+  it('reports the default audio track as soon as the list is known, without a pick', () => {
+    const player = setupPlayer();
+    const tracks: AudioTrack[] = [];
+    const backend = makeBackendWithTracks({ audioTracks: tracks });
+    const onPick = vi.fn();
+    const onPickState = vi.fn();
+    const defaultTrack: AudioTrack = {
+      id: 'a1',
+      language: 'nl',
+      label: 'Dutch',
+      default: true,
+    };
+
+    Object.assign(player, { backend: () => backend });
+    player.on('audioTrack', onPick);
+    player.on('audioTrackState', onPickState);
+
+    expect(player.audioTrack()).toBeNull();
+
+    tracks.push({
+      id: 'a0',
+      language: 'en',
+      label: 'English',
+    }, defaultTrack);
+
+    expect(player.audioTrack()).toEqual({ index: 1, track: defaultTrack });
+    expect(backend.setAudioTrackCalls).toEqual([]);
+    expect(onPick).not.toHaveBeenCalled();
+    expect(onPickState).not.toHaveBeenCalled();
   });
 
   it('audioTrack(idx) sets index, calls backend setAudioTrack, emits audioTrack + audioTrackState', async () => {
@@ -1464,6 +1542,24 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents).toHaveLength(0);
   });
 
+  it('ignores a chapter with an invalid start time', () => {
+    const player = setupWithChapters([{
+      index: 0,
+      start: Number.MAX_VALUE,
+      end: 60,
+      title: 'Opening',
+    }], 30);
+    const chapterEvents: Array<{ index: number; title: string }> = [];
+
+    player.on('chapter', (event) =>
+      chapterEvents.push(event));
+
+    player.seekToChapter(0);
+
+    expect(chapterEvents).toEqual([]);
+    expect(player.time).not.toHaveBeenCalled();
+  });
+
   it('nextChapter() no-ops when chapter list is empty', () => {
     const player = setupWithChapters([]);
     const chapterEvents: unknown[] = [];
@@ -1544,7 +1640,7 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents).toHaveLength(0);
   });
 
-  it('previousChapter() restarts current chapter when > 10 seconds in', () => {
+  it('previousChapter() restarts current chapter when more than a second in', () => {
     const chapters: Chapter[] = [
       {
         index: 0,
@@ -1571,7 +1667,7 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents[0]!.title).toBe('Act 1');
   });
 
-  it('previousChapter() goes to previous chapter when within 10 seconds of current chapter start', () => {
+  it('previousChapter() goes to the chapter before within the first second of a chapter', () => {
     const chapters: Chapter[] = [
       {
         index: 0,
@@ -1586,7 +1682,7 @@ describe('chapters() / chapter navigation', () => {
         title: 'Act 1',
       },
     ];
-    const player = setupWithChapters(chapters, 65);
+    const player = setupWithChapters(chapters, 60.5);
     const chapterEvents: Array<{ index: number; title: string }> = [];
 
     player.on('chapter' as never, (data: { index: number; title: string }) =>
@@ -1617,7 +1713,7 @@ describe('chapters() / chapter navigation', () => {
     expect(chapterEvents).toHaveLength(0);
   });
 
-  it('previousChapter() on first chapter at <=10s in restarts chapter 0', () => {
+  it('previousChapter() on the first chapter restarts it', () => {
     const chapters: Chapter[] = [
       {
         index: 0,

@@ -22,6 +22,7 @@ const TRACKS = [
     id: 'audio-0',
     language: 'en',
     label: 'English',
+    default: true,
   },
   {
     id: 'audio-1',
@@ -126,5 +127,57 @@ describe('VAPPLY: video-player audio switch is announced after the backend appli
     await wait();
 
     expect(seen).toEqual([1]);
+  });
+
+  // An app puts the saved language back while the film opens; `mediaReady` came before the switch was applied.
+  it('VAPPLY-5 the defaults leave a pick alone that the backend has not applied yet', async () => {
+    const { player, applied } = await makePlayer();
+
+    void player.audioTrack(1);
+    await wait();
+    player.emit('mediaReady', undefined);
+    await wait();
+
+    expect(applied).toEqual([1]);
+  });
+
+  it('VAPPLY-6 a pick that is not applied yet goes before the default language', async () => {
+    const { player, backend, applied } = await makePlayer({ defaultAudioLanguage: 'en' });
+
+    void player.audioTrack(1);
+    await wait();
+    backend.emit('audioTracks', { tracks: TRACKS });
+    await wait();
+
+    expect(applied).toEqual([1]);
+  });
+
+  it('VAPPLY-7 a pick that is not applied yet follows its language into another track list', async () => {
+    const { player, backend, applied } = await makePlayer();
+
+    void player.audioTrack(1);
+    await wait();
+    backend.audioTracks = () => [...TRACKS].reverse();
+    player.emit('mediaReady', undefined);
+    await wait();
+
+    expect(applied).toEqual([1, 0]);
+  });
+
+  it('VAPPLY-8 the defaults leave a pick without a language alone', async () => {
+    const { player, backend, applied } = await makePlayer();
+
+    backend.audioTracks = () => TRACKS.map(({ id, label }, index) => ({
+      id,
+      label,
+      default: index === 0,
+    }));
+
+    void player.audioTrack(1);
+    await wait();
+    player.emit('mediaReady', undefined);
+    await wait();
+
+    expect(applied).toEqual([1]);
   });
 });

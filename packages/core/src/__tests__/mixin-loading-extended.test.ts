@@ -34,7 +34,7 @@
  *    cosmetic volume ramping that doesn't gate correctness.
  */
 
-import type { BaseEventMap, BasePlaylistItem } from '../types';
+import type { AudioTrack, AudioTrackState, BaseEventMap, BasePlaylistItem, CurrentAudioTrackSelection } from '../types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makePlayerErrorEvent, stateError } from '../errors';
 import {
@@ -54,6 +54,8 @@ class MockPlayer extends MockPlayerBase {
   declare queue: { (): ReadonlyArray<BasePlaylistItem>; (items: BasePlaylistItem[]): void };
   declare play: (opts?: Record<string, unknown>) => Promise<void>;
   declare playState: () => string;
+  declare audioTrack: { (): CurrentAudioTrackSelection | null; (index: number): Promise<void> };
+  declare audioTrackMode: () => AudioTrackState;
 }
 
 composeMixins(MockPlayer.prototype, ...playerCoreMethods);
@@ -73,6 +75,8 @@ function wireBackend(
     load: (url: string, hints?: unknown) => Promise<void>;
     canStartAt?: boolean;
     currentTime?: (seconds: number) => void;
+    audioTracks?: () => AudioTrack[];
+    setAudioTrack?: (index: number) => void;
   },
 ): void {
   (player as unknown as { backend: () => unknown }).backend = (): unknown => backend;
@@ -640,12 +644,12 @@ describe('loadingMethods — a new item clears the last item\'s audio pick', () 
     document.body.innerHTML = '';
   });
 
-  it('reports no audio pick at the next item\'s mediaReady', async () => {
+  it('reports the next item\'s default audio at mediaReady', async () => {
     const player = makeSetupPlayer('load-audio-pick');
 
     await player.ready();
 
-    const tracks = [
+    const firstTracks = [
       {
         id: 'a0',
         language: 'eng',
@@ -658,30 +662,43 @@ describe('loadingMethods — a new item clears the last item\'s audio pick', () 
       },
     ];
 
-    (player as unknown as { backend: () => unknown }).backend = (): unknown => ({
-      load: async (): Promise<void> => {},
+    const nextDefault = {
+      id: 'b0',
+      language: 'eng',
+      label: 'English',
+      default: true,
+    };
+    let tracks: AudioTrack[] = [];
+
+    wireBackend(player, {
+      load: async (url): Promise<void> => {
+        tracks = url === ITEM_B.url
+          ? [nextDefault, firstTracks[1]!]
+          : firstTracks;
+      },
       audioTracks: () => tracks,
       setAudioTrack: (): void => {},
     });
 
-    const audio = player as unknown as {
-      audioTrack: { (): { index: number } | null; (idx: number): Promise<void> };
-    };
-
     await player.load(ITEM);
-    await audio.audioTrack(1);
+    await player.audioTrack(1);
 
-    expect(audio.audioTrack()?.index).toBe(1);
+    expect(player.audioTrack()?.track.id).toBe('a1');
+    expect(player.audioTrackMode()).toBe('manual');
 
-    let pickAtMediaReady: { index: number } | null | undefined;
+    let trackAtMediaReady: CurrentAudioTrackSelection | null | undefined;
+    let modeAtMediaReady: AudioTrackState | undefined;
 
-    player.on('mediaReady' as keyof BaseEventMap, () => {
-      pickAtMediaReady = audio.audioTrack();
+    player.on('mediaReady', () => {
+      trackAtMediaReady = player.audioTrack();
+      modeAtMediaReady = player.audioTrackMode();
     });
 
     await player.load(ITEM_B);
 
-    expect(pickAtMediaReady).toBeNull();
-    expect(audio.audioTrack()).toBeNull();
+    expect(trackAtMediaReady).toMatchObject({ index: 0, track: { id: 'b0' } });
+    expect(modeAtMediaReady).toBe('default');
+    expect(player.audioTrack()?.track.id).toBe('b0');
+    expect(player.audioTrackMode()).toBe('default');
   });
 });

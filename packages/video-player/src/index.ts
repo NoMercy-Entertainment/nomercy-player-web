@@ -64,7 +64,7 @@ import { NextItemWarmup } from './player/next-item-warmup';
 import { normalizeVideoPlaylistItem } from './player/normalize-item';
 import { VideoPreloadStrategy } from './player/preload';
 import { withSidecarTracks } from './player/sidecar-tracks';
-import { pickStartItem } from './player/start-selection';
+import { isValidStartTime, pickStartItem, resumeTimeOf } from './player/start-selection';
 import {
   matchSubtitleTrack,
   sameSubtitleTrack,
@@ -73,6 +73,7 @@ import {
 } from './player/track-language-memory';
 import { titleTokenTranslations } from './plugins/desktop-ui/i18n/token-bundle';
 import {
+  AudioTrackState,
   FullscreenState,
   paintedRect,
   PipState,
@@ -248,6 +249,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   declare private _checkItemEndingSoon: (currentTime: number, duration: number) => void;
   /** @internal */
   declare private _timeStateAt: (position: number) => KitTimeState;
+  declare private _syncDuration: (seconds: number) => void;
   /** @internal */
   declare private _mediaIsStale: (() => boolean) | undefined;
   /** @internal */
@@ -267,6 +269,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   declare private _swapSidecarTracks: (item: VideoPlaylistItem) => Promise<boolean>;
   /** @internal */
   declare private _audioTrackApplied: ((index: number) => void) | undefined;
+  /** @internal */
+  declare private _pendingAudioApply: { language?: string } | undefined;
   /** @internal */
   declare _chapterLoader: ((item: BasePlaylistItem) => Promise<Chapter[]>) | undefined;
   /** @internal */
@@ -560,8 +564,17 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   }
 
   private _selectDefaultAudio(): void {
-    const audioLang = this.languageMemory.audioLanguage() ?? this.options?.defaultAudioLanguage;
-    const selectedIdx = this.audioTrack()?.index ?? null;
+    const pendingPick = this._pendingAudioApply;
+
+    // A pick is remembered once it is applied; until then it goes before every default.
+    if (pendingPick && !pendingPick.language) return;
+
+    const audioLang = pendingPick?.language ??
+      this.languageMemory.audioLanguage() ??
+      this.options?.defaultAudioLanguage;
+    const selectedIdx = this.audioTrackMode() === AudioTrackState.MANUAL
+      ? this.audioTrack()?.index ?? null
+      : null;
 
     // Nothing to honour and no selection that could have gone stale — leave
     // the backend alone rather than reading its track list for no reason.
@@ -606,6 +619,11 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   // ── Backend ──
   private _backend: IVideoBackend | undefined;
+
+  /** @internal */
+  _hasBackend(): boolean {
+    return this._backend !== undefined;
+  }
 
   live(): boolean {
     return this._backend?.isLive?.() ?? false;
@@ -828,18 +846,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     });
 
     on('ended', () => {
-      const from = this._phase;
-
-      if (from !== 'ended') {
-        this._phase = 'ended';
-
-        this.emit('phase', {
-          from,
-          to: 'ended',
-        });
-      }
-
-      this.emit('ended', undefined);
+      this._endItem();
     });
 
     // Sync `_playState` with the actual element. Without this, every
@@ -898,6 +905,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       const currentTime = instance.currentTime();
       const duration = instance.duration();
 
+      this._syncDuration(duration);
+
       // The payload is core's full TimeState snapshot, built from the
       // backend's fresh position — the internal slot syncs FROM this event.
       this.emit('time', this._timeStateAt(currentTime));
@@ -912,7 +921,17 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     on('loadedmetadata', (data?: { duration: number }) => {
       if (!data) return;
 
-      this.emit('duration', { duration: data.duration });
+      // A stream says Infinity until its length is known; that is no length.
+      if (Number.isFinite(data.duration) && data.duration > 0) {
+        this.emit('duration', { duration: data.duration });
+      }
+    });
+
+    // A title that does not play yet has no time tick to carry its length.
+    on('durationchange', () => {
+      if (this._mediaIsStale?.()) return;
+
+      this._syncDuration(instance.duration());
     });
 
     on('subtitleTracks', () => {
@@ -1612,9 +1631,16 @@ function keepSubtitleStyle(player: NMVideoPlayer<VideoPlaylistItem>, store: ISub
           : undefined;
 
         if (preselected) {
+          const startAt = isValidStartTime(this._pickedStartAt)
+            ? this._pickedStartAt
+            : resumeTimeOf(preselected);
+
           this.item(preselected, {
             autoplay: wantsAutoplay,
             source: 'auto-play',
+            ...(startAt !== undefined
+              ? { startAt }
+              : {}),
           });
 
           return;

@@ -28,8 +28,9 @@ import { MockPlayerBase } from './helpers/mock-player-base';
 class MockPlayer extends MockPlayerBase {
   declare setup: (config: any) => this;
   declare ready: () => Promise<void>;
-  declare dispose: () => void;
+  declare dispose: () => Promise<void>;
   declare phase: () => string;
+  declare _endItem: () => void;
   declare queue: {
     (): ReadonlyArray<unknown>;
     (items: unknown[]): void;
@@ -77,6 +78,35 @@ describe('setup() canonical event order — spec §14 lock-in', () => {
 
     // Strict equality — any reorder or omit fails.
     expect(events).toEqual([...stages]);
+  });
+
+  it('emits ended when an item finishes after setup', async () => {
+    const div = document.createElement('div');
+
+    div.id = 'item-ended';
+    document.body.appendChild(div);
+
+    const player = new MockPlayer(div.id);
+    const events: string[] = [];
+
+    player.on('ready', () =>
+      events.push(player.phase()));
+
+    player.on('ended', () =>
+      events.push(player.phase()));
+
+    try {
+      player.setup({});
+      await player.ready();
+
+      expect(events).toEqual(['ready']);
+
+      player._endItem();
+
+      expect(events).toEqual(['ready', 'ended']);
+    } finally {
+      await player.dispose();
+    }
   });
 
   it('emits playlistResolving BEFORE playlistReady when a URL playlist is configured', async () => {

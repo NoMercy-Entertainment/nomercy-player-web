@@ -3,7 +3,31 @@
 ## [Unreleased]
 
 ### Changed
+
 - `playSegment()` no longer needs `onEnd`. Without it the segment ends with `'advance'`, as on the native apps.
+
+### Fixed
+
+- An audio track you pick while the title is still opening stays. Before, the player could go back to the file's default track.
+- Mobile seek indicators are centered vertically on the video.
+- When touch zones are enabled, only their grid handles taps on the video surface.
+- Invalid resume and start positions are ignored.
+- The seek bar waits for a timeline before seeking.
+- The seek bar shows newly buffered video while playback is paused.
+- A server outage during playback keeps its network retry window without a decoder error cutting it short.
+- Native live streams with no finite duration show Live and draw seek progress across the available window.
+- The DRM plugin reports an empty license through its key error event before passing it to the browser.
+- Automatic HLS quality can hold the picture through a short slowdown. After a drop it can download part of the buffer again to show a sharper picture sooner. It waits at least 24 seconds between replacements at the same height and skips them on reported metered connections and with Data Saver on.
+- An episode menu that you open before the list has arrived now opens at the season that is playing once the list is there.
+- A picture that stands while nothing more is asked of the server no longer stays silent. After a few seconds you get the warning `core:media/stalled`, and after 45 seconds the source ends with that code and the reason `source_corrupt`. This also holds in the last half second of a title.
+- A stream piece that leaves a hole in the buffer opens the stream once more at your place, so a piece without a keyframe no longer stops the picture. A slow line does not open it again.
+- A title you pick before the player is ready starts at its saved place, unless you give `startAt`.
+- `playState()` is no longer `playing` after a title ended. No `pause` event comes for it.
+- Missing pieces that end a stream no longer cut off the good picture before them. You get the warning when the piece is refused, the picture plays on, and the item fails with `core:stream/media-absent` when the playhead gets to the gap. This also covers a stream whose last piece is missing, which used to stand there in silence.
+- A stream that the player ended can be played and seeked again. It is watched again, and each time the playhead gets to the same gap the item fails the same way, with the picture paused there.
+- The warning and the end for a standing picture also come when the last answer of the server was a 404 or 410. Before, the player waited 140 seconds.
+- A chosen subtitle file that is not WebVTT gives the warning `subtitle:sidecar-parse-failed`.
+- A subtitle file that does not load gives the warning `subtitle:sidecar-load-failed` with the reason. The film plays on and your choice stays.
 
 ## [2.17.0] — 2026-12-29
 

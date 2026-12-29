@@ -21,6 +21,8 @@
 
 import type { IStreamFactory, IStreamSource } from '../../adapters/stream/IStreamSource';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { hlsFactory } from '../../adapters/stream/hls';
+import { nativeFactory } from '../../adapters/stream/native';
 import { StreamRegistry } from '../../adapters/stream/registry';
 
 function makeFactory(id: string, canPlayResult: boolean = true): IStreamFactory {
@@ -86,6 +88,28 @@ describe('StreamRegistry', () => {
   });
 
   describe('resolve()', () => {
+    it.each([
+      ['manifest', 'application/vnd.apple.mpegurl; charset=utf-8', 'hls'],
+      ['playlist.M3U8?start=1', undefined, 'hls'],
+      ['movie.MP4?start=1', undefined, 'native'],
+      ['movie.webm', undefined, 'native'],
+      ['movie.mov', undefined, 'native'],
+      ['movie.m4v', undefined, 'native'],
+      ['movie.ogv', undefined, 'native'],
+    ] as const)('uses the matching stream for %s', (path, contentType, kind) => {
+      registry.register(nativeFactory);
+      registry.register(hlsFactory);
+
+      const source = registry.resolve({
+        url: `https://media.example.com/${path}`,
+        ...(contentType === undefined
+          ? {}
+          : { contentType }),
+      });
+
+      expect(source.kind).toBe(kind);
+    });
+
     it('most-recently-registered factory wins when multiple canPlay return true', () => {
       const factoryA = makeFactory('a', true);
       const factoryB = makeFactory('b', true);

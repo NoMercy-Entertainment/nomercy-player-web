@@ -14,6 +14,7 @@ import { reportItemFailed } from '../item-failure';
 import { SKIP_SECONDS } from '../playback-methods';
 import { PlayState, RepeatState } from '../state';
 import { callerReportedLoads } from './loading';
+import { isSeekValue, seekTarget } from './time';
 
 /**
  * The transport mixin's slice of player state — composed into `PlayerCoreState`.
@@ -22,27 +23,18 @@ export interface TransportState {
   _playState: PlayState;
 }
 
-/**
- * Shared seek scaffolding for `rewind` / `forward` / `restart`. Each of them
- * does the same five-step dance — dispatch `beforeSeek`, bail on prevention,
- * round-trip through the `seeking` phase, mutate `_internalCurrentTime`,
- * forward to the backend, emit `seeked` — only the target time differs.
- *
- * `beforeSeekTime` is what the `beforeSeek` payload carries. Today
- * `rewind`/`forward` send the *delta* (e.g. `-5` / `+5`); `restart` sends the
- * absolute `0`. Defaults to `targetTime` so callers seeking to an absolute
- * position don't have to spell the same number twice.
- *
- * Returns whether the seek actually happened (a `beforeSeek` listener can
- * prevent it). Callers chasing with side effects (`restart` plays after)
- * gate on `proceeded`.
- */
+/** Relative seeks offer the delta in beforeSeek. A listener can replace it with an absolute time. */
 async function _dispatchSeek(
   self: Internals,
   targetTime: number,
   opts: ActionOptions,
   beforeSeekTime: number = targetTime,
-): Promise<{ proceeded: boolean }> {
+): Promise<boolean> {
+  if (!isSeekValue(targetTime) || !isSeekValue(beforeSeekTime))
+    return false;
+
+  self._assertReady();
+
   const result = await self._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
     time: beforeSeekTime,
     ...(opts.source !== undefined
@@ -56,13 +48,18 @@ async function _dispatchSeek(
       cause: result.cause,
     });
 
-    return { proceeded: false };
+    return false;
   }
 
   // A listener that changed data.time chose an absolute target, as in time().
-  const finalTime = result.data.time === beforeSeekTime
+  const requestedTime = result.data.time === beforeSeekTime
     ? targetTime
-    : Math.max(0, result.data.time);
+    : result.data.time;
+
+  if (!isSeekValue(requestedTime))
+    return false;
+
+  const finalTime = seekTarget(self, requestedTime);
 
   self._seekingTransition(() => {
     self._internalCurrentTime = finalTime;
@@ -76,7 +73,7 @@ async function _dispatchSeek(
   self._seekBackend(finalTime);
   self.emit('seeked', { time: finalTime });
 
-  return { proceeded: true };
+  return true;
 }
 
 function _httpStatusOf(err: unknown): number {
@@ -123,15 +120,50 @@ async function _loadWithAuthRetry(
   }
 }
 
+// An engine told to play before the open load gave it a source rejects the play.
+async function _sourceOfOpenLoad(
+  self: Internals,
+  backend: { hasSource?: () => boolean } | undefined,
+): Promise<boolean> {
+  const holds = self._holds;
+  let failed = false;
+
+  while (self._openLoads) {
+    failed = false;
+    // The load told the failure with `itemFailed`.
+    await self._openLoad?.catch(() => { failed = true; });
+  }
+
+  if (failed || self._holds !== holds)
+    return false;
+
+  if (backend?.hasSource?.() !== false)
+    return true;
+
+  // A `beforeLoad` listener dropped the load.
+  self.emit('playPrevented', { reason: 'nothing-loaded' });
+
+  return false;
+}
+
 // Loads the queue's current or first item into an empty engine, which never settles
 // a play(). An item without a url is the app's to load.
 async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
   const backend = self._resolveBackend() as { hasSource?: () => boolean } | undefined;
 
-  if (self._offered?.viewer || self._openLoads || backend?.hasSource?.() !== false)
+  if (self._offered?.viewer)
     return true;
 
   const current = (self as { item?: () => BasePlaylistItem | undefined }).item?.();
+  // A failed open leaves its source in the engine, so play() opens the item again.
+  const isUnopened = current !== undefined && current.id === self._unopenedItemId;
+
+  if (!isUnopened && backend?.hasSource?.() !== false)
+    return true;
+
+  if (self._openLoads)
+    return _sourceOfOpenLoad(self, backend);
+
   const item = current ?? self._queueList?.get()[0];
 
   if (item && !self._offered && (item.url || item.offer)) {
@@ -142,7 +174,7 @@ async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
       return false;
     }
 
-    if (backend.hasSource())
+    if (backend?.hasSource?.() !== false)
       return true;
   } else if (current !== undefined) {
     return true;
@@ -214,6 +246,8 @@ async function _loadAndPlay(
       current = following;
     }
   }
+
+  if (self._refusedLoadEpoch !== undefined && self._refusedLoadEpoch === self._loadEpoch) return;
 
   // Same reason as the autoplay continuation in queue.ts item(): a browser
   // that refuses playback without a gesture rejects here, nobody awaits it,
@@ -364,6 +398,7 @@ export const transportMethods = {
       return;
     }
 
+    this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.PAUSED;
 
     if (this._phase === 'playing' || this._phase === 'starting') {
@@ -400,6 +435,7 @@ export const transportMethods = {
       return;
     }
 
+    this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.STOPPED;
     this._transitionPhase('stopped');
 
@@ -556,8 +592,7 @@ export const transportMethods = {
    * lands at the start, not at a negative time.
    */
   async rewind(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
-    this._assertReady();
-    const target = Math.max(0, this._internalCurrentTime - seconds);
+    const target = this._internalCurrentTime - seconds;
 
     await _dispatchSeek(this, target, opts, -seconds);
   },
@@ -565,11 +600,9 @@ export const transportMethods = {
   /**
    * Seek forwards by `seconds` (default 5). Dispatches `beforeSeek` with
    * the positive delta in `time`; preventable via `preventDefault()` (emits
-   * `seekPrevented`). No upper clamp — backends that don't support seeking
-   * past `duration` will snap to the end on their own.
+   * `seekPrevented`). Clamped to a known duration, as `time()` is.
    */
   async forward(this: Internals, seconds: number = SKIP_SECONDS, opts: ActionOptions = {}): Promise<void> {
-    this._assertReady();
     const target = this._internalCurrentTime + seconds;
 
     await _dispatchSeek(this, target, opts, seconds);
@@ -582,8 +615,7 @@ export const transportMethods = {
    * is an atomic intent, not a seek-then-play sequence.
    */
   async restart(this: Internals, opts: ActionOptions = {}): Promise<void> {
-    this._assertReady();
-    const { proceeded } = await _dispatchSeek(this, 0, opts);
+    const proceeded = await _dispatchSeek(this, 0, opts);
 
     if (proceeded) {
       await this.play(opts);

@@ -33,6 +33,7 @@ import type { AuthHeaderProvider, MinimalBackendEventPayload } from '../adapters
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACKEND_STATE } from '../adapters/media-element/backend-state';
 import { MediaElementBackend } from '../adapters/media-element/MediaElementBackend';
+import { HlsStreamSource } from '../adapters/stream/hls';
 import { BrowserPolicyError } from '../errors';
 
 class TestBackend extends MediaElementBackend<HTMLMediaElement, MinimalBackendEventPayload> {
@@ -509,6 +510,38 @@ describe('MediaElementBackend', () => {
         BACKEND_STATE.READY,
         BACKEND_STATE.PLAYING,
       ]);
+    });
+
+    it('reports the duration and readiness when native HLS metadata arrives', async () => {
+      const source = new HlsStreamSource('https://media.example.com/film.m3u8');
+      const durations: number[] = [];
+      const manifestStates: string[] = [];
+
+      element.canPlayType = () => 'probably';
+
+      backend.on('loadedmetadata', () =>
+        durations.push(backend.duration()));
+
+      source.on('manifest-loaded', () =>
+        manifestStates.push(source.state()));
+
+      try {
+        const attached = source.attach(element);
+
+        element.dispatchEvent(new Event('loadstart'));
+        expect(durations).toEqual([]);
+        expect(manifestStates).toEqual([]);
+
+        Object.defineProperty(element, 'duration', { value: 128.5 });
+        element.dispatchEvent(new Event('loadedmetadata'));
+        await attached;
+
+        expect(durations).toEqual([128.5]);
+        expect(manifestStates).toEqual(['ready']);
+        expect(states).toEqual([BACKEND_STATE.LOADING, BACKEND_STATE.READY]);
+      } finally {
+        source.destroy();
+      }
     });
 
     it('maps pause → paused only when not idle and not errored', () => {

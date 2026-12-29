@@ -27,7 +27,7 @@ class LiveBackend extends Html5VideoBackend {
   liveNow = false;
 
   override isLive(): boolean {
-    return this.liveNow;
+    return this.liveNow || super.isLive();
   }
 
   goLive(live: boolean): void {
@@ -55,10 +55,10 @@ describe('DesktopUiPlugin — live', () => {
     div.id = 'test';
     document.body.appendChild(div);
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
-    backend = new LiveBackend(document.createElement('div'));
+    backend = new LiveBackend(div);
     player = new NMVideoPlayer('test').setup({ backendFactory: () => backend }) as unknown as IVideoPlayer;
+    player.backend();
     await player.addPlugin(desktopUiPlugin).ready();
-    await player.backend('html5');
   });
 
   afterEach(() => {
@@ -69,6 +69,65 @@ describe('DesktopUiPlugin — live', () => {
 
   const timeSlot = (): string => document.querySelector('.remaining-time')?.textContent ?? '';
   const fillWidth = (): string => document.querySelector<HTMLElement>('.slider-progress')?.style.width ?? '';
+  const bufferWidth = (): string => document.querySelector<HTMLElement>('.slider-buffer')?.style.width ?? '';
+
+  it('grows the buffer fill on progress while the video stays paused', () => {
+    const video = backend.mediaElement();
+
+    vi.spyOn(video, 'duration', 'get').mockReturnValue(100);
+    const buffered = vi.spyOn(video, 'buffered', 'get').mockReturnValue(windowOf(0, 20));
+
+    video.dispatchEvent(new Event('timeupdate'));
+    expect(bufferWidth()).toBe('20%');
+
+    buffered.mockReturnValue(windowOf(0, 40));
+    video.dispatchEvent(new Event('progress'));
+
+    expect(video.paused).toBe(true);
+    expect(bufferWidth()).toBe('40%');
+  });
+
+  it('draws one buffered second out of 100 as one percent', () => {
+    const video = backend.mediaElement();
+
+    vi.spyOn(video, 'duration', 'get').mockReturnValue(100);
+    vi.spyOn(video, 'buffered', 'get').mockReturnValue(windowOf(0, 1));
+    video.dispatchEvent(new Event('timeupdate'));
+
+    expect(bufferWidth()).toBe('1%');
+  });
+
+  it('ignores a seek bar click before the timeline is available', async () => {
+    await player.time(10);
+    const slider = document.querySelector<HTMLElement>('.slider-bar');
+    const seek = vi.fn();
+
+    player.on('seek', seek);
+    slider?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 100 }));
+    slider?.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 100 }));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(seek).not.toHaveBeenCalled();
+    expect(player.time()).toBe(10);
+  });
+
+  it('draws an infinite native stream over its moving seekable window', () => {
+    const video = backend.mediaElement();
+
+    vi.spyOn(video, 'duration', 'get').mockReturnValue(Infinity);
+    vi.spyOn(video, 'seekable', 'get').mockReturnValue(windowOf(100, 200));
+    video.currentTime = 125;
+    video.dispatchEvent(new Event('timeupdate'));
+
+    expect(timeSlot()).toBe(enBundle['plugin.desktop-ui.time.live']);
+    expect(player.duration()).toBe(0);
+    expect(fillWidth()).toBe('25%');
+
+    video.currentTime = 150;
+    video.dispatchEvent(new Event('timeupdate'));
+
+    expect(fillWidth()).toBe('50%');
+  });
 
   it('shows the LIVE label for a live source even when the duration is a finite number', () => {
     backend.goLive(true);

@@ -70,12 +70,12 @@ const PLAYLIST = [
   { id: 303, url: 'https://server.test/e3.m3u8' },
 ];
 
-function setupPlayer(containerId: string, autoPlay = true): ReturnType<typeof nmplayer> & { load: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn> } {
+function setupPlayer(containerId: string, autoPlay = true, playlist = PLAYLIST): ReturnType<typeof nmplayer> & { load: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn> } {
   makeContainer(containerId);
   const player = nmplayer(containerId).setup({
     controls: false,
     autoPlay,
-    playlist: PLAYLIST,
+    playlist,
     baseUrl: 'https://server.test',
     auth: { bearerToken: () => 'token' },
   } as never);
@@ -123,6 +123,69 @@ describe('autoPlay start selection', () => {
 
     expect(item.id).toBe(101);
     expect(opts?.startAt).toBeUndefined();
+  });
+
+  it('an item picked before ready starts at its own saved place', async () => {
+    const player = setupPlayer('asel-preselect-resume');
+
+    player.item(1);
+    await player.ready();
+    await flush();
+
+    const [item, opts] = player.load.mock.calls.at(-1)!;
+
+    expect(item.id).toBe(202);
+    expect(opts.startAt).toBe(95);
+  });
+
+  it('a startAt of 0 given before ready stays 0', async () => {
+    const player = setupPlayer('asel-preselect-zero');
+
+    player.item(1, { startAt: 0 });
+    await player.ready();
+    await flush();
+
+    const [item, opts] = player.load.mock.calls.at(-1)!;
+
+    expect(item.id).toBe(202);
+    expect(opts.startAt).toBe(0);
+  });
+
+  it.each([NaN, Infinity, Number.MAX_VALUE])('does not resume at an invalid saved time of %s', async (time) => {
+    const item = {
+      ...PLAYLIST[1],
+      id: 202,
+      url: '/film.mp4',
+      progress: {
+        time,
+        percentage: 7,
+        timestamp: 3000,
+      },
+    };
+    const player = setupPlayer(`asel-invalid-progress-${time}`, false, [item]);
+
+    await player.ready();
+    await flush();
+
+    const [loaded, options] = player.load.mock.calls.at(-1)!;
+
+    expect(loaded.id).toBe(item.id);
+    expect(options?.startAt).toBeUndefined();
+    await player.dispose();
+  });
+
+  it.each([NaN, Infinity, Number.MAX_VALUE])('ignores a pre-ready startAt of %s', async (startAt) => {
+    const player = setupPlayer(`asel-invalid-start-${startAt}`);
+
+    player.item(0, { startAt });
+    await player.ready();
+    await flush();
+
+    const [item, options] = player.load.mock.calls.at(-1)!;
+
+    expect(item.id).toBe(101);
+    expect(options?.startAt).toBeUndefined();
+    await player.dispose();
   });
 
   it('primes the progress-selected item on setup even with autoPlay: false, and never plays', async () => {

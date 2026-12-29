@@ -58,6 +58,11 @@ type ContainerClassRule =
  */
 const _containerHasBeenReady = new WeakMap<HTMLElement, boolean>();
 
+const CLEAR_BUFFERING = {
+  kind: 'drop',
+  remove: ['buffering'],
+} as const satisfies ContainerClassRule;
+
 const CONTAINER_CLASS_RULES: ReadonlyMap<string, ContainerClassRule> = new Map<string, ContainerClassRule>([
   ['play', {
     kind: 'swap',
@@ -94,19 +99,16 @@ const CONTAINER_CLASS_RULES: ReadonlyMap<string, ContainerClassRule> = new Map<s
     add: 'buffering',
     remove: ['playing'],
   }],
-  ['canplay', {
-    kind: 'drop',
-    remove: ['buffering'],
-  }],
+  ['canplay', CLEAR_BUFFERING],
+  ['fatal', CLEAR_BUFFERING],
+  ['itemFailed', CLEAR_BUFFERING],
+  ['dispose', CLEAR_BUFFERING],
   // An advancing clock disproves a stall. `canplay` above is the signal that
   // ends a load, but it does not fire on every recovery in every engine, and
   // `buffering` left standing over moving video is the failure that costs the
   // most trust. This is the cheap self-correcting backstop on the hottest
   // event — a `drop` of a class that is usually absent is a no-op.
-  ['time', {
-    kind: 'drop',
-    remove: ['buffering'],
-  }],
+  ['time', CLEAR_BUFFERING],
   ['mute', {
     kind: 'toggle',
     cls: 'muted',

@@ -50,6 +50,20 @@ function _emptyTimeRanges(): TimeRanges {
 // Mixin: time / position
 // ──────────────────────────────────────────────────────────────────────────
 
+export function isSeekValue(value: number | undefined): value is number {
+  return typeof value === 'number' && Math.abs(value) <= Number.MAX_SAFE_INTEGER;
+}
+
+/** Clamp a valid seek to the timeline. */
+export function seekTarget(self: Internals, seconds: number): number {
+  const length = self._internalDuration;
+  const ends = Number.isFinite(length) && length > 0 && !self._resolveBackend()?.isLive?.();
+
+  return Math.max(0, ends
+    ? Math.min(seconds, length)
+    : seconds);
+}
+
 export const timeMethods = {
   /**
    * Get or seek to a playback position in seconds.
@@ -62,17 +76,20 @@ export const timeMethods = {
    *   forwards the position to the backend. The setter returns a
    *   `Promise<void>` so callers can `await` the full seek cycle.
    *
-   * Negative values are clamped to 0. `opts.source` flows through to the
-   * `seek` / `seeked` payloads so listeners can attribute the seek origin.
+   * Invalid positions are ignored. Valid negative values clamp to 0 and
+   * positions past a known duration clamp to the end of the title.
    */
   time(this: Internals, seconds?: number, opts: ActionOptions = {}): number | Promise<void> {
     if (seconds === undefined)
       return this._internalCurrentTime;
 
+    if (!isSeekValue(seconds))
+      return Promise.resolve();
+
     this._assertReady();
-    const target = Math.max(0, seconds);
 
     return (async () => {
+      const target = seekTarget(this, seconds);
       const result = await this._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
         time: target,
         ...(opts.source !== undefined
@@ -89,8 +106,12 @@ export const timeMethods = {
         return;
       }
 
+      if (!isSeekValue(result.data.time)) return;
+
+      const finalTime = seekTarget(this, result.data.time);
+
       this._seekingTransition(() => {
-        this._internalCurrentTime = Math.max(0, result.data.time);
+        this._internalCurrentTime = finalTime;
 
         this.emit('seek', {
           time: this._internalCurrentTime,
@@ -148,6 +169,14 @@ export const timeMethods = {
     return this._resolveBackend()?.seekable?.() ?? _emptyTimeRanges();
   },
 
+  /** A streamed title has no length when it opens, and its first one can still change. */
+  _syncDuration(this: Internals, seconds: number): void {
+    if (Number.isFinite(seconds) && seconds > 0 && seconds !== this._internalDuration) {
+      this._internalDuration = seconds;
+      this.emit('duration', { duration: seconds });
+    }
+  },
+
   /**
    * Build a `TimeState` snapshot for an explicit position. The per-library
    * `timeupdate` bridges construct the `time` event payload through this —
@@ -191,12 +220,14 @@ export const timeMethods = {
    * the full seek cycle applies.
    */
   seekByPercentage(this: Internals, pct: number, opts?: ActionOptions): void {
+    if (!isSeekValue(pct)) return;
+
     const clamped = Math.max(0, Math.min(100, pct));
     const duration = this.duration();
 
     if (!Number.isFinite(duration) || duration <= 0) return;
 
-    const ret = this.time(duration * clamped / 100, opts);
+    const ret = this.time(duration * (clamped / 100), opts);
 
     if (ret instanceof Promise) {
       void ret;

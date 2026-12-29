@@ -339,19 +339,22 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
 
   describe('holds the load for the transcoder', () => {
     type Dispatch = (name: string, data: unknown) => Promise<{ prevented: boolean }>;
-    const item = {
-      id: 'ep3',
-      url: '/ep3.m3u8',
-      progress: {
-        timestamp: 0,
-        percentage: 10,
-        time: 30,
-      },
-    };
 
-    async function setup(): Promise<{ dispatch: () => Promise<{ prevented: boolean }>; emitProgress: (seconds: number) => void }> {
+    async function setup(resumeAt?: number): Promise<{ dispatch: () => Promise<{ prevented: boolean }>; emitProgress: (seconds: number) => void }> {
       const channel = makeMockChannel();
       const player = new NMVideoPlayer('test').setup({});
+      const progress = resumeAt === undefined
+        ? undefined
+        : {
+            timestamp: 0,
+            percentage: 10,
+            time: resumeAt,
+          };
+      const item = {
+        id: 'ep3',
+        url: '/ep3.m3u8',
+        progress,
+      };
 
       vi.spyOn(LiveTranscodingPlugin.prototype as unknown as { websocket: () => unknown }, 'websocket').mockReturnValue(channel);
 
@@ -371,7 +374,7 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
     }
 
     it('stays pending until the requested timestamp is transcoded', async () => {
-      const { dispatch, emitProgress } = await setup();
+      const { dispatch, emitProgress } = await setup(30);
       let settled = false;
 
       vi.useFakeTimers();
@@ -392,6 +395,23 @@ describe('LiveTranscodingPlugin — beforeLoad gate', () => {
       const outcome = await pending;
 
       expect(outcome.prevented).toBe(false);
+    });
+
+    it.each([undefined, NaN, Infinity, Number.MAX_VALUE])('holds the initial load for the first buffer with resume time %s', async (resumeAt) => {
+      const { dispatch, emitProgress } = await setup(resumeAt);
+      const completed = vi.fn();
+
+      vi.useFakeTimers();
+      const pending = dispatch().then(completed);
+
+      emitProgress(4);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(completed).not.toHaveBeenCalled();
+
+      emitProgress(5);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(completed).toHaveBeenCalledWith(expect.objectContaining({ prevented: false }));
+      await pending;
     });
 
     it('gives up after seekTimeoutMs when the server sends nothing', async () => {

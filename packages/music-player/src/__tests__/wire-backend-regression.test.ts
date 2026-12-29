@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioElementBackend } from '../adapters/audio-backend/html5-audio';
 import { WebAudioBackend } from '../adapters/audio-backend/web-audio';
 import { NMMusicPlayer } from '../index';
+import { PlayState } from '../types';
 
 // ── Web Audio stubs ───────────────────────────────────────────────────────────
 
@@ -111,6 +112,68 @@ describe('_wireBackend regression', () => {
     (NMMusicPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
     document.body.innerHTML = '';
     removeAudioContext();
+    vi.restoreAllMocks();
+  });
+
+  describe('loading a track', () => {
+    const track = {
+      id: 'track',
+      name: 'Track',
+      url: 'https://example.com/track.mp3',
+    };
+    const savedPosition = 12;
+
+    beforeEach(() => {
+      vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (this: HTMLMediaElement) {
+        this.dispatchEvent(new Event('loadedmetadata'));
+        this.dispatchEvent(new Event('canplay'));
+      });
+    });
+
+    it('can resume a saved position before the track duration is known', async () => {
+      const player = new NMMusicPlayer('wire-backend-test').setup({});
+      const durations: number[] = [];
+
+      await player.ready();
+      player.queue([track]);
+
+      player.on('duration', ({ duration }) => {
+        durations.push(duration);
+      });
+
+      await player.load(track, { startAt: savedPosition });
+
+      expect(player.backend().mediaElement().src).toBe(track.url);
+      expect(player.duration()).toBe(0);
+      expect(durations).toEqual([]);
+
+      await player.play();
+
+      expect(player.backend().mediaElement().currentTime).toBe(savedPosition);
+      expect(player.playState()).toBe(PlayState.PLAYING);
+    });
+
+    it('lets a late consumer read the current track, position and playback state', async () => {
+      installAudioContext();
+      const player = new NMMusicPlayer('wire-backend-test').setup({ backend: 'webaudio' });
+
+      await player.ready();
+      player.queue([track]);
+      await player.load(track, { startAt: savedPosition });
+      await player.play();
+
+      const backend = player.backend();
+      const audio = backend.mediaElement();
+
+      audio.dispatchEvent(new Event('play'));
+
+      expect(backend.kind).toBe('webaudio');
+      expect(audio.src).toBe(track.url);
+      expect(player.item()?.id).toBe(track.id);
+      expect(player.time()).toBe(savedPosition);
+      expect(player.playState()).toBe(PlayState.PLAYING);
+      expect(player.phase()).toBe('playing');
+    });
   });
 
   // ── Phase 'starting' → 'playing' ────────────────────────────────────────

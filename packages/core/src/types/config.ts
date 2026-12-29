@@ -77,7 +77,8 @@ export interface AuthConfig {
   mediaAuthorization?: (url: string) => string | undefined;
 
   /**
-   * Origins that get `bearerToken` on a media request, others get nothing; unused when `mediaAuthorization` is set.
+   * Set this. Then `bearerToken` goes to these origins and that of `baseUrl` only.
+   * Not set: own fetches send it everywhere, media requests nowhere. `mediaAuthorization` replaces this for media.
    */
   mediaOrigins?: string | readonly string[] | (() => string | readonly string[] | undefined);
 

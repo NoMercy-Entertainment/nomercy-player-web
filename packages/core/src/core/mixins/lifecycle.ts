@@ -61,7 +61,7 @@ async function _resolvePlaylistUrl(self: Internals, url: string): Promise<void> 
       ...(self._authConfig !== undefined
         ? { auth: self._authConfig }
         : {}),
-      ...transportOptions(self.options),
+      ...transportOptions(self.options, self._baseUrl),
       liveAuth: () => self._authConfig,
       signal: ctrl.signal,
       responseType: 'json',
@@ -230,9 +230,12 @@ export const lifecycleMethods = {
   async dispose(this: Internals): Promise<void> {
     if (this._phase === 'disposed' || this._phase === 'disposing') return;
 
+    this._disposeAsked = true;
     const result = await this._dispatchBefore<void>('beforeDispose', undefined);
 
     if (result.prevented) {
+      this._disposeAsked = false;
+
       this.emit('disposePrevented', {
         reason: result.reason ?? 'listener-prevented',
         cause: result.cause,
@@ -1220,7 +1223,7 @@ async function _runPreload(player: Internals, nextItem: BasePlaylistItem, strate
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...transportOptions(player.options),
+        ...transportOptions(player.options, player._baseUrl),
         liveAuth: withoutTransform,
         signal: abort.signal,
         method: asset.mode === 'auto'

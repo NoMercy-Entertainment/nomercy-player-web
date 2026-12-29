@@ -25,6 +25,7 @@ import { takeOffer } from '../offered-item';
 import { PlayState } from '../state';
 import { forgetAudioPick } from '../viewer-choice';
 import { hasTracksField } from './sidecar-util';
+import { isSeekValue } from './time';
 
 // The user's volume while a fadeIn ramp runs. A superseded ramp must not leave
 // a partial step as the level, nor as the next fade's target.
@@ -121,7 +122,8 @@ export const loadingMethods = {
     this._openLoads = (this._openLoads ?? 0) + 1;
 
     try {
-      await loadingMethods._loadNow.call(this, item, opts);
+      this._openLoad = loadingMethods._loadNow.call(this, item, opts);
+      await this._openLoad;
     } finally {
       this._openLoads -= 1;
     }
@@ -164,6 +166,8 @@ export const loadingMethods = {
     );
 
     if (beforeResult.prevented) {
+      this._refusedLoadEpoch = epoch;
+
       this.emit('loadPrevented', {
         reason: beforeResult.reason ?? 'listener-prevented',
         cause: beforeResult.cause,
@@ -275,9 +279,11 @@ export const loadingMethods = {
 
     // Read off the event: it carries opts.startAt, and a listener's value wins.
     const requestedStartAt = beforeResult.data.startAt;
-    const startAt = typeof requestedStartAt === 'number' && requestedStartAt > 0
+    const startAt = isSeekValue(requestedStartAt) && requestedStartAt > 0
       ? requestedStartAt
       : undefined;
+
+    delete this._unopenedItemId;
 
     try {
       const backend = this._resolveBackend();
@@ -397,6 +403,7 @@ export const loadingMethods = {
       // Nothing plays after a failed load, so a play() that raced it does not stand.
       // A newer load() (epoch moved on) or a pause or stop owns the field.
       if (isLatest()) {
+        this._unopenedItemId = item2.id;
         restorePlayState(this, priorPlayState);
       }
 
@@ -492,7 +499,7 @@ export const loadingMethods = {
         ...(auth !== undefined
           ? { auth }
           : {}),
-        ...transportOptions(config),
+        ...transportOptions(config, this._baseUrl),
         liveAuth: () => this._authConfig ?? config.auth,
         parser: parser ?? ((raw: string): T[] => JSON.parse(raw)),
         emit: (event: string, data: unknown) => this.emit(event, data),
