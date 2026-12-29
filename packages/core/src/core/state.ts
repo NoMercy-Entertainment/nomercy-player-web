@@ -230,6 +230,12 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
   /** `load()` calls still running; `play()` waits for their source. */
   _openLoads?: number;
 
+  /** The latest of those `load()` calls. */
+  _openLoad?: Promise<void>;
+
+  /** Counts `pause()` and `stop()`: a `play()` that was still waiting gives way. */
+  _holds?: number;
+
   /**
    * Id of the item whose media the backend currently has mounted. Written by
    * `load()` once `backend.load()` resolves. `undefined` until the first

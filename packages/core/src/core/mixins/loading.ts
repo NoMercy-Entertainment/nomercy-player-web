@@ -121,7 +121,8 @@ export const loadingMethods = {
     this._openLoads = (this._openLoads ?? 0) + 1;
 
     try {
-      await loadingMethods._loadNow.call(this, item, opts);
+      this._openLoad = loadingMethods._loadNow.call(this, item, opts);
+      await this._openLoad;
     } finally {
       this._openLoads -= 1;
     }
