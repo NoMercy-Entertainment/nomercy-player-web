@@ -86,11 +86,7 @@ test.describe('Render: capability gates — data-content-hidden attributes', () 
     // Check for existence first; if absent skip gracefully.
     const exists = await page.evaluate(() => document.querySelector('[id="subtitles"]') !== null);
 
-    if (!exists) {
-      test.skip();
-
-      return;
-    }
+    expect(exists).toBe(true);
 
     expect(attr).toBe('true');
   });
@@ -101,11 +97,7 @@ test.describe('Render: capability gates — data-content-hidden attributes', () 
 
     const exists = await page.evaluate(() => document.querySelector('[id="subtitles"]') !== null);
 
-    if (!exists) {
-      test.skip();
-
-      return;
-    }
+    expect(exists).toBe(true);
 
     // btn.hidden = true sets the HTML hidden attribute.
     const isHidden = await page.evaluate(() => {
@@ -123,11 +115,7 @@ test.describe('Render: capability gates — data-content-hidden attributes', () 
 
     const exists = await page.evaluate(() => document.querySelector('[id="audio"]') !== null);
 
-    if (!exists) {
-      test.skip();
-
-      return;
-    }
+    expect(exists).toBe(true);
 
     // sample.mp4 has exactly one audio track → audioBtn is content-hidden.
     const attr = await page.evaluate(() => {
@@ -145,11 +133,7 @@ test.describe('Render: capability gates — data-content-hidden attributes', () 
 
     const exists = await page.evaluate(() => document.querySelector('[id="quality"]') !== null);
 
-    if (!exists) {
-      test.skip();
-
-      return;
-    }
+    expect(exists).toBe(true);
 
     // sample.mp4 is a single-quality progressive MP4 → qualityBtn is content-hidden.
     const attr = await page.evaluate(() => {

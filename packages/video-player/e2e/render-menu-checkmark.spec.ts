@@ -95,11 +95,7 @@ test.describe('Render: speed menu checkmark on active row', () => {
     const settingsBtnVisible = await page.locator('[id="settings"]').isVisible()
       .catch(() => false);
 
-    if (!settingsBtnVisible) {
-      test.skip();
-
-      return;
-    }
+    expect(settingsBtnVisible).toBe(true);
 
     await openSubMenu(page, 'speed');
 
@@ -134,10 +130,10 @@ test.describe('Render: speed menu checkmark on active row', () => {
       const check = row.locator('.menu-button-check svg');
       const checkCount = await check.count();
 
-      // Every row (active or not) has the checkmark span built in the DOM.
+      // Every row has the checkmark built; CSS shows it on the active row only.
       expect(checkCount).toBe(1);
+      await expect(check).toBeVisible({ visible: isActive });
 
-      // The active class is on exactly one row.
       if (isActive) {
         // The label for the active row must match the current rate.
         const labelText = await row.locator('.menu-button-text').textContent() ?? '';
@@ -153,11 +149,7 @@ test.describe('Render: speed menu checkmark on active row', () => {
     const settingsBtnVisible = await page.locator('[id="settings"]').isVisible()
       .catch(() => false);
 
-    if (!settingsBtnVisible) {
-      test.skip();
-
-      return;
-    }
+    expect(settingsBtnVisible).toBe(true);
 
     await openSubMenu(page, 'speed');
 
@@ -190,11 +182,7 @@ test.describe('Render: aspect-ratio menu checkmark on active row', () => {
     const settingsBtnVisible = await page.locator('[id="settings"]').isVisible()
       .catch(() => false);
 
-    if (!settingsBtnVisible) {
-      test.skip();
-
-      return;
-    }
+    expect(settingsBtnVisible).toBe(true);
 
     await openSubMenu(page, 'aspectRatio');
 
@@ -233,11 +221,7 @@ test.describe('Render: aspect-ratio menu checkmark on active row', () => {
     const settingsBtnVisible = await page.locator('[id="settings"]').isVisible()
       .catch(() => false);
 
-    if (!settingsBtnVisible) {
-      test.skip();
-
-      return;
-    }
+    expect(settingsBtnVisible).toBe(true);
 
     await openSubMenu(page, 'aspectRatio');
 
