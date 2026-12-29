@@ -13,7 +13,6 @@ import type {
   BufferState,
   DeviceCapabilities,
   ICueParser,
-  IPlayer,
   IPreloadStrategy,
   IStreamFactory,
   ITransitionStrategy,
@@ -29,6 +28,7 @@ import type {
   UrlCategory,
 } from '../index';
 import type { CastMethods } from './cast-methods';
+import type { ErrorMethods } from './error-methods';
 import type { PlaybackMethods } from './playback-methods';
 import type { PluginMethods } from './plugin-methods';
 import type { QualityMethods } from './quality-methods';
@@ -38,7 +38,7 @@ import type { ViewMethods } from './view-methods';
 
 /** Type-only view of what `playerCoreMethods` composes onto a player; a per-library class merges it with an interface of its own name. */
 export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylistItem>
-  extends PlaybackMethods, QueueMethods<T>, TrackMethods, QualityMethods, CastMethods, ViewMethods, PluginMethods {
+  extends PlaybackMethods, QueueMethods<T>, TrackMethods, QualityMethods, CastMethods, ViewMethods, PluginMethods, ErrorMethods {
   /** Bumped only by `item(target)` navigations — distinguishes a real consumer preselection from the queue's default cursor. */
   _currentEpoch: number | undefined;
   /** `startAt` of the last `item()` pick; the setup priming loads that pick again. */
@@ -58,8 +58,6 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
 
   audioContext: () => AudioContext | undefined;
   experimental: PlayerExperimental;
-  errorText: IPlayer['errorText'];
-
   t: {
     (key: string, vars?: Record<string, string>): string;
     (PluginClass: PluginCtorWithId, key: string, vars?: Record<string, string>): string;
