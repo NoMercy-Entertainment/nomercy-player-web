@@ -116,6 +116,19 @@ describe('a change of the sound output while a track plays', () => {
   const FLAC = 'https://media.example.com/flac';
   const MP3 = 'https://media.example.com/mp3';
 
+  // sound/release-route
+  it('changing the output after release cannot switch the old player to another file', async () => {
+    const { element, player, change } = await playTrack(false);
+
+    expect(element.src).toBe(FLAC);
+    await player.dispose();
+
+    const releasedSource = element.src;
+
+    await change(true);
+    expect(element.src).toBe(releasedSource);
+  });
+
   it('leaves a file that becomes no in the middle of the track', async () => {
     const { element, player, change } = await playTrack(false);
 

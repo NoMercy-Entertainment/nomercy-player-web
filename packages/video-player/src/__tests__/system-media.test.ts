@@ -1,9 +1,10 @@
 import type { CastRemoteChange, CastRemoteSession } from '@nomercy-entertainment/nomercy-player-core';
 
+import { makePlayerErrorEvent, MediaFormatError } from '@nomercy-entertainment/nomercy-player-core';
 import { fakeEngine, mount } from '@nomercy-entertainment/test-support/scenarios/player';
 import { expect, it, onTestFinished, vi } from 'vitest';
 
-import { Html5VideoBackend, NMVideoPlayer } from '../index';
+import { Html5VideoBackend, NMVideoPlayer, PlayState } from '../index';
 import { CastBackend } from '../plugins/cast-sender/castBackend';
 import { MediaSessionPlugin } from '../plugins/media-session';
 
@@ -13,13 +14,17 @@ const film = {
   url: 'https://example.com/film.mp4',
 };
 
-function systemSession() {
+function systemSession(unsupported?: MediaSessionAction) {
   const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
   const session = {
     metadata: null,
     playbackState: 'none',
     position: {},
     setActionHandler(action: MediaSessionAction, handler: MediaSessionActionHandler | null) {
+      if (action === unsupported) {
+        throw new TypeError('Unsupported system action');
+      }
+
       handlers.set(action, handler);
     },
     setPositionState(position: MediaPositionState = {}) {
@@ -42,8 +47,11 @@ function systemSession() {
   return { handlers, session };
 }
 
-async function watching() {
-  const system = systemSession();
+async function watching(
+  item: typeof film & { poster?: string } = film,
+  unsupported?: MediaSessionAction,
+) {
+  const system = systemSession(unsupported);
   const container = mount('watch');
   const player = new NMVideoPlayer(container.id);
   const engine = fakeEngine(() => player.videoElement, false);
@@ -58,8 +66,8 @@ async function watching() {
 
   player.setup({ backendFactory: () => backend, plugins: [MediaSessionPlugin] });
   await player.ready();
-  player.queue([film]);
-  await player.load(film);
+  player.queue([item]);
+  await player.load(item);
   await player.play();
   engine.tell({ engine: 'time', seconds: 12 });
 
@@ -99,6 +107,90 @@ async function casting() {
     listeners,
   };
 }
+
+// system-media/own-art
+it('the app can set card artwork without changing the video poster', async () => {
+  const poster = 'https://example.com/poster.jpg';
+  const src = 'https://example.com/card.jpg';
+  const { player, session } = await watching({ ...film, poster });
+
+  await vi.waitFor(() => expect(session.metadata).toMatchObject({ artwork: [{ src: poster }] }));
+  player.getPlugin(MediaSessionPlugin)?.metadata({ title: film.title, artwork: [{ src }] });
+
+  expect(session.metadata).toMatchObject({ title: film.title, artwork: [{ src }] });
+  expect(player.videoElement?.getAttribute('poster')).toBe(poster);
+});
+
+// system-media/early-command
+it('a pause accepted just before session release still pauses the video', async () => {
+  const { handlers, player } = await watching();
+
+  expect(player.videoElement?.paused).toBe(false);
+  handlers.get('pause')?.({ action: 'pause' });
+  player.removePlugin(MediaSessionPlugin);
+
+  await vi.waitFor(() => expect(player.videoElement?.paused).toBe(true));
+});
+
+// system-media/unsupported-action
+it('an unsupported stop button leaves pause and seek working', async () => {
+  const { handlers, player } = await watching(film, 'stop');
+
+  expect(handlers.has('stop')).toBe(false);
+  handlers.get('pause')?.({ action: 'pause' });
+  await vi.waitFor(() => expect(player.videoElement?.paused).toBe(true));
+  handlers.get('seekto')?.({ action: 'seekto', seekTime: 32 });
+  await vi.waitFor(() => expect(player.videoElement?.currentTime).toBe(32));
+});
+
+// system-media/failed-title
+it('the app sees the playback failure and current title and can play again', async () => {
+  const stream = { ...film, url: 'https://example.com/film.m3u8' };
+  const { engine, handlers, player, session } = await watching(stream);
+  const failures: string[] = [];
+
+  player.on('itemFailed', ({ error }) =>
+    failures.push(error.reason ?? ''));
+
+  engine.tell({
+    engine: 'fails',
+    what: 'playlist',
+    status: 500,
+  });
+
+  await vi.waitFor(() => expect(failures).toEqual(['server_error']));
+  expect(session.metadata).toMatchObject({ title: film.title });
+  expect(session.playbackState).toBe('paused');
+  handlers.get('play')?.({ action: 'play' });
+
+  await vi.waitFor(() => expect(session.playbackState).toBe('playing'));
+  expect(player.playState()).toBe(PlayState.PLAYING);
+});
+
+// system-media/failed-clock
+it('position and buffered time stay fixed during a fatal playback error', async () => {
+  const { backend, engine, player, session } = await watching();
+  const buffer = vi.spyOn(backend, 'buffered').mockReturnValue(25);
+  const error = new MediaFormatError({
+    code: 'core:media/decode-fatal-all',
+    severity: 'fatal',
+    scope: { kind: 'core' },
+    message: 'Video cannot be decoded',
+  });
+
+  expect(player.buffered()).toBe(25);
+  expect(player.time()).toBe(12);
+  player.emit('fatal', makePlayerErrorEvent(error, 'fatal', error.scope));
+  expect(player.playState()).toBe(PlayState.ERROR);
+
+  buffer.mockReturnValue(40);
+  engine.tell({ engine: 'time', seconds: 18 });
+
+  expect(player.playState()).toBe(PlayState.ERROR);
+  expect.soft(session.position).toMatchObject({ position: 12 });
+  expect.soft(player.time()).toBe(12);
+  expect.soft(player.buffered()).toBe(25);
+});
 
 // system-setup/handback-keeps-session
 it('keeps the title and resumes at the TV position after handback', async () => {
@@ -202,6 +294,19 @@ it('shows the current video in system controls when playback starts', async () =
   expect(player.getPlugin(MediaSessionPlugin)?.metadata()?.title).toBe(film.title);
   expect(session.metadata).toMatchObject({ title: film.title });
   expect(session.playbackState).toBe('playing');
+});
+
+// sound/keep-manual-rate
+it('a speed chosen while buffering takes effect when data arrives', async () => {
+  const { engine, player, session } = await watching();
+
+  engine.tell({ engine: 'waiting' });
+  await player.playbackRate(1.5);
+  expect(session.position).toMatchObject({ position: 12, playbackRate: 0.000001 });
+  engine.tell({ engine: 'playing' });
+
+  expect(session.position).toMatchObject({ position: 12, playbackRate: 1.5 });
+  expect(player.videoElement?.playbackRate).toBe(1.5);
 });
 
 // system-setup/stall-holds-position

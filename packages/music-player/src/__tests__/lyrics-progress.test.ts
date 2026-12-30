@@ -75,6 +75,23 @@ function requests() {
   return urls;
 }
 
+// system-media/radio-title
+it('the app receives a radio title with its punctuation intact', async () => {
+  const { player, media } = await setup();
+  const station = {
+    id: 'radio',
+    name: 'Evening radio',
+    url: 'http://localhost/radio',
+  };
+  const name = 'Side A: "Rain; Wind" — Rock & Roll / 2=2!';
+
+  player.queue([station]);
+  await player.item(station);
+  player.emit('item', { item: { ...station, name }, index: 0 });
+
+  expect(media?.metadata()?.title).toBe(name);
+});
+
 // controls-2/music-info-out-of-date
 it('song information follows the selected track', async () => {
   requests();

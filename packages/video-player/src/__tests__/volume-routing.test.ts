@@ -12,7 +12,7 @@ import {
   MockSourceNode,
 } from '@nomercy-entertainment/test-support/web-audio';
 import { afterEach, expect, it, vi } from 'vitest';
-import { NMVideoPlayer, PlayState } from '../index';
+import { NMVideoPlayer, PlayState, VolumeState } from '../index';
 import { CastSenderPlugin } from '../plugins/cast-sender';
 import { desktopUiPlugin } from '../plugins/desktop-ui';
 
@@ -67,14 +67,65 @@ function slider() {
   return input;
 }
 
-// controls-1/volume-scale-0-100
-it('moving the slider to maximum sends 100 to the player', async () => {
+async function withSlider() {
   const player = videoPlayer();
 
   player.addPlugin(desktopUiPlugin, { volumeSlider: 'vertical' });
   await player.ready();
   await player.volume(17);
 
+  return player;
+}
+
+// sound/muted-slider
+it('the slider reads zero while muted and restores the old level on unmute', async () => {
+  const player = await withSlider();
+
+  const horizontal = document.querySelector<HTMLInputElement>('.volume-slider');
+  const levels = () => [horizontal?.valueAsNumber, slider().valueAsNumber];
+
+  expect(levels()).toEqual([17, 17]);
+  await player.mute();
+  expect.soft(levels()).toEqual([0, 0]);
+  await player.unmute();
+  expect(levels()).toEqual([17, 17]);
+});
+
+// sound/zero-muted
+it('setting volume to zero while muted keeps mute active', async () => {
+  const player = videoPlayer();
+
+  await player.ready();
+
+  const element = player.backend().mediaElement();
+
+  await player.mute();
+  await player.volume(0);
+  expect(player.volumeState()).toBe(VolumeState.MUTED);
+  expect(element.muted).toBe(true);
+});
+
+// sound/zero-recover
+it('unmuting from zero restores even a one percent level on the video element', async () => {
+  const player = videoPlayer();
+
+  await player.ready();
+
+  const element = player.backend().mediaElement();
+
+  await player.volume(1);
+  await player.mute();
+  await player.volume(0);
+  expect(element.volume).toBe(0);
+  await player.unmute();
+  expect(player.volume()).toBe(1);
+  expect(element.muted).toBe(false);
+  expect(element.volume).toBeCloseTo(0.0001, 6);
+});
+
+// controls-1/volume-scale-0-100
+it('moving the slider to maximum sends 100 to the player', async () => {
+  const player = await withSlider();
   const input = slider();
   const levels: number[] = [];
 
