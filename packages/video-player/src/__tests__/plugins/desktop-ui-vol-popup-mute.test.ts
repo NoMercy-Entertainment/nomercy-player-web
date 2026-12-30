@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
 import { desktopUiPlugin } from '../../plugins/desktop-ui';
+import { KeyHandlerPlugin } from '../../plugins/key-handler';
 
 // ── ResizeObserver stub ───────────────────────────────────────────────────────
 
@@ -145,17 +146,54 @@ describe('DesktopUiPlugin — vertical popup mute button', () => {
   // ── Icon sync via mute event ──────────────────────────────────────────────
 
   describe('icon sync on mute event', () => {
-    it('keeps the Mute / Unmute aria-label when mute event fires with muted=true', async () => {
+    it('names the action on both buttons and updates the open tooltip', async () => {
       const player = setup({ volumeSlider: 'vertical' });
 
+      player.addPlugin(KeyHandlerPlugin);
       await player.ready();
 
-      const muteBtn = document.querySelector<HTMLButtonElement>('.vol-popup-mute')!;
+      const button = document.querySelector('#volume');
+      const popup = document.querySelector('.vol-popup-mute');
+      const slider = document.querySelector<HTMLInputElement>('#volume-slider');
 
-      player.emit('mute', { muted: true });
+      const missingControls = !button || !popup || !slider;
 
-      // The aria-label should still be the "Mute / Unmute" label.
-      expect(muteBtn.getAttribute('aria-label')).toBe('Mute / Unmute');
+      if (missingControls)
+        throw new Error('Missing volume controls');
+
+      const labels = () => [
+        button.getAttribute('aria-label'),
+        popup.getAttribute('aria-label'),
+        popup.getAttribute('title'),
+        button.querySelector('.tooltip-visible')?.textContent,
+      ];
+
+      button.dispatchEvent(new MouseEvent('mouseenter'));
+      await vi.waitUntil(() => button.querySelector('.tooltip-visible'));
+      const mute = ['Mute', 'Mute', 'Mute', 'Mute'];
+      const unmute = ['Unmute', 'Unmute', 'Unmute', 'Unmute'];
+
+      expect(labels()).toEqual(mute);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }));
+      await vi.waitFor(() => expect(labels()).toEqual(unmute));
+      slider.value = '45';
+      slider.dispatchEvent(new Event('input'));
+      await vi.waitFor(() => expect(labels()).toEqual(mute));
+      await player.mute();
+      expect(labels()).toEqual(unmute);
+    });
+
+    it('keeps an app override of the mute key only for the mute action', async () => {
+      const player = setup();
+
+      await player.ready();
+      player.addTranslations({ en: { 'plugin.desktop-ui.tooltip.mute': 'Silence' } });
+      await player.mute();
+      const button = document.querySelector('#volume');
+
+      expect(button?.getAttribute('aria-label')).toBe('Unmute');
+      await player.unmute();
+      expect(button?.getAttribute('aria-label')).toBe('Silence');
     });
 
     it('icon SVG changes when mute event fires (muted → unmuted)', async () => {

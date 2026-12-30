@@ -506,14 +506,11 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
 
     const action = key.slice('tooltip.'.length);
 
-    if (action === 'play' || action === 'mute') {
+    if (action === 'play') {
       const [first, second] = translated.split(' / ');
-      const opposite = action === 'play'
-        ? 'pause'
-        : 'unmute';
 
       if (first && second)
-        return `${strings[action] ?? first} / ${strings[opposite] ?? second}`;
+        return `${strings[action] ?? first} / ${strings['pause'] ?? second}`;
     }
 
     return strings[action]?.replace(/\{(\w+)\}/g, (token: string, name: string) =>

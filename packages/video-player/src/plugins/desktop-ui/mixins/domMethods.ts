@@ -779,7 +779,7 @@ export const domMethods = {
 
     this.on('language', () => {
       this.setPlayingState(this.centerWrap.classList.contains('playing'));
-      this.applyMutedIcon();
+      this.applyMuted(this.player.volumeState() === VolumeState.MUTED);
       this.applyRate();
       this.repaintPlaylistIfOpen();
     });

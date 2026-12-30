@@ -35,6 +35,7 @@ import {
   applySubsIcon,
   applyTheaterIcon,
   applyVolume,
+  muteTooltipKey,
 } from '../helpers/buttonState';
 import { qualityLabel, resolveUiLanguage } from '../helpers/menus';
 
@@ -80,7 +81,10 @@ export const iconStateMethods = {
       iconHolder.innerHTML = svgFromIcon(icon);
     }
 
-    this.volPopupMuteBtn.setAttribute('aria-label', this.t('tooltip.mute', {}));
+    const label = this.t(muteTooltipKey(muted));
+
+    this.volPopupMuteBtn.setAttribute('aria-label', label);
+    this.volPopupMuteBtn.title = label;
   },
 
   applyRate(this: DesktopUiInternals): void {
