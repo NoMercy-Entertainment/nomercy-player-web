@@ -176,17 +176,17 @@ export class DrmPlugin<Item extends BasePlaylistItem = BasePlaylistItem>
 
     if (!initData || signal.aborted) return;
 
-    const id = `${initDataType}:${new Uint8Array(initData).join(',')}`;
-    const session = this.output.open(keys, id);
+    const request = `${initDataType}:${new Uint8Array(initData).join(',')}`;
+    const session = this.output.open(keys, request);
 
     if (!session) return;
 
-    const active = (): boolean => !signal.aborted && this.output.owns(id, session);
+    const active = (): boolean => !signal.aborted && this.output.owns(request, session);
 
     const fail = (error: Error): void => {
       if (!active()) return;
 
-      this.output.close(id);
+      this.output.close(request);
 
       this.emit('key:error', {
         sessionId: session.sessionId,
@@ -206,7 +206,7 @@ export class DrmPlugin<Item extends BasePlaylistItem = BasePlaylistItem>
       void this.output.during(exchange, signal).catch(fail);
     };
 
-    const onStatus = (): void => this.output.read(id, session);
+    const onStatus = (): void => this.output.read(request, session);
 
     this.listen(session, 'message', onMessage, { signal });
     this.listen(session, 'keystatuseschange', onStatus, { signal });

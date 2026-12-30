@@ -93,6 +93,31 @@ describe('faults of a stream', () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it.each([
+    ['nudges a frozen picture', undefined, 4.1],
+    ['adds no nudge where hls.js already made one', 'bufferNudgeOnStall', 4],
+  ])('%s', (_name, details, seconds) => {
+    const { recovery, element } = setup();
+
+    Object.assign(element, { buffered: {
+      length: 1,
+      start: () => 0,
+      end: () => 20,
+    } });
+
+    if (details) {
+      recovery.takes({
+        fatal: false,
+        type: 'mediaError',
+        details,
+      });
+    }
+
+    vi.advanceTimersByTime(5000);
+
+    expect(element.currentTime).toBeCloseTo(seconds);
+  });
+
   it('opens again, once, with a break at the piece where the timestamps jump', () => {
     const { recovery, openAgain } = setup();
     const listed = [1, 2, 3].map((sn) => ({ sn, cc: 0 }));

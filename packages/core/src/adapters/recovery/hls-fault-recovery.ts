@@ -249,6 +249,12 @@ export class HlsFaultRecovery {
     if (this._isOver)
       return true;
 
+    if (failure.details === 'bufferNudgeOnStall') {
+      this._watch.nudged();
+
+      return false;
+    }
+
     if (failure.details === 'levelEmptyError') {
       this._end(EMPTY_PLAYLIST, 'source_corrupt', 'The playlist names no pieces.');
 

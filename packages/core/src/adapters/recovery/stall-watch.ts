@@ -153,6 +153,11 @@ export class StallWatch {
     this._timer = setInterval(() => this._tick(), TICK_MS);
   }
 
+  /** hls.js nudged the picture itself; this watch adds no nudge of its own at that place. */
+  nudged(): void {
+    this.nudgedAt = this._host.element().currentTime;
+  }
+
   reset(): void {
     this.nudgedAt = undefined;
     this.stop();

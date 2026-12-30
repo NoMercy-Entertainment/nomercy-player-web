@@ -536,7 +536,12 @@ describe('EqualizerPlugin — deep behavioral coverage', () => {
       const listed = plugin.presets().filter((eqPreset) => eqPreset.name === 'Rock');
 
       expect(listed).toHaveLength(1);
-      expect(listed[0]!.values).toEqual([{ frequency: 1000, gain: 6 }]);
+
+      expect(listed[0]!.values).toMatchObject([{
+        frequency: 1000,
+        gain: 6,
+        gainDb: 6,
+      }]);
     });
   });
 
