@@ -60,6 +60,30 @@ describe('NMVideoPlayer — plugin registration', () => {
     expect(videoPlayer.getPlugin(HelloPlugin)?.used).toBe(true);
   });
 
+  // errors/plugin-retry
+  it('a working plugin can take the same name after installation failed', async () => {
+    class BrokenGreeting extends HelloPlugin {
+      override use(): void {
+        throw new Error('Greeting unavailable');
+      }
+    }
+
+    const player = setup();
+    const failed: string[] = [];
+
+    await player.ready();
+
+    player.on('plugin:failed', ({ id }) =>
+      failed.push(id));
+
+    await player.addPlugin(BrokenGreeting).ready();
+    expect(failed).toEqual(['hello']);
+    await player.addPlugin(HelloPlugin).ready();
+    expect(player.getPlugin(HelloPlugin)?.used).toBe(true);
+    expect(player.t('plugin.hello.greet')).toBe('hi');
+    await player.dispose();
+  });
+
   it('emits plugin:installed with id and version', async () => {
     const videoPlayer = setup();
     let payload: { id: string; version: string } | undefined;

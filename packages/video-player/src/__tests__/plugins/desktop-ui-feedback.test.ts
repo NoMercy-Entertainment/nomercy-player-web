@@ -395,18 +395,43 @@ describe('DesktopUiPlugin — playback feedback', () => {
 
   it('explains why the title is missing', async () => {
     const player = await makePlayer();
+  function reportFailure(player: Awaited<ReturnType<typeof makePlayer>>, httpStatus: number) {
     const error = new PlayerError({
       code: 'core:media/load-failed',
       scope: { kind: 'core' },
-      context: { httpStatus: 404 },
+      context: { httpStatus },
     });
 
     player.emit('error', makePlayerErrorEvent(error, 'error', error.scope));
+  }
 
-    const msgEl = player.container.querySelector('.player-message')!;
+  async function missingTitle() {
+    const player = await makePlayer();
 
-    expect(msgEl.classList.contains('visible')).toBe(true);
-    expect(msgEl.textContent).toBe('This file is not on the server now.');
+    reportFailure(player, 404);
+    const visible = () => player.container.querySelectorAll('.player-message.visible');
+
+    expect(visible()).toHaveLength(1);
+    expect(visible()[0]?.textContent).toBe('This file is not on the server now.');
+
+    return { player, visible };
+  }
+
+  // errors/clear
+  it('resumed playback clears the missing title notice', async () => {
+    const { player, visible } = await missingTitle();
+
+    player.emit('playing', {});
+    expect(visible()).toHaveLength(0);
+  });
+
+  // errors/latest
+  it('a second failure replaces the first notice on screen', async () => {
+    const { player, visible } = await missingTitle();
+
+    reportFailure(player, 403);
+    expect(visible()).toHaveLength(1);
+    expect(visible()[0]?.textContent).toBe('You have no access to this.');
   });
 
   it('an offline Twitch channel keeps its channel message', async () => {

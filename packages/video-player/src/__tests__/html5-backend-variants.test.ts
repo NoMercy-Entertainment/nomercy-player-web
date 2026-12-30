@@ -478,6 +478,23 @@ describe('Html5VideoBackend starts safely on a connection nobody measured', () =
       .toEqual([2, -1, -1, 0]);
   });
 
+  // line/network-change
+  it('switching to a slow mobile network discards the old speed before upgrading', async () => {
+    const connection = Object.assign(new EventTarget(), { type: 'wifi', downlink: 50 });
+
+    vi.stubGlobal('navigator', { connection, mediaCapabilities: navigator.mediaCapabilities });
+    const hls = await startUnmeasured();
+
+    hls.bandwidthEstimate = 50_000_000;
+    expect(backend.bandwidthEstimate()).toBe(50_000_000);
+    connection.type = 'cellular';
+    connection.downlink = 1;
+    connection.dispatchEvent(new Event('change'));
+    hls.fire('fragBuffered');
+    expect(hls.nextAutoLevel).not.toBe(2);
+    expect(backend.bandwidthEstimate()).toBeLessThan(28_000_000);
+  });
+
   it('stays in SDR while the connection carries HDR without room to spare', async () => {
     const hls = await startUnmeasured();
 
