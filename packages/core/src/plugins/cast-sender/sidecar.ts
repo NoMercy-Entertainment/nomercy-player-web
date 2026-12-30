@@ -19,6 +19,7 @@ export interface CastSubtitleTracks {
     id: number;
     language?: string;
     name: string;
+    type?: string;
     url: string;
     format: string;
     /** Where the server gives the file in time windows. */
@@ -136,6 +137,9 @@ export async function castSubtitleTracks(
       url,
       format,
       ...shared,
+      ...(sidecar.type === undefined
+        ? {}
+        : { type: sidecar.type }),
       ...(sidecar.windows
         ? { windows: await address(sidecar.windows) }
         : {}),

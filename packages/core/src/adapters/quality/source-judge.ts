@@ -25,7 +25,12 @@ import type {
 } from './verdicts';
 import type { VideoAnswer } from './video-verdict';
 import { preferredDecoding } from '../../core/mixins/device';
-import { soundCodecString, soundContentType, soundVersions } from './codec-strings';
+import {
+  soundCodecString,
+  soundContentType,
+  soundVersions,
+  videoCodecString,
+} from './codec-strings';
 import { browserPlaybackHost, HostQuestions } from './playback-host';
 import { CONTAINERS } from './source-offer';
 import { isLoadReason } from './verdicts';
@@ -208,19 +213,58 @@ const NO_ANSWER = {
   proof: NOT_KNOWN,
 } as const satisfies Verdict;
 
-function containerVerdict(host: PlaybackHost, source: SourceVersion | RequestableSource): Verdict {
+function fileCodecs(video?: VideoFacts, sound?: SoundFacts): string | undefined {
+  const picture = video && (video.codecTag ?? videoCodecString(video));
+  const audio = sound && (sound.codecTag ?? soundCodecString(sound));
+
+  if ((video && !picture) || (sound && !audio))
+    return undefined;
+
+  return picture && audio
+    ? `${picture}, ${audio}`
+    : picture ?? audio;
+}
+
+function containerProbe(
+  host: PlaybackHost,
+  { container, video }: SourceVersion | RequestableSource,
+  sound?: SoundFacts,
+) {
+  const codecs = decodingType(container) === 'file'
+    ? fileCodecs(video, sound)
+    : undefined;
+  const opensPair = codecs || video
+    ? host.opens(container, video?.codec, codecs)
+    : undefined;
+  const opens = Boolean(codecs && opensPair) || host.opens(container);
+  const proof = {
+    kind: 'asked',
+    question: codecs
+      ? `${container}: ${codecs}`
+      : container,
+    reply: String(opens && (opensPair ?? opens)),
+  } as const satisfies Proof;
+
+  return {
+    opens,
+    opensPair,
+    proof,
+  };
+}
+
+function containerVerdict(
+  host: PlaybackHost,
+  source: SourceVersion | RequestableSource,
+  sound?: SoundFacts,
+): Verdict {
   const { container, video } = source;
 
   if (container === 'other')
     return NO_ANSWER;
 
-  const proof = {
-    kind: 'asked',
-    question: container,
-    reply: String(host.opens(container)),
-  } as const satisfies Proof;
+  const { opens, opensPair, proof } = containerProbe(host, source, sound);
 
-  if (!host.opens(container)) {
+  if (!opens) {
     return {
       answer: 'no',
       scope: 'property',
@@ -232,21 +276,19 @@ function containerVerdict(host: PlaybackHost, source: SourceVersion | Requestabl
     };
   }
 
-  const opensPair = video
-    ? host.opens(container, video.codec)
-    : true;
-
-  if (opensPair === undefined)
+  if (video && opensPair === undefined)
     return NO_ANSWER;
 
-  if (video && !opensPair) {
+  const codec = video?.codec ?? sound?.codec;
+
+  if (opensPair === false && codec) {
     return {
       answer: 'no',
       scope: 'combination',
       reason: 'container_codec_pair_unsupported',
       values: {
         container,
-        codec: video.codec,
+        codec,
       },
       proof,
     };
@@ -543,7 +585,7 @@ export class SourceJudge {
         ? { playsDolbyVision: true }
         : {}),
       verdicts: {
-        container: containerVerdict(host, source),
+        container: containerVerdict(host, source, sound?.track),
         ...(source.video && picture
           ? {
               video_decoder: picture.verdict,

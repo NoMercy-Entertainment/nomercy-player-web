@@ -49,6 +49,7 @@ import {
   composeMixins,
   EventEmitter,
   GaplessTransitionStrategy,
+  isHls,
   makePlayerErrorEvent,
   normalizeLanguage,
   NotImplementedError,
@@ -901,8 +902,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this._recordFrames(this._frameCounter.read(instance.mediaElement()));
     });
 
-    on('loadedmetadata', (data?: { duration: number }) => {
+    on('loadedmetadata', (data) => {
       if (!data) return;
+
+      if (data.url && (isHls(data.url) || data.manifest)) {
+        this.emit('stream:manifest-loaded', { url: data.url });
+      }
 
       // A stream says Infinity until its length is known; that is no length.
       if (Number.isFinite(data.duration) && data.duration > 0) {

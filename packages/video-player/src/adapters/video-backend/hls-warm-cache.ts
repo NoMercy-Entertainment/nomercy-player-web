@@ -78,6 +78,16 @@ function parseAttributes(line: string): Record<string, string> {
   return attrs;
 }
 
+/** Audio-only and other variants may omit the size entirely. */
+export function malformedResolution(attributes?: object): boolean {
+  if (!attributes || !('RESOLUTION' in attributes))
+    return false;
+
+  const size = attributes.RESOLUTION;
+
+  return typeof size !== 'string' || !/^[1-9]\d*x[1-9]\d*$/u.test(size);
+}
+
 function pickVariant(master: string, preferredHeight: number | undefined): MasterVariant | undefined {
   const lines = master.split(/\r?\n/);
   const variants: MasterVariant[] = [];
@@ -92,6 +102,9 @@ function pickVariant(master: string, preferredHeight: number | undefined): Maste
     if (!uri) continue;
 
     const attrs = parseAttributes(line);
+
+    if (malformedResolution(attrs)) continue;
+
     const height = Number(attrs['RESOLUTION']?.split('x')[1] ?? 0);
 
     variants.push({

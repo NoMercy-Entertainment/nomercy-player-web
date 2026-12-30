@@ -57,7 +57,7 @@ export interface OutputAnswer {
 /** Everything the engine asks the device it runs on. */
 export interface PlaybackHost extends MediaSupportProbe {
   /** Leave out the video codec to ask for the container. `undefined`: nobody measured the pair. */
-  opens: (container: Container, codec?: string) => boolean | undefined;
+  opens: (container: Container, codec?: string, fileCodecs?: string) => boolean | undefined;
   screen: () => ScreenAnswer;
   output: () => OutputAnswer;
 }
@@ -124,6 +124,7 @@ function opensInBrowser(
   container: Container,
   codec: string | undefined,
   usesNativeHls: boolean,
+  fileCodecs?: string,
 ): boolean | undefined {
   if (typeof document === 'undefined')
     return false;
@@ -139,7 +140,16 @@ function opensInBrowser(
       : opensPlaylist;
   }
 
-  return element.canPlayType(FILE_TYPES.get(container) ?? '') !== '';
+  const mime = FILE_TYPES.get(container);
+
+  if (!mime)
+    return false;
+
+  const type = fileCodecs
+    ? `${mime}; codecs="${fileCodecs}"`
+    : mime;
+
+  return element.canPlayType(type) !== '';
 }
 
 /** The part of an `AudioContext` that tells where its sound goes. */
@@ -168,7 +178,8 @@ export function browserPlaybackHost(
 ): PlaybackHost {
   return {
     ...browserMediaSupportProbe(),
-    opens: (container, codec) => opensInBrowser(container, codec, usesNativeHls),
+    opens: (container, codec, fileCodecs) =>
+      opensInBrowser(container, codec, usesNativeHls, fileCodecs),
     screen: () => ({
       ranges: detectDisplayHdr(rangeProbe)
         ? 'hdr'

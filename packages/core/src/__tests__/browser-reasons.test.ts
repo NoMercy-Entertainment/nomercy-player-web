@@ -113,7 +113,7 @@ function openBrowser({ isHdrScreen, isFirefoxOnWindows, isSilentBrowser }: Try):
   });
 
   vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation((type) =>
-    type === 'video/mp4'
+    type === 'video/mp4' || type === 'video/mp4; codecs="avc1.64001F, mp4a.40.2"'
       ? 'maybe'
       : '');
 }

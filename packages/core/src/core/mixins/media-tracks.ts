@@ -638,7 +638,8 @@ function _subtitleTrackKey(lang: string | undefined, kind: string | undefined): 
  * manifest-embedded track). One computation, two readers.
  */
 function _dedupedBackendSubtitles(self: Internals): SubtitleTrack[] {
-  const fromBackend = _backendSubtitleTracks(self);
+  const fromBackend = _backendSubtitleTracks(self).filter((track) =>
+    track.url || !/^(?:off|disabled)$/iu.test(track.id));
   const dedupedSidecar = _dedupedSidecarSubtitles(self);
   const sidecarLangKeys = new Set<string>(
     dedupedSidecar.map((track) => _subtitleTrackKey(track.language, track.kind)),
@@ -687,14 +688,25 @@ function _rawBackendSubtitleIndex(rawTracks: ReadonlyArray<SubtitleTrack>, chose
 function _dedupedSidecarSubtitles(self: Internals): SubtitleTrack[] {
   const seenUrls = new Set<string>();
 
-  return _sidecarSubtitleTracks(self).filter((track) => {
-    if (seenUrls.has(track.url))
-      return false;
+  return _sidecarSubtitleTracks(self)
+    .filter((track) => {
+      if (seenUrls.has(track.url))
+        return false;
 
-    seenUrls.add(track.url);
+      seenUrls.add(track.url);
 
-    return true;
-  });
+      return true;
+    })
+    .map((track) => {
+      const { ext } = buildResolvedUrl(track.url, track.url);
+
+      return ext
+        ? {
+            ...track,
+            ext,
+          }
+        : track;
+    });
 }
 
 /** The subtitle files of the active item, for a plugin that hands them to another device. */

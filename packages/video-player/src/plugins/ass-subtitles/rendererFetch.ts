@@ -1,4 +1,5 @@
 import type { LibassEngineOptions } from '@nomercy-entertainment/nomercy-libass';
+import { isOutOfMemory } from './tooLarge';
 
 interface Network {
 	resolve(path: string, kind: 'subtitle' | 'font'): Promise<string>;
@@ -14,7 +15,7 @@ export function rendererFetch(network: Network): NonNullable<LibassEngineOptions
 		const read = async () => new Uint8Array(await network.read(href, signal));
 
 		const bytes = await read().catch((error: Error) => {
-			if (kind !== 'subtitle' || signal.aborted)
+			if (kind !== 'subtitle' || signal.aborted || isOutOfMemory(error))
 				throw error;
 
 			return read();
