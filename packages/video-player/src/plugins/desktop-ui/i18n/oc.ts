@@ -52,7 +52,7 @@ export default {
   'plugin.desktop-ui.shortcuts.nextChapter': 'Capítol seguent',
   'plugin.desktop-ui.shortcuts.previousChapter': 'Capítol precedent',
   'plugin.desktop-ui.shortcuts.cycleSubs': 'Cambiar los sostitols',
-  'plugin.desktop-ui.shortcuts.cycleAudio': 'Cambiar l\\\\\\\'audi',
+  'plugin.desktop-ui.shortcuts.cycleAudio': 'Cambiar l’audi',
   'plugin.desktop-ui.shortcuts.cycleAspect': 'Cambiar la rfo de format',
   'plugin.desktop-ui.shortcuts.subSizeUp': 'Augmentar la talha dels sostitols',
   'plugin.desktop-ui.shortcuts.subSizeDown': 'Redusir la talha dels sostitols',

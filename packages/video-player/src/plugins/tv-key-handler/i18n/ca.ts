@@ -16,6 +16,6 @@ export default {
   'plugin.tv-key-handler.seek.green': '+60s',
   'plugin.tv-key-handler.seek.yellow': '+90s',
   'plugin.tv-key-handler.seek.blue': '+120s',
-  'plugin.tv-key-handler.aspectRatio.cycled': 'Relació d\\\\\\\'aspecte',
+  'plugin.tv-key-handler.aspectRatio.cycled': 'Relació d\'aspecte',
   'plugin.tv-key-handler.bookmark.added': 'Marcador afegit',
 } satisfies Record<TvKeyHandlerTranslationKey, string>;

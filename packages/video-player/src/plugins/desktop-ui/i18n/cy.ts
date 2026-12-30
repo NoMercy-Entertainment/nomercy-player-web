@@ -92,7 +92,7 @@ export default {
   'plugin.desktop-ui.message.muted': 'Wedi tawelu',
   'plugin.desktop-ui.message.unmuted': 'Sain ymlaen',
   'plugin.desktop-ui.message.buffering': 'Bwffro',
-  'plugin.desktop-ui.message.error': 'Aeth rhywbeth o\\\\\\\'i le wrth geisio chwarae\\\\\\\'r eitem hon',
+  'plugin.desktop-ui.message.error': 'Aeth rhywbeth o\'i le wrth geisio chwarae\'r eitem hon',
   'plugin.desktop-ui.menu.subtitleType.full': 'Llawn',
   'plugin.desktop-ui.menu.subtitleType.sign': 'Iaith arwyddion',
   'plugin.desktop-ui.menu.auto': 'awtomatig',
