@@ -33,6 +33,26 @@ describe('NMVideoPlayer — queue', () => {
 
   const setup = (): NMVideoPlayer => new NMVideoPlayer('test').setup({});
 
+  // start/invalid-list
+  it('starting a list without playable entries tells the app which URL is missing', async () => {
+    const player = new NMVideoPlayer('test');
+    const failures: string[] = [];
+
+    player.on('itemFailed', ({ item, error }) =>
+      failures.push(`${item.id} ${error.code}`));
+
+    player.setup({
+      autoPlay: true,
+      playlist: [{ id: 'a', url: '' }, { id: 'b', url: '' }],
+    });
+
+    await player.ready();
+    await vi.waitUntil(() => failures.length > 0);
+    expect(failures).toEqual(['a core:media/missing-url']);
+    expect(player.playState()).not.toBe('playing');
+    await player.dispose();
+  });
+
   it('opens the successor paused when the paused film is removed by index', async () => {
     const player = setup();
     const first = { id: 'a', url: 'https://example.com/a.mp4' };

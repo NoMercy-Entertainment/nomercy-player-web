@@ -433,8 +433,9 @@ describe('TransitionPlugin', () => {
     expect(player.item()?.id).toBe('a');
   });
 
-  it('re-plans a seek inside the window and cancels a seek back past it', async () => {
-    const { plugin, player, fades, events } = await setup();
+  // queue/cancel-advance
+  it('seeking back cancels the scheduled transition and keeps the song', async () => {
+    const { plugin, player, fades, events, backend, itemEvents } = await setup();
 
     plugin.prepare(request());
     await flush();
@@ -446,6 +447,15 @@ describe('TransitionPlugin', () => {
 
     await player.time(40);
     await flush();
+    backend.clock = 120;
+
+    for (const fade of fades) {
+      fade.resolve();
+    }
+
+    await flush();
+    expect(player.item()?.id).toBe('a');
+    expect(itemEvents).toEqual([]);
     expect(events).toEqual([['canceled', { reason: 'seek', position: 0 }]]);
   });
 

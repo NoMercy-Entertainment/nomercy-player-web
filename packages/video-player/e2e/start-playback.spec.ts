@@ -67,6 +67,56 @@ async function firstPicture(page: Page) {
   });
 }
 
+async function pickDuringSetup(page: Page) {
+  await page.goto('/e2e/fixture.html?defer');
+
+  await page.evaluate(async () => {
+    const { player } = window;
+
+    window.__log = [];
+
+    player.on('ready', () =>
+      window.__log.push({
+        name: 'ready',
+        at: performance.now(),
+      }));
+
+    player.on('beforeLoad', ({ data }) =>
+      window.__log.push({
+        name: `load ${data.item.id}`,
+        at: performance.now(),
+      }));
+
+    player.setup({
+      muted: true,
+      autoPlay: false,
+      playlist: [
+        {
+          id: 'one',
+          url: '/e2e/media/stream.m3u8',
+        },
+        {
+          id: 'two',
+          url: '/e2e/media/sample.mp4',
+        },
+      ],
+    });
+
+    player.item('two', { autoplay: false });
+    await player.togglePlayback();
+  });
+}
+
+// start/early-commands
+test('An early pick and play toggle open the chosen movie after ready', async ({ page }) => {
+  await pickDuringSetup(page);
+  await page.waitForFunction(() => window.player.time() > 0);
+  const events = await page.evaluate(() => window.__log.map(({ name }) => name));
+
+  expect(events).toEqual(['ready', 'load two']);
+  expect(await page.evaluate(() => window.player.item()?.id)).toBe('two');
+});
+
 // line-start/start-first-item-not-primed
 test('Setup shows the first frame in silence with autoplay off', async ({ page }) => {
   await start(page, false);
@@ -77,8 +127,8 @@ test('Setup shows the first frame in silence with autoplay off', async ({ page }
   expect(picture.frames).toBeGreaterThan(0);
 });
 
-// line-start/start-no-load-issued
-test('Chromium autoplay requests the HLS playlist and its media', async ({ page }) => {
+// line-start/start-no-load-issued, start/muted, start/autoplay
+test('Muted autoplay advances HLS pictures without a second play request', async ({ page }) => {
   const requests: string[] = [];
 
   page.on('request', (request) => {
@@ -88,7 +138,15 @@ test('Chromium autoplay requests the HLS playlist and its media', async ({ page 
   });
 
   await start(page, true);
-  await page.waitForFunction(() => window.player.time() > 0);
+  const first = await firstPicture(page);
+
+  await page.waitForFunction((position) => window.player.time() > position + 0.2, first.position);
+  const playing = await firstPicture(page);
+  const muted = await page.evaluate(() => window.player.videoElement?.muted);
+
+  expect(muted).toBe(true);
+  expect(playing.paused).toBe(false);
+  expect(playing.frames).toBeGreaterThan(first.frames);
 
   expect(requests).toContain('/e2e/media/stream.m3u8');
   expect(requests).toContain('/e2e/media/seg_000.ts');
@@ -137,12 +195,88 @@ test('The first segment plays while an ASS font is pending', async ({ page }) =>
   }
 });
 
-async function playEpisodes(page: Page) {
+async function playEpisodes(page: Page, lead = 10) {
   await page.addInitScript(() => performance.setResourceTimingBufferSize(2000));
-  await page.goto('/e2e/warmup-fixture.html?lead=10');
+  await page.goto(`/e2e/warmup-fixture.html?lead=${lead}`);
   await page.waitForFunction(() => window.__playerReady && window.player.time() > 0);
   await page.evaluate(() => window.player.time(11));
 }
+
+// start/no-preload
+test('Disabling preload sends no early requests for the next episode', async ({ page }) => {
+  const requests: string[] = [];
+
+  page.on('request', (request) => {
+    if (request.url().includes('/ep2/')) {
+      requests.push(request.url());
+    }
+  });
+
+  await playEpisodes(page, 0);
+  await page.waitForFunction(() => window.player.time() > 19);
+  expect(requests).toEqual([]);
+  await page.evaluate(() => window.player.item('ep2'));
+  await episodePlaying(page);
+  expect(requests.some((url) => url.endsWith('/master.m3u8'))).toBe(true);
+});
+
+async function takeOver(page: Page, resource: 'master' | 'second segment') {
+  const pattern = resource === 'master'
+    ? '**/ep2/master.m3u8'
+    : '**/ep2/*/seg_001.ts';
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requests: string[] = [];
+
+  await page.route(pattern, async (route) => {
+    const request = route.request();
+
+    if (request.method() === 'GET') {
+      requests.push(request.url());
+      await pending;
+    }
+
+    await route.continue();
+  });
+
+  try {
+    await playEpisodes(page);
+    await expect.poll(() => requests.length, { timeout: 10000 }).toBe(1);
+    await page.evaluate(() => window.player.item('ep2'));
+    await page.waitForFunction(() => window.player.item()?.id === 'ep2');
+
+    if (resource === 'second segment') {
+      await episodePlaying(page);
+    }
+  } finally {
+    release();
+  }
+
+  await episodePlaying(page);
+
+  return requests;
+}
+
+async function episodePlaying(page: Page) {
+  await page.waitForFunction(() => window.__log.some((entry) =>
+    entry.item === 'ep2' && entry.name === 'playing'));
+}
+
+// queue/preload-reuse
+test('Selecting the next episode reuses the pending master request', async ({ page }) => {
+  const requests = await takeOver(page, 'master');
+
+  expect(requests).toHaveLength(1);
+});
+
+// queue/partial-preload
+test('A partially prepared episode plays while its second segment waits', async ({ page }) => {
+  const requests = await takeOver(page, 'second segment');
+
+  expect(requests).toHaveLength(1);
+});
 
 // sound-queue/end-next-not-prepared-without-autoskip
 test('With no auto-skip plugin the next segment arrives before the end', async ({ page }) => {

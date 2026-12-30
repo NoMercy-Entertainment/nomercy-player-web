@@ -212,13 +212,121 @@ describe.each(['webaudio', 'audio-element'] as const)('load into the next slot o
     expect(sounding()).toEqual(['/c.mp3']);
   });
 
-  it('leaves the playing track alone and stays silent beside it', async () => {
+  // start/preload-idle
+  it('the prepared song waits silently at zero until it starts', async () => {
     await player.load(track('b'), { slot: 'next' });
+
+    const prepared = decoders.find(({ element }) => element.src.includes('/b.mp3'));
 
     expect(loads()).toEqual(['/a.mp3', '/b.mp3']);
     expect(sounding()).toEqual(['/a.mp3']);
     expect(player.item()?.id).toBe('a');
     expect(player.playState()).toBe('playing');
+    expect(prepared?.element.currentTime).toBe(0);
+    await player.time(42);
+    expect(prepared?.playing).toBe(false);
+    expect(prepared?.element.currentTime).toBe(0);
+    await endTrack();
+    expect(prepared?.playing).toBe(true);
+    expect(player.backend().mediaElement()).toBe(prepared?.element);
+  });
+
+  // queue/reorder
+  it('a move after preparation changes which song plays next', async () => {
+    await player.load(track('b'), { slot: 'next' });
+    player.queueMove(2, 1);
+    await endTrack();
+
+    expect(player.item()?.id).toBe('c');
+    expect(sounding()).toEqual(['/c.mp3']);
+  });
+
+  // queue/stale-events
+  it('the retired decoder cannot change the title or report playback', async () => {
+    const retired = player.backend().mediaElement();
+
+    await player.load(track('b'), { slot: 'next' });
+    await endTrack();
+    expect(player.backend().mediaElement()).not.toBe(retired);
+    const events: string[] = [];
+
+    for (const name of ['playing', 'pause', 'ended', 'item', 'time'] as const) {
+      player.on(name, () =>
+        events.push(name));
+    }
+
+    for (const name of ['loadedmetadata', 'timeupdate', 'playing', 'pause', 'ended']) {
+      retired.dispatchEvent(new Event(name));
+    }
+
+    await settle();
+    expect(events).toEqual([]);
+    expect(player.item()?.name).toBe('track b');
+    expect(sounding()).toEqual(['/b.mp3']);
+  });
+
+  // queue/next-error
+  it('a failed automatic advance reports the failed song once', async () => {
+    const failed: string[] = [];
+
+    player.on('itemFailed', ({ item }) =>
+      failed.push(String(item.id)));
+
+    brokenFile = '/b.mp3';
+    await endTrack();
+
+    expect(failed).toEqual(['b']);
+    expect(sounding()).toEqual([]);
+  });
+
+  // queue/preload-fallback
+  it('selecting a song after a failed preload fetches it again and plays it', async () => {
+    brokenFile = '/b.mp3';
+    await expect(player.load(track('b'), { slot: 'next' })).rejects.toBeDefined();
+    const before = loads().filter((file) => file === '/b.mp3').length;
+
+    brokenFile = undefined;
+    player.item('b');
+    await settle();
+    expect(loads().filter((file) => file === '/b.mp3')).toHaveLength(before + 1);
+    expect(sounding()).toEqual(['/b.mp3']);
+  });
+
+  // start/music-pause
+  it('pause and resume keep the same passage of the song', async () => {
+    await player.time(37.25);
+    await player.pause();
+    expect(sounding()).toEqual([]);
+    expect(player.time()).toBe(37.25);
+    expect(player.backend().mediaElement().currentTime).toBe(37.25);
+    await player.play();
+    expect(sounding()).toEqual(['/a.mp3']);
+    expect(player.time()).toBe(37.25);
+    expect(player.backend().mediaElement().currentTime).toBe(37.25);
+  });
+
+  // start/stop-replay
+  it('play after stop starts the same song at zero', async () => {
+    await player.time(37.25);
+    expect(player.time()).toBe(37.25);
+    await player.stop();
+    expect(sounding()).toEqual([]);
+    await player.play();
+    expect(sounding()).toEqual(['/a.mp3']);
+    expect(player.backend().mediaElement().currentTime).toBe(0);
+    expect(player.time()).toBe(0);
+  });
+
+  // queue/replace-position
+  it('replacing the list keeps the playing song at its exact time', async () => {
+    await player.time(37.25);
+    player.queue(['c', 'a', 'd'].map(track));
+    await settle();
+
+    expect(player.index()).toBe(1);
+    expect(player.item()?.id).toBe('a');
+    expect(sounding()).toEqual(['/a.mp3']);
+    expect(player.time()).toBe(37.25);
   });
 
   it('starts the prepared track at the end without a second load, at the level of the old one', async () => {
