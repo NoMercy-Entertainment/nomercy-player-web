@@ -42,6 +42,7 @@ import {
 import { fluentIcons, svgFromIcon } from '../data/icons';
 import { audioTrackLabel, subtitleTrackLabel } from '../data/language-names';
 import { escapeHtml, formatDuration } from '../data/utils';
+import { displayRate } from './buttonState';
 
 export type MenuListen = (target: EventTarget, event: string, fn: (event: Event) => void) => void;
 
@@ -538,16 +539,21 @@ export function renderSpeedPane(
   const rates: number[] = player.playbackRates?.() ?? [0.5, 0.75, 1, 1.25, 1.5, 2];
   const cur = player.playbackRate?.() ?? 1;
 
-  for (const rate of rates) {
+  const current = displayRate(cur);
+  const choices = rates.some((rate) => displayRate(rate) === current)
+    ? rates
+    : [...rates, cur].sort((first, second) => first - second);
+
+  for (const rate of choices) {
     const label = rate === 1
       ? player.t('plugin.desktop-ui.menu.normal')
-      : `${rate}×`;
+      : `${displayRate(rate)}×`;
 
     appendChoice(
       scroll,
       `speed-button-${rate}`,
       label,
-      rate === cur,
+      displayRate(rate) === current,
       () => { player.playbackRate?.(rate); onPick(); },
       listen,
       player,

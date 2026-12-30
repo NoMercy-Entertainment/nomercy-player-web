@@ -273,10 +273,11 @@ it('changing language updates the play button already on screen', async () => {
   const player = await controls();
   const button = control('#playback');
 
-  expect(button.getAttribute('aria-label')).toBe('Afspelen / Pauzeren');
+  expect(button.getAttribute('aria-label')).toBe('Pauzeren');
   await player.language('en');
 
-  expect(control('#playback').getAttribute('aria-label')).toBe('Play / Pause');
+  expect(control('#playback')).toBe(button);
+  expect(button.getAttribute('aria-label')).toBe('Pause');
 });
 
 // lifetime/clean-controls
@@ -331,7 +332,7 @@ it('Dutch play labels, mute notices and missing file errors follow the app langu
   expect(toggle.getAttribute('aria-checked')).toBe('true');
   player.emit('mute', { muted: true });
 
-  expect(control('#playback').getAttribute('aria-label')).toBe('Afspelen / Pauzeren');
+  expect(control('#playback').getAttribute('aria-label')).toBe('Pauzeren');
   expect(control('.player-message.visible').textContent).toBe('Gedempt');
   expect(showFailure(player, error)).toBe('Dit bestand staat nu niet op de server.');
 });

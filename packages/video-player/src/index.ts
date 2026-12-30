@@ -1111,13 +1111,20 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       });
     }
 
+    const active = this.pip() === PipState.ON;
+
+    if (wantActive && active) return;
+
     this._pipActive = wantActive;
     const action = wantActive
       ? ctrl.enter(this.videoElement as HTMLVideoElement)
       : ctrl.exit();
 
     void action.catch(() => { /* swallow */ });
-    this.emit('pip', { active: wantActive });
+
+    if (active !== wantActive) {
+      this.emit('pip', { active: wantActive });
+    }
   }
 
   private _theaterActive = false;

@@ -523,6 +523,8 @@ export function wireVolumeSlider(
   toggleMute: () => void,
   addCleanup: (fn: () => void) => void,
 ): void {
+  if (vertInput.disabled) return;
+
   // Default to 'auto' so touch / narrow viewports get the vertical popup
   // automatically. Horizontal hover-expand requires a real pointer, so it
   // can't be the default.

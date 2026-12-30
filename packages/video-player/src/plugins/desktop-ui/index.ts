@@ -94,6 +94,7 @@ import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nom
 
 import type { IThumbnailSource } from '../../adapters/thumbnail-source/IThumbnailSource';
 import type { ActivityState } from './helpers/activity';
+import type { ShortcutsOverlay } from './helpers/dom';
 import type { MenuControlRefs, MenuControlState } from './helpers/menuControl';
 import type {
   MenuFrameRefs,
@@ -423,7 +424,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   private declare _menuControlRefs: MenuControlRefs;
 
   // ── keyboard shortcuts overlay ───────────────────────────────────
-  private declare shortcutsOverlay: HTMLDivElement | null;
+  private declare shortcutsOverlay: ShortcutsOverlay | null;
   private declare _shortcutsVisible: boolean;
 
   // ── extracted-concern state ─────────────────────────────────────

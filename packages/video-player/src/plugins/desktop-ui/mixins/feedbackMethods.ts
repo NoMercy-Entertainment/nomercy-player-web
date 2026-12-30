@@ -65,6 +65,9 @@ export const feedbackMethods = {
     // play — `playing` and `time` do not. Same signal core drops `buffering`
     // on, so both layers end the load at the same instant.
     this.on('canplay', clearFeedback);
+    this.on('pause', clearFeedback);
+    this.on('ended', clearFeedback);
+    this.on('stop', clearFeedback);
     this.on('playing', clearFeedback);
     this.on('time', clearFeedback);
 

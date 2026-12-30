@@ -20,6 +20,7 @@ import { elementsFor } from '../../adapters/element-factory/dom';
 export interface MetricsState {
   /** Live mutable metrics map. Snapshotted via `metrics()`, written via `recordMetric()`. */
   _metrics: PlaybackMetrics;
+  _announcement?: HTMLElement;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -62,21 +63,20 @@ export const metricsMethods = {
       ? cs()
       : Date.now();
   },
-  /**
-   * ARIA-live announcement. Inserts a transient element under the player
-   * container with `aria-live="polite"` (or `"assertive"` per the level arg)
-   * and removes it on the next animation frame so the DOM doesn't grow.
-   */
   announce(this: Internals, text: string, level?: AriaLiveLevel): void {
     if (typeof document === 'undefined' || !this.container) return;
+
+    const priority = level === 'assertive'
+      ? 'assertive'
+      : 'polite';
+    const previous = this._announcement;
+
+    if (previous?.textContent === text && previous.getAttribute('aria-live') === priority) return;
 
     const node = elementsFor(this.options).create('div');
 
     node.setAttribute('role', 'status');
-
-    node.setAttribute('aria-live', level === 'assertive'
-      ? 'assertive'
-      : 'polite');
+    node.setAttribute('aria-live', priority);
 
     node.style.position = 'absolute';
     node.style.left = '-9999px';
@@ -84,13 +84,21 @@ export const metricsMethods = {
     node.style.height = '1px';
     node.style.overflow = 'hidden';
     node.textContent = text;
+    this._announcement = node;
     this.container.appendChild(node);
 
-    // Remove after a tick so screen readers have time to pick it up.
-    setTimeout(() => {
-      if (node.parentNode === this.container) {
-        this.container.removeChild(node);
+    const clear = (): void => {
+      clearTimeout(timer);
+      this.off('item', clear);
+      node.remove();
+
+      if (this._announcement === node) {
+        delete this._announcement;
       }
-    }, 1500);
+    };
+
+    const timer = setTimeout(clear, 1500);
+
+    this.on('item', clear);
   },
 } as const;
