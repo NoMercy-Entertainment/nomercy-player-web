@@ -1,3 +1,9 @@
 {
-  "extends": "../../tsconfig.base.json"
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The shared test files import this package by name, before it is built.
+    "paths": {
+      "@nomercy-entertainment/nomercy-player-core": ["./src/index.ts"]
+    }
+  }
 }
