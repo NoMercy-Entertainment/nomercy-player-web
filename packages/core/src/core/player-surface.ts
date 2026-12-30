@@ -57,9 +57,9 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   };
 
   audioContext: () => AudioContext | undefined;
-  /** @internal */
+  /** Called by the library when it has a new backend; puts the chosen sound output back. */
   _restoreAudioOutput: () => void;
-  /** @internal */
+  /** Settles when the last switch of the sound output is done. */
   _audioOutputReady?: Promise<void>;
   experimental: PlayerExperimental;
   t: {
