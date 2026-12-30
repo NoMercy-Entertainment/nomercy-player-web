@@ -316,6 +316,7 @@ export interface MixinSurface {
   audioTrackMode(): AudioTrackState;
   audioTrackMode(idx: number): void;
   _transitionPhase(next: PlayerPhase): void;
+  _emitFirstFrame(): void;
   _endItem(): void;
   _resolveBackend(): BackendShape | undefined;
   /** Whether the engine is built already. `_peekBackend()` builds it. */
