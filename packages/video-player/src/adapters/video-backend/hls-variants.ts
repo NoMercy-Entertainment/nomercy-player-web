@@ -70,6 +70,8 @@ export interface HlsLevel extends HlsLevelHealth {
   name?: string;
   /** Parsed playlist; present once hls.js has loaded this level. */
   details?: {
+    startTimeOffset?: number | null;
+    edge?: number;
     fragments?: PrefetchFragment[];
     averagetargetduration?: number;
     endSN?: number;
@@ -109,6 +111,30 @@ export interface HlsLevelChoice {
   abrEwmaDefaultEstimate?: number;
   /** Milliseconds a request waits for its first byte, as measured. */
   ttfbEstimate?: number;
+}
+
+/** A direct media playlist can be parsed before our asynchronous level choice calls startLoad. */
+export function openingPosition(stream: HlsLevelChoice, position?: number): number | undefined {
+  if (position !== -1)
+    return position;
+
+  const details = stream.levels.find((level) => level.details)?.details;
+  const offset = details?.startTimeOffset;
+
+  if (typeof offset === 'number' && details?.edge !== undefined) {
+    const start = offset < 0
+      ? details.edge + offset
+      : offset;
+
+    return Math.max(0, Math.min(start, details.edge));
+  }
+
+  const pieces = details?.fragments;
+
+  if (!details?.live && pieces?.[0]?.gap)
+    return pieces.find((piece) => !piece.gap)?.start;
+
+  return position;
 }
 
 /** What hls.js measured on this connection; `undefined` while it only has its default. */
@@ -151,7 +177,9 @@ export function toQualityLevel(level: HlsLevel, index: number): QualityLevel {
     ...(typeof level.width === 'number'
       ? { width: level.width }
       : {}),
-    label: level.name ?? `${level.height ?? '?'}p`,
+    label: level.name ?? (level.height
+      ? `${level.height}p`
+      : ''),
     index,
     dynamicRange: transferFunctionOf(level) === 'srgb'
       ? 'sdr'
@@ -522,9 +550,12 @@ export class HlsVariants {
   /** The level to start on; `undefined` leaves it to hls.js, when every level is open. */
   startLevel(
     warmedLevel: number,
-    levels: ReadonlyArray<HlsLevel>,
-    bandwidth: number,
+    stream: HlsLevelChoice,
+    estimate: number,
   ): number | undefined {
+    const { levels } = stream;
+    const bandwidth = usableLine(stream, estimate);
+
     if (this._isChosen(warmedLevel))
       return warmedLevel;
 
@@ -667,6 +698,8 @@ export function createFamilyAbrController(
   active: (instance: HlsLevelChoice) => boolean,
 ): typeof AbrController {
   return class FamilyAbrController extends Base {
+    private bufferedLevel: number | undefined;
+    private justUpgraded = false;
     private _lastPiece?: FragBufferedData['frag'];
 
     private _stayFactor(seconds: number): number {
@@ -712,9 +745,14 @@ export function createFamilyAbrController(
         config.abrBandWidthFactor = this._stayFactor(seconds);
         const level = super.nextAutoLevel;
 
-        return level < 0
+        const allowed = level < 0
           ? level
           : variants.allowedLevel(level, this.hls.levels, this.hls.bandwidthEstimate);
+
+        if (this.justUpgraded && this.bufferedLevel !== undefined && allowed > this.bufferedLevel)
+          return this.bufferedLevel;
+
+        return allowed;
       } finally {
         config.abrBandWidthUpFactor = original;
         config.abrBandWidthFactor = stay;
@@ -733,6 +771,11 @@ export function createFamilyAbrController(
       if (part || frag.type !== 'main') return;
 
       if (frag.sn === 'initSegment' || frag.bitrateTest) return;
+
+      if (!frag.stats.aborted) {
+        this.justUpgraded = this.bufferedLevel !== undefined && frag.level > this.bufferedLevel;
+        this.bufferedLevel = frag.level;
+      }
 
       if (frag.stats.aborted || !hls.bufferingEnabled) return;
 

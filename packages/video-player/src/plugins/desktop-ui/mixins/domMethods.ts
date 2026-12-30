@@ -308,6 +308,18 @@ export const domMethods = {
       if (this.isMouseDown) return;
 
       this.isMouseDown = true;
+
+      const video = this.player.videoElement;
+
+      if (video && !video.muted) {
+        video.muted = true;
+
+        this.restoreScrubAudio = () => {
+          video.muted = false;
+          this.restoreScrubAudio = undefined;
+        };
+      }
+
       this.isScrubbing = true;
       this._activityState.isScrubbing = true;
       this.sliderRefs.sliderBar.classList.add('slider-scrubbing');
@@ -316,14 +328,25 @@ export const domMethods = {
     this.listen(this.sliderRefs.sliderBar, 'mousedown', startScrub);
     this.listen(this.sliderRefs.sliderBar, 'touchstart', startScrub);
 
-    const finalizeScrub = (event: Event): void => {
-      if (!this.isMouseDown) return;
+    const stopScrub = (): void => {
+      this.restoreScrubAudio?.();
 
       this.isMouseDown = false;
       this.isScrubbing = false;
       this._activityState.isScrubbing = false;
       this.sliderRefs.sliderBar.classList.remove('slider-scrubbing');
+      this.sliderRefs.sliderBar.removeAttribute('aria-valuetext');
       this.sliderRefs.sliderPop.style.setProperty('--visibility', '0');
+    };
+
+    this.listen(this.sliderRefs.sliderBar, 'touchcancel', stopScrub);
+    this.listen(window, 'blur', stopScrub);
+
+    const finalizeScrub = (event: Event): void => {
+      if (!this.isMouseDown) return;
+
+      stopScrub();
+
       const liveWindow = this._isLive()
         ? this._liveWindow()
         : null;
@@ -370,6 +393,9 @@ export const domMethods = {
 
       if (!this.isMouseDown) return;
 
+      const proposed = formatSeconds(scrub.scrubTimePlayer);
+
+      this.sliderRefs.sliderBar.setAttribute('aria-valuetext', proposed);
       this.sliderRefs.sliderNipple.style.left = `${scrub.scrubTime}%`;
     };
 
@@ -677,6 +703,7 @@ export const domMethods = {
     });
 
     this.on('language', () => {
+      this.setPlayingState(this.centerWrap.classList.contains('playing'));
       this.repaintPlaylistIfOpen();
     });
 

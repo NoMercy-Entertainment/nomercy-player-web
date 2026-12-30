@@ -150,6 +150,8 @@ function _wireQueue(self: Internals): void {
     _tell(self, 'queue:sort'));
 
   self._queueList.on('item', (data) => {
+    const previous = self._toldItemId ?? self._mountedItemId;
+
     self._toldItemId = data.item?.id;
     self._disposeSidecarSubtitle();
     self._disposeDescriptionSidecar();
@@ -159,7 +161,8 @@ function _wireQueue(self: Internals): void {
     // rather than letting the incoming item inherit them — a listener reading
     // `time()` inside this very `item` handler otherwise gets the previous
     // item's end position and attributes it to the new one.
-    if (self._mountedItemId !== undefined && data.item?.id !== self._mountedItemId) {
+    if (previous !== undefined && data.item?.id !== previous) {
+      self._metrics.decoderStalls = null;
       self._internalCurrentTime = 0;
       self._internalDuration = 0;
     }
@@ -447,7 +450,9 @@ export const queueMethods = {
    */
   item(this: Internals, target?: BasePlaylistItem | string | number | ((item: BasePlaylistItem) => boolean), opts?: LoadOptions): BasePlaylistItem | undefined | void {
     if (target === undefined) {
-      return this._queueList.current();
+      const current = this._queueList.current();
+
+      return current && { ...current };
     }
 
     _wireQueue(this);

@@ -381,8 +381,13 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     this.on('duration', () => { this._emitVideoRect(); });
     this.on('fullscreen', () => { this._emitVideoRect(); });
 
-    // Apply defaultQuality once after the first manifest parse. Guarded
-    // so that interactive quality changes persist across item transitions.
+    this.on('quality:requested', ({ level }) => {
+      this.selectedLevel = level === 'auto'
+        ? undefined
+        : this.qualityLevels().find((entry) => entry.index === level);
+    });
+
+    // Apply defaultQuality once so a viewer's choice survives subsequent manifests.
     this.on('levels', () => {
       if (this._defaultQualityApplied) return;
 
@@ -428,6 +433,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   private _wantedPoster: string | null = null;
   private _defaultQualityApplied = false;
+  private selectedLevel: CurrentQualitySelection['track'] | undefined;
 
   /**
    * Resolve a raw image URL to an absolute poster string and apply it.
@@ -941,6 +947,20 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     on('levels', (data) => {
       if (!data) return;
 
+      const selected = this.selectedLevel;
+
+      if (selected) {
+        const match = data.levels.find((level) =>
+          level.bitrate === selected.bitrate &&
+          level.height === selected.height &&
+          level.width === selected.width &&
+          level.dynamicRange === selected.dynamicRange);
+
+        if (match?.index !== selected.index) {
+          this.quality(match?.index ?? 'auto');
+        }
+      }
+
       this.emit('levels', data);
     });
 
@@ -1374,6 +1394,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
         void this.time(startSec);
       } else {
         if (onEnd === 'hold') {
+          if (time > endSec) {
+            void this.time(endSec);
+          }
+
           void this.pause();
         }
 

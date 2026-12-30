@@ -54,6 +54,7 @@ export class CueTracker<T> {
   private boundOnTime?: ((data: { time: number }) => void) | undefined;
   private boundOnSeek?: ((data: { time: number }) => void) | undefined;
   private suspended = false;
+  private previousTime: number | undefined;
   private readonly historyBuffer: Cue<T>[] = [];
   private readonly historyMax: number;
 
@@ -88,6 +89,8 @@ export class CueTracker<T> {
    * so downstream consumers can clean up their state.
    */
   detach(): void {
+    this.previousTime = undefined;
+
     if (!this.playerRef) return;
 
     if (this.boundOnTime) {
@@ -140,6 +143,7 @@ export class CueTracker<T> {
    * observing `time` / `seek` but emits nothing until `resume()`.
    */
   suspend(): void {
+    this.previousTime = undefined;
     this.suspended = true;
   }
 
@@ -169,13 +173,43 @@ export class CueTracker<T> {
   private onTime(time: number): void {
     if (this.suspended) return;
 
+    const previous = this.previousTime;
+
+    this.previousTime = time;
+
+    if (previous !== undefined && previous < time) {
+      this.reportCrossed(previous, time);
+    }
+
     const next = this.computeActive(time);
 
     this.diffAndEmit(next);
   }
 
+  private reportCrossed(previous: number, time: number): void {
+    const first = this.list.next(previous);
+
+    if (!first || first.start >= time) return;
+
+    const cues = this.list.cues;
+
+    for (let i = cues.indexOf(first); i >= 0 && i < cues.length; i++) {
+      const cue = cues[i];
+
+      if (!cue || cue.start >= time) break;
+
+      if (cue.end >= time || this.active.has(cue)) continue;
+
+      this.recordHistory(cue);
+      this.emit('enter', cue);
+      this.emit('exit', cue);
+    }
+  }
+
   private onSeek(time: number): void {
     if (this.suspended) return;
+
+    this.previousTime = time;
 
     // Treat seeks as a discontinuity: clear all active first, then enter the
     // new active set. Avoids spurious enter/exit pairs during scrubbing.

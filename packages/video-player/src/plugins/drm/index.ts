@@ -60,7 +60,13 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
   private listening = false;
   /** The keys of the item that plays; the `encrypted` listener outlives an item. */
   private keys: MediaKeys | undefined;
-  private readonly output = new ProtectedOutput((session) => this.stopForScreen(session));
+  private readonly output = new ProtectedOutput(
+    (session) => this.stopForScreen(session),
+    ({ sessionId }, error) => this.emit('key:error', {
+      sessionId,
+      error,
+    }),
+  );
 
   /** Probes EME availability and wires the `current` listener to trigger the key-system handshake. */
   override use(): void {

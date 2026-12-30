@@ -48,7 +48,20 @@ export const spriteMethods = {
   },
 
   clampPopOffset(this: DesktopUiInternals, pct: number): number {
-    return clampPopOffset(pct, this.sliderRefs.sliderPop, this.sliderRefs.sliderBar);
+    const { sliderPop, sliderBar } = this.sliderRefs;
+    const bounds = this.player.container.getBoundingClientRect();
+    const space = sliderPop.getBoundingClientRect().bottom - bounds.top;
+
+    if (space > 0 && sliderPop.offsetHeight && sliderPop.offsetWidth) {
+      const heightScale = space / sliderPop.offsetHeight;
+      const widthScale = sliderBar.offsetWidth / sliderPop.offsetWidth;
+      const scale = Math.min(1, heightScale, widthScale);
+
+      sliderPop.style.transformOrigin = 'bottom center';
+      sliderPop.style.transform = `translateX(-50%) scale(${scale})`;
+    }
+
+    return clampPopOffset(pct, sliderPop, sliderBar);
   },
 
   paintSpriteAt(this: DesktopUiInternals, time: number): void {

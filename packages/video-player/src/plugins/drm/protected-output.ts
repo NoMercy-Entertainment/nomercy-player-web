@@ -27,9 +27,16 @@ export class ProtectedOutput {
   private _openRequests = 0;
   private _isTold = false;
 
-  constructor(private readonly _onRefused: (session: MediaKeySession) => void) {}
+  constructor(
+    private readonly _onRefused: (session: MediaKeySession) => void,
+    private readonly onCloseError: (session: MediaKeySession, error: Error) => void,
+  ) {}
 
   startItem(): void {
+    for (const session of this._sessions) {
+      void session.close?.().catch((error: Error) => this.onCloseError(session, error));
+    }
+
     this._sessions.clear();
     this._isTold = false;
   }

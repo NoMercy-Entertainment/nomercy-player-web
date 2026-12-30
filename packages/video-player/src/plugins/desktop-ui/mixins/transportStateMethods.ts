@@ -147,6 +147,7 @@ export const transportStateMethods = {
 
   applyDuration(this: DesktopUiInternals, dur: number): void {
     this.cachedDuration = dur;
+    this.sliderRefs.sliderBar.setAttribute('aria-disabled', String(!(dur > 0)));
     const cur = this.player.time?.() ?? 0;
 
     this.currentTimeEl.textContent = formatSeconds(cur);

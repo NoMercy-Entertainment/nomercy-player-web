@@ -36,7 +36,7 @@ import {
   applyTheaterIcon,
   applyVolume,
 } from '../helpers/buttonState';
-import { qualityLabel } from '../helpers/menus';
+import { qualityLabel, resolveUiLanguage } from '../helpers/menus';
 
 export const iconStateMethods = {
   applyVolume(this: DesktopUiInternals, level: number): void {
@@ -124,7 +124,7 @@ export const iconStateMethods = {
     if (!level)
       return undefined;
 
-    return qualityLabel(level);
+    return qualityLabel(level, resolveUiLanguage(this.player));
   },
 
   /**

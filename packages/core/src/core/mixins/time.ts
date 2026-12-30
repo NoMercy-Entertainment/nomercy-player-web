@@ -57,7 +57,24 @@ export function isSeekValue(value: number | undefined): value is number {
 /** Clamp a valid seek to the timeline. */
 export function seekTarget(self: Internals, seconds: number): number {
   const length = self._internalDuration;
-  const ends = Number.isFinite(length) && length > 0 && !self._resolveBackend()?.isLive?.();
+  const backend = self._resolveBackend();
+
+  if (backend?.isLive?.()) {
+    const ranges = backend.seekable?.();
+
+    if (!ranges?.length)
+      return Math.max(0, seconds);
+
+    const start = ranges.start(0);
+    const end = ranges.end(ranges.length - 1);
+
+    if (start === end && seconds < start)
+      return self._internalCurrentTime;
+
+    return Math.max(start, Math.min(end, seconds));
+  }
+
+  const ends = Number.isFinite(length) && length > 0;
 
   return Math.max(0, ends
     ? Math.min(seconds, length)

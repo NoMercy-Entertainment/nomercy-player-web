@@ -23,7 +23,7 @@ import type {
   VariantPane,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { AbrController, Events } from 'hls.js';
+import type { AbrController, Events, FragBufferedData } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
@@ -73,6 +73,7 @@ import {
   HlsVariants,
   measuredBandwidth,
   moveToLevel,
+  openingPosition,
   otherRangePeer,
   toQualityLevel,
   unansweredVariant,
@@ -190,6 +191,8 @@ interface HlsInstance extends HlsLevelChoice {
   detachMedia(): void;
   destroy(): void;
   startLoad(startPosition?: number): void;
+  pauseBuffering?(): void;
+  resumeBuffering?(): void;
   stopLoad(): void;
   recoverMediaError(): void;
   /** Where a live stream plays in step; `null` for a stream that is not live. */
@@ -409,6 +412,7 @@ export class Html5VideoBackend
       ownsElement = false;
     } else {
       element = container.ownerDocument.createElement('video');
+      element.playsInline = true;
       container.appendChild(element);
       ownsElement = true;
     }
@@ -699,7 +703,43 @@ export class Html5VideoBackend
     };
   }
 
+  private disconnectNetwork: (() => void) | undefined;
+
+  private _watchConnection(stream: HlsInstance): void {
+    const connection = Reflect.get(navigator, 'connection');
+
+    if (!(connection instanceof EventTarget)) return;
+
+    let route = Reflect.get(connection, 'type');
+
+    const changed = (): void => {
+      const current = Reflect.get(connection, 'type');
+
+      if (current === route || this.hls !== stream) return;
+
+      route = current;
+      this._lastBandwidth = undefined;
+
+      const downlink = Reflect.get(connection, 'downlink');
+      const bitsPerMegabit = 1_000_000;
+
+      if (typeof downlink === 'number' && downlink > 0) {
+        stream.bandwidthEstimate = downlink * bitsPerMegabit;
+      } else if (stream.abrEwmaDefaultEstimate) {
+        stream.bandwidthEstimate = stream.abrEwmaDefaultEstimate;
+      }
+    };
+
+    connection.addEventListener('change', changed);
+    this.disconnectNetwork = () => connection.removeEventListener('change', changed);
+  }
+
   private _destroyHls(): void {
+    this.disconnectNetwork?.();
+    this.disconnectNetwork = undefined;
+    this.finalPictureEnd = undefined;
+    this.aligningStart = false;
+
     if (!this.hls) return;
 
     this._lastLevels = undefined;
@@ -742,7 +782,7 @@ export class Html5VideoBackend
       ? hls.levels.findIndex((level) => level.uri === warmedLevelUrl)
       : -1;
     const bandwidth = this._bandwidth() ?? hls.bandwidthEstimate ?? 0;
-    const startLevel = this._variants.startLevel(warmedLevel, hls.levels, bandwidth) ?? warmedLevel;
+    const startLevel = this._variants.startLevel(warmedLevel, hls, bandwidth) ?? warmedLevel;
 
     if (startLevel >= 0 && hls.autoLevelEnabled !== false) {
       hls.startLevel = startLevel;
@@ -752,7 +792,7 @@ export class Html5VideoBackend
 
     // hls.js reads this again when the media element is attached anew.
     hls.config.autoStartLoad = true;
-    hls.startLoad(hls.config.startPosition);
+    hls.startLoad(openingPosition(hls, hls.config.startPosition));
   }
 
   /** The versions of an offer that this url holds; without an offer the levels are the versions. */
@@ -802,6 +842,8 @@ export class Html5VideoBackend
 
   /** Listen to the hls.js events that feed the backend's own events. Runs for the playing instance, never the standby. */
   private _wireHls(Hls: HlsConstructor, hlsInstance: HlsInstance, warmedLevelUrl: string | undefined): void {
+    this._watchConnection(hlsInstance);
+
     hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
       performance.mark('nm:backend:manifest-parsed');
       this._emitAudioTracks();
@@ -810,14 +852,22 @@ export class Html5VideoBackend
 
     // hls.js fills its audio list after the manifest parse, then fires this.
     hlsInstance.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
+      if (data?.frag?.byteRangeEndOffset) {
+        this.alignFirstRange(hlsInstance);
+      }
+
       if (data?.type === 'audiovideo') {
         drainCaptionCache(hlsInstance);
       }
     });
 
     // hls.js adds its bandwidth sample on this event, before this listener runs.
-    hlsInstance.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+    hlsInstance.on(Hls.Events.FRAG_BUFFERED, (_event, data: FragBufferedData) => {
       if (data?.frag?.type === 'main') {
+        if (data.frag.endList) {
+          this.finalPictureEnd = data.frag.elementaryStreams?.video?.endPTS;
+        }
+
         this._recovery.placed(data.frag);
       }
 
@@ -843,6 +893,28 @@ export class Html5VideoBackend
     hlsInstance.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
       this.emit('audio-track-switched', { index: hlsInstance.audioTrack });
     });
+  }
+
+  private finalPictureEnd: number | undefined;
+  private aligningStart = false;
+
+  private alignFirstRange(stream: HlsInstance): void {
+    const { buffered, currentTime } = this.element;
+
+    const opening = !this.aligningStart && currentTime === 0 && buffered.length > 0;
+
+    if (!opening) return;
+
+    if (stream.config.startPosition !== -1 || this.isLive()) return;
+
+    const first = buffered.start(0);
+
+    if (first <= 0) return;
+
+    // Let the seek to the first picture settle before the next range can be canceled.
+    this.aligningStart = true;
+    stream.pauseBuffering?.();
+    this.element.currentTime = first;
   }
 
   private _textTrackWatch: { list: TextTrackList; handler: () => void } | undefined;
@@ -1134,6 +1206,8 @@ export class Html5VideoBackend
   private _createStandbyElement(): HTMLVideoElement {
     const standby = this.element.ownerDocument.createElement('video');
 
+    standby.playsInline = this.element.playsInline;
+
     standby.muted = true;
     standby.preload = 'auto';
     standby.preservesPitch = true;
@@ -1173,6 +1247,25 @@ export class Html5VideoBackend
       }
 
       return;
+    }
+
+    if (this.isLive()) {
+      const ranges = this.element.seekable;
+
+      if (ranges.length && seconds >= ranges.end(ranges.length - 1)) {
+        const edge = ranges.end(ranges.length - 1);
+        const sync = this.hls?.liveSyncPosition;
+
+        seconds = typeof sync === 'number' && sync >= ranges.start(0)
+          ? Math.min(sync, edge)
+          : edge;
+      }
+    }
+
+    if (this.finalPictureEnd && this.element.paused && seconds >= this.finalPictureEnd) {
+      const millisecond = 0.001;
+
+      seconds = Math.max(0, this.finalPictureEnd - millisecond);
     }
 
     if (this.isPrerolled(seconds) && this._swapToStandby(seconds)) return;
@@ -1722,6 +1815,8 @@ export class Html5VideoBackend
   }
 
   setQuality(idx: number | 'auto'): void {
+    if (idx === this._pickedLevel) return;
+
     this._pickedLevel = idx === 'auto'
       ? undefined
       : idx;
@@ -1943,8 +2038,15 @@ export class Html5VideoBackend
       }
     });
 
-    track('waiting', (event) =>
-      this.emit('waiting', event));
+    track('waiting', (event) => {
+      const stream = this.hls;
+
+      if (stream?.autoLevelEnabled && stream.mainForwardBufferInfo?.len === 0) {
+        stream.nextAutoLevel = this._variants.allowedLevel(0, stream.levels, 0);
+      }
+
+      this.emit('waiting', event);
+    });
 
     track('stalled', (event) =>
       this.emit('stalled', event));
@@ -1981,6 +2083,11 @@ export class Html5VideoBackend
       this._sampler.stop());
 
     track('seeking', () => {
+      if (this.aligningStart) {
+        this.aligningStart = false;
+        this.hls?.resumeBuffering?.();
+      }
+
       this._sampler.restart();
 
       if (this._takeUpAgain() && !this.element.paused) {

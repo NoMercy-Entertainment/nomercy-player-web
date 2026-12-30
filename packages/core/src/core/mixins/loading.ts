@@ -385,6 +385,10 @@ export const loadingMethods = {
       // still reporting its own position.
       this._mountedItemId = item2.id;
 
+      if (startAt !== undefined && backend.canStartAt) {
+        this._internalCurrentTime = startAt;
+      }
+
       // Seek fallback for backends that can't start at an offset natively.
       if (!offered && startAt !== undefined && backend.canStartAt !== true) {
         const ret = this.time(startAt);

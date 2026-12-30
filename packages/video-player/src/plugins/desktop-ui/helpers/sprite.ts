@@ -181,7 +181,8 @@ export function clampPopOffset(
   sliderPop: HTMLDivElement,
   sliderBar: HTMLDivElement,
 ): number {
-  const popWidthPct = (sliderPop.offsetWidth / Math.max(1, sliderBar.offsetWidth)) * 100;
+  const width = sliderPop.getBoundingClientRect().width || sliderPop.offsetWidth;
+  const popWidthPct = (width / Math.max(1, sliderBar.offsetWidth)) * 100;
   const half = popWidthPct / 2;
 
   return Math.max(half, Math.min(100 - half, pct));

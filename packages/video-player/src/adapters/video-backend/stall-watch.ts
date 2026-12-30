@@ -47,6 +47,7 @@ export class StallWatch {
   private _lastAskedAt = 0;
   private _quietSince: number | undefined;
   private _lastSeconds = -1;
+  private nudgedAt: number | undefined;
   private _failure: number | undefined;
   private _toldWaiting = false;
   private _media: EventTarget | undefined;
@@ -150,6 +151,7 @@ export class StallWatch {
   }
 
   reset(): void {
+    this.nudgedAt = undefined;
     this.stop();
     this._open.clear();
     this._lastAskedAt = 0;
@@ -204,6 +206,7 @@ export class StallWatch {
     const now = Date.now();
 
     this._quietSince ??= now;
+    this.nudgeBuffered(now - this._quietSince);
     this._warnWaiting(now, now - this._quietSince);
 
     if (!this._host.isLoading() && this._open.size === 0 && this._isAnswered) {
@@ -228,6 +231,29 @@ export class StallWatch {
     if (now - Math.max(this._quietSince, this._lastByteAt) >= allowed * TICK_MS) {
       this.stop();
       this._host.onLost(this._failure);
+    }
+  }
+
+  private nudgeBuffered(quiet: number): void {
+    const element = this._host.element();
+    const { buffered, currentTime, seeking } = element;
+
+    const settled = quiet >= FRESH_MS && !this._host.isLoading() && !seeking;
+
+    if (!settled) return;
+
+    if (!buffered || currentTime === this.nudgedAt) return;
+
+    const stepSeconds = 0.1;
+    const target = currentTime + stepSeconds;
+
+    for (let i = 0; i < buffered.length; i++) {
+      if (buffered.start(i) > currentTime || buffered.end(i) <= target) continue;
+
+      this.nudgedAt = currentTime;
+      element.currentTime = target;
+
+      return;
     }
   }
 
