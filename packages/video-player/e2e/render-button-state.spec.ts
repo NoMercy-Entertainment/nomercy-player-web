@@ -120,45 +120,35 @@ test.describe('Render: play button icon swaps on play/pause', () => {
 });
 
 test.describe('Render: speed button .is-active at non-default rate', () => {
-  test('speed button has .is-active when rate is 1.5', async ({ page }) => {
-    await loadFixture(page);
+  // sound/speed-indicator
+  test('the speed button names the current rate until normal speed returns', async ({ page }) => {
+    await page.goto('/e2e/fixture.html?defer');
+    await page.addStyleTag({ content: '#player { width: 1200px; }' });
 
-    // Verify the speed button is shown (needs buttons: { speed: true }).
-    // The fixture-full.html does not enable speed — check if it exists first.
-    const speedBtnExists = await page.evaluate(() => {
-      return document.querySelector('[id="speed"]') !== null;
+    await page.evaluate(async () => {
+      const entry = '/src/plugins/desktop-ui/index.ts';
+      const plugin: typeof import('../src/plugins/desktop-ui') = await import(entry);
+
+      await window.player.setup({}).addPlugin(plugin.DesktopUiPlugin, {
+        buttons: { speed: true },
+      })
+        .ready();
     });
 
-    expect(speedBtnExists).toBe(true);
+    const speed = page.locator('#speed');
 
-    // Confirm no .is-active at rate 1 (default).
-    const defaultActive = await btnHasClass(page, '[id="speed"]', 'is-active');
+    await expect(speed).toBeVisible();
+    await expect(speed).not.toHaveClass(/is-active/);
 
-    expect(defaultActive).toBe(false);
+    const normal = await speed.getAttribute('aria-label');
 
-    // Set rate to 1.5 — applyRate() must add .is-active.
-    await page.evaluate(() => {
-      (window as any).player.playbackRate?.(1.5);
-    });
+    await page.evaluate(() => window.player.playbackRate(1.5));
+    await expect(speed).toHaveClass(/is-active/);
+    await expect(speed).toHaveAccessibleName(`${normal} (1.5×)`);
 
-    await page.waitForFunction(
-      () => document.querySelector('[id="speed"]')?.classList.contains('is-active') === true,
-      { timeout: 3_000 },
-    );
-
-    expect(await btnHasClass(page, '[id="speed"]', 'is-active')).toBe(true);
-
-    // Reset to 1 — .is-active must be removed.
-    await page.evaluate(() => {
-      (window as any).player.playbackRate?.(1);
-    });
-
-    await page.waitForFunction(
-      () => document.querySelector('[id="speed"]')?.classList.contains('is-active') === false,
-      { timeout: 3_000 },
-    );
-
-    expect(await btnHasClass(page, '[id="speed"]', 'is-active')).toBe(false);
+    await page.evaluate(() => window.player.playbackRate(1));
+    await expect(speed).not.toHaveClass(/is-active/);
+    await expect(speed).toHaveAccessibleName(normal ?? '');
   });
 });
 
