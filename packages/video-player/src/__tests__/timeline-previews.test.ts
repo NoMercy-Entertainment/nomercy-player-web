@@ -263,3 +263,170 @@ it('the system seek bar gets the duration before the next playback tick', async 
     playbackRate: 1,
   }]);
 });
+
+function slider(part: string) {
+  const element = document.querySelector<HTMLElement>(`.slider-${part}`);
+
+  if (!element)
+    throw new Error(part);
+
+  return element;
+}
+
+async function scrubber() {
+  const timelineState = await timeline();
+  const bar = slider('bar');
+  const targets: number[] = [];
+
+  vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 0, 200, 8));
+
+  timelineState.player.on('seek', ({ time }) =>
+    targets.push(time));
+
+  function mouse(type: string, clientX: number, target: EventTarget = bar) {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX }));
+  }
+
+  function touch(type: string, clientX: number) {
+    const event = new Event(type, { bubbles: true });
+    const contacts = [{ clientX }];
+
+    Object.assign(event, {
+      touches: type === 'touchend'
+        ? []
+        : contacts,
+      changedTouches: contacts,
+    });
+
+    bar.dispatchEvent(event);
+  }
+
+  return {
+    ...timelineState,
+    targets,
+    mouse,
+    touch,
+  };
+}
+
+// seek/rail
+it('pressing the middle of the bar seeks halfway through the movie', async () => {
+  const { mouse, video } = await scrubber();
+
+  mouse('mousedown', 110);
+  mouse('mouseup', 110);
+  mouse('click', 110);
+  await vi.waitFor(() => expect(video.currentTime).toBe(50));
+});
+
+// seek/drag-end
+it('releasing outside the bar seeks to the release position', async () => {
+  const { mouse, video } = await scrubber();
+
+  mouse('mousedown', 30);
+  mouse('mousemove', 90);
+  mouse('mouseup', 170, document);
+  await vi.waitFor(() => expect(video.currentTime).toBe(80));
+});
+
+function finishInput() {
+  return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+// seek/release-once
+it('dragging seeks only once on release even when a click follows', async () => {
+  const { mouse, targets, video } = await scrubber();
+
+  mouse('mousedown', 30);
+  mouse('mousemove', 70);
+  mouse('mousemove', 150);
+  await finishInput();
+  expect(targets).toEqual([]);
+  expect(video.currentTime).toBe(0);
+  mouse('mouseup', 150);
+  mouse('click', 150);
+  await finishInput();
+  expect(targets).toEqual([70]);
+  expect(video.currentTime).toBe(70);
+});
+
+// seek/deferred
+it('touch dragging waits for the finger to lift before moving playback', async () => {
+  const { touch, video, targets } = await scrubber();
+
+  touch('touchstart', 30);
+  touch('touchmove', 90);
+  await finishInput();
+  expect(video.currentTime).toBe(0);
+  expect(targets).toEqual([]);
+  touch('touchend', 130);
+  await vi.waitFor(() => expect(video.currentTime).toBe(60));
+  expect(targets).toEqual([60]);
+});
+
+// seek/mobile-preview
+it('the touch preview clock follows the finger while the film stays still', async () => {
+  const { touch, video } = await scrubber();
+
+  touch('touchstart', 30);
+  touch('touchmove', 130);
+  expect(slider('pop-text').textContent).toBe('1:00');
+  touch('touchmove', 170);
+  expect(slider('pop-text').textContent).toBe('1:20');
+  expect(video.currentTime).toBe(0);
+});
+
+// seek/end-reset
+it('opening another title dismisses the previous seek preview', async () => {
+  const { mouse, player } = await scrubber();
+  const preview = slider('pop');
+
+  mouse('mousedown', 30);
+  mouse('mousemove', 170);
+  expect(preview.style.getPropertyValue('--visibility')).toBe('1');
+  player.emit('item', { item: { id: 'next', url: 'https://example.com/next.mp4' }, index: 1 });
+  expect(preview.style.getPropertyValue('--visibility')).toBe('0');
+  expect(slider('bar').classList.contains('slider-scrubbing')).toBe(false);
+});
+
+async function pendingSeek() {
+  const { player, video } = await timeline();
+
+  vi.spyOn(video, 'duration', 'get').mockReturnValue(100);
+  const seeking = vi.spyOn(video, 'seeking', 'get').mockReturnValue(false);
+  const position = vi.spyOn(video, 'currentTime', 'get');
+
+  player.on('seek', () => {
+    seeking.mockReturnValue(true);
+  });
+
+  function report(seconds: number) {
+    position.mockReturnValue(seconds);
+    video.dispatchEvent(new Event('timeupdate'));
+  }
+
+  return { player, report };
+}
+
+// seek/old-tick
+it('a stale clock tick cannot pull the scrubber back during a seek', async () => {
+  const { player, report } = await pendingSeek();
+
+  report(12);
+  expect(width('.slider-progress')).toBe(12);
+  await player.time(75);
+  expect(width('.slider-progress')).toBe(75);
+  report(12);
+  expect(width('.slider-progress')).toBe(75);
+});
+
+// seek/latest-target
+it('a late report from the first seek cannot reverse a newer jump', async () => {
+  const { player, report } = await pendingSeek();
+
+  await player.time(80);
+  await player.time(25);
+  expect(player.time()).toBe(25);
+  report(80);
+  expect(player.time()).toBe(25);
+});
