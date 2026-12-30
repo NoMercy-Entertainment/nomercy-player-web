@@ -25,6 +25,9 @@ export interface PlayerPlaywrightOptions {
 }
 
 export function playerPlaywrightConfig(options: PlayerPlaywrightOptions) {
+  // Two worktrees on one machine each set their own `E2E_PORT`, or one tests the other's code.
+  const port = Number(process.env.E2E_PORT ?? options.port);
+
   return defineConfig({
     testDir: 'e2e',
     timeout: 30_000,
@@ -40,12 +43,12 @@ export function playerPlaywrightConfig(options: PlayerPlaywrightOptions) {
       open: 'never',
     }]],
     use: {
-      baseURL: `http://localhost:${options.port}`,
+      baseURL: `http://localhost:${port}`,
       headless: true,
     },
     webServer: {
-      command: `yarn run -T vite --port ${options.port} --force`,
-      port: options.port,
+      command: `yarn run -T vite --port ${port} --force`,
+      port,
       reuseExistingServer: !process.env.CI,
     },
   });
