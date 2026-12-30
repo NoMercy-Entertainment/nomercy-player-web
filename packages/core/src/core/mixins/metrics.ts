@@ -27,6 +27,10 @@ export interface MetricsState {
 // same "instrumentation surface" semantics across both libraries.
 // ──────────────────────────────────────────────────────────────────────────
 
+export function elapsedMs(start: number): number {
+  return Math.max(0, Date.now() - start);
+}
+
 export const metricsMethods = {
   /**
    * Snapshot of current playback metrics. Spreads the running counters tracked
@@ -38,7 +42,7 @@ export const metricsMethods = {
     return {
       ...this._metrics,
       sessionDurationMs: this._metricsStartedAt
-        ? Date.now() - this._metricsStartedAt
+        ? elapsedMs(this._metricsStartedAt)
         : 0,
     };
   },

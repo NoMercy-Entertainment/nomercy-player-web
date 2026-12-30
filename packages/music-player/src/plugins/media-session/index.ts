@@ -27,6 +27,17 @@ import { MediaSessionPlugin as BaseMediaSession } from '@nomercy-entertainment/n
 export class MediaSessionPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> extends BaseMediaSession<T, NMMusicPlayer<T>> {
   static override readonly id: string = 'media-session';
 
+  /** @internal */
+  async preview(item: T): Promise<void> {
+    if (typeof navigator === 'undefined' || !navigator.mediaSession) return;
+
+    try {
+      await this._pushMetadata(item);
+    } catch (error) {
+      this.logger.warn('Failed to update crossfade metadata', error);
+    }
+  }
+
   protected override getMetadata(item: T): MediaSessionMetadata {
     const title = item.name ?? '';
     const artist = item.artist ?? '';

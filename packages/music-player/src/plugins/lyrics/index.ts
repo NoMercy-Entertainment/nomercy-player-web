@@ -58,7 +58,7 @@ export class LyricsPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> exten
   private tracker?: CueTracker<LyricPayload> | undefined;
   private cueList?: CueList<LyricPayload> | undefined;
   private activeCue?: Cue<LyricPayload> | undefined;
-  private requestVersion = 0;
+  private request: AbortController | undefined;
 
   /** Attaches the `item` listener to auto-fetch lyrics when a new track loads. */
   override use(): void {
@@ -96,7 +96,8 @@ export class LyricsPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> exten
 
   /** Tear down the active cue tracker without disposing the plugin. */
   clear(): void {
-    this.requestVersion++;
+    this.request?.abort();
+    this.request = undefined;
 
     if (this.tracker) {
       this.tracker.dispose();
@@ -136,7 +137,7 @@ export class LyricsPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> exten
   }
 
   private async fetchAndAttach(url: string): Promise<CueList<LyricPayload> | undefined> {
-    const requestVersion = ++this.requestVersion;
+    this.request?.abort();
     const parser = this.resolveParser(url);
 
     if (!parser) {
@@ -149,12 +150,16 @@ export class LyricsPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> exten
       return undefined;
     }
 
+    const request = new AbortController();
+    const { signal } = request;
+
+    this.request = request;
     let raw: string;
 
     try {
-      raw = await this.fetch(url);
+      raw = await this.fetch(url, { signal });
     } catch (err) {
-      if (requestVersion !== this.requestVersion)
+      if (signal.aborted)
         return undefined;
 
       this.report({
@@ -167,9 +172,10 @@ export class LyricsPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> exten
       return undefined;
     }
 
-    if (requestVersion !== this.requestVersion)
+    if (signal.aborted)
       return undefined;
 
+    this.request = undefined;
     const list = parser.parse(raw) as CueList<LyricPayload>;
 
     this.attach(list);

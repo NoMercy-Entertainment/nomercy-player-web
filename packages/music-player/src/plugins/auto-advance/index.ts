@@ -52,8 +52,23 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
   private endedHandlers: EndedHandler[] = [];
   private preloadHandlers: PreloadHandler[] = [];
   private crossfadeHandlers: CrossfadeHandler[] = [];
+  private prepared: MusicPlaylistItem | undefined;
+
+  private readonly forgetPrepared = (): void => {
+    this.prepared = undefined;
+  };
+
+  private readonly onOptionsChanged = ({ id }: { id: string }): void => {
+    if (id === AutoAdvancePlugin.id) {
+      this.forgetPrepared();
+    }
+  };
 
   override use(): void {
+    this.on('item', this.forgetPrepared);
+    this.on('queue:mutated', this.forgetPrepared);
+    this.on('plugin:opts:changed', this.onOptionsChanged);
+
     this.on('ended', () => {
       if (this.opts?.enabled === false) return;
 
@@ -81,7 +96,9 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
       return;
     }
 
-    const next = this.resolveGeneratedNext(generator);
+    const next = this.resolveNext();
+
+    this.forgetPrepared();
 
     if (next) {
       this.player.item(next, { source: 'auto-advance' });
@@ -93,8 +110,10 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
    * time — no-ops when there's no next item.
    */
   async preloadNext(): Promise<void> {
-    const next = this.resolveNext();
+    await this.prepare(this.resolveNext());
+  }
 
+  private async prepare(next: MusicPlaylistItem | undefined): Promise<void> {
     if (!next) return;
 
     try {
@@ -123,9 +142,12 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
   private resolveNext(): MusicPlaylistItem | undefined {
     const generator = this.opts?.generator;
 
-    return generator
-      ? this.resolveGeneratedNext(generator)
-      : this.player.peekNext();
+    if (!generator)
+      return this.player.peekNext();
+
+    this.prepared ??= this.resolveGeneratedNext(generator);
+
+    return this.prepared;
   }
 
   private resolveGeneratedNext(generator: IPlaylistGenerator<MusicPlaylistItem>): MusicPlaylistItem | undefined {
@@ -154,10 +176,6 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
     const next = this.resolveNext();
     const duration = this.opts?.crossfadeDuration ?? 0;
 
-    if (this.opts?.preloadNextOnEnding === true) {
-      await this.preloadNext();
-    }
-
     if (this.opts?.crossfade === true && next) {
       try {
         await this.player.crossfadeTo(next, {
@@ -167,6 +185,8 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
       } catch (err) {
         this.logger.warn('crossfadeTo failed', err);
       }
+    } else if (this.opts?.preloadNextOnEnding === true) {
+      await this.prepare(next);
     }
 
     for (const fn of this.preloadHandlers) {

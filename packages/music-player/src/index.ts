@@ -12,11 +12,13 @@ import type {
   BeforeDispatchOutcome,
   ComposedPlayerMethods,
   IPlayer,
+  IPlayerMediaList,
   TimeState as KitTimeState,
   LoadOptions,
   PlayerPhase,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { BackendEventPayload, IAudioBackend } from './adapters/audio-backend/IAudioBackend';
+import type { MediaSessionPlugin } from './plugins/media-session';
 import type {
   AudioBackendKind,
   CrossfadeCurve,
@@ -35,6 +37,7 @@ import {
   CrossfadeTransitionStrategy,
   EventEmitter,
   MediaFormatError,
+  parseDurationSeconds,
   playerCoreMethods,
   setPlayerAudioContext,
   StateError,
@@ -93,10 +96,6 @@ interface WireInternals {
   _phase: PlayerPhase;
   _playState: PlayState;
   _transitionPhase: (next: PlayerPhase) => void;
-  _checkItemEndingSoon: (currentTime: number, duration: number) => void;
-  _timeStateAt: (position: number) => KitTimeState;
-  _syncDuration: (seconds: number) => void;
-  _mediaIsStale: (() => boolean) | undefined;
   _dispatchBefore: <TData>(beforeEvent: string, data: TData) => Promise<BeforeDispatchOutcome<TData>>;
 }
 
@@ -174,6 +173,9 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   // lives inside each backend implementation (loadSecondary / crossfade / etc.).
   private _backend?: IAudioBackend | undefined;
   private _isTransitioning = false;
+  private declare _queueList: IPlayerMediaList<T>;
+  private declare _mountedItemId: string | number;
+  private declare _itemEndingSoonEmitted: boolean;
   private _crossfadeGeneration = 0;
   private _fadeIsAutomatic = false;
   private _automaticCrossfadeWired = false;
@@ -252,57 +254,47 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
   private declare _onCanPlay: () => void;
   private declare _onPlaying: () => void;
+  private declare _checkItemEndingSoon: (currentTime: number, duration: number) => void;
+  private declare _timeStateAt: (position: number) => KitTimeState;
+  private declare _syncDuration: (seconds: number) => void;
+  private declare _mediaIsStale: (() => boolean) | undefined;
 
   private _makeTimeupdateHandler(instance: IAudioBackend): () => void {
     return () => {
-      // Between a `next()` and the incoming track's mount, this element is
-      // still the OUTGOING track's — the cursor already moved. Publishing
-      // its position here hands every listener the previous track's
-      // position stamped with the new track's identity. Optional call:
-      // the dependency range admits a core that predates the reader, and
-      // an older core must degrade to the old behaviour, not throw on
-      // every tick.
-      if ((this as unknown as WireInternals)._mediaIsStale?.()) return;
+      // The cursor can move before the backend switches to the selected track.
+      if (this._mediaIsStale?.()) return;
 
       const currentTime = instance.currentTime();
-      const totalDuration = instance.duration();
-      const safeD = Number.isFinite(totalDuration) && totalDuration > 0
-        ? totalDuration
-        : 0;
+      const duration = this._trackDuration(instance);
 
-      // The payload is core's full TimeState snapshot, built from the
-      // backend's fresh position — the internal slot syncs FROM this event.
-      this.emit('time', (this as unknown as WireInternals)._timeStateAt(currentTime));
-
-      // A streamed track has no length at `loadedmetadata`; without this it has no seekbar.
-      (this as unknown as WireInternals)._syncDuration(safeD);
-
-      // Core fires `itemEndingSoon` when the threshold is crossed.
-      // `_checkItemEndingSoon` is idempotent — it latches internally.
-      (this as unknown as WireInternals)._checkItemEndingSoon(currentTime, safeD);
+      this._syncDuration(duration);
+      this.emit('time', this._timeStateAt(currentTime));
+      this._checkItemEndingSoon(currentTime, duration);
     };
   }
 
+  private _trackDuration(instance: IAudioBackend): number {
+    const measured = instance.duration();
+
+    if (Number.isFinite(measured) && measured > 0)
+      return measured;
+
+    const duration = this.item()?.duration;
+    const seconds = typeof duration === 'string'
+      ? parseDurationSeconds(duration)
+      : duration;
+
+    return seconds && Number.isFinite(seconds) && seconds > 0
+      ? seconds
+      : 0;
+  }
+
   private _makeLoadedMetadataHandler(instance: IAudioBackend): () => void {
-    // Read duration from the backend. If the backend hasn't resolved a valid
-    // duration yet (returns NaN / 0), fall back to the item's consumer-supplied
-    // `duration` field so seekbars have a length before metadata arrives.
     return () => {
-      const backendDuration = instance.duration();
+      const duration = this._trackDuration(instance);
 
-      // A stream reports Infinity until its length is known. Publishing
-      // that poisons every consumer of the value — remaining time,
-      // percentage, drift comparisons — so it counts as no duration.
-      if (Number.isFinite(backendDuration) && backendDuration > 0) {
-        this.emit('duration', { duration: backendDuration });
-
-        return;
-      }
-
-      const itemDuration = this.item?.()?.duration;
-
-      if (typeof itemDuration === 'number' && itemDuration > 0) {
-        this.emit('duration', { duration: itemDuration });
+      if (duration > 0) {
+        this.emit('duration', { duration });
       }
     };
   }
@@ -351,7 +343,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       if (this._isTransitioning) return;
 
       // A non-item source (crossfadeToSource) ending is not the item's end.
-      if ((this as unknown as { _mountedItemId?: string | number })._mountedItemId === SOURCE_MOUNT_ID) return;
+      if (this._mountedItemId === SOURCE_MOUNT_ID) return;
 
       this._endItem();
     });
@@ -394,12 +386,10 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     source.on('loadedmetadata', this._makeLoadedMetadataHandler(instance));
 
     // A track that does not play yet has no time tick to carry its length.
-    const wire = this as unknown as WireInternals; // The core mixins are not in the class type.
-
     source.on('durationchange', () => {
-      if (wire._mediaIsStale?.()) return;
+      if (this._mediaIsStale?.()) return;
 
-      wire._syncDuration(instance.duration());
+      this._syncDuration(this._trackDuration(instance));
     });
 
     this._wireAutomaticCrossfade();
@@ -566,6 +556,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     };
 
     this.on('queue:mutated', onQueueChange);
+    this.on('item', onQueueChange);
 
     try {
       this.emit('crossfadeStart', {
@@ -579,32 +570,44 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
       if (generation !== this._crossfadeGeneration) return;
 
+      await this._previewTrack(targetItem);
+
+      if (generation !== this._crossfadeGeneration) return;
+
       await this._backendCrossfade(targetDurationMs, curve, opts?.at);
     } catch (err) {
       // A replaced fade fails because its slot was taken; that is no error.
       if (generation !== this._crossfadeGeneration) return;
 
       this._isTransitioning = false;
+      void this._previewTrack(this.item());
       throw err;
     } finally {
       this.off('queue:mutated', onQueueChange);
+      this.off('item', onQueueChange);
     }
 
     if (generation !== this._crossfadeGeneration) return;
 
-    // Cursor only, not the `item()` setter: the setter loads, and the swapped
-    // element already plays the incoming track.
-    const state = this as unknown as { _queueList: { setCurrent: (target: T | string | number) => void }; _mountedItemId?: string | number };
-
-    // Mounted first: until it matches the cursor, every position is dropped as stale.
-    state._mountedItemId = targetItem.id;
-    state._queueList.setCurrent(targetItem.id ?? targetItem);
-
-    // Until the next tick `time()` still holds the outgoing track's position.
-    this._makeTimeupdateHandler(backend)();
+    this._adoptPlayingItem(targetItem);
 
     this._isTransitioning = false;
     this.emit('crossfadeComplete', { item: targetItem });
+  }
+
+  private _previewTrack(item: T | undefined): Promise<void> | undefined {
+    if (!item) return;
+
+    return this.getPluginById<MediaSessionPlugin<T>>('media-session')?.preview?.(item);
+  }
+
+  /** @internal */
+  _adoptPlayingItem(item: T): void {
+    // A swapped backend or receiver already plays this item. Loading would restart it.
+    this._itemEndingSoonEmitted = false;
+    this._queueList.setCurrent(item);
+    this._mountedItemId = item.id;
+    this._makeTimeupdateHandler(this.backend())();
   }
 
   /** Fade to `url`, a non-item file: cursor stays, no `item`, positions dropped; `source-late` if not ready by `at`. */
@@ -637,13 +640,14 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     if (generation !== this._crossfadeGeneration) return;
 
     // A mount id no item has: every position and the end of the file read as stale.
-    (this as unknown as { _mountedItemId?: string | number })._mountedItemId = SOURCE_MOUNT_ID;
+    this._mountedItemId = SOURCE_MOUNT_ID;
   }
 
   /** Drop a planned or running crossfade: the secondary is released and the cursor stays. */
   cancelCrossfade(): void {
     this._crossfadeGeneration += 1;
     this._isTransitioning = false;
+    void this._previewTrack(this.item());
     this.backend().disposeSecondary();
   }
 

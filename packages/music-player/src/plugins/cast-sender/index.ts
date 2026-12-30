@@ -43,6 +43,45 @@ export class CastSenderPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> e
 
   private castBackend: CastBackend | null = null;
   private unwrapBackend: (() => void) | null = null;
+  private receiverItem: string | undefined;
+
+  override use(): void {
+    super.use();
+    this.on(CastSenderPlugin, 'cast:media-changed', this.followTrack);
+  }
+
+  private readonly followTrack = ({ contentId }: { contentId: string }): void => {
+    this.receiverItem = contentId;
+
+    void this.matchTrack(contentId).catch((error) => {
+      this.logger.warn('Failed to match receiver track', error);
+    });
+  };
+
+  private async matchTrack(contentId: string): Promise<void> {
+    const queue = this.player.queue();
+    const direct = queue.find((item) => item.url === contentId);
+
+    if (direct) {
+      this.player._adoptPlayingItem(direct);
+
+      return;
+    }
+
+    for (const item of queue) {
+      if (!item.url) continue;
+
+      const url = await this.receiverUrl(item.url);
+
+      if (this.receiverItem !== contentId) return;
+
+      if (url === contentId) {
+        this.player._adoptPlayingItem(item);
+
+        return;
+      }
+    }
+  }
 
   /** Music routes playback through a cast backend, so the receiver is the only output. */
   protected override routesPlayback(): boolean {
@@ -63,6 +102,7 @@ export class CastSenderPlugin<T extends MusicPlaylistItem = MusicPlaylistItem> e
   }
 
   protected override detachRemote(opts: { resume: boolean }): void {
+    this.receiverItem = undefined;
     this.castBackend?.detach(opts);
     this.unwrapBackend?.();
     this.castBackend = null;

@@ -107,8 +107,10 @@ async function _hasSomethingToPlay(self: Internals, request: symbol): Promise<bo
   // A failed open leaves its source in the engine, so play() opens the item again.
   const isUnopened = current !== undefined && current.id === self._unopenedItemId;
 
-  // The element can still report the outgoing source while its replacement opens.
-  if (self._openLoad && (isUnopened || backend?.hasSource))
+  // Before the backend gets the URL, even a backend without hasSource cannot play it.
+  const awaitingSource = isUnopened || backend?.hasSource || self._playState !== PlayState.LOADING;
+
+  if (self._openLoad && awaitingSource)
     return _sourceOfOpenLoad(self, self._openLoad, backend);
 
   if (!isUnopened && backend?.hasSource?.() !== false)

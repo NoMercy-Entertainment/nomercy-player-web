@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { IPlatform } from '../../adapters/platform/browser';
+import type { IPlatform, IWakeLock } from '../../adapters/platform/browser';
 import type { IPreloadStrategy, ITransitionBackend, PreloadAsset } from '../../adapters/preload/default';
 import type {
   AuthConfig,
@@ -39,6 +39,8 @@ import { adoptReplacements } from '../replaceable';
 import { validSeekStep } from '../seekStep';
 import { PlayState } from '../state';
 import { wireActivityTracking } from './activity';
+import { elapsedMs } from './metrics';
+import { preloadStrategyMethods } from './preload-strategy-mixin';
 import { applyPendingSelection } from './queue';
 import { ensureStreamRegistry } from './stream-registration';
 
@@ -634,37 +636,57 @@ function _wireNetworkPolicy(self: Internals): void {
   self._policyCleanup.push(unsubscribe);
 }
 
-/**
- * Hold a screen wake lock so the device doesn't sleep during playback.
- * `options.wakeLock`:
- *  - `'never'`   — never acquire (default).
- *  - `'always'`  — acquire at setup, release at dispose.
- *  - `'auto'`    — follow phase transitions: acquire on `'playing'`/`'starting'`,
- *                  release on `'paused'`/`'stopped'`/`'ended'`/`'disposed'`.
- * All acquire/release calls swallow errors — wake-lock is best-effort.
- */
+function screenLock(wakeLock: IWakeLock) {
+  let pending = false;
+  let wanted = false;
+
+  const release = (): void => {
+    wanted = false;
+
+    if (wakeLock.isHeld()) {
+      void wakeLock.release().catch(() => { /* already released */ });
+    }
+  };
+
+  const acquire = async (): Promise<void> => {
+    wanted = true;
+
+    if (pending || wakeLock.isHeld()) return;
+
+    pending = true;
+
+    try {
+      await wakeLock.acquire();
+
+      if (!wanted) {
+        release();
+      }
+    } finally {
+      pending = false;
+    }
+  };
+
+  return {
+    acquire,
+    release,
+  };
+}
+
 function _wireWakeLockPolicy(self: Internals): void {
   const wakeLockPolicy = self.options.wakeLock ?? 'never';
   const platform = self._platform ?? browserPlatform;
   // browserPlatform builds a new controller per read; keep one so its lock persists.
-  const wakeLock = platform.wakeLock;
+  const { acquire, release } = screenLock(platform.wakeLock);
 
   if (wakeLockPolicy === 'always') {
-    void wakeLock.acquire().catch(() => { /* unsupported */ });
-
-    self._policyCleanup.push(() => {
-      void wakeLock.release().catch(() => { /* defensive */ });
-    });
+    void acquire().catch(() => { /* unsupported */ });
+    self._policyCleanup.push(release);
   } else if (wakeLockPolicy === 'auto') {
     const phaseHandler = ({ to }: { to: PlayerPhase }): void => {
       if (to === 'playing' || to === 'starting') {
-        if (!wakeLock.isHeld()) {
-          void wakeLock.acquire().catch(() => { /* unsupported */ });
-        }
+        void acquire().catch(() => { /* unsupported */ });
       } else if (to === 'paused' || to === 'stopped' || to === 'ended' || to === 'disposed') {
-        if (wakeLock.isHeld()) {
-          void wakeLock.release().catch(() => { /* defensive */ });
-        }
+        release();
       }
     };
 
@@ -672,10 +694,7 @@ function _wireWakeLockPolicy(self: Internals): void {
 
     self._policyCleanup.push(() => {
       self.off('phase', phaseHandler);
-
-      if (wakeLock.isHeld()) {
-        void wakeLock.release().catch(() => { /* defensive */ });
-      }
+      release();
     });
   }
 }
@@ -747,11 +766,11 @@ function _wireMetrics(self: Internals): void {
 
   const onFirstFrame = (): void => {
     if (!ttffRecorded && ttffStartTs > 0) {
-      self._metrics.ttff = Date.now() - ttffStartTs;
+      self._metrics.ttff = elapsedMs(ttffStartTs);
       ttffRecorded = true;
 
       if (self._metricsStartedAt > 0) {
-        self._metrics.joinTime = Date.now() - self._metricsStartedAt;
+        self._metrics.joinTime = elapsedMs(self._metricsStartedAt);
       }
     }
   };
@@ -770,7 +789,7 @@ function _wireMetrics(self: Internals): void {
 
   if (interval > 0) {
     self._metricsTimer = setInterval(() => {
-      self._metrics.sessionDurationMs = Date.now() - self._metricsStartedAt;
+      self._metrics.sessionDurationMs = elapsedMs(self._metricsStartedAt);
       self.emit('playback:metrics', self._metrics);
     }, interval);
 
@@ -798,11 +817,11 @@ function _wireStalls(self: Internals): void {
   };
 
   const end = (): void => {
-    const session = Date.now() - self._metricsStartedAt;
+    const session = elapsedMs(self._metricsStartedAt);
 
     if (since === 0 || session <= 0) return;
 
-    total += Date.now() - since;
+    total += elapsedMs(since);
     since = 0;
     self._metrics.rebufferRatio = total / session;
   };
@@ -981,6 +1000,8 @@ function _wirePreloadAndTransition(self: Internals): void {
     self.off('item', onCurrentChange);
   });
 
+  let transitionStartedAt = 0;
+
   const onTimeOrchestration = ({ time }: { time: number }): void => {
     const duration = self._internalDuration;
     const nextItem = self._queueList.peekNext() ?? null;
@@ -997,7 +1018,15 @@ function _wirePreloadAndTransition(self: Internals): void {
 
     const crossfadeEnabled = self.options.crossfadeEnabled ?? false;
 
-    if (crossfadeEnabled && !self._transitionFired && self._transitionStrategy.shouldTransition(context) && nextItem !== null) {
+    if (!crossfadeEnabled || nextItem === null) return;
+
+    if (self._transitionFired && time < transitionStartedAt) {
+      self._transitionFired = false;
+      preloadStrategyMethods._cancelTransition.call(self, 'superseded');
+    }
+
+    if (!self._transitionFired && self._transitionStrategy.shouldTransition(context)) {
+      transitionStartedAt = time;
       self._transitionFired = true;
       const outgoing = self._queueList.current() ?? null;
 

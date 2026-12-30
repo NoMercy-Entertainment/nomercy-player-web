@@ -1220,6 +1220,15 @@ export class CastSenderPlugin<
         });
       }
 
+      subscribe(ev.MEDIA_INFO_CHANGED, () => {
+        const contentId = remote.mediaInfo?.contentId;
+
+        if (!contentId || contentId === this.lastSentContentId) return;
+
+        this.lastSentContentId = null;
+        this.emit('cast:media-changed', { contentId });
+      });
+
       if (this.routed) return;
 
       if (ev.PLAYER_STATE_CHANGED) {
@@ -1271,16 +1280,6 @@ export class CastSenderPlugin<
       subscribe(ev.IS_MEDIA_LOADED_CHANGED, () => {
         if (remote.mediaInfo) {
           this.emitPlayer('mediaReady', undefined);
-        }
-      });
-
-      subscribe(ev.MEDIA_INFO_CHANGED, () => {
-        const id = remote.mediaInfo?.contentId;
-
-        if (!id) return;
-
-        if (id !== this.lastSentContentId) {
-          this.emit('cast:media-changed', { contentId: id });
         }
       });
     } catch (err) {
@@ -1389,7 +1388,7 @@ export class CastSenderPlugin<
   }
 
   /** The media URL the receiver fetches: a relative path keeps the player's baseUrl path, as 'media' does. */
-  private async receiverUrl(rawUrl: string): Promise<string> {
+  protected async receiverUrl(rawUrl: string): Promise<string> {
     const base = this.player.baseUrl?.();
     const isAbsolute = /^[a-z][a-z\d+\-.]*:/iu.test(rawUrl);
     const url = base && !isAbsolute

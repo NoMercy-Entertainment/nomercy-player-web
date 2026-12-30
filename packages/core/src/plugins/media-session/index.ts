@@ -162,6 +162,11 @@ export class MediaSessionPlugin<
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     this.on('item' as keyof BaseEventMap, ((data: BaseEventMap['item']) => {
+      if (this._lastPosition !== 0) {
+        this._lastPosition = 0;
+        navigator.mediaSession.setPositionState?.({});
+      }
+
       if (!data?.item) {
         this.clearMetadata();
 
@@ -384,7 +389,7 @@ export class MediaSessionPlugin<
    * Called by the `current` event handler. Not intended for direct use outside
    * the plugin; override `getMetadata` to customise the metadata shape instead.
    */
-  private async _pushMetadata(item: I): Promise<void> {
+  protected async _pushMetadata(item: I): Promise<void> {
     const token = ++this._pushToken;
     const base = this.getMetadata(item);
     const rawUrl = this._pickImageUrl(item);
