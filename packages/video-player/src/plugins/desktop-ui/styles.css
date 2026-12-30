@@ -1650,6 +1650,11 @@
     }
 
     .keybinds-card {
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      max-height: 100%;
+      max-width: 100%;
       background: rgba(20, 20, 25, 0.8);
       border-radius: 14px;
       padding: 24px 28px;
@@ -1666,6 +1671,7 @@
 
     .keybinds-grid {
       display: grid;
+      overflow: auto;
       grid-template-columns: repeat(3, 1fr);
       gap: 28px 60px;
     }
@@ -1734,8 +1740,15 @@
     .keybinds-hint {
       margin: 12px 0 0 0;
       font-size: 13px;
-      color: rgba(255, 255, 255, 0.35);
       text-align: center;
+
+      button {
+        background: transparent;
+        border: 0;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
     }
   }
 }

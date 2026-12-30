@@ -22,12 +22,18 @@ import type { DesktopUiInternals } from '../internals';
 
 import { CHAPTER_RESTART_SECONDS } from '@nomercy-entertainment/nomercy-player-core';
 import { fluentIcons, svgFromIcon } from '../data/icons';
+import { actionLabel } from '../helpers/buttonState';
 import { formatSeconds } from '../helpers/progressBar';
 import { applyAllVisibilityRules } from '../helpers/responsive';
 import { updateTitleBar } from '../helpers/topBar';
 
 /** A live viewer closer to the edge than this counts as at the edge. */
 const LIVE_EDGE_SLACK_SECONDS = 10;
+
+export function updateSlider(bar: HTMLElement, percent: number, seconds: number): void {
+  bar.setAttribute('aria-valuenow', String(Math.round(percent)));
+  bar.setAttribute('aria-valuetext', formatSeconds(seconds));
+}
 
 export const transportStateMethods = {
   setPlayingState(this: DesktopUiInternals, playing: boolean): void {
@@ -44,7 +50,10 @@ export const transportStateMethods = {
       ? fluentIcons.pause
       : fluentIcons.bigPlay, 32);
 
-    this.playBtn.setAttribute('aria-label', this.t('tooltip.play'));
+    const label = actionLabel(this.t('tooltip.play'), playing);
+
+    this.playBtn.setAttribute('aria-label', label);
+    this.centerBtn.setAttribute('aria-label', label);
   },
 
   handleCurrentChange(this: DesktopUiInternals, item: VideoPlaylistItem | undefined | null): void {
@@ -98,6 +107,12 @@ export const transportStateMethods = {
     const offset = win
       ? win.start
       : 0;
+    const playable = live
+      ? Boolean(win) && dur > 0
+      : Number.isFinite(dur) && dur > 0;
+
+    this.sliderRefs.sliderBar.setAttribute('aria-disabled', String(!playable));
+
     let pct = dur > 0
       ? ((seconds - offset) / dur) * 100
       : 0;
@@ -112,7 +127,7 @@ export const transportStateMethods = {
     if (!this.isScrubbing) {
       this.sliderRefs.sliderProgress.style.width = `${pct}%`;
       this.sliderRefs.sliderNipple.style.left = `${pct}%`;
-      this.sliderRefs.sliderBar.setAttribute('aria-valuenow', String(Math.round(pct)));
+      updateSlider(this.sliderRefs.sliderBar, pct, seconds);
       this.updateChapterProgress(pct);
     }
 
@@ -147,10 +162,8 @@ export const transportStateMethods = {
 
   applyDuration(this: DesktopUiInternals, dur: number): void {
     this.cachedDuration = dur;
-    const cur = this.player.time?.() ?? 0;
 
-    this.currentTimeEl.textContent = formatSeconds(cur);
-    this.remainingTimeEl.textContent = this._formatRemaining(cur, dur);
+    this.applyTime(this.player.time());
     this.renderChapterMarkers();
   },
 

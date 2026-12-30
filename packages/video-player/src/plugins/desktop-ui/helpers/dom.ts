@@ -261,6 +261,8 @@ export function buildBottomRow(
 
   // Scroll over the volume cluster adjusts volume (v1: ±delta * 0.5).
   listen(volContainer, 'wheel', (event: Event) => {
+    if (!show('volume')) return;
+
     const wheel = event as WheelEvent;
 
     wheel.preventDefault();
@@ -286,6 +288,7 @@ export function buildBottomRow(
   volSlider.value = '100';
   volSlider.setAttribute('aria-label', translate('a11y.volume'));
   volSlider.hidden = !show('volume');
+  volSlider.disabled = volSlider.hidden;
 
   // Vertical slider popup (hidden initially; activated by wireVolumeSlider).
   const vertPop = createElement('div', 'volume-slider-vertical')
@@ -302,6 +305,7 @@ export function buildBottomRow(
   vertInput.max = '100';
   vertInput.value = '100';
   vertInput.setAttribute('aria-label', translate('a11y.volume'));
+  vertInput.disabled = volSlider.disabled;
   vertInput.setAttribute('orient', 'vertical');
 
   const volPopupMuteBtn = iconBtn(player, 'vol-popup-mute', 'volumeHigh');
@@ -514,19 +518,48 @@ export function refreshSeekLabels(
   }
 }
 
-/**
- * Build the keyboard shortcuts dialog overlay and return it.
- * The caller stores the element reference and uses `listen` so it gets cleaned
- * up on dispose.
- */
+const shortcutKeys = new Map([
+  ['Space', ' '],
+  ['↑', 'ArrowUp'],
+  ['↓', 'ArrowDown'],
+  ['←', 'ArrowLeft'],
+  ['→', 'ArrowRight'],
+  ['–', '-'],
+  ['Esc', 'Escape'],
+  ['?', 'shift+?'],
+  ['F11', 'F11'],
+]);
+
+function isBound(keys: readonly string[], bindings: ReadonlySet<string>): boolean {
+  const combo = keys.join('+');
+
+  if (combo.endsWith('← / →')) {
+    const modifier = keys[0]?.toLowerCase();
+
+    return bindings.has(`${modifier}+ArrowLeft`) && bindings.has(`${modifier}+ArrowRight`);
+  }
+
+  const key = shortcutKeys.get(combo);
+
+  return bindings.has(key === undefined
+    ? combo.toLowerCase()
+    : key);
+}
+
+export interface ShortcutsOverlay extends HTMLDivElement {
+  openHelp(bindings: ReadonlySet<string>): void;
+  closeHelp(): void;
+}
+
 export function buildShortcutsOverlay(
   parent: HTMLElement,
   listen: (target: EventTarget, event: string, fn: (event: Event) => void) => void,
   translate: (key: string, params?: Record<string, string>) => string,
   hideShortcuts: () => void,
   step: number,
-): HTMLDivElement {
+): ShortcutsOverlay {
   const overlay = document.createElement('div');
+  const groups: Array<(bindings: ReadonlySet<string>) => void> = [];
 
   overlay.id = 'nmplayer-keybinds-dialog';
   overlay.className = 'keybinds-dialog';
@@ -720,7 +753,7 @@ export function buildShortcutsOverlay(
       groupTitle.textContent = group.title;
       groupEl.appendChild(groupTitle);
 
-      for (const entry of group.entries) {
+      const rows = group.entries.map((entry) => {
         const row = document.createElement('div');
 
         row.className = 'keybinds-row';
@@ -758,7 +791,19 @@ export function buildShortcutsOverlay(
         row.appendChild(keysContainer);
         row.appendChild(labelEl);
         groupEl.appendChild(row);
-      }
+
+        return {
+          row,
+          keys: entry.keys,
+        };
+      });
+
+      groups.push((bindings) => {
+        const visible = rows.filter(({ keys }) => isBound(keys, bindings));
+
+        groupEl.replaceChildren(groupTitle, ...visible.map(({ row }) => row));
+        groupEl.hidden = visible.length === 0;
+      });
 
       cell.appendChild(groupEl);
     }
@@ -772,21 +817,76 @@ export function buildShortcutsOverlay(
   const hintEl = document.createElement('p');
 
   hintEl.className = 'keybinds-hint';
-  hintEl.textContent = translate('shortcuts.hint');
+  const close = document.createElement('button');
+
+  close.type = 'button';
+  close.textContent = translate('shortcuts.hint');
+  close.setAttribute('aria-label', translate('menu.close'));
+  listen(close, 'click', hideShortcuts);
+  hintEl.appendChild(close);
   card.appendChild(hintEl);
 
   overlay.appendChild(card);
   refreshSeekLabels(overlay, translate, step);
 
-  listen(overlay, 'click', (event: Event) => {
+  const backdrop = (event: Event): void => {
     if (event.target === overlay) {
       hideShortcuts();
     }
-  });
+  };
 
+  const trapFocus = (event: Event): void => {
+    if (!(event instanceof KeyboardEvent)) return;
+
+    if (event.key === '?' || event.key === 'Escape') return;
+
+    event.stopPropagation();
+
+    if (event.key !== 'Tab') return;
+
+    event.preventDefault();
+    const scrollable = grid.scrollHeight > grid.clientHeight || grid.scrollWidth > grid.clientWidth;
+
+    if (scrollable && document.activeElement === close) {
+      grid.tabIndex = 0;
+      grid.focus();
+    } else {
+      close.focus();
+    }
+  };
+
+  listen(overlay, 'click', backdrop);
+  listen(overlay, 'keydown', trapFocus);
   parent.appendChild(overlay);
 
-  return overlay;
+  let opener: Element | null = null;
+
+  function openHelp(bindings: ReadonlySet<string>): void {
+    for (const render of groups) {
+      render(bindings);
+    }
+
+    opener = document.activeElement;
+    overlay.classList.add('keybinds-dialog-visible');
+    grid.scrollTop = 0;
+    grid.scrollLeft = 0;
+    close.focus();
+  }
+
+  function closeHelp(): void {
+    overlay.classList.remove('keybinds-dialog-visible');
+
+    if (opener instanceof HTMLElement) {
+      opener.focus();
+    }
+
+    opener = null;
+  }
+
+  return Object.assign(overlay, {
+    openHelp,
+    closeHelp,
+  });
 }
 
 /**

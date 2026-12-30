@@ -33,6 +33,7 @@ import type { IVideoPlayer, VideoPlayerConfig, VideoPlaylistItem } from '@nomerc
 
 import type { IThumbnailSource } from '../../adapters/thumbnail-source/IThumbnailSource';
 import type { ActivityState } from './helpers/activity';
+import type { ShortcutsOverlay } from './helpers/dom';
 import type { MenuControlRefs, MenuControlState } from './helpers/menuControl';
 import type { MenuFrameRefs, SubMenuId } from './helpers/menus';
 import type { ChapterMarkerRef, SliderBarRefs } from './helpers/progressBar';
@@ -126,7 +127,7 @@ export interface DesktopUiInternals {
   _menuControlRefs: MenuControlRefs;
 
   // ── Keyboard shortcuts overlay ────────────────────────────────────────────────
-  shortcutsOverlay: HTMLDivElement | null;
+  shortcutsOverlay: ShortcutsOverlay | null;
   _shortcutsVisible: boolean;
 
   // ── Extracted-concern state bags ──────────────────────────────────────────────

@@ -55,6 +55,18 @@ export function applyMuted(volBtn: HTMLButtonElement, applyMutedIconFn: () => vo
   applyMutedIconFn();
 }
 
+/** The localized tooltips list both actions in button-state order. */
+export function actionLabel(pair: string, active: boolean): string {
+  const [first, second] = pair.split(' / ');
+
+  if (!first || !second)
+    return pair;
+
+  return active
+    ? second
+    : first;
+}
+
 /** Update the volume button icon and aria-label to reflect current mute + level. */
 export function applyMutedIcon(
   volBtn: HTMLButtonElement,
@@ -76,10 +88,16 @@ export function applyMutedIcon(
   }
 
   setBtnIcon(volBtn, svgFromIcon(icon));
-  volBtn.setAttribute('aria-label', translate('tooltip.mute'));
+  volBtn.setAttribute('aria-label', actionLabel(translate('tooltip.mute'), muted));
 }
 
 // ── Playback rate ──────────────────────────────────────────────────────────────
+
+const RATE_SIGNIFICANT_DIGITS = 12;
+
+export function displayRate(rate: number): string {
+  return String(Number(rate.toPrecision(RATE_SIGNIFICANT_DIGITS)));
+}
 
 /**
  * Update the speed button icon and aria-label.
@@ -94,7 +112,7 @@ export function applyRate(speedBtn: HTMLButtonElement, rate: number, translate: 
   const base = translate('tooltip.speed');
 
   speedBtn.setAttribute('aria-label', rate !== 1
-    ? `${base} (${rate}×)`
+    ? `${base} (${displayRate(rate)}×)`
     : base);
 }
 

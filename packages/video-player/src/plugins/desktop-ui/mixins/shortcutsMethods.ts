@@ -15,6 +15,7 @@
  * (`_shortcutsVisible`) live on the plugin class.
  */
 
+import type { KeyHandlerPlugin } from '../../key-handler';
 import type { TvKeyHandlerOptions } from '../../tv-key-handler';
 import type { DesktopUiInternals } from '../internals';
 
@@ -32,6 +33,25 @@ export function arrowStep(player: DesktopUiInternals['player']): number {
   return player.seekStep();
 }
 
+type KeyHandler = Pick<KeyHandlerPlugin, 'enabled' | 'bindings'>;
+
+function handlers(player: DesktopUiInternals['player']): KeyHandler[] {
+  if (player.options?.disableControls)
+    return [];
+
+  const active: KeyHandler[] = [];
+
+  for (const id of ['key-handler', 'tv-key-handler']) {
+    const handler = player.getPluginById<KeyHandler>(id);
+
+    if (handler?.enabled()) {
+      active.push(handler);
+    }
+  }
+
+  return active;
+}
+
 export const shortcutsMethods = {
   toggleShortcuts(this: DesktopUiInternals): void {
     if (this._shortcutsVisible) {
@@ -43,25 +63,24 @@ export const shortcutsMethods = {
 
   /** By id: the key handler imports this plugin, so its classes cannot come in here. */
   hasKeyHandler(this: DesktopUiInternals): boolean {
-    if (this.player.options?.disableControls)
-      return false;
-
-    return ['key-handler', 'tv-key-handler'].some((id) =>
-      this.player.getPluginById<{ enabled: () => boolean }>(id)?.enabled() === true);
+    return handlers(this.player).length > 0;
   },
 
   showShortcuts(this: DesktopUiInternals): void {
-    if (!this.hasKeyHandler() || !this.shortcutsOverlay) return;
+    const active = handlers(this.player);
+
+    if (!active.length || !this.shortcutsOverlay) return;
 
     const step = arrowStep(this.player);
+    const keys = active.flatMap((handler) => Array.from(handler.bindings().keys()));
 
+    this.shortcutsOverlay.openHelp(new Set(keys));
     refreshSeekLabels(this.shortcutsOverlay, this.t.bind(this), step);
     this._shortcutsVisible = true;
-    this.shortcutsOverlay.classList.add('keybinds-dialog-visible');
   },
 
   hideShortcuts(this: DesktopUiInternals): void {
     this._shortcutsVisible = false;
-    this.shortcutsOverlay?.classList.remove('keybinds-dialog-visible');
+    this.shortcutsOverlay?.closeHelp();
   },
 } as const;

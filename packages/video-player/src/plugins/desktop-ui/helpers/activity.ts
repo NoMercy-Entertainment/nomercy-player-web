@@ -99,6 +99,8 @@ export function maybeHide(
 ): void {
   if (!player.playState || player.playState() !== 'playing') return;
 
+  if (player.castState?.() === 'connected') return;
+
   if (state.menuOpen) return;
 
   if (state.chromeHolds > 0) return;

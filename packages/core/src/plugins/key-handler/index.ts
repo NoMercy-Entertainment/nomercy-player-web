@@ -461,11 +461,22 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
   }
 
   private readonly handleKeydown = (event: Event): void => {
-    const ev = event as KeyboardEvent;
+    if (!(event instanceof KeyboardEvent)) return;
+
+    const ev = event;
 
     if (!this.enabled()) return;
 
     if (this.isTypingTarget(ev.target)) return;
+
+    const key = resolveKeyName(ev);
+    const activation = key === ' ' || key === 'Enter';
+
+    if (activation && ev.target instanceof HTMLButtonElement) return;
+
+    const toggle = key === ' ' || key === 'MediaPlayPause' || key === 'm';
+
+    if (ev.repeat && toggle) return;
 
     // Meta combos belong to the browser or OS; bindings have no meta modifier.
     if (ev.metaKey) return;
@@ -479,7 +490,7 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
 
     if (cooldown > 0 && now - this.lastFireAt < cooldown) return;
 
-    const canonical = this.canonicalKey(resolveKeyName(ev), {
+    const canonical = this.canonicalKey(key, {
       alt: ev.altKey,
       ctrl: ev.ctrlKey,
       shift: ev.shiftKey,

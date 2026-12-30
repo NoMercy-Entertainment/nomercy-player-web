@@ -41,6 +41,7 @@ import { wireVolumeSlider } from '../helpers/responsive';
 import { wireTooltips } from '../helpers/tooltips';
 import { buildTitleBar } from '../helpers/topBar';
 import { arrowStep } from './shortcutsMethods';
+import { updateSlider } from './transportStateMethods';
 
 const MAX_CARRY_MS = 750;
 const SEEK_THRESHOLD_SECONDS = 1;
@@ -178,7 +179,7 @@ export const domMethods = {
       this.volBtn,
       this.volPopupMuteBtn,
       this.listen.bind(this),
-      () => this.player.volume?.() ?? 100,
+      () => this.volSlider.valueAsNumber,
       (level: number) => { this.player.volume?.(level); },
       () => { this.player.toggleMute?.(); },
       (fn) => this.lifecycle.addCleanup(fn),
@@ -257,7 +258,7 @@ export const domMethods = {
   },
 
   applyInitialState(this: DesktopUiInternals): void {
-    this.applyVolume(this.player.volume?.() ?? 100);
+    this.setPlayingState(this.player.playState() === 'playing');
     this.applyMuted(this.player.volumeState() === VolumeState.MUTED);
     this.applyRate();
     this.applySubsIcon();
@@ -276,9 +277,7 @@ export const domMethods = {
 
     const dur = this.player.duration?.();
 
-    if (dur) {
-      this.applyDuration(dur);
-    }
+    this.applyDuration(dur);
 
     this.refreshCapabilityVisibility();
     this.applyStateVisibility();
@@ -316,14 +315,23 @@ export const domMethods = {
     this.listen(this.sliderRefs.sliderBar, 'mousedown', startScrub);
     this.listen(this.sliderRefs.sliderBar, 'touchstart', startScrub);
 
-    const finalizeScrub = (event: Event): void => {
-      if (!this.isMouseDown) return;
-
+    const cancelScrub = (): void => {
       this.isMouseDown = false;
       this.isScrubbing = false;
       this._activityState.isScrubbing = false;
       this.sliderRefs.sliderBar.classList.remove('slider-scrubbing');
       this.sliderRefs.sliderPop.style.setProperty('--visibility', '0');
+      this.sliderRefs.sliderHover.style.width = '0';
+      this.updateChapterHover(0);
+    };
+
+    this.on('item', cancelScrub);
+    this.listen(this.sliderRefs.sliderBar, 'touchcancel', cancelScrub);
+
+    const finalizeScrub = (event: Event): void => {
+      if (!this.isMouseDown) return;
+
+      cancelScrub();
       const liveWindow = this._isLive()
         ? this._liveWindow()
         : null;
@@ -370,6 +378,7 @@ export const domMethods = {
 
       if (!this.isMouseDown) return;
 
+      updateSlider(this.sliderRefs.sliderBar, scrub.scrubTime, scrub.scrubTimePlayer);
       this.sliderRefs.sliderNipple.style.left = `${scrub.scrubTime}%`;
     };
 
@@ -509,6 +518,9 @@ export const domMethods = {
     this.on('plugin:desktop-ui:shortcuts-toggle', () =>
       this.toggleShortcuts());
 
+    const refreshActivity = (): void => this.bumpActivity();
+
+    this.on('castState', refreshActivity);
     this.on('playPending', this.setPlayingState.bind(this));
 
     this.on('play', () => {
@@ -528,8 +540,16 @@ export const domMethods = {
       setActivity(this._activityState, this.player, true);
     });
 
-    this.on('ended', () =>
-      this.setPlayingState(false));
+    const finish = (): void => {
+      this.setPlayingState(false);
+      const duration = this.resolveDuration();
+
+      if (Number.isFinite(duration) && duration > 0) {
+        this.applyTime(duration);
+      }
+    };
+
+    this.on('ended', finish);
 
     new Playhead(this).listen();
 
@@ -677,6 +697,9 @@ export const domMethods = {
     });
 
     this.on('language', () => {
+      this.setPlayingState(this.centerWrap.classList.contains('playing'));
+      this.applyMutedIcon();
+      this.applyRate();
       this.repaintPlaylistIfOpen();
     });
 

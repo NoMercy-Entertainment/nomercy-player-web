@@ -40,14 +40,18 @@ import { qualityLabel } from '../helpers/menus';
 
 export const iconStateMethods = {
   applyVolume(this: DesktopUiInternals, level: number): void {
-    applyVolume(this.volSlider, () => this.applyMutedIcon(), level);
+    const displayed = this.player.volumeState() === 'muted'
+      ? 0
+      : level;
+
+    applyVolume(this.volSlider, () => this.applyMutedIcon(), displayed);
 
     // Keep the vertical popup input in sync when volume changes externally.
     if (this.volSliderVertical) {
       const vertInput = this.volSliderVertical.querySelector<HTMLInputElement>('.volume-slider-vertical-input');
 
       if (vertInput) {
-        const pct = clampVolume(level);
+        const pct = clampVolume(displayed);
 
         vertInput.value = String(pct);
         vertInput.style.setProperty('--vol-pct', `${pct}%`);
@@ -56,7 +60,7 @@ export const iconStateMethods = {
   },
 
   applyMuted(this: DesktopUiInternals, muted: boolean): void {
-    applyMuted(this.volBtn, () => this.applyMutedIcon(), muted);
+    applyMuted(this.volBtn, () => this.applyVolume(this.player.volume()), muted);
     this.applyPopupMuteIcon(muted);
   },
 

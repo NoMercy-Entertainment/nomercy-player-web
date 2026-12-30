@@ -1927,6 +1927,9 @@ export class Html5VideoBackend
     });
 
     track('timeupdate', (event) => {
+      // Until seeked, the element can still report the position before the latest seek.
+      if (this.element.seeking) return;
+
       if (this._state === 'loading') {
         this._timeWhileLoading = event;
 
