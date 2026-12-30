@@ -39,6 +39,13 @@ interface FakeLevel {
 }
 
 interface HlsFailure {
+  frag?: {
+    type: 'main';
+    level: number;
+    start: number;
+    duration: number;
+    sn: number;
+  };
   fatal: boolean;
   type: string;
   details: string;
@@ -994,6 +1001,83 @@ describe('what the viewer does while the same source opens again', () => {
 
     expect([refusals.map(({ id }) => id), player.quality()]).toEqual([['0'], 'auto']);
   });
+});
+
+// quality/queued-choice
+it('A quality picked during decoder recovery applies when the new stream opens', async () => {
+  const hls = await openPlaylist(SIZES, 2);
+
+  show(hls, 2);
+  fail(hls, 'mediaError', 'bufferIncompatibleCodecsError');
+  player.quality(1);
+  const replacement = await vi.waitUntil(() => created[1]);
+
+  await parse(replacement, SIZES, 1);
+  expect(replacement.loadLevel).toBe(1);
+  expect(player.quality()).toMatchObject({ index: 1 });
+});
+
+// quality/append-fallback
+it('Repeated empty appends on the same piece lead to a smaller rendition', async () => {
+  const levels = [level(H264, SOUND, 360), level(H264)];
+  const first = await openPlaylist(levels, 1);
+  const empty = {
+    type: 'mediaError',
+    details: 'bufferAppendNoProgress',
+    fatal: false,
+    frag: {
+      type: 'main',
+      level: 1,
+      start: 32,
+      duration: 4,
+      sn: 8,
+    },
+  } as const satisfies HlsFailure;
+
+  show(first, 1);
+  first.fire('error', empty);
+  const retry = await vi.waitUntil(() => created[1]);
+
+  await parse(retry, levels, 1);
+  show(retry, 1);
+  retry.fire('error', empty);
+  await vi.advanceTimersByTimeAsync(0);
+  const fallback = created[2];
+
+  if (fallback) {
+    await parse(fallback, levels, 0);
+  }
+
+  expect(fallback?.startLevel ?? retry.nextLevel).toBe(0);
+});
+
+// quality/failed-level
+it('Exhausting segment retries moves playback to another playable rendition', async () => {
+  const levels = [level(H264, SOUND, 360), level(H264)];
+  const stream = await openOffer(levels.map(versionOf), levels, 1);
+  const request = () => fail(stream, 'networkError', 'fragLoadError', {
+    status: 530,
+    level: 1,
+  });
+
+  show(stream, 1);
+
+  for (const delay of SOURCE_OUTAGE_BACKOFF_MS) {
+    request();
+    await vi.advanceTimersByTimeAsync(delay);
+  }
+
+  expect(stream.loads).toBe(1 + SOURCE_OUTAGE_BACKOFF_MS.length);
+  request();
+  await vi.advanceTimersByTimeAsync(0);
+  const fallback = created[1];
+
+  if (fallback) {
+    await parse(fallback, levels, 0);
+  }
+
+  expect(fallback?.startLevel ?? stream.nextLevel).toBe(0);
+  expect(failures).toEqual([]);
 });
 
 describe('a failure after the first load reaches the app one time, with its reason', () => {
