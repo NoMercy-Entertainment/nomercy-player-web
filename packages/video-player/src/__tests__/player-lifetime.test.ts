@@ -285,7 +285,7 @@ it('keeps one working display when the screen registers it twice', async () => {
   await player.ready();
   const display = player.getPlugin(SeekDisplay);
 
-  player.addPlugin(SeekDisplay);
+  expect(() => player.addPlugin(SeekDisplay)).toThrow(/core:plugin\/duplicate-id/);
   player.emit('seek', { time: 12 });
 
   expect(player.getPlugin(SeekDisplay)).toBe(display);

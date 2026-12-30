@@ -105,6 +105,9 @@ function safeFailure(event: PlayerErrorEvent): PlayerErrorEvent {
     scope,
     severity,
     message: scrub(error.message),
+    ...(error.cause instanceof Error
+      ? { cause: new Error(scrub(error.cause.message)) }
+      : {}),
     ...(id === undefined
       ? {}
       : { id }),

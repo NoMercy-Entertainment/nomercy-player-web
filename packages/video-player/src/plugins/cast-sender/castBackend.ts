@@ -222,13 +222,17 @@ export class CastBackend implements IVideoBackend {
     return undefined;
   }
 
-  /** The local file's length: a receiver can report only what it buffered so far. */
+  /** Either device may only know the buffered portion of this title. */
   duration(): number {
     const local = this.inner.duration();
+    const receiver = this.remote?.duration();
 
-    return local > 0
-      ? local
-      : this.remote?.duration() ?? 0;
+    if (receiver === undefined || !Number.isFinite(receiver) || receiver <= 0)
+      return local;
+
+    return Number.isFinite(local)
+      ? Math.max(local, receiver)
+      : receiver;
   }
 
   state(): BackendState {

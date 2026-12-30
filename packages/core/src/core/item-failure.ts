@@ -131,7 +131,7 @@ async function reasonOfRefusedUrl(
       signal: question.signal,
     });
 
-    if (!answer.ok && !QUESTION_REFUSED.includes(answer.status))
+    if (!answer.ok && !QUESTION_REFUSED.some((status) => status === answer.status))
       return reasonOfStatus(answer.status);
 
     if (!answer.ok)

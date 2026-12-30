@@ -54,9 +54,11 @@ export function languageDisplayName(code: string | undefined, locale: string): s
 
 /** An audio track's own label, else its language, else its place in the list. */
 export function audioTrackLabel(track: AudioTrackRef, index: number, locale: string): string {
-  return track.label ??
-    languageDisplayName(track.language, locale) ??
-    track.language ??
+  const language = track.language?.trim();
+
+  return track.label?.trim() ||
+    languageDisplayName(language, locale) ||
+    language ||
     `Track ${index + 1}`;
 }
 

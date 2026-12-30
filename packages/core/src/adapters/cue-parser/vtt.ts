@@ -253,43 +253,53 @@ function parseRaw(text: string): RawCue[] {
 
     if (block.startsWith('NOTE') || block.startsWith('STYLE') || block.startsWith('REGION')) continue;
 
-    const lines = block.split('\n');
-    // Find the timestamp line — it's either line 0 or line 1 (cue id is optional)
-    let tsLineIdx = -1;
-    let tsMatch: RegExpExecArray | null = null;
-
-    for (let j = 0; j < Math.min(2, lines.length); j++) {
-      const tsLineMatch = TIMESTAMP_LINE_RE.exec(lines[j]!);
-
-      if (tsLineMatch) {
-        tsLineIdx = j;
-        tsMatch = tsLineMatch as RegExpExecArray;
-        break;
-      }
-    }
-
-    if (tsLineIdx < 0 || !tsMatch) continue;
-
-    const start = parseTimestamp(tsMatch[1]!);
-    const end = parseTimestamp(tsMatch[2]!);
-
-    if (Number.isNaN(start) || Number.isNaN(end)) continue;
-
-    // W3C WebVTT 1.0 cue settings appear on the same timing line (`align:start line:50%`).
-    const settings = parseCueSettings(tsMatch[3]);
-
-    const body = lines.slice(tsLineIdx + 1).join('\n')
-      .trim();
-
-    cues.push({
-      start,
-      end,
-      body,
-      settings,
-    });
+    appendBlock(cues, block);
   }
 
   return cues;
+}
+
+function appendBlock(cues: RawCue[], block: string): void {
+  const lines = block.split('\n');
+  let timing: RegExpExecArray | null = null;
+  let bodyStart = 0;
+
+  for (const [index, line] of lines.entries()) {
+    const next = TIMESTAMP_LINE_RE.exec(line);
+
+    if (!next) continue;
+
+    if (!timing && index > 1) return;
+
+    if (timing) {
+      appendCue(cues, timing, lines.slice(bodyStart, index));
+    }
+
+    timing = next;
+    bodyStart = index + 1;
+  }
+
+  if (timing) {
+    appendCue(cues, timing, lines.slice(bodyStart));
+  }
+}
+
+function appendCue(cues: RawCue[], timing: RegExpExecArray, lines: string[]): void {
+  const [, from, to, options] = timing;
+
+  if (!from || !to) return;
+
+  const start = parseTimestamp(from);
+  const end = parseTimestamp(to);
+
+  if (Number.isNaN(start) || Number.isNaN(end)) return;
+
+  cues.push({
+    start,
+    end,
+    body: lines.join('\n').trim(),
+    settings: parseCueSettings(options),
+  });
 }
 
 /**

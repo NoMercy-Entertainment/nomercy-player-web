@@ -40,6 +40,7 @@ export interface I18nState {
    * the consumer made moments earlier, before `ready()`.
    */
   _languageExplicitlyRequested: boolean;
+  _languageQueue?: Promise<void>;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -141,7 +142,7 @@ export const i18nMethods = {
     // Set synchronously, before the first await — see `I18nState._languageExplicitlyRequested`.
     this._languageExplicitlyRequested = true;
 
-    return (async () => {
+    const changeLanguage = async (): Promise<void> => {
       const result = await this._dispatchBefore<{ lang: string }>('beforeLanguage', { lang });
 
       if (result.prevented) {
@@ -238,7 +239,15 @@ export const i18nMethods = {
       }
 
       this.emit('language', { lang: targetLang });
-    })();
+    };
+
+    const request = this._languageQueue
+      ? this._languageQueue.then(changeLanguage, changeLanguage)
+      : changeLanguage();
+
+    this._languageQueue = request;
+
+    return request;
   },
 
   /**
