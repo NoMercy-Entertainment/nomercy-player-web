@@ -664,6 +664,8 @@ it('closing during buffering cancels the late timeout error', async () => {
 
   expect(errors).toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
+});
+
 // errors/stay-quiet
 it('an error held for a retry stays silent on the replacement movie', async () => {
   const { player, backend, stream } = await streaming();

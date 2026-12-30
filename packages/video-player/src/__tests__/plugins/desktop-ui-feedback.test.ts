@@ -393,8 +393,6 @@ describe('DesktopUiPlugin — playback feedback', () => {
     expect(message?.childElementCount).toBe(0);
   });
 
-  it('explains why the title is missing', async () => {
-    const player = await makePlayer();
   function reportFailure(player: Awaited<ReturnType<typeof makePlayer>>, httpStatus: number) {
     const error = new PlayerError({
       code: 'core:media/load-failed',
@@ -416,6 +414,12 @@ describe('DesktopUiPlugin — playback feedback', () => {
 
     return { player, visible };
   }
+
+  it('explains why the title is missing', async () => {
+    const { visible } = await missingTitle();
+
+    expect(visible()[0]?.textContent).toBe('This file is not on the server now.');
+  });
 
   // errors/clear
   it('resumed playback clears the missing title notice', async () => {
