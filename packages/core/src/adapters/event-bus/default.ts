@@ -73,6 +73,11 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   private bus: IPlayerEventBus = new MapEventBus();
   private readonly onceWrappers = new WeakMap<AnyHandler, Map<string, AnyHandler>>();
   private readonly _lcPending = new Set<string>();
+  private readonly pendingEvents: Array<() => void> = [];
+
+  private get closing(): boolean {
+    return '_disposeAsked' in this && this._disposeAsked === true;
+  }
 
   private _tap: ((event: string, data: unknown) => void) | undefined;
 
@@ -128,6 +133,8 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   on(_event: string, _fn: AnyHandler): void;
   on<C extends AnyPluginCtor, K extends keyof PluginEventMap<C> & string>(_plugin: C, _event: K, _fn: (data: PluginEventMap<C>[K]) => void): void;
   on(event: any, fn: any, third?: any): void {
+    if (this.closing) return;
+
     if (typeof event === 'function')
       return this.on(`plugin:${event.id}:${fn}`, third);
 
@@ -158,6 +165,8 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   once(_event: string, _fn: AnyHandler): void;
   once<C extends AnyPluginCtor, K extends keyof PluginEventMap<C> & string>(_plugin: C, _event: K, _fn: (data: PluginEventMap<C>[K]) => void): void;
   once(event: any, fn: any, third?: any): void {
+    if (this.closing) return;
+
     if (typeof event === 'function')
       return this.once(`plugin:${event.id}:${fn}`, third);
 
@@ -239,8 +248,26 @@ export class EventEmitter<E extends Record<string, any> = Record<string, any>> {
   emit<K extends keyof E>(_event: K, _data?: E[K]): void;
   emit(_event: string, _data?: unknown): void;
   emit(event: any, data?: any): void {
-    this._tap?.(String(event), data);
-    this.bus.emit(String(event), data);
+    const name = String(event);
+    const teardownWarning = name === 'warning' && '_phase' in this && this._phase === 'disposing';
+    const lifecycle = name === 'beforeDispose' || name === 'dispose' || name === 'phase';
+
+    this.pendingEvents.push(() => {
+      if (this.closing && !lifecycle && !teardownWarning) return;
+
+      this._tap?.(name, data);
+      this.bus.emit(name, data);
+    });
+
+    if (this.pendingEvents.length > 1) return;
+
+    try {
+      for (const deliver of this.pendingEvents) {
+        deliver();
+      }
+    } finally {
+      this.pendingEvents.length = 0;
+    }
   }
 
   /**

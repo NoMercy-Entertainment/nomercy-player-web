@@ -140,6 +140,8 @@ export const i18nMethods = {
       return _ensureTranslator(this).language();
 
     // Set synchronously, before the first await — see `I18nState._languageExplicitlyRequested`.
+    const firstRequest = !this._languageExplicitlyRequested;
+
     this._languageExplicitlyRequested = true;
 
     const changeLanguage = async (): Promise<void> => {
@@ -155,8 +157,10 @@ export const i18nMethods = {
       }
 
       const targetLang = result.data.lang;
+      const translator = _ensureTranslator(this);
+      const changed = firstRequest || targetLang !== translator.language();
 
-      await _ensureTranslator(this).language(targetLang);
+      await translator.language(targetLang);
       const langChain = pluginLanguageChain(targetLang, this.options?.languageMatcher);
 
       for (const { instance, ctor } of this._plugins.entries()) {
@@ -238,7 +242,9 @@ export const i18nMethods = {
         }
       }
 
-      this.emit('language', { lang: targetLang });
+      if (changed) {
+        this.emit('language', { lang: targetLang });
+      }
     };
 
     const request = this._languageQueue

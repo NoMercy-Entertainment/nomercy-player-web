@@ -338,6 +338,14 @@ function openingPlaylist(text: string): string {
   });
 }
 
+/** A server may ignore Range and send the entire resource with status 200. */
+export function rangeBody(data: ArrayBuffer, start?: number, end?: number): ArrayBuffer {
+  if (!end || start === undefined || data.byteLength < end)
+    return data;
+
+  return data.slice(start, end);
+}
+
 export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntries): HlsLoaderConstructor {
   return class WarmLoader implements Loader<LoaderContext> {
     private _inner: Loader<LoaderContext>;
@@ -402,7 +410,7 @@ export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntrie
       const held = entries.get(key);
 
       if (held === undefined) {
-        this._inner.load(context, config, callbacks);
+        this._request(context, config, callbacks);
 
         return;
       }
@@ -414,7 +422,7 @@ export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntrie
         if (this._aborted) return;
 
         if (entry === undefined) {
-          this._inner.load(context, config, callbacks);
+          this._request(context, config, callbacks);
 
           return;
         }
@@ -435,6 +443,31 @@ export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntrie
           url: context.url,
           data,
         }, stats, context, null);
+      });
+    }
+
+    private _request(
+      context: LoaderContext,
+      config: LoaderConfiguration,
+      callbacks: LoaderCallbacks<LoaderContext>,
+    ): void {
+      const { rangeStart, rangeEnd } = context;
+
+      if (!rangeEnd) {
+        this._inner.load(context, config, callbacks);
+
+        return;
+      }
+
+      this._inner.load(context, config, {
+        ...callbacks,
+        onSuccess(response, stats, request, network) {
+          if (response.code === 200 && response.data instanceof ArrayBuffer) {
+            response.data = rangeBody(response.data, rangeStart, rangeEnd);
+          }
+
+          callbacks.onSuccess(response, stats, request, network);
+        },
       });
     }
 

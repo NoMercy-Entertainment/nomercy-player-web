@@ -555,9 +555,20 @@ export function renderSpeedPane(
   }
 }
 
-export function qualityLabel(level: QualityLevel): string | undefined {
+const BITS_PER_MEGABIT = 1_000_000;
+
+function bitrateLabel(bitrate: number, language?: string): string {
+  const rate = (bitrate / BITS_PER_MEGABIT).toLocaleString(language);
+
+  return `${rate} Mbps`;
+}
+
+export function qualityLabel(level: QualityLevel, language?: string): string | undefined {
   const { width, height, dynamicRange } = level;
   const label = level.label.trim();
+
+  if (!height && !label && level.bitrate)
+    return bitrateLabel(level.bitrate, language);
 
   if (!height)
     return label || undefined;
@@ -604,8 +615,9 @@ export function renderQualityPane(
   const playingLevel = playingIdx !== null
     ? levels.find((qualityLevel) => qualityLevel.index === playingIdx)
     : undefined;
+  const language = resolveUiLanguage(player);
   const playingLabel = playingLevel
-    ? qualityLabel(playingLevel)
+    ? qualityLabel(playingLevel, language)
     : undefined;
 
   appendChoice(scroll, 'quality-auto', player.t('plugin.desktop-ui.menu.auto'), auto, () => { player.quality?.('auto'); onPick(); }, listen, player, {
@@ -615,7 +627,12 @@ export function renderQualityPane(
   });
 
   levels.forEach((qualityLevel, i) => {
-    const label = qualityLabel(qualityLevel) ?? `Level ${i + 1}`;
+    const title = qualityLabel(qualityLevel, language) ?? `Level ${i + 1}`;
+    const duplicate = levels.some((other) =>
+      other.bitrate !== qualityLevel.bitrate && qualityLabel(other, language) === title);
+    const label = duplicate && qualityLevel.bitrate
+      ? `${title} · ${bitrateLabel(qualityLevel.bitrate, language)}`
+      : title;
     const id = `quality-${qualityLevel.height ?? '?'}-${qualityLevel.bitrate ?? i}`;
 
     appendChoice(
@@ -631,9 +648,10 @@ export function renderQualityPane(
 }
 
 export function resolveUiLanguage(player: IVideoPlayer): string {
-  /* language() overload returns `string | undefined`; typeof guard narrows at runtime but TS sees the union — double-cast collapses it */
-  return typeof player.language?.() === 'string'
-    ? player.language() as unknown as string // overload union collapse
+  const language = player.language?.();
+
+  return typeof language === 'string'
+    ? language
     : 'en';
 }
 

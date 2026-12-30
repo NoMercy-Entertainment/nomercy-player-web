@@ -90,6 +90,7 @@ export interface DesktopUiInternals {
   // ── Scrub state ──────────────────────────────────────────────────────────────
   isMouseDown: boolean;
   isScrubbing: boolean;
+  restoreScrubAudio: (() => void) | undefined;
   _showRemaining: boolean;
 
   // ── Transport buttons ────────────────────────────────────────────────────────

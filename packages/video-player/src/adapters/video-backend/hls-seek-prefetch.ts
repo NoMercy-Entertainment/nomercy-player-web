@@ -7,10 +7,11 @@
 // -----------------------------------------------------------------------------
 
 import type { WarmEntries, WarmEntry } from './hls-warm-cache';
-import { warmKey } from './hls-warm-cache';
+import { rangeBody, warmKey } from './hls-warm-cache';
 
 /** The part of an hls.js `Fragment` the prefetch reads. */
 export interface PrefetchFragment {
+  gap?: boolean;
   start: number;
   duration: number;
   /** Absolute URL, as hls.js passes it to its loader. */
@@ -113,7 +114,10 @@ export class SeekPrefetch {
           if (!response.ok)
             return undefined;
 
-          const data = await response.arrayBuffer();
+          const body = await response.arrayBuffer();
+          const data = response.status === 200
+            ? rangeBody(body, frag.byteRangeStartOffset, frag.byteRangeEndOffset)
+            : body;
 
           this._bytes += data.byteLength;
 

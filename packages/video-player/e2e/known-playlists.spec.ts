@@ -248,7 +248,10 @@ test('playback starts on the first frame after a leading gap', async ({ page }) 
   await reaches(page, 4.1);
   const first = await page.evaluate(() => window.player.videoElement?.buffered.start(0));
 
-  expect(first).toBeCloseTo(4, 1);
+  // The first frame is presented two frames after its decode time at 15 fps.
+  const firstPresentation = 4 + 2 / 15;
+
+  expect(first).toBeCloseTo(firstPresentation, 3);
 });
 
 // line/end-reserve

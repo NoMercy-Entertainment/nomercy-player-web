@@ -383,6 +383,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
 
   private declare isMouseDown: boolean;
   private declare isScrubbing: boolean;
+  private restoreScrubAudio: (() => void) | undefined;
   private declare _showRemaining: boolean;
 
   // ── transport buttons ───────────────────────────────────────────
@@ -577,6 +578,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   }
 
   override dispose(): void {
+    this.restoreScrubAudio?.();
     this._revokeSpriteObjectUrl();
     this.thumbnailSource?.unload();
   }

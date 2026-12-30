@@ -36,6 +36,7 @@ function audioCandidate(track: SoundTrack, index: number, video: HTMLVideoElemen
   const commentary = COMMENTARY.test(track.label) || /\bAD\b/.test(track.label) ||
     track.characteristics?.includes(DESCRIPTION_ROLE);
   const channels = track.channels ?? UNKNOWN_CHANNELS;
+  const audible = Math.min(channels, track.maxChannels ?? channels);
 
   return {
     index,
@@ -43,7 +44,8 @@ function audioCandidate(track: SoundTrack, index: number, video: HTMLVideoElemen
     playable: track.playable ?? (!codec || native),
     commentary: Number(Boolean(commentary)),
     preferred: Number(track.default === true),
-    channels: Math.min(channels, track.maxChannels ?? channels),
+    channels: audible,
+    excess: channels - audible,
     native: Number(native),
   };
 }
@@ -73,6 +75,7 @@ export function matchAudioTrack(
     first.commentary - second.commentary ||
     second.preferred - first.preferred ||
     second.channels - first.channels ||
+    first.excess - second.excess ||
     second.native - first.native)[0]?.index;
 }
 
