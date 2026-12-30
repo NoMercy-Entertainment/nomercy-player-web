@@ -197,10 +197,14 @@ export class SubtitleSession {
 			},
 		});
 
+		const { videoElement } = this.hooks.view();
+
 		this.feed = feed;
 
 		try {
-			await feed.start((this.hooks.view().videoElement?.currentTime ?? 0) * 1000);
+			await feed.start(videoElement
+				? videoElement.currentTime * 1000
+				: 0);
 
 			return signal.aborted
 				? 'none'

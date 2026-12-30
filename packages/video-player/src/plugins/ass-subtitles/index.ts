@@ -179,7 +179,7 @@ export class AssSubtitlesPlugin
 		if (this.stopped || causes(error).some((cause) => this.refused.has(cause))) return;
 
 		if (isOutOfMemory(error)) {
-			const url = this.session.active ?? '';
+			const url = this.session.active;
 			const read = this.lastRead?.url === url
 				? this.lastRead.bytes
 				: undefined;
@@ -211,12 +211,13 @@ export class AssSubtitlesPlugin
 		}
 	}
 
-	private tooLarge(url: string, cause: Error, sizeBytes?: number, limitBytes?: number): void {
+	private tooLarge(url: string | null, cause: Error, sizeBytes?: number,
+		limitBytes?: number): void {
 		this.report({
 			code: 'video:subtitles/too-large',
 			severity: 'warning',
 			context: {
-				url: url.split(/[?#]/u)[0],
+				url: url?.split(/[?#]/u)[0],
 				...(sizeBytes === undefined
 					? {}
 					: { sizeBytes }),

@@ -41,16 +41,16 @@ export function windowsUrl(item: VideoPlaylistItem | null | undefined, address: 
 			windows?: string;
 		}>;
 	} | null | undefined;
-	const handed = (rows?.subtitles ?? []).map(({ url, windows }) => ({
+	const handed = rows?.subtitles?.map(({ url, windows }) => ({
 		file: url,
 		windows,
 	}));
 
-	for (const { file, windows } of [rows?.tracks ?? [], handed].flat()) {
-		if (!file || !windows) continue;
+	for (const row of [rows?.tracks, handed].flat()) {
+		if (!row?.file || !row.windows) continue;
 
-		if (withBase(file, baseUrl) === address)
-			return withBase(windows, baseUrl);
+		if (withBase(row.file, baseUrl) === address)
+			return withBase(row.windows, baseUrl);
 	}
 }
 
