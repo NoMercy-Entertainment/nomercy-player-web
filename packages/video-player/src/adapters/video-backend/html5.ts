@@ -28,6 +28,7 @@ import type {
   Events,
   FragBufferedData,
   FragLoadedData,
+  FragParsedData,
   LevelLoadedData,
 } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
@@ -70,7 +71,7 @@ import {
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { DecodeRestart } from './decode-restart';
-import { drainCaptionCache } from './hls-caption-drain';
+import { drainCaptionCache, finishCaptionFragment, pruneCaptions } from './hls-caption-drain';
 import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
@@ -169,7 +170,7 @@ interface HlsConstructor {
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
   Events: { BUFFER_FLUSHING: Events.BUFFER_FLUSHING } & Record<
     'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
-    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED' | 'MEDIA_ATTACHED',
+    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED' | 'MEDIA_ATTACHED' | 'FRAG_PARSED',
     string
   >;
   ErrorTypes: Record<string, string>;
@@ -887,7 +888,12 @@ export class Html5VideoBackend
       void this._startOnBestVariant(hlsInstance, warmedLevelUrl);
     });
 
-    // hls.js fills its audio list after the manifest parse, then fires this.
+    on(Hls.Events.FRAG_PARSED, (_event, data: FragParsedData) => {
+      if (data?.frag?.type === 'main') {
+        finishCaptionFragment(hlsInstance, data.frag.end);
+      }
+    });
+
     on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
       if (data?.frag?.byteRangeEndOffset) {
         this.alignFirstRange(hlsInstance);
@@ -918,7 +924,13 @@ export class Html5VideoBackend
       this._setLive(live);
 
       if (live) {
-        this._liveStart = data.details.fragments?.[0]?.start ?? this._liveStart;
+        const start = data.details.fragments?.[0]?.start;
+
+        if (start !== undefined && start !== this._liveStart) {
+          this._liveStart = start;
+          pruneCaptions(this.element.textTracks, start);
+        }
+
         const frozen = data.details.misses >= FROZEN_REFRESHES &&
           data.level === hlsInstance.currentLevel;
 
@@ -1736,7 +1748,22 @@ export class Html5VideoBackend
       return;
     }
 
-    const handler = (): void => this.emitActiveCues(target);
+    let previous: TextTrackCue[] = [];
+
+    const handler = (): void => {
+      previous = Array.from(target.activeCues ?? []);
+      this.emitActiveCues(target);
+    };
+
+    const refresh = (): void => {
+      if (this.element.seeking || this._ended) return;
+
+      const current = target.activeCues;
+
+      if (current?.length !== previous.length || previous.some((cue, i) => current[i] !== cue)) {
+        handler();
+      }
+    };
 
     const clearExpired = () => {
       const time = this.element.currentTime;
@@ -1748,16 +1775,18 @@ export class Html5VideoBackend
     };
 
     target.addEventListener('cuechange', handler);
+    this.element.addEventListener('timeupdate', refresh);
     this.element.addEventListener('seeking', clearExpired);
 
     this.cueChangeHandler = () => {
       target.removeEventListener('cuechange', handler);
+      this.element.removeEventListener('timeupdate', refresh);
       this.element.removeEventListener('seeking', clearExpired);
     };
 
     // Paint the cues that are already active at this moment (cuechange
     // won't fire again until the next boundary).
-    this.emitActiveCues(target);
+    handler();
   }
 
   /**

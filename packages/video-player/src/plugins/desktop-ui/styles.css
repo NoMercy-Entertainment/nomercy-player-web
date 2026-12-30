@@ -12,6 +12,16 @@
   display: block;
   overflow: hidden;
   background-color: #000;
+  aspect-ratio: var(--video-ratio, auto);
+
+  &.live-poster::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #000 var(--live-poster) center / contain no-repeat;
+    pointer-events: none;
+    z-index: 1;
+  }
 
   /* The sizes below assume border-box; a host page without a reset made every menu row overflow on the right. */
   *,

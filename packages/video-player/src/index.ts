@@ -43,6 +43,7 @@ import type {
 } from './types';
 import {
   bridgeBackendPlayState,
+  browserPlatform,
   browserPlaybackHost,
   BrowserPolicyError,
   claimPlayerInstance,
@@ -59,6 +60,13 @@ import {
   stateError,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { Html5VideoBackend } from './adapters/video-backend/html5';
+import {
+  canFloat,
+  ownsFullscreen,
+  ownsPip,
+  setFullscreen,
+  setPip,
+} from './player/display';
 import { FrameCounter } from './player/frameCounter';
 import { readItemImage } from './player/itemImage';
 import { NextItemWarmup } from './player/next-item-warmup';
@@ -160,6 +168,7 @@ export type {
 } from '@nomercy-entertainment/nomercy-player-core';
 
 const _instances: Map<string, NMVideoPlayer<BasePlaylistItem>> = new Map();
+const POSTER_TIMEOUT_MS = 15_000;
 
 /**
  * Match a target language tag against a list of candidate tags.
@@ -432,24 +441,70 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   }
 
   private _wantedPoster: string | null = null;
+  private posterRequest: AbortController | undefined;
+  private posterObjectUrl: string | undefined;
   private _defaultQualityApplied = false;
   private selectedLevel: CurrentQualitySelection['track'] | undefined;
 
-  /**
-   * Resolve a raw image URL to an absolute poster string and apply it.
-   *
-   * Sync first — the poster MUST be on the `<video>` element before the
-   * backend starts loading the new source, otherwise the user sees a black
-   * frame between source-clear and first-frame-paint. We prepend
-   * `baseImageUrl` (when set) for relative URLs immediately, then kick off
-   * `resolveUrl(raw, 'poster')` to upgrade to whatever a custom resolver
-   * returns — only writing the async result if it actually differs from
-   * the sync guess (avoids a redundant attribute set + repaint flash).
-   */
+  private releasePoster(): void {
+    this.posterRequest?.abort();
+    this.posterRequest = undefined;
+
+    if (this.posterObjectUrl) {
+      URL.revokeObjectURL(this.posterObjectUrl);
+      this.posterObjectUrl = undefined;
+    }
+  }
+
+  // The poster attribute sends same-origin cookies even on an anonymous video.
+  private async loadAnonymousPoster(raw: string, request: AbortController): Promise<void> {
+    const { signal } = request;
+    const timeout = setTimeout(() => request.abort(), POSTER_TIMEOUT_MS);
+
+    try {
+      const { href } = await this.resolveUrl(raw, 'poster');
+      const response = await fetch(href, {
+        signal,
+        credentials: 'omit',
+      });
+
+      if (!response.ok)
+        throw new Error(`Poster request returned ${response.status}`);
+
+      const image = await response.blob();
+
+      if (signal.aborted) return;
+
+      this.posterObjectUrl = URL.createObjectURL(image);
+      this._wantedPoster = this.posterObjectUrl;
+      this._applyPoster();
+    } catch (error) {
+      if (this.posterRequest === request) {
+        this.options?.logger?.warn('Poster unavailable', error);
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
   private _applyPosterForRaw(raw: string | undefined): void {
+    this.releasePoster();
+
     if (!raw) {
       this._wantedPoster = null;
       this._applyPoster();
+
+      return;
+    }
+
+    const request = new AbortController();
+
+    this.posterRequest = request;
+
+    if (this.auth()?.credentials === 'omit') {
+      this._wantedPoster = null;
+      this._applyPoster();
+      void this.loadAnonymousPoster(raw, request);
 
       return;
     }
@@ -476,7 +531,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     // Then upgrade async — only commit if a custom urlResolver returned
     // something different from the basePath concat.
     void this.resolveUrl(raw, 'poster').then((resolved) => {
-      if (resolved.href === syncGuess) return;
+      if (request.signal.aborted || resolved.href === syncGuess) return;
 
       this._wantedPoster = resolved.href;
       this._applyPoster();
@@ -758,7 +813,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     // Ensure _wantedPoster is resolved before applying. queue() pre-positions
     // the cursor without emitting 'current', so _wantedPoster can be null even
     // when a valid current item exists. Read the item directly here.
-    if (this._wantedPoster === null) {
+    if (this._wantedPoster === null && !this.posterRequest) {
       this._applyPosterFromCurrentItem();
     }
 
@@ -836,6 +891,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     });
 
     on('ended', () => {
+      this.emit('subtitleCue', { cues: [] });
       this._endItem();
     });
 
@@ -1049,12 +1105,13 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     const ctrl = platform.fullscreen;
 
     if (state === undefined) {
-      // Prefer browser truth when available; fall back to tracked state for
-      // environments where requestFullscreen is rejected (headless, sandboxed).
-      if (ctrl?.isActive())
-        return FullscreenState.ON;
+      if (platform === browserPlatform && ctrl?.isSupported()) {
+        return ownsFullscreen(this)
+          ? FullscreenState.ON
+          : FullscreenState.OFF;
+      }
 
-      return this._fullscreenActive
+      return this._fullscreenActive || ctrl?.isActive()
         ? FullscreenState.ON
         : FullscreenState.OFF;
     }
@@ -1072,13 +1129,28 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       });
     }
 
-    this._fullscreenActive = wantActive;
-    const action = wantActive
-      ? ctrl.enter(this.container)
-      : ctrl.exit();
+    const browser = platform === browserPlatform;
 
-    void action.catch(() => { /* swallow — UI listens to fullscreen event */ });
-    this.emit('fullscreen', { active: wantActive });
+    if (browser && !wantActive && !ownsFullscreen(this) && ctrl.isSupported()) return;
+
+    if (!browser || !ctrl.isSupported()) {
+      this._reportFullscreen(wantActive);
+    }
+
+    void setFullscreen(this, wantActive).catch((error: Error) => {
+      this._reportFullscreen(browser
+        ? ownsFullscreen(this)
+        : ctrl.isActive());
+
+      this.options?.logger?.warn('Fullscreen request failed', error);
+    });
+  }
+
+  private _reportFullscreen(active: boolean): void {
+    if (active === this._fullscreenActive) return;
+
+    this._fullscreenActive = active;
+    this.emit('fullscreen', { active });
   }
 
   private _pipActive = false;
@@ -1090,10 +1162,13 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     const ctrl = platform.pip;
 
     if (state === undefined) {
-      if (ctrl?.isActive())
-        return PipState.ON;
+      if (platform === browserPlatform) {
+        return ownsPip(this)
+          ? PipState.ON
+          : PipState.OFF;
+      }
 
-      return this._pipActive
+      return this._pipActive || ctrl?.isActive()
         ? PipState.ON
         : PipState.OFF;
     }
@@ -1112,19 +1187,38 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     }
 
     const active = this.pip() === PipState.ON;
+    const browser = platform === browserPlatform;
 
-    if (wantActive && active) return;
+    if (active === wantActive && (browser || active)) return;
 
-    this._pipActive = wantActive;
+    if (browser && wantActive && !canFloat(this.videoElement)) return;
+
+    if (!browser) {
+      this._reportPip(wantActive);
+    }
+
     const action = wantActive
-      ? ctrl.enter(this.videoElement as HTMLVideoElement)
+      ? setPip(this, this.backend().mediaElement())
       : ctrl.exit();
 
-    void action.catch(() => { /* swallow */ });
+    void action.then(() => {
+      if (browser) {
+        this._reportPip(ownsPip(this));
+      }
+    }).catch((error: Error) => {
+      this._reportPip(browser
+        ? ownsPip(this)
+        : ctrl.isActive());
 
-    if (active !== wantActive) {
-      this.emit('pip', { active: wantActive });
-    }
+      this.options?.logger?.warn('Picture-in-picture request failed', error);
+    });
+  }
+
+  private _reportPip(active: boolean): void {
+    if (active === this._pipActive) return;
+
+    this._pipActive = active;
+    this.emit('pip', { active });
   }
 
   private _theaterActive = false;
@@ -1343,19 +1437,17 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     if (typeof platform.fullscreen?.subscribe === 'function') {
       this._platformUnsubscribers.push(platform.fullscreen.subscribe((active) => {
-        if (active === this._fullscreenActive) return;
-
-        this._fullscreenActive = active;
-        this.emit('fullscreen', { active });
+        this._reportFullscreen(platform === browserPlatform
+          ? ownsFullscreen(this)
+          : active);
       }));
     }
 
     if (typeof platform.pip?.subscribe === 'function') {
       this._platformUnsubscribers.push(platform.pip.subscribe((active) => {
-        if (active === this._pipActive) return;
-
-        this._pipActive = active;
-        this.emit('pip', { active });
+        this._reportPip(platform === browserPlatform
+          ? ownsPip(this)
+          : active);
       }));
     }
   }
@@ -1463,6 +1555,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   declare _mediaAuthorization: (url: string) => string | undefined;
 
   _disposeBackend(): void {
+    this.releasePoster();
     this._clearSegmentInternal();
     this._teardownVideoRectObserver();
     this._teardownPlatformSubscriptions();
@@ -1518,6 +1611,12 @@ composeMixins(NMVideoPlayer.prototype, ...playerCoreMethods);
       _instances.set(claimedId, this);
 
       return;
+    }
+
+    if (ownsPip(this)) {
+      await this.platform().pip?.exit().catch((error: Error) => {
+        this.options?.logger?.warn('Could not close picture-in-picture', error);
+      });
     }
 
     this._nextItemWarmup.dispose();

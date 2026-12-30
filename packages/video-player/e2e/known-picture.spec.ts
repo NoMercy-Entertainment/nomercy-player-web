@@ -38,7 +38,11 @@ async function load(page: Page, url = film, credentials: RequestCredentials = 's
     credentials,
   });
 
-  await expect(page.locator('video').first()).toHaveAttribute('poster', /cover\.svg$/);
+  const expected = credentials === 'omit'
+    ? /^blob:/
+    : /cover\.svg$/;
+
+  await expect(page.locator('video').first()).toHaveAttribute('poster', expected);
 }
 
 async function photograph(page: Page) {
@@ -186,6 +190,7 @@ test('Omitting credentials keeps the session cookie off the poster request', asy
   const headers = await sent.allHeaders();
 
   expect(headers['cookie'] ?? '').not.toContain('testSession=');
+  await expect.poll(() => showsPoster(page)).toBe(true);
 });
 
 // picture/auto-height

@@ -175,6 +175,7 @@ export function applySubsIcon(subsBtn: HTMLButtonElement, activeSubtitleIdx: num
     : fluentIcons.subtitlesOff));
 
   subsBtn.classList.toggle('is-active', on);
+  subsBtn.setAttribute('aria-pressed', String(on));
   subsBtn.setAttribute('aria-label', translate('tooltip.subtitles'));
 }
 

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { DesktopUiPlugin } from '../src/plugins/desktop-ui';
 import { expect, test } from '@playwright/test';
 
 const playback = '#playback';
@@ -328,4 +329,22 @@ test('Closing help resumes only a movie it interrupted', async ({ page }) => {
   expect(await paused()).toBe(true);
   await page.keyboard.press('Escape');
   await expect.poll(paused).toBe(false);
+});
+
+test('An app can keep the movie playing during keyboard help', async ({ page }) => {
+  await page.evaluate(async () => {
+    const controls = window.player.getPluginById<DesktopUiPlugin>('desktop-ui');
+
+    if (!controls)
+      throw new Error('Missing desktop controls');
+
+    controls.options({ pauseOnHelp: false });
+    await window.player.play();
+  });
+
+  await help(page);
+  expect(await page.evaluate(() => window.player.videoElement?.paused)).toBe(false);
+  await page.keyboard.press('Escape');
+  await expect(page.locator(dialog)).not.toHaveClass(/keybinds-dialog-visible/);
+  expect(await page.evaluate(() => window.player.videoElement?.paused)).toBe(false);
 });

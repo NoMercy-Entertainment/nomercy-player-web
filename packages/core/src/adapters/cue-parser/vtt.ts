@@ -234,7 +234,12 @@ function parseRaw(text: string): RawCue[] {
     ? text.slice(1)
     : text;
 
+  const indent = /^[ \t]+(?=WEBVTT)/.exec(stripped)?.[0];
   const normalized = stripped.replace(/\r\n|\r/g, '\n')
+    .replace(/^[ \t]+/gm, (space) =>
+      indent && space.startsWith(indent)
+        ? space.slice(indent.length)
+        : space)
     .replace(/^[ \t]+$/gm, '');
   const blocks = normalized.split(/\n{2,}/);
 
