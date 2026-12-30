@@ -39,7 +39,6 @@ import type {
   HlsLevelData,
   HlsManifestData,
 } from './hls-instance';
-import type { HlsLevel } from './hls-variants';
 import type {
   BackendEventPayload,
   BackendState,
@@ -47,6 +46,7 @@ import type {
   StreamResolver,
 } from './IVideoBackend';
 import type { WatchedSource } from './playback-sampler';
+import type { LevelSwitch, StoppedPlace } from './source-session';
 import {
   appendAuthTokenParam,
   BANDWIDTH_SHARE_TO_STAY,
@@ -88,6 +88,7 @@ import { QualityPick } from './quality-pick';
 import { SoundGraph } from './sound-graph';
 import { AudioTracks } from './sound-tracks';
 import { SourceReport } from './source-report';
+import { SourceSession } from './source-session';
 import { StandbySwap } from './standby-swap';
 import { hlsFatalError, humanCodec } from './stream-failure';
 import { WarmAhead } from './warm-ahead';
@@ -121,22 +122,6 @@ function loadHeaders(xhr: XMLHttpRequest, media: string, address: string, header
   }
 }
 
-interface StoppedPlace {
-  atSeconds?: number;
-  level?: number;
-  wasPlaying?: boolean;
-  isFromStart?: boolean;
-}
-
-/** What the viewer had when a level stopped; the next one starts with it. */
-interface LevelSwitch {
-  seconds: number;
-  isPlaying: boolean;
-  audioTrack: number;
-  /** `null` when the viewer turned them off during the switch, -1 when hls.js shows none. */
-  subtitleTrack: number | null;
-}
-
 /**
  * Default video backend. Wraps an `<HTMLVideoElement>` for transport.
  *
@@ -153,18 +138,12 @@ export class Html5VideoBackend
   readonly kind = 'html5' as const;
   readonly reportsAudioTrackApplied = true as const;
 
+  /** First, because every other part reads it. */
+  private readonly _session = new SourceSession();
   private hls: HlsInstance | undefined;
-  private currentUrl: string | undefined;
-  private _state: BackendState = 'idle';
   private static readonly _owners = new WeakMap<HTMLVideoElement, Html5VideoBackend>();
   /** Elements a player made for itself. They leave with that player, so the next one never takes them over. */
   private static readonly _created = new WeakSet<HTMLVideoElement>();
-  private _liveStart = 0;
-  private readonly _openingPieces: BackendEventPayload['stream:fragment-loaded'][] = [];
-  private _hadError = false;
-  private _ended = false;
-  /** This source has been on screen, so what fails now was not wrong from its start. */
-  private _hasPlayed = false;
   private readonly _variants = new HlsVariants();
   private readonly _restart = new DecodeRestart();
   private readonly _sourceEvents = new HlsSourceEvents();
@@ -172,19 +151,10 @@ export class Html5VideoBackend
   private _lastBandwidth: number | undefined;
 
   // ── HLS error-recovery state ──
-  /**
-   * Retry count for the current fatal network-error sequence. Reset on
-   *  successful playback resume.
-   */
-  /**
-   * Timestamp (ms) when the first media-error recovery was attempted.
-   *  Used to detect a second media error within the 5-second escalation window.
-   */
-  private _mediaRecoveryStartMs = 0;
   /** Owns the network-outage ladder: its retries, its escalation and its `online` watch. */
   private readonly _outage = new OutageRecovery({
     hls: () => this.hls,
-    isLoading: () => this._state === 'loading',
+    isLoading: () => this._session.state === 'loading',
     escalate: (details, message, why, place) => this._escalateHlsError(details, message, why, place),
     tell: (change) => this.emit('stream:recovering', change),
   });
@@ -204,7 +174,7 @@ export class Html5VideoBackend
   private readonly _captions = new CaptionTracks({
     element: () => this.element,
     hls: () => this.hls,
-    ended: () => this._ended,
+    ended: () => this._session.ended,
     onTracks: (change) => this.emit('subtitleTracks', change),
     onCue: (change) => this.emit('subtitleCue', change),
     onEmptyCue: () => this.emit('subtitleCue', { cues: [] }),
@@ -229,7 +199,7 @@ export class Html5VideoBackend
     displayHdr: () => this._displayRange.hdr,
     recordDisplayHdr: (displayHdr) => this._displayRange.record(displayHdr),
     markScreenRefused: () => {
-      this._isScreenRefused = true;
+      this._session.isScreenRefused = true;
     },
     bandwidth: () => this._bandwidth(),
     qualityLevels: () => this.qualityLevels(),
@@ -251,7 +221,7 @@ export class Html5VideoBackend
     hdr: () => this._displayRange.hdr,
     bandwidth: () => this._bandwidth(),
     events: () => this._sourceEvents,
-    offered: () => this._offered,
+    offered: () => this._session.offered,
     playingVersion: () => this.playingVersion(),
     tellChosen: (chosen) => this.emit('source:chosen', chosen),
     tellSwitched: (change) => this.emit('source:switched', change),
@@ -297,26 +267,26 @@ export class Html5VideoBackend
   readonly canStartAt: boolean = true;
 
   load(url: string, opts?: BackendLoadOptions): Promise<void> {
-    this._switch = undefined;
-    this._isOpen = false;
-    this._isStopped = false;
-    this._stoppedWhileLoading = undefined;
-    this._isScreenRefused = false;
-    this._reopenedAt = undefined;
+    this._session.switching = undefined;
+    this._session.isOpen = false;
+    this._session.isStopped = false;
+    this._session.stoppedWhileLoading = undefined;
+    this._session.isScreenRefused = false;
+    this._session.reopenedAt = undefined;
     this._quality.forgetPick();
     this._restart.forget();
-    this._isEndedByRecovery = false;
+    this._session.isEndedByRecovery = false;
     this._recovery.forget();
     this._plainFault.reset();
 
-    this._offered = opts?.versions
+    this._session.offered = opts?.versions
       ? new OfferedVersions(url, opts.versions)
       : undefined;
 
-    this._variants.setOffered(this._offered);
+    this._variants.setOffered(this._session.offered);
 
     this._sampler.forget();
-    this._hasPlayed = false;
+    this._session.hasPlayed = false;
 
     return this._open(url, opts);
   }
@@ -330,14 +300,14 @@ export class Html5VideoBackend
     }
 
     Html5VideoBackend._owners.set(this.element, this);
-    this._liveStart = 0;
-    this._openingPieces.length = 0;
-    this.currentUrl = url;
-    this._hadError = false;
+    this._session.liveStart = 0;
+    this._session.openingPieces.length = 0;
+    this._session.currentUrl = url;
+    this._session.hadError = false;
     this._outage.isEscalated = false;
-    this._ended = false;
-    this._state = 'loading';
-    this._timeWhileLoading = undefined;
+    this._session.ended = false;
+    this._session.state = 'loading';
+    this._session.timeWhileLoading = undefined;
     const signal = this.loadSignal();
 
     this.emit('loadstart');
@@ -367,7 +337,7 @@ export class Html5VideoBackend
     // fragment requests after a single playlist switch.
     this._destroyHls();
 
-    if (!this._switch) {
+    if (!this._session.switching) {
       this._variants.reset(url);
       this._sourceEvents.reset();
     }
@@ -429,8 +399,8 @@ export class Html5VideoBackend
 
       if (signal.aborted) return;
 
-      this._state = 'ready';
-      this._isOpen = true;
+      this._session.state = 'ready';
+      this._session.isOpen = true;
       performance.mark('nm:backend:load:end');
       // index.ts sets the player duration only from this event, so a custom source must emit it too.
       const reportMetadata = (): void => this.emit('loadedmetadata', {
@@ -455,7 +425,7 @@ export class Html5VideoBackend
       if (signal.aborted) return;
 
       if (!Hls?.isSupported?.()) {
-        this._state = 'error';
+        this._session.state = 'error';
         throw new MediaFormatError({
           code: 'core:media/hls-unsupported',
           severity: 'error',
@@ -469,7 +439,7 @@ export class Html5VideoBackend
       }
 
       // The viewer may have moved while hls.js was imported.
-      const startTime = this._switch?.seconds ?? opts?.startTime ?? 0;
+      const startTime = this._session.switching?.seconds ?? opts?.startTime ?? 0;
       const authorize = createAuthorizationXhrSetup(this._authHeaderProvider);
       const hlsInstance: HlsInstance = new Hls({
         ...this._hlsControllers(Hls),
@@ -524,9 +494,9 @@ export class Html5VideoBackend
 
     if (signal.aborted) return;
 
-    if (this._stoppedWhileLoading) {
-      this._state = 'error';
-      throw this._stoppedWhileLoading;
+    if (this._session.stoppedWhileLoading) {
+      this._session.state = 'error';
+      throw this._session.stoppedWhileLoading;
     }
 
     // Native-HLS / progressive path: no hls.js startPosition available, so
@@ -536,8 +506,8 @@ export class Html5VideoBackend
       try { this.element.currentTime = opts.startTime; } catch { /* defensive — some engines refuse pre-canplay seeks */ }
     }
 
-    this._state = 'ready';
-    this._isOpen = true;
+    this._session.state = 'ready';
+    this._session.isOpen = true;
 
     this.emit('loadedmetadata', {
       url,
@@ -546,19 +516,17 @@ export class Html5VideoBackend
     });
 
     // The player announces the manifest at metadata, after the first pieces arrived.
-    for (const piece of this._openingPieces.splice(0)) {
+    for (const piece of this._session.openingPieces.splice(0)) {
       if (signal.aborted) return;
 
       this.emit('stream:fragment-loaded', piece);
     }
 
     // A paused title that opened at a saved place has no later tick to tell it.
-    if (this._timeWhileLoading) {
-      this.emit('timeupdate', this._timeWhileLoading);
+    if (this._session.timeWhileLoading) {
+      this.emit('timeupdate', this._session.timeWhileLoading);
     }
   }
-
-  private _timeWhileLoading: Event | undefined;
 
   /** The loader and level choice every hls.js instance of this backend runs with. */
   private _hlsControllers(Hls: HlsConstructor): Record<string, unknown> {
@@ -649,13 +617,13 @@ export class Html5VideoBackend
       }
     }
 
-    this._offered?.match(hls.levels);
+    this._session.offered?.match(hls.levels);
     await this._levelLimits.prepare(hls);
 
     // A source that the screen refuses loads nothing.
-    if (this.hls !== hls || this._isScreenRefused) return;
+    if (this.hls !== hls || this._session.isScreenRefused) return;
 
-    if (!this._switch && !this._offered) {
+    if (!this._session.switching && !this._session.offered) {
       refusedLevels(this._report.judgedLevels()).forEach((refused) => {
         this.emit('source:refused', refused);
       });
@@ -679,13 +647,10 @@ export class Html5VideoBackend
     hls.startLoad(openingPosition(hls, hls.config.startPosition));
   }
 
-  /** The versions of an offer that this url holds; without an offer the levels are the versions. */
-  private _offered: OfferedVersions | undefined;
-
   setOpenVersions(versions: ReadonlyArray<SourceVersion>): void {
-    if (!this._offered) return;
+    if (!this._session.offered) return;
 
-    this._offered.open(versions);
+    this._session.offered.open(versions);
     this._variants.askAgain();
 
     if (this.hls) {
@@ -699,7 +664,7 @@ export class Html5VideoBackend
   }
 
   private _versionAt(level: number): SourceVersion | undefined {
-    return this._offered?.versionOf(this.hls?.levels[level]);
+    return this._session.offered?.versionOf(this.hls?.levels[level]);
   }
 
   private _activeEvents(stream: HlsInstance): HlsInstance['on'] {
@@ -759,8 +724,8 @@ export class Html5VideoBackend
       if (live) {
         const start = data.details.fragments?.[0]?.start;
 
-        if (start !== undefined && start !== this._liveStart) {
-          this._liveStart = start;
+        if (start !== undefined && start !== this._session.liveStart) {
+          this._session.liveStart = start;
           pruneCaptions(this.element.textTracks, start);
         }
 
@@ -788,8 +753,8 @@ export class Html5VideoBackend
   private readonly _recovery = new HlsFaultRecovery({
     element: () => this.element,
     hls: () => this.hls,
-    url: () => this.currentUrl ?? '',
-    isLoading: () => this._state === 'loading',
+    url: () => this._session.currentUrl ?? '',
+    isLoading: () => this._session.state === 'loading',
     isGrowing: () => this.isLive(),
     lowerLevel: (level) => {
       if (this.hls) {
@@ -800,7 +765,7 @@ export class Html5VideoBackend
     escalate: (code, reason, message) => {
       this.hls?.stopLoad();
       this._escalateHlsError(code, message, { reason });
-      this._isEndedByRecovery = true;
+      this._session.isEndedByRecovery = true;
     },
     hold: () => this.element.pause(),
     warn: (error) => this.emit('warning', { error }),
@@ -819,10 +784,10 @@ export class Html5VideoBackend
   private _decodeEvent: Event | undefined;
   private readonly _plainFault = new PlainFileFault({
     element: () => this.element,
-    url: () => this.currentUrl ?? '',
+    url: () => this._session.currentUrl ?? '',
     limits: () => this._recovery.limits(),
     fetch: () => this._fetch ?? globalThis.fetch,
-    isOffered: () => this._offered !== undefined,
+    isOffered: () => this._session.offered !== undefined,
     isPlayWanted: () => this._restart.isPlayWanted,
     end: (reason, part, wasPlaying) => {
       if (reason === 'measured_decode_error') {
@@ -835,8 +800,8 @@ export class Html5VideoBackend
         });
       }
 
-      this._hadError = true;
-      this._state = 'error';
+      this._session.hadError = true;
+      this._session.state = 'error';
 
       this._stop(new MediaFormatError({
         code: 'core:media/decode-fatal-all',
@@ -924,7 +889,7 @@ export class Html5VideoBackend
   override playbackRate(rate: number): void;
   override playbackRate(rate?: number): number | void {
     if (rate === undefined) {
-      return this._live
+      return this._session.live
         ? this._liveEdge.viewerRate()
         : super.playbackRate();
     }
@@ -935,16 +900,14 @@ export class Html5VideoBackend
     this._liveEdge.applyToHls(rate);
   }
 
-  private _live = false;
-
   isLive(): boolean {
-    return this._live || (!this.hls && this.element.duration === Number.POSITIVE_INFINITY);
+    return this._session.live || (!this.hls && this.element.duration === Number.POSITIVE_INFINITY);
   }
 
   private _setLive(live: boolean): void {
-    if (live === this._live) return;
+    if (live === this._session.live) return;
 
-    this._live = live;
+    this._session.live = live;
     this.emit('live', { live });
   }
 
@@ -971,11 +934,11 @@ export class Html5VideoBackend
 
   private readonly _standbySwap = new StandbySwap({
     element: () => this.element,
-    currentUrl: () => this.currentUrl,
+    currentUrl: () => this._session.currentUrl,
     hls: () => this.hls,
     hlsCtor: () => this._hlsCtor,
     ownsElement: () => this.ownsElement,
-    live: () => this._live,
+    live: () => this._session.live,
     customSource: () => this._customSource,
     soundNode: () => this._sound.sourceNode,
     currentLevel: () => this.currentLevel(),
@@ -1004,12 +967,12 @@ export class Html5VideoBackend
   override currentTime(seconds: number): void;
   override currentTime(seconds?: number): number | void {
     if (seconds === undefined)
-      return this._switch?.seconds ?? super.currentTime();
+      return this._session.switching?.seconds ?? super.currentTime();
 
     this._restart.drop();
 
-    if (this._switch) {
-      this._switch.seconds = seconds;
+    if (this._session.switching) {
+      this._session.switching.seconds = seconds;
 
       if (this.hls) {
         this.hls.config.startPosition = seconds;
@@ -1087,7 +1050,7 @@ export class Html5VideoBackend
     this._paneWatch.wire();
     this._captions.watchTextTracks();
     this._wireHls(Hls, handOver.hls, undefined);
-    this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
+    this._attachHlsErrorHandler(Hls, this._session.currentUrl ?? '');
     this._attachHlsLevelSwitchedHandler(Hls);
     this._quality.holdPick(handOver.hls);
     void this._levelLimits.prepare(handOver.hls);
@@ -1108,17 +1071,17 @@ export class Html5VideoBackend
 
   unload(): void {
     this.abortLoad();
-    this._openingPieces.length = 0;
-    this._switch = undefined;
+    this._session.openingPieces.length = 0;
+    this._session.switching = undefined;
     this._restart.forget();
     this._recovery.forget();
     this._standbySwap.dispose();
     this._warmAhead.clearSeekPrefetch();
-    this._state = 'idle';
-    this._ended = false;
-    this._isOpen = false;
+    this._session.state = 'idle';
+    this._session.ended = false;
+    this._session.isOpen = false;
     this._sampler.stop();
-    this._mediaRecoveryStartMs = 0;
+    this._session.mediaRecoveryStartMs = 0;
     this._outage.reset();
     // Drop any active subtitle textTrack listener — the new source
     // will repopulate `textTracks` and consumers will pick a track
@@ -1139,7 +1102,7 @@ export class Html5VideoBackend
       }
     }
 
-    this.currentUrl = undefined;
+    this._session.currentUrl = undefined;
     this._captions.emitEmptySubtitleCue();
     this.emit('waiting');
   }
@@ -1224,14 +1187,14 @@ export class Html5VideoBackend
   }
 
   override play(): Promise<void> {
-    if (this._live && this.element.currentTime < this._liveStart) {
-      this.element.currentTime = this.hls?.liveSyncPosition ?? this._liveStart;
+    if (this._session.live && this.element.currentTime < this._session.liveStart) {
+      this.element.currentTime = this.hls?.liveSyncPosition ?? this._session.liveStart;
     }
 
-    if (!this._switch)
+    if (!this._session.switching)
       return super.play();
 
-    this._switch.isPlaying = true;
+    this._session.switching.isPlaying = true;
 
     return Promise.resolve();
   }
@@ -1244,16 +1207,16 @@ export class Html5VideoBackend
     // An element the browser already paused tells no second pause.
     this._restart.wantPlay(false);
 
-    if (this._switch) {
-      this._switch.isPlaying = false;
+    if (this._session.switching) {
+      this._session.switching.isPlaying = false;
     }
 
     super.pause();
   }
 
   setAudioTrack(idx: number): void {
-    if (this._switch) {
-      this._switch.audioTrack = idx;
+    if (this._session.switching) {
+      this._session.switching.audioTrack = idx;
 
       return;
     }
@@ -1266,8 +1229,8 @@ export class Html5VideoBackend
   }
 
   setSubtitleTrack(idx: number | null): void {
-    if (this._switch) {
-      this._switch.subtitleTrack = idx;
+    if (this._session.switching) {
+      this._session.switching.subtitleTrack = idx;
 
       return;
     }
@@ -1311,25 +1274,25 @@ export class Html5VideoBackend
   // ── State ──
 
   state(): BackendState {
-    if (this._hadError)
+    if (this._session.hadError)
       return 'error';
 
-    if (!this.currentUrl)
+    if (!this._session.currentUrl)
       return 'idle';
 
-    if (this._state === 'loading')
+    if (this._session.state === 'loading')
       return 'loading';
 
     if (!this.element.paused && !this.element.ended)
       return 'playing';
 
-    if (this.element.paused && this.element.readyState >= 2 && !this._ended)
+    if (this.element.paused && this.element.readyState >= 2 && !this._session.ended)
       return 'paused';
 
     if (this.element.readyState >= 1)
       return 'ready';
 
-    return this._state;
+    return this._session.state;
   }
 
   // ── Capability surface ──
@@ -1431,8 +1394,8 @@ export class Html5VideoBackend
       // Until seeked, the element can still report the position before the latest seek.
       if (this.element.seeking) return;
 
-      if (this._state === 'loading') {
-        this._timeWhileLoading = event;
+      if (this._session.state === 'loading') {
+        this._session.timeWhileLoading = event;
 
         return;
       }
@@ -1442,7 +1405,7 @@ export class Html5VideoBackend
     });
 
     track('durationchange', (event) => {
-      if (this._state !== 'loading') {
+      if (this._session.state !== 'loading') {
         this.emit('durationchange', event);
       }
     });
@@ -1486,12 +1449,12 @@ export class Html5VideoBackend
     });
 
     track('ended', (event) => {
-      this._ended = true;
+      this._session.ended = true;
       this.emit('ended', event);
     });
 
     track('playing', () => {
-      this._hasPlayed = true;
+      this._session.hasPlayed = true;
       this._sampler.start();
     });
 
@@ -1521,7 +1484,7 @@ export class Html5VideoBackend
 
     track('error', (event) => {
       const mediaErr = this.element.error;
-      const isLoading = this._state === 'loading';
+      const isLoading = this._session.state === 'loading';
 
       // hls.js hears of a broken decoder only when it appends again, which may be never.
       if (this.hls && !isLoading && mediaErr && mediaErr.code >= 3) {
@@ -1531,7 +1494,7 @@ export class Html5VideoBackend
       }
 
       // A plain file that stops decoding is looked at first: it says why, and it may well go on.
-      if (!this.hls && mediaErr?.code === 3 && this._isOpen) {
+      if (!this.hls && mediaErr?.code === 3 && this._session.isOpen) {
         this._decodeEvent = event;
         void this._plainFault.decodeFailed(mediaErr.message ?? '');
 
@@ -1555,8 +1518,8 @@ export class Html5VideoBackend
         this._stop(mediaErr);
       }
 
-      this._hadError = true;
-      this._state = 'error';
+      this._session.hadError = true;
+      this._session.state = 'error';
 
       if (mediaErr !== null) {
         const code = mediaErr.code;
@@ -1619,14 +1582,14 @@ export class Html5VideoBackend
       ...why,
     };
 
-    this._hadError = true;
-    this._state = 'error';
+    this._session.hadError = true;
+    this._session.state = 'error';
     this.emit('stream:error', failure);
     const error = hlsFatalError(failure);
 
     // A refusal while the source opens has no one to stop; its load() tells it.
-    if (!this._isOpen && this._isScreenRefused) {
-      this._stoppedWhileLoading = error;
+    if (!this._session.isOpen && this._session.isScreenRefused) {
+      this._session.stoppedWhileLoading = error;
     }
 
     this._stop(error, place);
@@ -1713,7 +1676,7 @@ export class Html5VideoBackend
       this._restartAfterReset());
 
     on(Hls.Events.MANIFEST_LOADED, (_event, data: HlsManifestData) => {
-      this._parsedLevels = data?.levels ?? [];
+      this._session.parsedLevels = data?.levels ?? [];
     });
 
     // Reset net-retry counter on any successful fragment load — the stream
@@ -1727,8 +1690,8 @@ export class Html5VideoBackend
           durationMs: end - start,
         };
 
-        if (this._state === 'loading') {
-          this._openingPieces.push(piece);
+        if (this._session.state === 'loading') {
+          this._session.openingPieces.push(piece);
         } else {
           this.emit('stream:fragment-loaded', piece);
         }
@@ -1740,21 +1703,17 @@ export class Html5VideoBackend
 
       if (this._outage.isEscalated) {
         this._outage.isEscalated = false;
-        this._isStopped = false;
-        this._hadError = false;
-        this._state = 'ready';
+        this._session.isStopped = false;
+        this._session.hadError = false;
+        this._session.state = 'ready';
 
         // The switch that was open gave up with the network, and nothing else ends it.
-        if (this._switch) {
-          this._finishSwitch(this._switch);
+        if (this._session.switching) {
+          this._finishSwitch(this._session.switching);
         }
       }
     });
   }
-
-  private _switch: LevelSwitch | undefined;
-  /** Recovery empties the element, so what the viewer had is read before it. */
-  private _beforeRecovery: LevelSwitch | undefined;
 
   private _viewerState(): LevelSwitch {
     return {
@@ -1765,16 +1724,6 @@ export class Html5VideoBackend
     };
   }
 
-  /** The first load ended, so a failure from here on reaches nobody through `load()`. */
-  private _isOpen = false;
-  private _isStopped = false;
-  private _isEndedByRecovery = false;
-  private _stoppedWhileLoading: PlayerError | undefined;
-  private _isScreenRefused = false;
-  /** Where the source was opened again after broken data; the same place twice is the source. */
-  private _reopenedAt: number | undefined;
-  private _parsedLevels: HlsLevel[] = [];
-
   private readonly _sampler = new PlaybackSampler({
     element: () => this.element,
     source: () => this._watchedSource(),
@@ -1782,7 +1731,7 @@ export class Html5VideoBackend
   });
 
   private _watchedSource(): WatchedSource | undefined {
-    if (!this._isOpen || this._isStopped || this._switch || this._outage.isRecovering)
+    if (!this._session.isOpen || this._session.isStopped || this._session.switching || this._outage.isRecovering)
       return undefined;
 
     const { index, videoCodec, soundCodecs } = this._playingVariant();
@@ -1863,14 +1812,14 @@ export class Html5VideoBackend
     state = this._viewerState(),
   ): ReasonCode | undefined {
     // With an offer the player knows the next source, and refuses this one itself.
-    if (this._offered)
+    if (this._session.offered)
       return failure.reason;
 
-    const url = this.currentUrl;
+    const url = this._session.currentUrl;
     const playing = this._playingVariant();
     const { hasNext, ...refusal } =
       this._variants.fail(playing, this.hls?.levels ?? [], {
-        isFromStart: !this._hasPlayed,
+        isFromStart: !this._session.hasPlayed,
         ...failure,
       });
     const { verdict } = refusal;
@@ -1886,7 +1835,7 @@ export class Html5VideoBackend
 
     this._quality.forgetPick();
     this._sourceEvents.failed(playing.index, verdict);
-    this._mediaRecoveryStartMs = 0;
+    this._session.mediaRecoveryStartMs = 0;
 
     this._openAgain(url, {
       ...state,
@@ -1899,14 +1848,14 @@ export class Html5VideoBackend
   /** Opens the same source at the same second, with the tracks and the play state it had. */
   private async _openAgain(url: string, next: LevelSwitch): Promise<void> {
     this._restart.drop();
-    this._switch = next;
+    this._session.switching = next;
     await this._open(url, { startTime: next.seconds });
     this._finishSwitch(next);
   }
 
   stopSource(cause: PlayerError): void {
-    if (this._state === 'loading') {
-      this._stoppedWhileLoading = cause;
+    if (this._session.state === 'loading') {
+      this._session.stoppedWhileLoading = cause;
     }
 
     this._stop(cause);
@@ -1919,14 +1868,14 @@ export class Html5VideoBackend
       atSeconds = this.currentTime(),
       level = this.currentLevel(),
       wasPlaying,
-      isFromStart = !this._hasPlayed,
+      isFromStart = !this._session.hasPlayed,
     }: StoppedPlace = {},
   ): void {
-    if (!this._isOpen || this._isStopped) return;
+    if (!this._session.isOpen || this._session.isStopped) return;
 
     const id = this._versionAt(level)?.id;
 
-    this._isStopped = true;
+    this._session.isStopped = true;
     this._recovery.reset();
 
     this.emit('source:stopped', {
@@ -1943,8 +1892,8 @@ export class Html5VideoBackend
   }
 
   private _onMediaError(details: string, buffer?: string): void {
-    const isSecond = this._mediaRecoveryStartMs > 0 &&
-      Date.now() - this._mediaRecoveryStartMs < REPEATED_ERROR_MS;
+    const isSecond = this._session.mediaRecoveryStartMs > 0 &&
+      Date.now() - this._session.mediaRecoveryStartMs < REPEATED_ERROR_MS;
     const isPairRefused = details === 'bufferIncompatibleCodecsError';
 
     if (details === 'manifestIncompatibleCodecsError' && this.hls) {
@@ -1958,7 +1907,7 @@ export class Html5VideoBackend
     if (!isPairRefused && this._skipBrokenPicture(details, place)) return;
 
     if (isPairRefused || isSecond) {
-      const state = (isSecond && this._beforeRecovery) || this._viewerState();
+      const state = (isSecond && this._session.beforeRecovery) || this._viewerState();
       const atSeconds = this.element.currentTime || state.seconds;
       // Only the buffer that refused the data, or the browser's own words, name a part.
       const part = isPairRefused || buffer === 'audiovideo'
@@ -1986,14 +1935,14 @@ export class Html5VideoBackend
       return;
     }
 
-    this._beforeRecovery = this._viewerState();
+    this._session.beforeRecovery = this._viewerState();
     this._restart.expect(place);
     this._recoverMedia(details);
   }
 
   /** `true` when the picture that failed again is left out, as no other version can stand in. */
   private _skipBrokenPicture(details: string, place: number): boolean {
-    const isOnlyVersion = !this._offered && (this.hls?.levels.length ?? 0) <= 1;
+    const isOnlyVersion = !this._session.offered && (this.hls?.levels.length ?? 0) <= 1;
 
     if (!isOnlyVersion || !this._restart.isSamePlace(place))
       return false;
@@ -2026,7 +1975,7 @@ export class Html5VideoBackend
   }
 
   private _recoverMedia(details: string): void {
-    this._mediaRecoveryStartMs = Date.now();
+    this._session.mediaRecoveryStartMs = Date.now();
 
     this.emit('stream:recovering', {
       details,
@@ -2039,13 +1988,13 @@ export class Html5VideoBackend
 
   /** hls.js drops every level it has no decoder for, so the levels it read are asked about. */
   private async _refusePlaylist(hls: HlsInstance): Promise<void> {
-    await this._variants.ask(this._parsedLevels);
+    await this._variants.ask(this._session.parsedLevels);
 
     if (this.hls !== hls) return;
 
-    const levels = this._variants.answered(this._parsedLevels);
+    const levels = this._variants.answered(this._session.parsedLevels);
 
-    if (!this._offered) {
+    if (!this._session.offered) {
       refusedLevels(levels).forEach((refused) => {
         this.emit('source:refused', refused);
       });
@@ -2072,9 +2021,9 @@ export class Html5VideoBackend
   /** Opens the source again where broken data stopped it, one time per place. */
   private _reopen(url: string, details: string, usual: ReasonCode): void {
     const reason = explanationOf(this._playingVariant().answer.verdicts)?.verdict.reason ?? usual;
-    const next = { ...(this._switch ?? this._viewerState()) };
-    const isSamePlace = this._reopenedAt !== undefined &&
-      Math.abs(next.seconds - this._reopenedAt) < REPEATED_ERROR_MS / 1000;
+    const next = { ...(this._session.switching ?? this._viewerState()) };
+    const isSamePlace = this._session.reopenedAt !== undefined &&
+      Math.abs(next.seconds - this._session.reopenedAt) < REPEATED_ERROR_MS / 1000;
 
     if (isSamePlace) {
       this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
@@ -2089,7 +2038,7 @@ export class Html5VideoBackend
     });
 
     this._destroyHls();
-    this._reopenedAt = next.seconds;
+    this._session.reopenedAt = next.seconds;
 
     this._openAgain(url, next).catch(() => {
       this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
@@ -2098,13 +2047,13 @@ export class Html5VideoBackend
 
   /** The viewer moves in a source that was ended: it is watched and can end again. */
   private _takeUpAgain(): boolean {
-    if (!this._isEndedByRecovery)
+    if (!this._session.isEndedByRecovery)
       return false;
 
-    this._isEndedByRecovery = false;
-    this._isStopped = false;
-    this._hadError = false;
-    this._state = 'ready';
+    this._session.isEndedByRecovery = false;
+    this._session.isStopped = false;
+    this._session.hadError = false;
+    this._session.state = 'ready';
     this._recovery.loaded();
     this.hls?.startLoad();
 
@@ -2112,11 +2061,11 @@ export class Html5VideoBackend
   }
 
   private _openAtViewer(): void {
-    const url = this.currentUrl;
+    const url = this._session.currentUrl;
 
     if (!url) return;
 
-    const next = { ...(this._switch ?? this._viewerState()) };
+    const next = { ...(this._session.switching ?? this._viewerState()) };
 
     this._destroyHls();
 
@@ -2127,9 +2076,9 @@ export class Html5VideoBackend
 
   private _finishSwitch(next: LevelSwitch): void {
     // A newer load or another failed level took over.
-    if (this._switch !== next) return;
+    if (this._session.switching !== next) return;
 
-    this._switch = undefined;
+    this._session.switching = undefined;
 
     if (!this.isLive() && this.element.currentTime !== next.seconds) {
       this.element.currentTime = next.seconds;
