@@ -13,6 +13,10 @@ export type { LrcPayload } from './adapters/cue-parser/lrc';
 
 export { CueParserRegistry } from './adapters/cue-parser/registry';
 
+export { parseSpriteVtt } from './adapters/cue-parser/sprite';
+
+export type { SpriteCue } from './adapters/cue-parser/sprite';
+
 export {
   parseDurationSeconds,
   parseTimestamp,
@@ -46,7 +50,6 @@ export type {
 
 export { domElementFactory } from './adapters/element-factory';
 export type { IElementFactory } from './adapters/element-factory';
-
 // Primitives
 export { EventEmitter } from './adapters/event-bus/default';
 export type { EventHandler, FirehoseHandler, IPlayerEventBus } from './adapters/event-bus/IEventBus';
@@ -56,7 +59,9 @@ export type { IFetch } from './adapters/fetch/IFetch';
 export { bcp47FallbackChain } from './adapters/language-matcher';
 export type { ILanguageMatcher } from './adapters/language-matcher';
 export { LifecycleRegistry } from './adapters/lifecycle-registry/default';
+
 export type { ILifecycleRegistry } from './adapters/lifecycle-registry/ILifecycleRegistry';
+
 export { Logger } from './adapters/logger/default';
 
 export type { ILogger, LoggerOptions } from './adapters/logger/ILogger';
@@ -106,6 +111,8 @@ export type {
   HiddenPauseHost,
   MinimalBackendEventPayload,
 } from './adapters/media-element';
+
+export type { IMediaBackend, MediaBackendEvents } from './adapters/media-element/IMediaBackend';
 
 // Media list (cursor-aware list — both libs' queue surface delegates here)
 export { MediaList } from './adapters/media-list/default';
@@ -166,7 +173,9 @@ export type { NamedVerdicts, PlaybackCapabilities } from './adapters/quality/pla
 export { browserMediaSupportProbe, browserPlaybackHost } from './adapters/quality/playback-host';
 export type { MediaSupportProbe, PlaybackHost } from './adapters/quality/playback-host';
 export { PlaybackWatch } from './adapters/quality/playback-watch';
+
 export type { PlaybackSample } from './adapters/quality/playback-watch';
+
 export { abrCeiling, panePixels, sizeAbrCeiling } from './adapters/quality/size-policy';
 
 export { refusalOf, switchReason, unexplainedVerdict } from './adapters/quality/source-events';
@@ -249,6 +258,20 @@ export type {
 // Realtime channel abstraction (WebSocket / SignalR / Socket.IO via factory)
 export { nativeWebSocketAdapter } from './adapters/realtime/websocket';
 
+export * from './adapters/recovery/decode-restart';
+
+export * from './adapters/recovery/hls-fault-recovery';
+export * from './adapters/recovery/plain-file-fault';
+
+export * from './adapters/recovery/playlist-retry';
+
+export * from './adapters/recovery/probe-signal';
+
+export * from './adapters/recovery/recovery-limits';
+export * from './adapters/recovery/source-outage';
+
+export * from './adapters/recovery/stall-watch';
+
 // Shuffle strategy (pluggable queue permutation — swap via setup({ shuffleStrategy }))
 export {
   FisherYatesShuffle,
@@ -264,6 +287,7 @@ export {
 } from './adapters/storage';
 
 export type { IStorage } from './adapters/storage';
+
 // Streams (re-exported here too for convenience; subpath imports also work)
 export { HLS_EXT_RE } from './adapters/stream/hls';
 
@@ -282,7 +306,6 @@ export type {
 
 export { StreamRegistry } from './adapters/stream/registry';
 export { buildSubtitleFragment } from './adapters/subtitle-renderer/dom';
-
 export type { ISubtitleRenderer } from './adapters/subtitle-renderer/ISubtitleRenderer';
 
 export { createNetworkTranslationLoader } from './adapters/translator/loaders/translation-loader';
@@ -293,7 +316,6 @@ export type {
 } from './adapters/translator/loaders/translation-loader';
 
 export { translationsFromGlob } from './adapters/translator/loaders/translations-glob';
-
 export type { GlobModule } from './adapters/translator/loaders/translations-glob';
 
 // Translator (i18n engine — swap for i18next / FormatJS / custom)
@@ -343,21 +365,26 @@ export { appendAuthTokenParam } from './core/append-auth-token-param';
 export { authFetch, isAuthError, isNetworkError } from './core/auth-fetch';
 
 export type { AuthFetchOptions } from './core/auth-fetch';
+
 export { computeBackoff } from './core/auth-fetch/attempt';
 
 export { retryConfigFor } from './core/auth-fetch/policy';
+
 // Malformed-chapter safety net — gap-fills a Chapter[] against a known duration
 export { CHAPTER_GAP_EPSILON_SECONDS, fillChapterGaps } from './core/chapters/fill-gaps';
+
 export type { ChapterGapFillResult } from './core/chapters/fill-gaps';
+
 export { CHAPTER_GRACE_SECONDS } from './core/chapters/grace';
+
 // Mixin + factory
 export { composeMixins } from './core/compose';
 export { mergeConfig } from './core/config-merge';
 
 // Cues
 export { createCueList, createMutableCueList } from './core/cues/cue';
-export type { Cue, CueList, MutableCueList } from './core/cues/cue';
 
+export type { Cue, CueList, MutableCueList } from './core/cues/cue';
 export { CueTracker } from './core/cues/tracker';
 
 export type { CueTrackerOptions } from './core/cues/tracker';
@@ -380,15 +407,16 @@ export {
 } from './core/format';
 
 // "en", "eng" and "ger"/"deu" forms of one language compare equal after this.
+export { DEFAULT_SUBTITLE_STYLE } from './core/mixins/media-tracks';
 export { normalizeLanguage } from './core/mixins/sidecar-util';
 
 export { CROSSFADE_SECONDS, SKIP_SECONDS } from './core/playback-methods';
 export type { PlatformLie, PlayerReport } from './core/playback-report';
-
 // Plugin runtime
 export type { ComposedPlayerMethods } from './core/player-surface';
 
 export type { AnyPlugin } from './core/plugin';
+
 export { Plugin, PluginThrow } from './core/plugin';
 
 export type {
@@ -401,13 +429,13 @@ export type {
 } from './core/plugin';
 
 export { buildResolvedUrl, joinPrefix } from './core/resolved-url';
+
 // Title-token interpolation engine (generic %<LETTER><digits> → t() resolver)
 export { interpolateTitleTokens } from './core/title-tokens';
 
 export type { TokenRegistry } from './core/title-tokens';
-export { CHAPTER_RESTART_SECONDS } from './core/track-methods';
 
-// Shared pieces of the v1 compatibility plugins
+export { CHAPTER_RESTART_SECONDS } from './core/track-methods';
 export { installV1TranslationShims, isV1TranslationEntryList, v1DeprecationMessage } from './core/v1-compat';
 
 export type { V1TranslationEntry, V1TranslationShimTarget } from './core/v1-compat';
@@ -456,7 +484,6 @@ export { partOfReason, reasonOfStatus } from './errors/reason';
 // i18n — default English bundle + Dutch bundle (audit I7)
 export { defaultTranslations, enTranslations } from './i18n/en';
 export { nlTranslations } from './i18n/nl';
-
 // Audio-graph + canvas plugins (opt-in, layered) — every Web Audio / canvas
 // plugin builds on these. Apps that don't add them pay zero AudioContext /
 // canvas / RAF cost.
@@ -492,6 +519,9 @@ export type {
   ChromeCastMediaCtors,
 } from './plugins/cast-sender';
 
+export { CastBackend, wrapBackend } from './plugins/cast-sender/castBackend';
+export { drmPlugin, DrmPlugin } from './plugins/drm';
+export type { DrmEvents, DrmOptions } from './plugins/drm';
 export { embedPlugin, EmbedPlugin } from './plugins/embed';
 
 export type {
@@ -510,9 +540,14 @@ export type {
 } from './plugins/equalizer/index';
 
 export { mixerPlugin, MixerPlugin } from './plugins/mixer';
+
 export type { MixerEvents, MixerOptions } from './plugins/mixer';
+
 export { spectrumPlugin, SpectrumPlugin } from './plugins/spectrum';
 export type { SpectrumOptions } from './plugins/spectrum';
+// Shared pieces of the v1 compatibility plugins
+export { V1CompatPlugin } from './plugins/v1-compat';
+export type { V1CompatMethods } from './plugins/v1-compat';
 export { FrameDataTexture, GpuSurface, VisualizationPlugin } from './plugins/visualization';
 
 export type {
@@ -522,7 +557,6 @@ export type {
 } from './plugins/visualization';
 
 export { volumeMemoryPlugin, VolumeMemoryPlugin } from './plugins/volume-memory';
-
 export type { VolumeMemoryOptions } from './plugins/volume-memory';
 
 // Core types
@@ -590,3 +624,5 @@ export {
   VisibilityState,
   VolumeState,
 } from './types';
+
+export type { FrameCount, LiveSyncOptions, PlayingLevel } from './types/stream';

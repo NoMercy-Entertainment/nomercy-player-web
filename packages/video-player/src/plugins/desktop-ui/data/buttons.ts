@@ -6,24 +6,12 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { SubtitleStyle } from '@nomercy-entertainment/nomercy-player-core';
 import type { IVideoPlayer } from '@nomercy-entertainment/nomercy-video-player';
+import { DEFAULT_SUBTITLE_STYLE as defaultSubtitleStyles } from '@nomercy-entertainment/nomercy-player-core';
 
-/**
- * Subtitle style data. Lives here as plugin-domain data. The settings
- * menu calls `player.subtitleStyle?.(...)` so it no-ops gracefully when the
- * player doesn't implement it.
- */
-export interface SubtitleStyle {
-  fontSize: number;
-  fontFamily: string;
-  textColor: string;
-  textOpacity: number;
-  backgroundColor: string;
-  backgroundOpacity: number;
-  edgeStyle: 'none' | 'depressed' | 'dropShadow' | 'textShadow' | 'raised' | 'uniform';
-  areaColor: string;
-  windowOpacity: number;
-}
+/** Deprecated. Import from core. */
+export type { SubtitleStyle };
 
 type NMPlayer = IVideoPlayer & { subtitleStyle?: (style: Partial<SubtitleStyle>) => void };
 
@@ -363,17 +351,8 @@ export const fontFamilies: readonly { name: string; value: string }[] = Object.f
   },
 ]);
 
-export const defaultSubtitleStyles: SubtitleStyle = Object.freeze({
-  fontSize: 100,
-  fontFamily: 'ReithSans, sans-serif',
-  textColor: 'white',
-  textOpacity: 100,
-  backgroundColor: 'black',
-  backgroundOpacity: 0,
-  edgeStyle: 'textShadow',
-  areaColor: 'black',
-  windowOpacity: 0,
-});
+/** Deprecated. Import DEFAULT_SUBTITLE_STYLE from core. */
+export { defaultSubtitleStyles };
 
 export interface SubtitleSettingAction {
   label: string;

@@ -18,6 +18,7 @@ import type { PlaybackMethods } from '../core/playback-methods';
 import type { PlayerReport } from '../core/playback-report';
 
 import type { AnyPluginCtor, Plugin, PluginEventMap } from '../core/plugin';
+import type { PlayerError } from '../errors';
 import type { errorText } from '../errors/errorText';
 import type { Chapter } from './chapter';
 import type { AuthConfig, CastTarget } from './config';
@@ -61,6 +62,7 @@ import type { IUrlResolver, ResolvedUrl, UrlCategory } from './url';
  * field and callers probe with `?.`.
  */
 export interface IPlayerBackend {
+  stopSource?(cause: PlayerError): void;
   /** The underlying `HTMLMediaElement` (`<audio>` or `<video>`), when available. */
   mediaElement?(): HTMLMediaElement | null | undefined;
 

@@ -9,18 +9,15 @@
 import type {
   ActionOptions,
   LoadOptions,
-  PluginCtorWithId,
+  V1CompatMethods,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { NMVideoPlayer } from '../index';
 import type { Stretching, VideoPlayerConfig, VideoPlaylistItem } from '../types';
 import {
-  installV1TranslationShims,
   NotImplementedError,
-  Plugin,
   SetupState,
-  v1DeprecationMessage,
+  V1CompatPlugin,
 } from '@nomercy-entertainment/nomercy-player-core';
-import { PlayState, VolumeState } from '../types';
 
 interface V1SkipSegment {
   type: string;
@@ -61,32 +58,12 @@ function spaceToCamel(value: string): string {
 }
 
 declare module '@nomercy-entertainment/nomercy-video-player' {
-  interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> {
+  interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> extends V1CompatMethods<T> {
     /** @deprecated v1 shim — no v2 equivalent. Gates `enterFullscreen()` only; `fullscreen()` itself is never gated. */
     allowFullscreen: boolean;
-    /** @deprecated v1 shim — use `playState()`. */
-    readonly isPlaying: boolean;
+
     /** @deprecated v1 shim — `cycleAspectRatio()` cycles this fixed order internally; no public v2 accessor. */
     stretchOptions: Stretching[];
-
-    /** @deprecated v1 shim — use `time(seconds)`. */
-    seek(seconds: number, opts?: ActionOptions): number;
-
-    /** @deprecated v1 shim — use `playbackRate()`. */
-    speed(): number;
-    /** @deprecated v1 shim — use `playbackRate(rate)`. */
-    speed(rate: number): void;
-    /** @deprecated v1 shim — use `playbackRates()`. */
-    speeds(): number[];
-    /** @deprecated v1 shim — derive from `playbackRates().length > 1`. */
-    hasSpeeds(): boolean;
-
-    /** @deprecated v1 shim — use `volumeState() === VolumeState.MUTED`. */
-    muted(): boolean;
-    /** @deprecated v1 shim — use `mute()` / `unmute()`. */
-    muted(state: boolean): void;
-    /** @deprecated v1 shim — no v2 equivalent. Reads the applied `videoElement.volume`. */
-    gain(): number;
 
     /** @deprecated v1 shim — use `fullscreen(true)`. */
     enterFullscreen(): void;
@@ -110,13 +87,7 @@ declare module '@nomercy-entertainment/nomercy-video-player' {
     height(): number;
     /** @deprecated v1 shim — use `container`. */
     element(): HTMLElement;
-    /** @deprecated v1 shim — use `playState()`. */
-    state(): string;
 
-    /** @deprecated v1 shim — use `time()`. */
-    currentTime(): number;
-    /** @deprecated v1 shim — use `time(seconds)`. */
-    currentTime(seconds: number, opts?: ActionOptions): void;
     /** @deprecated v1 shim — read `videoElement.currentSrc` / `videoElement.src`. */
     currentSrc(): string;
 
@@ -156,26 +127,12 @@ declare module '@nomercy-entertainment/nomercy-video-player' {
     /** @deprecated v1 shim — no v2 equivalent. Fetch the file yourself and call `time(seconds)` at the boundaries. */
     skipFile(url: string): Promise<void>;
 
-    /** @deprecated v1 shim — use `queue()`. */
-    playlist(): ReadonlyArray<T>;
-    /** @deprecated v1 shim — use `queue(items, opts)`. */
-    playlist(items: T[], opts?: ActionOptions): void;
-    /** @deprecated v1 shim — use `item()`. */
-    playlistItem(): T | Record<string, never>;
-    /** @deprecated v1 shim — use `index()`. */
-    playlistIndex(): number;
     /** @deprecated v1 shim — use `item(target, { autoplay: true })`. */
     playVideo(target: T | string | number, opts?: LoadOptions): void;
-    /** @deprecated v1 shim — use `queue(items, opts)`. */
-    setPlaylist(items: T[], opts?: ActionOptions): void;
+
     /** @deprecated v1 shim — find the index in `queue()` and call `item(index)`. */
     setEpisode(season: number, episode: number, opts?: LoadOptions): void;
-    /** @deprecated v1 shim — derive from `index() === 0`. */
-    isFirstPlaylistItem(): boolean;
-    /** @deprecated v1 shim — derive from `index() === queueLength() - 1`. */
-    isLastPlaylistItem(): boolean;
-    /** @deprecated v1 shim — derive from `queueLength() > 1`. */
-    hasPlaylists(): boolean;
+
     /** @deprecated v1 shim — no v2 equivalent. Group `queue()` by the item's `season` field. */
     seasons(): ReadonlyArray<V1SeasonSummary>;
     /** @deprecated v1 shim — no v2 equivalent. Read the item's raw `tracks` field. */
@@ -192,62 +149,28 @@ declare module '@nomercy-entertainment/nomercy-video-player' {
     /** @deprecated v1 shim — no v2 equivalent. Pure DOM utility. */
     appendScriptFilesToDocument(urls: ReadonlyArray<string>): Promise<void>;
 
-    /** @deprecated v1 shim — use `t(key, vars)`. */
-    localize(key: string, vars?: Record<string, string>): string;
-    /** @deprecated v1 shim — use `translation(language(), key, value)`. */
-    addTranslation(key: string, value: string): void;
-    /** @deprecated v1 shim — no v2 equivalent. Writes `document.title` directly. */
-    setTitle(title: string): void;
-
     /** @deprecated v1 shim — use `load({ id, url })`. */
     loadSource(url: string, opts?: LoadOptions): Promise<void>;
-    /** @deprecated v1 shim — use `addPlugin(PluginClass, opts)`. */
-    registerPlugin<P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P), opts?: P['opts']): NMVideoPlayer<T>;
-    /** @deprecated v1 shim — use `addPlugin(PluginClass, opts)`. */
-    usePlugin<P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P), opts?: P['opts']): NMVideoPlayer<T>;
-    /** @deprecated v1 shim — use `getPluginById(id)`. */
-    plugin<P extends object = object>(id: string): P | undefined;
   }
 }
 
-/**
- * Legacy API-surface shim for `nomercy-video-player` v1 consumers migrating to
- * v2. Attaches the old method names onto the player instance; every shim
- * delegates to the real v2 API and logs one deprecation line per call.
- *
- * Opt-in only — add via `player.addPlugin(V1VideoCompatPlugin)` before
- * `setup()`. Nothing here changes v2 behaviour for consumers that don't load
- * it. Delete this file (and its one export line in `src/index.ts`) once every
- * v1 consumer has migrated.
- */
-export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
+export class V1VideoCompatPlugin extends V1CompatPlugin<NMVideoPlayer> {
   static override readonly id: string = 'v1-video-compat';
   static override readonly version: string = '1.0.0';
   static override readonly description: string = 'Attaches the legacy v1 method surface onto the v2 player. Every shim delegates to the current API and logs a deprecation warning.';
 
-  private _warn(method: string): void {
-    this.logger.warn(v1DeprecationMessage(method));
-  }
-
   override use(): void {
     this._installSetupShim();
-    this._installTransportShims();
+    this.installTransport();
     this._installDisplayShims();
     this._installTrackShims();
     this._installSkipperShims();
     this._installPlaylistShims();
     this._installUtilityShims();
-    this._installTranslationShims();
-    this._installLifecycleShims();
-    this._installEventBridges();
+    this.installLoadSource();
+    this.installLifecycle();
   }
 
-  /**
-   * v1 allowed a second `setup({ playlist, autoPlay })` call to swap sources
-   * on a live player. v2's `setup()` guards against re-entry and throws.
-   * Once the player is past `NOT_SETUP`, a repeat call queues the incoming
-   * playlist and autoplays it instead of re-running the setup pipeline.
-   */
   private _installSetupShim(): void {
     const player = this.player;
     const warn = this._warn.bind(this);
@@ -280,87 +203,16 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
     };
   }
 
-  private _installTransportShims(): void {
-    const player = this.player;
-    const warn = this._warn.bind(this);
+  protected seekWithoutDuration(seconds: number, options?: ActionOptions): number {
+    const current = Math.max(0, this.player.time());
 
-    player.seek = (seconds: number, opts?: ActionOptions): number => {
-      warn('seek');
-      const duration = player.duration();
+    void this.player.time(Math.max(0, seconds), options);
 
-      if (Number.isFinite(duration) && duration > 0) {
-        const clamped = Math.max(0, Math.min(duration, seconds));
+    return current;
+  }
 
-        void player.time(clamped, opts);
-
-        return clamped;
-      }
-
-      // Unknown length: v1 apps expect a position back, not the number they passed.
-      const current = Math.max(0, player.time());
-
-      void player.time(Math.max(0, seconds), opts);
-
-      return current;
-    };
-
-    function speed(): number;
-
-    function speed(rate: number): void;
-
-    function speed(rate?: number): number | void {
-      warn('speed');
-
-      if (rate === undefined)
-        return player.playbackRate();
-
-      void player.playbackRate(rate);
-    }
-
-    player.speed = speed;
-
-    player.speeds = (): number[] => {
-      warn('speeds');
-
-      return player.playbackRates();
-    };
-
-    player.hasSpeeds = (): boolean => {
-      warn('hasSpeeds');
-
-      return player.playbackRates().length > 1;
-    };
-
-    function muted(): boolean;
-
-    function muted(state: boolean): void;
-
-    function muted(state?: boolean): boolean | void {
-      warn('muted');
-
-      if (state === undefined)
-        return player.volumeState() === VolumeState.MUTED;
-
-      if (state) {
-        void player.mute();
-      } else {
-        void player.unmute();
-      }
-    }
-
-    player.muted = muted;
-
-    player.gain = (): number => {
-      warn('gain');
-
-      return player.videoElement?.volume ?? 0;
-    };
-
-    Object.defineProperty(player, 'isPlaying', {
-      configurable: true,
-      enumerable: true,
-      get: (): boolean => player.playState() === PlayState.PLAYING,
-    });
+  protected appliedGain(): number {
+    return this.player.videoElement?.volume ?? 0;
   }
 
   private _installDisplayShims(): void {
@@ -431,27 +283,6 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
 
       return player.container;
     };
-
-    player.state = (): string => {
-      warn('state');
-
-      return player.playState();
-    };
-
-    function currentTime(): number;
-
-    function currentTime(seconds: number, opts?: ActionOptions): void;
-
-    function currentTime(seconds?: number, opts?: ActionOptions): number | void {
-      warn('currentTime');
-
-      if (seconds === undefined)
-        return player.time();
-
-      void player.time(seconds, opts);
-    }
-
-    player.currentTime = currentTime;
 
     player.currentSrc = (): string => {
       warn('currentSrc');
@@ -573,34 +404,8 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
   private _installPlaylistShims(): void {
     const player = this.player;
     const warn = this._warn.bind(this);
-    const originalLoad = player.load.bind(player);
 
-    function playlist(): ReadonlyArray<VideoPlaylistItem>;
-
-    function playlist(items: VideoPlaylistItem[], opts?: ActionOptions): void;
-
-    function playlist(items?: VideoPlaylistItem[], opts?: ActionOptions): ReadonlyArray<VideoPlaylistItem> | void {
-      warn('playlist');
-
-      if (items === undefined)
-        return player.queue();
-
-      player.queue(items, opts);
-    }
-
-    player.playlist = playlist;
-
-    player.playlistItem = (): VideoPlaylistItem | Record<string, never> => {
-      warn('playlistItem');
-
-      return player.item() ?? {};
-    };
-
-    player.playlistIndex = (): number => {
-      warn('playlistIndex');
-
-      return player.index();
-    };
+    this.installPlaylist();
 
     player.playVideo = (target: VideoPlaylistItem | string | number, opts?: LoadOptions): void => {
       warn('playVideo');
@@ -611,29 +416,6 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
       });
     };
 
-    function load(items: VideoPlaylistItem[]): void;
-
-    function load(item: VideoPlaylistItem, opts?: LoadOptions): Promise<void>;
-
-    function load(itemsOrItem: VideoPlaylistItem[] | VideoPlaylistItem, opts?: LoadOptions): void | Promise<void> {
-      warn('load');
-
-      if (Array.isArray(itemsOrItem)) {
-        player.queue(itemsOrItem);
-
-        return;
-      }
-
-      return originalLoad(itemsOrItem, opts);
-    }
-
-    player.load = load;
-
-    player.setPlaylist = (items: VideoPlaylistItem[], opts?: ActionOptions): void => {
-      warn('setPlaylist');
-      player.queue(items, opts);
-    };
-
     player.setEpisode = (season: number, episode: number, opts?: LoadOptions): void => {
       warn('setEpisode');
       const index = player.queue().findIndex((item) => item.season === season && item.episode === episode);
@@ -641,24 +423,6 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
       if (index === -1) return;
 
       player.item(index, opts);
-    };
-
-    player.isFirstPlaylistItem = (): boolean => {
-      warn('isFirstPlaylistItem');
-
-      return player.index() === 0;
-    };
-
-    player.isLastPlaylistItem = (): boolean => {
-      warn('isLastPlaylistItem');
-
-      return player.index() === player.queueLength() - 1;
-    };
-
-    player.hasPlaylists = (): boolean => {
-      warn('hasPlaylists');
-
-      return player.queueLength() > 1;
     };
 
     player.seasons = (): ReadonlyArray<V1SeasonSummary> => {
@@ -764,11 +528,7 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
     };
   }
 
-  private _installTranslationShims(): void {
-    installV1TranslationShims(this.player, this._warn.bind(this));
-  }
-
-  private _installLifecycleShims(): void {
+  private installLoadSource(): void {
     const player = this.player;
     const warn = this._warn.bind(this);
 
@@ -780,30 +540,5 @@ export class V1VideoCompatPlugin extends Plugin<NMVideoPlayer> {
         url,
       }, opts);
     };
-
-    player.registerPlugin = <P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P), opts?: P['opts']): NMVideoPlayer<VideoPlaylistItem> => {
-      warn('registerPlugin');
-
-      return player.addPlugin(PluginClass, opts);
-    };
-
-    player.usePlugin = <P extends Plugin<any, any, any>>(PluginClass: PluginCtorWithId & (new () => P), opts?: P['opts']): NMVideoPlayer<VideoPlaylistItem> => {
-      warn('usePlugin');
-
-      return player.addPlugin(PluginClass, opts);
-    };
-
-    player.plugin = <P extends object = object>(id: string): P | undefined => {
-      warn('plugin');
-
-      return player.getPluginById<P>(id);
-    };
-  }
-
-  private _installEventBridges(): void {
-    const player = this.player;
-
-    this.on('playbackRate', (data) => { player.emit('speed', data); });
-    this.on('queue', (items) => { player.emit('playlist', items); });
   }
 }

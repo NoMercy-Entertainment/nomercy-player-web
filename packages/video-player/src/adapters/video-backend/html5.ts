@@ -10,9 +10,12 @@ import type {
   AnsweredVariant,
   AudioTrack,
   DisplayRangeProbe,
+  FaultRecoveryOptions,
   HdrOnSdrFallback,
+  HlsReadPiece,
   HostState,
   IStreamSource,
+  LiveSyncOptions,
   MeasuredResult,
   PlayerError,
   QualityLevel,
@@ -31,7 +34,6 @@ import type {
   LevelLoadedData,
 } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
-import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import type { LevelMeasure } from './hls-source-events';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
@@ -40,38 +42,42 @@ import type {
   BackendEventPayload,
   BackendState,
   IVideoBackend,
-  LiveSyncOptions,
   StreamResolver,
   SubtitleCue,
   SubtitleCueChange,
 } from './IVideoBackend';
 import type { WatchedSource } from './playback-sampler';
-import type { FaultRecoveryOptions } from './recovery-limits';
 import {
   abrCeiling,
   appendAuthTokenParam,
   BANDWIDTH_SHARE_TO_STAY,
   createAuthorizationXhrSetup,
+  damagedPartOf,
+  DecodeRestart,
+  definiteFailureCode,
   destroyHlsInstance,
   detectDisplayHdr,
   explanationOf,
   hdrDecision,
+  hlsErrorCode,
+  HlsFaultRecovery,
   isHls,
   MediaElementBackend,
   MediaFormatError,
   mediaFormatError,
   panePixels,
+  PlainFileFault,
   playsNativeHls,
   reasonOfStatus,
   resetMediaElement,
   sizeAbrCeiling,
+  SOURCE_OUTAGE_BACKOFF_MS,
+  sourceOutageRetryLimit,
   StreamError,
   supportsNativeHls,
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
-import { DecodeRestart } from './decode-restart';
 import { drainCaptionCache } from './hls-caption-drain';
-import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
@@ -86,14 +92,7 @@ import {
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
-import { damagedPartOf, PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
-import {
-  definiteFailureCode,
-  hlsErrorCode,
-  SOURCE_OUTAGE_BACKOFF_MS,
-  sourceOutageRetryLimit,
-} from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */

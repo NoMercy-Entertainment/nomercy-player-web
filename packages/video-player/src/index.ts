@@ -12,6 +12,7 @@ import type {
   Chapter,
   ComposedPlayerMethods,
   CurrentQualitySelection,
+  FrameCount,
   HostState,
   IPlayer,
   IStreamSource,
@@ -27,7 +28,6 @@ import type {
   IVideoBackend,
   VideoBackendKind,
 } from './adapters/video-backend/IVideoBackend';
-import type { FrameCount } from './player/frameCounter';
 import type { SubtitleChoice } from './player/track-language-memory';
 import type { VideoTrackCommands, VideoTrackMethods } from './track-methods';
 import type {
@@ -57,6 +57,7 @@ import {
   playsNativeHls,
   SourceJudge,
   stateError,
+  wrapBackend,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { Html5VideoBackend } from './adapters/video-backend/html5';
 import { FrameCounter } from './player/frameCounter';
@@ -100,19 +101,15 @@ export type {
   BackendLoaderState,
   BackendState,
   IVideoBackend,
-  LiveSyncOptions,
   SubtitleCue,
   SubtitleCueChange,
   VideoBackendKind,
 } from './adapters/video-backend/IVideoBackend';
 
-export { DEFAULT_RECOVERY_LIMITS } from './adapters/video-backend/recovery-limits';
-export type { FaultRecoveryOptions, RecoveryLimits } from './adapters/video-backend/recovery-limits';
-
 export { VideoPreloadStrategy } from './player/preload';
-
 // Plugins re-exported from the main barrel for ergonomic imports.
 export { KeyHandlerPlugin } from './plugins/key-handler';
+
 export { V1VideoCompatPlugin } from './plugins/v1-compat';
 
 export type {
@@ -151,6 +148,12 @@ export {
 } from './types';
 
 export type { QualityLevel } from './types';
+
+/** Deprecated. Import from core. */
+export { DEFAULT_RECOVERY_LIMITS } from '@nomercy-entertainment/nomercy-player-core';
+
+/** Deprecated. Import from core. */
+export type { FaultRecoveryOptions, LiveSyncOptions, RecoveryLimits } from '@nomercy-entertainment/nomercy-player-core';
 
 export type {
   AudioTrack,
@@ -794,16 +797,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   /** Put a backend in front of the active one (cast routing); the returned call puts it back. */
   /** @internal */
   _wrapBackend(wrap: (inner: IVideoBackend) => IVideoBackend): () => void {
-    const inner = this.backend();
-    const outer = wrap(inner);
-
-    this._rewireBackend(outer);
-
-    return () => {
-      if (this._backend === outer) {
-        this._rewireBackend(inner);
-      }
-    };
+    return wrapBackend(
+      this.backend(),
+      wrap,
+      () => this._backend,
+      (backend) => this._rewireBackend(backend),
+    );
   }
 
   private _rewireBackend(next: IVideoBackend): void {

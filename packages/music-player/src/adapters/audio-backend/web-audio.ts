@@ -7,8 +7,8 @@
 // -----------------------------------------------------------------------------
 
 import type { HlsHandle } from '@nomercy-entertainment/nomercy-player-core';
+import type Hls from 'hls.js';
 import type {
-  BackendEventPayload,
   BackendLoaderState,
   BackendState,
   CrossfadeCurve,
@@ -22,13 +22,13 @@ import {
   createAuthorizationXhrSetup,
   destroyHlsInstance,
   isHls,
-  MediaElementBackend,
   perceptualGain,
   primeSecondaryElement,
   supportsNativeHls,
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { announceAdoptedLoad } from './adoptedLoad';
+import { RecoveringAudioBackend } from './recoveringAudioBackend';
 
 /** Safari ships the Web Audio API under the vendor-prefixed name. */
 interface WebkitAudioContextGlobal {
@@ -91,13 +91,13 @@ function resolveAudioContext(existing?: AudioContext): AudioContext {
  * unavailable — this backend requires Web Audio, never silently degrades.
  */
 export class WebAudioBackend
-  extends MediaElementBackend<HTMLAudioElement, BackendEventPayload>
+  extends RecoveringAudioBackend
   implements IAudioBackend {
   readonly kind = 'webaudio' as const;
 
   private readonly container?: HTMLElement | undefined;
   private ctx: AudioContext;
-  private currentState: BackendState = 'idle';
+  private secondaryLibrary: typeof Hls | undefined;
   private prevVolume: number = 1;
 
   private sourceNode?: MediaElementAudioSourceNode | undefined;
@@ -207,76 +207,8 @@ export class WebAudioBackend
   ): Promise<void> {
     if (this.adoptPrimed(url)) return;
 
-    const signal = this.loadSignal();
-
-    this.element.preload = opts?.preload ?? 'auto';
-    this.currentState = 'loading';
-
-    this.emit('backend:loading', {
-      url,
-      kind: this.kind,
-    });
-
-    if (this.hlsInstance) {
-      destroyHlsInstance(this.hlsInstance);
-      this.hlsInstance = undefined;
-    }
-
-    // Ensure the Web Audio graph is wired before any decode begins.
-    this.ensureGraph();
-
-    const useHlsJs = isHls(url) && !supportsNativeHls(this.element);
-
-    const headerValue = this._authHeaderProvider?.(url);
-    const hlsMod = useHlsJs
-      ? await import('hls.js')
-      : undefined;
-
-    if (signal.aborted) return;
-
-    await untilAborted(new Promise<void>((resolve, reject) => {
-      const onLoaded = (): void => {
-        cleanup();
-        resolve();
-      };
-
-      const onError = (): void => {
-        cleanup();
-        reject(this.element.error ?? new Error('audio element load error'));
-      };
-
-      const cleanup = (): void => {
-        this.element.removeEventListener('loadedmetadata', onLoaded);
-        this.element.removeEventListener('error', onError);
-      };
-
-      this.element.addEventListener('loadedmetadata', onLoaded, { once: true });
-      this.element.addEventListener('error', onError, { once: true });
-
-      if (useHlsJs && hlsMod) {
-        this.hlsInstance =
-          attachHlsOrFallback(hlsMod.default, this.element, url, headerValue, {
-            xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
-          }) ?? undefined;
-      } else {
-        this.element.src = appendAuthTokenParam(url, headerValue);
-        this.element.load();
-      }
-    }), signal);
-
-    if (signal.aborted) return;
-
-    const dur = Number.isFinite(this.element.duration)
-      ? this.element.duration
-      : 0;
-
-    this.currentState = 'ready';
-
-    this.emit('backend:loaded', {
-      url,
-      kind: this.kind,
-      duration: dur,
-    });
+    await this.loadPrimary(url, opts?.preload ?? 'auto', {}, () =>
+      this.ensureGraph());
   }
 
   override stop(): void {
@@ -285,7 +217,7 @@ export class WebAudioBackend
   }
 
   unload(): void {
-    this.abortLoad();
+    this.releaseSource();
     this.disposeSecondary();
 
     try {
@@ -596,6 +528,8 @@ export class WebAudioBackend
           if (signal.aborted) return;
 
           if (useHlsJs && hlsMod) {
+            this.secondaryLibrary = hlsMod.default;
+
             this._secondaryHls = attachHlsOrFallback(hlsMod.default, el, url, headerValue, {
               xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
             }) ?? undefined;
@@ -898,6 +832,7 @@ export class WebAudioBackend
     }
 
     this.hlsInstance = this._secondaryHls;
+    this.adoptSource(this._secondaryUrl ?? '', this.secondaryLibrary);
     this._secondaryHls = undefined;
     this.sourceNode = this._secondarySource;
     this.gainNode = this._secondaryGain;

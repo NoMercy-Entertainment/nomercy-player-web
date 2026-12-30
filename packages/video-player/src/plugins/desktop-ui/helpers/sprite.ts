@@ -6,52 +6,18 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-/**
- * Sprite thumbnail loader for the slider-pop preview.
- *
- * Parses a sprite VTT (cue body = `image.webp#xywh=x,y,w,h`), preloads
- * the sprite image, and exposes a `lookup(time)` that returns the cue
- * covering that time.
- */
+import type { SpriteCue } from '@nomercy-entertainment/nomercy-player-core';
+import { parseSpriteVtt } from '@nomercy-entertainment/nomercy-player-core';
 
-import { parseVttSprite } from '@nomercy-entertainment/nomercy-player-core';
-
-export interface SpriteCue {
-  start: number;
-  end: number;
-  url: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+/** Deprecated. Import from core. */
+export type { SpriteCue };
+/** Deprecated. Import from core. */
+export { parseSpriteVtt };
 
 export interface SpriteSet {
   cues: SpriteCue[];
   /** Sprite image URL — same for every cue in NoMercy's tooling. */
   spriteUrl: string;
-}
-
-/**
- * Parse a sprite VTT into cues. Delegates parsing to core's `parseVttSprite`,
- * then maps the `CueList<VTTSpritePayload>` output to the flat `SpriteCue[]`
- * shape the sprite renderer expects.
- *
- * `baseUrl` is the URL of the VTT file itself — used to resolve relative sprite
- * image paths.
- */
-export function parseSpriteVtt(text: string, baseUrl: string): SpriteCue[] {
-  const result = parseVttSprite(text, baseUrl);
-
-  return result.cues.map((cue) => ({
-    start: cue.start,
-    end: cue.end,
-    url: cue.payload.url,
-    x: cue.payload.x,
-    y: cue.payload.y,
-    w: cue.payload.w,
-    h: cue.payload.h,
-  }));
 }
 
 /**

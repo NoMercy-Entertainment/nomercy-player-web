@@ -6,10 +6,10 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-export interface FrameCount {
-  presented: number;
-  dropped: number;
-}
+import type { FrameCount } from '@nomercy-entertainment/nomercy-player-core';
+
+/** Deprecated. Import from core. */
+export type { FrameCount };
 
 const NO_FRAMES = {
   presented: 0,

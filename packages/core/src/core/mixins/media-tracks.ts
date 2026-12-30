@@ -490,7 +490,7 @@ function _toSubtitleCue(payload: VTTSubtitlePayload): SubtitleCuePayload {
 }
 
 /** Default subtitle style. Spread into `_subtitleStyle` on first read. */
-const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = Object.freeze({
   fontSize: 100,
   fontFamily: 'ReithSans, sans-serif',
   textColor: 'white',
@@ -500,7 +500,7 @@ const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
   edgeStyle: 'textShadow',
   areaColor: 'black',
   windowOpacity: 0,
-};
+});
 
 /**
  * Return subtitle tracks reported by the active backend, or an empty list

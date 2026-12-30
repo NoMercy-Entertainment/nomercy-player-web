@@ -24,6 +24,7 @@ import type { DisplayRangeProbe } from '../adapters/quality/display-range';
 import type { HdrOnSdrFallback } from '../adapters/quality/hdr-policy';
 import type { SourceRequester } from '../adapters/quality/source-offer';
 import type { RealtimeFactory } from '../adapters/realtime/IRealtimeChannel';
+import type { RecoveryLimits } from '../adapters/recovery/recovery-limits';
 import type { IRetryPolicy } from '../adapters/retry-policy/IRetryPolicy';
 import type { IShuffleStrategy } from '../adapters/shuffle-strategy/IShuffleStrategy';
 import type { IStorage } from '../adapters/storage/IStorage';
@@ -211,6 +212,8 @@ export interface CastConfig {
  * adds `libass`).
  */
 export interface BasePlayerConfig extends PlaybackSettings {
+  recoveryLimits?: Partial<RecoveryLimits>;
+
   /** Logger verbosity. Controls output from the player and all registered plugins. */
   logLevel?: LogLevel;
 

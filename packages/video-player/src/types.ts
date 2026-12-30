@@ -19,6 +19,7 @@ import type {
   AudioTrack as KitAudioTrack,
   Chapter as KitChapter,
   SubtitleTrack as KitSubtitleTrack,
+  LiveSyncOptions,
   LoadOptions,
   PlayState,
   QualityLevel,
@@ -29,8 +30,7 @@ import type {
 import type { IChapterSource } from './adapters/chapter-source/IChapterSource';
 import type { ISubtitleStyleStore } from './adapters/subtitle-style-store/ISubtitleStyleStore';
 import type { IThumbnailSource } from './adapters/thumbnail-source/IThumbnailSource';
-import type { IVideoBackend, LiveSyncOptions, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
-import type { RecoveryLimits } from './adapters/video-backend/recovery-limits';
+import type { IVideoBackend, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
 import type { VideoEventMap } from './event-map';
 import type { LegacyTrackEntry } from './player/normalize-item';
 
@@ -426,8 +426,6 @@ export interface VideoPlayerConfig<T extends BasePlaylistItem = VideoPlaylistIte
   subtitleStyleStore?: ISubtitleStyleStore;
   /** How a live stream stays near the live edge: target latency, catch-up speed and forward buffer. Applies to live only. */
   liveSync?: LiveSyncOptions;
-  /** How long a failing source may wait, and how much of it may be skipped, before it ends with a reason. */
-  recoveryLimits?: Partial<RecoveryLimits>;
   /** Use hls.js over the element's native HLS when supported, so audio and quality lists fill. Default `false`. */
   preferHlsJs?: boolean;
   /** Bits per second. Before the connection is measured, playback starts in the best codec and range with a variant this small. Default 5,000,000. */

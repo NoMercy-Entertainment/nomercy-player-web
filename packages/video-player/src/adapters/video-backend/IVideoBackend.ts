@@ -8,7 +8,6 @@
 
 import type {
   AudioTrack,
-  AuthHeaderProvider,
   BackendLoaderState,
   BackendState,
   BaseEventMap,
@@ -16,10 +15,11 @@ import type {
   ErrorPart,
   HdrOnSdrFallback,
   HostState,
+  IMediaBackend,
   IStreamSource,
+  LiveSyncOptions,
   MeasuredResult,
-  MinimalBackendEventPayload,
-  PlayerError,
+  MediaBackendEvents,
   QualityLevel,
   ReasonCode,
   SourceChosen,
@@ -32,7 +32,6 @@ import type {
 } from '@nomercy-entertainment/nomercy-player-core';
 
 import type { HtmlPreloadMode } from '../../types';
-import type { FaultRecoveryOptions } from './recovery-limits';
 
 /**
  * Asks the player's stream registry whether a consumer registered a factory for
@@ -41,22 +40,8 @@ import type { FaultRecoveryOptions } from './recovery-limits';
  */
 export type StreamResolver = (url: string, contentType?: string) => IStreamSource | undefined;
 
-/**
- * Per-event payload map. Each backend event has a fixed payload shape so
- * `IVideoBackend.on(event, fn)` narrows the listener's parameter type
- * automatically — no `as any` at the call site.
- *
- * `Event` is a DOM-element forwarded event; `void` means the listener
- * receives no payload (still callable with the event-target Event arg —
- * we keep the `?` optional in the listener signature for that case).
- *
- * Extends the kit's `MinimalBackendEventPayload` so the shared
- * `bridgeBackendPlayState` helper (and any other core primitive constrained
- * to the minimal contract) accepts this map directly.
- */
-export interface BackendEventPayload extends MinimalBackendEventPayload {
+export interface BackendEventPayload extends MediaBackendEvents {
   'stream:fragment-loaded': BaseEventMap['stream:fragment-loaded'];
-  loadstart: Event;
   loadedmetadata: {
     url: string;
     manifest?: boolean;
@@ -68,24 +53,7 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   /** The source turned live or stopped being live. Emit it on every change, never twice in a row for the same value. */
   live: { live: boolean };
   loadeddata: Event;
-  canplay: Event;
-  play: Event;
-  /**
-   * Fires when media is actually rendering — after buffering resolves, not
-   * just on element.play(). Use this to hide buffering spinners.
-   */
-  playing: Event;
-  pause: Event;
-  ended: Event;
-  timeupdate: Event;
-  /** The browser learned the length, or changed it. */
-  durationchange: Event;
-  waiting: Event;
-  stalled: Event;
-  ratechange: Event;
   resize: Event;
-  encrypted: Event;
-  error: Event;
   /**
    * Element src cleared (manual unload, HMR remount). Listeners use
    *  this to reset "we're playing" state — element is paused at
@@ -144,8 +112,6 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   'source:refused': SourceRefused;
   /** Automatic quality took another level, with the reason. */
   'source:switched': SourceSwitched;
-  /** Something went wrong and playback goes on. */
-  warning: { error: PlayerError };
   /** The backend cannot go on, one time per source. Before the first load ends, `load()` rejects. */
   'source:stopped': {
     cause: unknown;
@@ -188,15 +154,8 @@ export const VIDEO_BACKEND_KIND = {
   WEBCODECS: 'webcodecs',
 } as const;
 
-/** How a live stream stays near the live edge. Every field is optional; the backend's defaults apply to the rest. */
-export interface LiveSyncOptions {
-  /** Seconds behind the live edge the player aims for. A VOD ignores it. */
-  targetLatency?: number;
-  /** Highest playback rate used to catch up to the target; 1 turns catch-up off. The pitch is kept. */
-  maxCatchUpRate?: number;
-  /** Seconds of media kept buffered ahead of the playhead on a live stream. */
-  forwardBuffer?: number;
-}
+/** Deprecated. Import from core. */
+export type { LiveSyncOptions };
 
 /** Video backend kind: built-in names stay suggested; any other string names a `backendFactory` backend. */
 export type VideoBackendKind = typeof VIDEO_BACKEND_KIND[keyof typeof VIDEO_BACKEND_KIND] | (string & {});
@@ -211,7 +170,7 @@ export type VideoBackendKind = typeof VIDEO_BACKEND_KIND[keyof typeof VIDEO_BACK
  *  - **Action = verb:** `play()`, `pause()`, `stop()`, `mute()`, `unmute()`
  *  - **Time / position uses `currentTime(seconds)` for seeking** — no `seek` method
  */
-export interface IVideoBackend {
+export interface IVideoBackend extends IMediaBackend<BackendEventPayload> {
   readonly kind: VideoBackendKind;
 
   /** `true` when the backend consumes `startTime` natively (the kit then skips its post-load seek fallback). */
@@ -229,18 +188,6 @@ export interface IVideoBackend {
   playingVersion?(): string | undefined;
   /** The versions of the loaded url that may play now; takes effect without a new load. */
   setOpenVersions?(versions: ReadonlyArray<SourceVersion>): void;
-  /** Ends the source for a reason the backend cannot see itself, for example a screen that refuses protected video. Before the first load ends, `load()` rejects with `cause`. */
-  stopSource?(cause: PlayerError): void;
-  unload(): void;
-  dispose(): void;
-
-  /**
-   * Wire the provider whose return value goes into the `Authorization`
-   * header of network requests the backend issues itself (hls.js
-   * manifests/segments). Optional — backends without their own network
-   * stack omit it.
-   */
-  setAuthHeaderProvider?(provider: AuthHeaderProvider): void;
 
   /**
    * Wire the lookup that asks the player's stream registry whether a consumer
@@ -264,8 +211,6 @@ export interface IVideoBackend {
 
   /** How a live stream stays near the live edge. `NMVideoPlayer` pushes `options.liveSync` here before the first load; backends with no live catch-up omit it. */
   setLiveSync?(options: LiveSyncOptions): void;
-  /** How long to wait and how to try again when the source fails. */
-  setFaultRecovery?(options: FaultRecoveryOptions): void;
 
   /** Use hls.js over the element's native HLS when it is supported. `NMVideoPlayer` pushes `options.preferHlsJs` here before the first load; backends with one HLS path omit it. */
   setPreferHlsJs?(prefer: boolean): void;
@@ -297,44 +242,8 @@ export interface IVideoBackend {
   /** Opt in to the standby decoder. Off by default: it holds a second hardware decoder. Optional. */
   setStandbyDecoder?(enabled: boolean): void;
 
-  // Transport
-  play(): Promise<void>;
-  pause(): void;
-  stop(): void;
-
-  // Time / position
-  currentTime(): number;
-  currentTime(seconds: number): void;
-  duration(): number;
   /** `true` while the source is a live stream. A custom backend that plays live implements this and emits `live` when it changes. Omit for recorded-only backends. */
   isLive?(): boolean;
-  /**
-   * The absolute timeline position, in seconds, that buffered data reaches.
-   * Not a duration ahead of the playhead, and not a fraction: a scrubber
-   * draws its buffered bar as `buffered() / duration()`, the same frame of
-   * reference `currentTime()` and `duration()` use.
-   *
-   * Contiguous from the playhead. The frontier is the end of the range the
-   * playhead is inside, so a range on the far side of a hole does not count
-   * towards it — a seek back an hour leaves `[0, 90]` and `[3500, 3600]`
-   * with the playhead at 5, and a bar drawn to 3600 promises an hour of
-   * buffer over a stretch that holds none.
-   *
-   * When nothing is buffered ahead — the playhead sits in a hole, or before
-   * the first range — the answer is the playhead's own position, which draws
-   * no bar ahead of it. `0` when no data is buffered at all.
-   */
-  buffered(): number;
-  bufferedRanges(): TimeRanges;
-  seekable(): TimeRanges;
-  playbackRate(): number;
-  playbackRate(rate: number): void;
-
-  // Volume
-  volume(): number;
-  volume(level: number): void;
-  mute(): void;
-  unmute(): void;
 
   // Video-specific
   videoWidth(): number;
@@ -372,23 +281,8 @@ export interface IVideoBackend {
   /** Bits per second that were really measured; `undefined` while there is only a default. */
   measuredBandwidth?(): number | undefined;
 
-  // State
-  state(): BackendState;
-
   // Raw element access — cast SDKs and other low-level integrations bind here
   mediaElement(): HTMLVideoElement;
-
-  // MediaStream capture — clip / record plugins consume this
-  captureStream(): MediaStream;
-
-  // Audio output device routing
-  setSinkId(deviceId: string): Promise<void>;
-  getSinkId(): string;
-
-  // Web Audio graph tap — mirrors IAudioBackend's outputNode / analysisNode.
-  // Optional: only implemented when the consumer wants visualizer access.
-  // The implementation is lazy (AudioContext created on first call), so
-  // backends that are never tapped pay zero Web Audio cost.
 
   /**
    * Returns the tail of the backend's Web Audio graph — a GainNode whose
@@ -412,19 +306,4 @@ export interface IVideoBackend {
    * The returned node must be in the same `AudioContext` as `outputNode`.
    */
   analysisNode?(ctx: AudioContext): AudioNode;
-
-  // EME / DRM
-  mediaKeys(): MediaKeys | undefined;
-  setMediaKeys(keys: MediaKeys): Promise<void>;
-  outputProtectionState(): 'unrestricted' | 'restricted' | 'unsupported';
-
-  // Loader backpressure
-  pauseLoader(): void;
-  resumeLoader(): void;
-  loaderState(): BackendLoaderState;
-
-  // Events — generic on the event name so each listener gets the
-  // correct payload type. Backends emit through the same map.
-  on<E extends BackendEvent>(event: E, fn: (data?: BackendEventPayload[E]) => void): void;
-  off<E extends BackendEvent>(event: E, fn: (data?: BackendEventPayload[E]) => void): void;
 }
