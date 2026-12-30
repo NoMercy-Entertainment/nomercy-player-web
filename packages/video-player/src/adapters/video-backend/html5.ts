@@ -35,7 +35,6 @@ import type {
 } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { HlsSubtitleTrack } from './caption-tracks';
-import type { PrefetchFragment } from './hls-seek-prefetch';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
 import type { HlsLoaderConstructor } from './hls-warm-cache';
 import type {
@@ -70,7 +69,6 @@ import {
 import { CaptionTracks } from './caption-tracks';
 import { DisplayRange } from './display-range';
 import { drainCaptionCache, finishCaptionFragment, pruneCaptions } from './hls-caption-drain';
-import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
   createFamilyAbrController,
@@ -80,8 +78,9 @@ import {
   openingPosition,
   unansweredVariant,
 } from './hls-variants';
-import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
+import { createWarmLoader, malformedResolution } from './hls-warm-cache';
 import { LevelLimits } from './level-limits';
+import { LiveEdge } from './live-edge';
 import { OfferedVersions } from './offered-versions';
 import { OutageRecovery } from './outage-recovery';
 import { PaneWatch } from './pane-watch';
@@ -90,16 +89,12 @@ import { QualityPick } from './quality-pick';
 import { SoundGraph } from './sound-graph';
 import { AudioTracks } from './sound-tracks';
 import { SourceReport } from './source-report';
-import { StandbyDecoder } from './standby-decoder';
+import { StandbySwap } from './standby-swap';
+import { WarmAhead } from './warm-ahead';
 
-/** Cap on bytes the next-item warmup may hold in memory. */
-const WARM_MAX_BYTES = 24 * 1024 * 1024;
 const DEFAULT_LIVE_TARGET_LATENCY = 6;
-const DEFAULT_MAX_CATCH_UP_RATE = 1.05;
 const DEFAULT_LIVE_FORWARD_BUFFER = 12;
 const FROZEN_REFRESHES = 3;
-/** How far ahead the standby decoder buffers: enough for the first frame and a little play. */
-const STANDBY_BUFFER_SECONDS = 12;
 /** A standby this close to the seek target already shows it. */
 const STANDBY_LANDED_SECONDS = 0.1;
 /** A second failure within this time, or this near, means that the recovery did not help. */
@@ -142,7 +137,7 @@ interface LevelSwitch {
   subtitleTrack: number | null;
 }
 
-interface HlsConstructor {
+export interface HlsConstructor {
   new(config?: Record<string, unknown>): HlsInstance;
   isSupported?(): boolean;
   DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
@@ -154,7 +149,7 @@ interface HlsConstructor {
   ErrorTypes: Record<string, string>;
 }
 
-interface HlsInstance extends HlsLevelChoice {
+export interface HlsInstance extends HlsLevelChoice {
   /** The live config; hls.js reads these on every use, so a change takes effect at once. */
   config: {
     maxBufferLength?: number;
@@ -460,10 +455,9 @@ export class Html5VideoBackend
     }
 
     const hlsUrl = isHls(url);
-    const warmed = this._warmCache.take(url);
+    const warmed = this._warmAhead.takeWarmed(url);
 
-    this._seekPrefetch.clear();
-    this._seekPrefetch = new SeekPrefetch(warmed?.entries);
+    this._warmAhead.resetSeekPrefetch(warmed?.entries);
     let nativeHls = this._useNativeHls();
 
     // Preferred hls.js that cannot run here leaves the element's own HLS in place.
@@ -593,10 +587,10 @@ export class Html5VideoBackend
         // Loading starts in _startOnBestVariant, once the device answered for each variant.
         autoStartLoad: false,
         enableWorker: true,
-        lowLatencyMode: this._maxCatchUpRate() > 1,
-        liveSyncDuration: this._liveSync.targetLatency ?? DEFAULT_LIVE_TARGET_LATENCY,
-        maxLiveSyncPlaybackRate: this._viewerRate === 1
-          ? this._maxCatchUpRate()
+        lowLatencyMode: this._liveEdge.maxCatchUpRate() > 1,
+        liveSyncDuration: this._liveEdge.liveSync().targetLatency ?? DEFAULT_LIVE_TARGET_LATENCY,
+        maxLiveSyncPlaybackRate: this._liveEdge.viewerRate() === 1
+          ? this._liveEdge.maxCatchUpRate()
           : 1,
         enableCEA708Captions: true,
         startPosition: startTime > 0
@@ -683,7 +677,7 @@ export class Html5VideoBackend
       abrEwmaFastVoD: 3,
       abrEwmaSlowVoD: 4,
       ...(loader
-        ? { loader: createWarmLoader(loader, this._seekPrefetch.entries) }
+        ? { loader: createWarmLoader(loader, this._warmAhead.seekEntries()) }
         : {}),
       ...(abrController
         ? {
@@ -733,8 +727,8 @@ export class Html5VideoBackend
   private _destroyHls(): void {
     this.disconnectNetwork?.();
     this.disconnectNetwork = undefined;
-    this.finalPictureEnd = undefined;
-    this.aligningStart = false;
+    this._liveEdge.finalPictureEnd = undefined;
+    this._liveEdge.aligningStart = false;
 
     if (!this.hls) return;
 
@@ -843,7 +837,7 @@ export class Html5VideoBackend
 
     on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
       if (data?.frag?.byteRangeEndOffset) {
-        this.alignFirstRange(hlsInstance);
+        this._liveEdge.alignFirstRange(hlsInstance);
       }
 
       if (data?.type === 'audiovideo') {
@@ -855,7 +849,7 @@ export class Html5VideoBackend
     on(Hls.Events.FRAG_BUFFERED, (_event, data: FragBufferedData) => {
       if (data?.frag?.type === 'main') {
         if (data.frag.endList) {
-          this.finalPictureEnd = data.frag.elementaryStreams?.video?.endPTS;
+          this._liveEdge.finalPictureEnd = data.frag.elementaryStreams?.video?.endPTS;
         }
 
         this._recovery.placed(data.frag);
@@ -885,7 +879,7 @@ export class Html5VideoBackend
           moveToLevel(hlsInstance, (data.level + 1) % hlsInstance.levels.length);
         }
 
-        hlsInstance.config.maxBufferLength = this._liveSync.forwardBuffer ?? DEFAULT_LIVE_FORWARD_BUFFER;
+        hlsInstance.config.maxBufferLength = this._liveEdge.liveSync().forwardBuffer ?? DEFAULT_LIVE_FORWARD_BUFFER;
       }
     });
 
@@ -897,28 +891,6 @@ export class Html5VideoBackend
     on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
       this.emit('audio-track-switched', { index: hlsInstance.audioTrack });
     });
-  }
-
-  private finalPictureEnd: number | undefined;
-  private aligningStart = false;
-
-  private alignFirstRange(stream: HlsInstance): void {
-    const { buffered, currentTime } = this.element;
-
-    const opening = !this.aligningStart && currentTime === 0 && buffered.length > 0;
-
-    if (!opening) return;
-
-    if (stream.config.startPosition !== -1 || this.isLive()) return;
-
-    const first = buffered.start(0);
-
-    if (first <= 0) return;
-
-    // Let the seek to the first picture settle before the next range can be canceled.
-    this.aligningStart = true;
-    stream.pauseBuffering?.();
-    this.element.currentTime = first;
   }
 
   private readonly _recovery = new HlsFaultRecovery({
@@ -1013,16 +985,15 @@ export class Html5VideoBackend
     this._fetch = options.fetch;
   }
 
-  private _liveSync: LiveSyncOptions = {};
-  /** The speed the viewer chose; hls.js catch-up may move the element's own rate off it while live. */
-  private _viewerRate = 1;
+  private readonly _liveEdge = new LiveEdge({
+    element: () => this.element,
+    hls: () => this.hls,
+    isLive: () => this.isLive(),
+    reapplyRate: (rate) => this.playbackRate(rate),
+  });
 
   setLiveSync(options: LiveSyncOptions): void {
-    this._liveSync = options;
-
-    if (this.hls) {
-      this.playbackRate(this._viewerRate);
-    }
+    this._liveEdge.setLiveSync(options);
   }
 
   private _preferHlsJs = false;
@@ -1057,28 +1028,19 @@ export class Html5VideoBackend
     return playsNativeHls(this.element, this._preferHlsJs);
   }
 
-  private _maxCatchUpRate(): number {
-    return this._liveSync.maxCatchUpRate ?? DEFAULT_MAX_CATCH_UP_RATE;
-  }
-
   override playbackRate(): number;
   override playbackRate(rate: number): void;
   override playbackRate(rate?: number): number | void {
     if (rate === undefined) {
       return this._live
-        ? this._viewerRate
+        ? this._liveEdge.viewerRate()
         : super.playbackRate();
     }
 
-    this._viewerRate = rate;
+    this._liveEdge.chooseRate(rate);
     super.playbackRate(rate);
 
-    // hls.js resets the element's rate to 1 whenever it is not catching up, so it must stand down while the viewer picks a speed.
-    if (this.hls) {
-      this.hls.config.maxLiveSyncPlaybackRate = rate === 1
-        ? this._maxCatchUpRate()
-        : 1;
-    }
+    this._liveEdge.applyToHls(rate);
   }
 
   private _live = false;
@@ -1094,127 +1056,56 @@ export class Html5VideoBackend
     this.emit('live', { live });
   }
 
-  private readonly _warmCache = new HlsWarmCache();
+  private readonly _warmAhead = new WarmAhead({
+    hls: () => this.hls,
+    currentLevel: () => this.currentLevel(),
+    useNativeHls: () => this._useNativeHls(),
+    authHeader: () => this._authHeaderProvider,
+  });
 
   async warm(url: string, opts?: { segments?: number }): Promise<void> {
-    if (!isHls(url) || this._useNativeHls()) return;
-
-    const playingHeight = this.hls?.levels[this.currentLevel()]?.height;
-
-    await this._warmCache.warm(url, {
-      segments: opts?.segments ?? 3,
-      ...(playingHeight !== undefined
-        ? { preferredHeight: playingHeight }
-        : {}),
-      maxBytes: WARM_MAX_BYTES,
-      ...(this._authHeaderProvider
-        ? { authHeader: this._authHeaderProvider }
-        : {}),
-    });
+    await this._warmAhead.warm(url, opts);
   }
 
   cancelWarm(): void {
-    this._warmCache.cancel();
+    this._warmAhead.cancel();
   }
-
-  private _seekPrefetch = new SeekPrefetch();
 
   async prefetchAt(seconds: number, opts?: { seconds?: number }): Promise<void> {
-    const hls = this.hls;
-
-    if (!hls) return;
-
-    const video = hls.levels[this.currentLevel()]?.details?.fragments;
-    const audio = hls.audioTracks[hls.audioTrack]?.details?.fragments;
-    const streams = [video, audio].filter((frags): frags is PrefetchFragment[] => Array.isArray(frags));
-
-    await this._seekPrefetch.prefetch(streams, seconds, {
-      seconds: opts?.seconds ?? 10,
-      ...(this._authHeaderProvider
-        ? { authHeader: this._authHeaderProvider }
-        : {}),
-    });
+    await this._warmAhead.prefetchAt(seconds, opts);
   }
 
-  private _standbyEnabled = false;
   private _hlsCtor: HlsConstructor | undefined;
-  private _standby: StandbyDecoder<HlsInstance> | undefined;
+
+  private readonly _standbySwap = new StandbySwap({
+    element: () => this.element,
+    currentUrl: () => this.currentUrl,
+    hls: () => this.hls,
+    hlsCtor: () => this._hlsCtor,
+    ownsElement: () => this.ownsElement,
+    live: () => this._live,
+    customSource: () => this._customSource,
+    soundNode: () => this._sound.sourceNode,
+    currentLevel: () => this.currentLevel(),
+    authHeader: () => this._authHeaderProvider,
+    hlsControllers: (Hls) => this._hlsControllers(Hls),
+    route: (element) => this.routeSecondary(element),
+  });
 
   setStandbyDecoder(enabled: boolean): void {
-    this._standbyEnabled = enabled;
-
-    if (!enabled) {
-      this._standby?.dispose();
-      this._standby = undefined;
-    }
+    this._standbySwap.setStandbyDecoder(enabled);
   }
 
-  // Held bytes still decode from the segment keyframe before the first frame shows,
-  // so only a decoded standby frame counts (KMP prerollAt).
   isPrerolled(seconds: number): boolean {
-    return this._standby?.isReady(this.currentUrl, seconds) ?? false;
-  }
-
-  /** Whether a swap can carry this playback over: a plain hls.js VOD on an element the backend created. */
-  private _canStandby(): boolean {
-    return this._standbyEnabled &&
-      this.ownsElement &&
-      this.hls !== undefined &&
-      this._hlsCtor !== undefined &&
-      !this._live &&
-      !this._customSource &&
-      this._sound.sourceNode === undefined &&
-      !this.element.mediaKeys;
+    return this._standbySwap.isPrerolled(seconds);
   }
 
   async prerollAt(seconds: number): Promise<void> {
-    const url = this.currentUrl;
-    const Hls = this._hlsCtor;
-
-    if (!url || !Hls || !this._canStandby()) return;
-
-    this._standby ??= new StandbyDecoder<HlsInstance>({
-      errorEvent: Hls.Events.ERROR,
-      createElement: () => this._createStandbyElement(),
-      route: (element) => this.routeSecondary(element),
-      createHls: (startPosition) => this._createStandbyHls(Hls, startPosition),
-    });
-
-    await this._standby.prepare(url, seconds);
+    await this._standbySwap.prerollAt(seconds);
   }
 
   protected override secondaryElement(): HTMLVideoElement | undefined {
-    return this._standby?.element;
-  }
-
-  private _createStandbyElement(): HTMLVideoElement {
-    const standby = this.element.ownerDocument.createElement('video');
-
-    standby.playsInline = this.element.playsInline;
-
-    standby.muted = true;
-    standby.preload = 'auto';
-    standby.preservesPitch = true;
-    standby.style.display = 'none';
-    this.element.after(standby);
-
-    return standby;
-  }
-
-  private _createStandbyHls(Hls: HlsConstructor, startPosition: number): HlsInstance {
-    const playingLevel = this.currentLevel();
-
-    return new Hls({
-      ...this._hlsControllers(Hls),
-      ...(playingLevel >= 0
-        ? { startLevel: playingLevel }
-        : {}),
-      autoStartLoad: true,
-      enableWorker: true,
-      maxBufferLength: STANDBY_BUFFER_SECONDS,
-      startPosition,
-      xhrSetup: createAuthorizationXhrSetup(this._authHeaderProvider),
-    });
+    return this._standbySwap.standbyElement();
   }
 
   override currentTime(): number;
@@ -1248,10 +1139,10 @@ export class Html5VideoBackend
       }
     }
 
-    if (this.finalPictureEnd && this.element.paused && seconds >= this.finalPictureEnd) {
+    if (this._liveEdge.finalPictureEnd && this.element.paused && seconds >= this._liveEdge.finalPictureEnd) {
       const millisecond = 0.001;
 
-      seconds = Math.max(0, this.finalPictureEnd - millisecond);
+      seconds = Math.max(0, this._liveEdge.finalPictureEnd - millisecond);
     }
 
     if (this.isPrerolled(seconds) && this._swapToStandby(seconds)) return;
@@ -1261,7 +1152,7 @@ export class Html5VideoBackend
 
   /** Make the decoded standby the media element; the old element and its hls.js go away. */
   private _swapToStandby(seconds: number): boolean {
-    const handOver = this._standby?.take();
+    const handOver = this._standbySwap.take();
     const Hls = this._hlsCtor;
 
     if (!handOver || !Hls)
@@ -1329,8 +1220,8 @@ export class Html5VideoBackend
     this._switch = undefined;
     this._restart.forget();
     this._recovery.forget();
-    this._standby?.dispose();
-    this._seekPrefetch.clear();
+    this._standbySwap.dispose();
+    this._warmAhead.clearSeekPrefetch();
     this._state = 'idle';
     this._ended = false;
     this._isOpen = false;
@@ -1362,7 +1253,7 @@ export class Html5VideoBackend
   }
 
   dispose(): void {
-    this._warmCache.cancel();
+    this._warmAhead.cancel();
     this._stopHostWatch?.();
 
     this._outage.cancelRetry();
@@ -1721,8 +1612,8 @@ export class Html5VideoBackend
       this._sampler.stop());
 
     track('seeking', () => {
-      if (this.aligningStart) {
-        this.aligningStart = false;
+      if (this._liveEdge.aligningStart) {
+        this._liveEdge.aligningStart = false;
         this.hls?.resumeBuffering?.();
       }
 
@@ -2367,7 +2258,7 @@ export class Html5VideoBackend
       this.setSubtitleTrack(next.subtitleTrack);
     }
 
-    this.playbackRate(this._viewerRate);
+    this.playbackRate(this._liveEdge.viewerRate());
 
     if (next.isPlaying) {
       void this.play();
