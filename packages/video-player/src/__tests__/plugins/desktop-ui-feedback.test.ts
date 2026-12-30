@@ -374,6 +374,25 @@ describe('DesktopUiPlugin — playback feedback', () => {
     expect(msgEl!.textContent?.length).toBeGreaterThan(0);
   });
 
+  // protection/error-text
+  it('shows markup in the failed codec name literally', async () => {
+    const player = await makePlayer();
+    const codec = '<b>video</b> &amp; audio';
+    const error = new PlayerError({
+      code: 'core:media/load-failed',
+      scope: { kind: 'core' },
+      reason: 'video_codec_missing',
+      context: { codec },
+    });
+
+    player.emit('error', makePlayerErrorEvent(error, 'error', error.scope));
+
+    const message = player.container.querySelector('.player-message.visible');
+
+    expect(message?.textContent).toBe(`This device cannot play ${codec} video.`);
+    expect(message?.childElementCount).toBe(0);
+  });
+
   it('explains why the title is missing', async () => {
     const player = await makePlayer();
     const error = new PlayerError({

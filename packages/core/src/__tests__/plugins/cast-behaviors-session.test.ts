@@ -406,6 +406,34 @@ describe('cast-behavior 20: the queue', () => {
     expect(sdk.loads.map((_load, index) => idOf(index))).toEqual([SECOND.url]);
   });
 
+  async function transferThenPlayNext(item: typeof FIRST): Promise<string[]> {
+    const { plugin, play } = await mount();
+
+    play(item);
+    await plugin.connect();
+    await settle();
+    play(SECOND);
+    await settle();
+
+    return sdk.loads.map((load) => load.media.contentId);
+  }
+
+  // casting/blob-source
+  it('keeps a browser blob address off the receiver', async () => {
+    const url = 'blob:https://example.com/00000000-0000-4000-8000-000000000001';
+    const sent = await transferThenPlayNext({ ...FIRST, url });
+
+    expect(sent).toEqual([SECOND.url]);
+  });
+
+  // casting/protected-receiver
+  it('keeps protected media off the default receiver without a license provider', async () => {
+    const protectedItem = { ...FIRST, drm: { keySystem: 'com.widevine.alpha' } };
+    const sent = await transferThenPlayNext(protectedItem);
+
+    expect(sent).toEqual([SECOND.url]);
+  });
+
   it('cast-behavior 20: an empty queue loads nothing', async () => {
     const { plugin, play, events } = await mount();
 
@@ -518,15 +546,20 @@ describe('cast-behavior 26: the receiver starts again', () => {
 });
 
 describe('cast-behavior 27: the TV user opens something else', () => {
-  it('cast-behavior 27: another title on the TV is reported and not overwritten', async () => {
+  // casting/remote-remove
+  it('announces the successor when the television removes the current item', async () => {
     const { plugin, events } = await mount();
 
     await plugin.connect();
     await settle();
-    sdk.report('mediaInfoChanged', { mediaInfo: { contentId: 'https://media.example.com/other.mp4' } });
+    expect(idOf(0)).toBe(FIRST.url);
+    sdk.report('mediaInfoChanged', { mediaInfo: null });
+    sdk.report('mediaInfoChanged', { mediaInfo: { contentId: SECOND.url } });
     await settle();
 
-    expect(events).toContainEqual(['cast:media-changed', { contentId: 'https://media.example.com/other.mp4' }]);
+    expect(events.filter(([name]) => name === 'cast:media-changed'))
+      .toEqual([['cast:media-changed', { contentId: SECOND.url }]]);
+
     expect(sdk.loads).toHaveLength(1);
   });
 });
@@ -707,8 +740,19 @@ describe('cast-behavior 39: the sender comes back', () => {
 });
 
 describe('cast-behavior 40: nothing stays behind', () => {
-  it('cast-behavior 40: a disposed sender leaves no listener and no timer', async () => {
-    const { plugin, lifecycle } = await mount();
+  // casting/unsubscribe
+  it('a disposed sender stops announcing device availability', async () => {
+    const { plugin, lifecycle, player } = await mount();
+    const reports: object[] = [];
+
+    player.on('plugin:cast-sender:cast:availability', (report) => {
+      if (report && typeof report === 'object') {
+        reports.push(report);
+      }
+    });
+
+    sdk.context('caststatechanged', { castState: 'NO_DEVICES_AVAILABLE' });
+    expect(reports).toEqual([{ available: false }]);
 
     await plugin.connect();
     await settle();
@@ -717,6 +761,8 @@ describe('cast-behavior 40: nothing stays behind', () => {
     plugin.dispose();
     lifecycle.dispose();
 
+    sdk.context('caststatechanged', { castState: 'NOT_CONNECTED' });
+    expect(reports).toEqual([{ available: false }]);
     expect(sdk.remoteListenerCount).toBe(0);
     expect(sdk.contextListenerCount).toBe(0);
     expect(session?.listeners).toEqual([]);

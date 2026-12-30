@@ -244,6 +244,37 @@ describe('the bearer token on the fetches of the player', () => {
     expect(asked.map((one) => one.authorization)).toEqual(asked.map(() => null));
   });
 
+  // protection/fallback-origin
+  it('drops the bearer token when a retry switches to a foreign host', async () => {
+    const { sent, fetch } = recorder();
+    const backup = 'https://backup.example.com/movie.mp4';
+
+    await authFetch({
+      url: `${OWN}/movie.mp4`,
+      signal: new AbortController().signal,
+      retry: { attempts: 1, baseMs: 0 },
+      auth: {
+        ...auth(),
+        signRequest: (request) =>
+          sent.length === 0
+            ? request
+            : new Request(backup, request),
+      },
+      fetch: async (url, options) => {
+        const response = await fetch(url, options);
+
+        return sent.length === 1
+          ? new Response(null, { status: 503 })
+          : response;
+      },
+    });
+
+    expect(sent).toEqual([
+      { url: `${OWN}/movie.mp4`, authorization: 'Bearer test-token' },
+      { url: backup, authorization: null },
+    ]);
+  });
+
   it('keeps the token from a plugin fetch of a foreign host', async () => {
     const { sent, fetch } = recorder();
     const player = makePlayer({

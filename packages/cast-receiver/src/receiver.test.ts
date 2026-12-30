@@ -912,6 +912,72 @@ describe('cast receiver errors', () => {
     };
   }
 
+  // protection/markup
+  it('renders a title without creating embedded elements or event handlers', async () => {
+    const { mock, screen } = queueReceiver();
+    const title = '<svg onload="this.remove()"></svg><b onclick="this.remove()">Song</b>';
+
+    await mock.request({
+      media: {
+        ...track,
+        metadata: {
+          ...track.metadata,
+          title,
+        },
+      },
+    });
+
+    const label = screen.querySelector('[data-part="title"]');
+
+    expect(label?.textContent).toBe(title);
+    expect(label?.childElementCount).toBe(0);
+  });
+
+  const unavailable = {
+    media: {
+      ...song(1),
+      contentId: '',
+    },
+  };
+
+  // casting/unplayable-items
+  it('removes unplayable entries and keeps the selected song at its new index', async () => {
+    const { mock, screen } = queueReceiver();
+    const playable = [{ media: song(2) }, { media: song(3) }];
+    const request = await mock.request({
+      queueData: {
+        items: [unavailable, ...playable, {}],
+        startIndex: 2,
+      },
+    });
+
+    expect(text(screen, 'title')).toBe('Song 3');
+
+    expect(request).toMatchObject({
+      queueData: {
+        items: playable,
+        startIndex: 1,
+      },
+    });
+  });
+
+  // casting/empty-transfer
+  it('leaves no song selected when every new entry lacks an address', async () => {
+    const { mock, screen } = queueReceiver();
+
+    await mock.request(listOfSongs(1));
+    expect(text(screen, 'title')).toBe('Song 2');
+
+    await mock.request({
+      queueData: {
+        items: [unavailable, {}],
+        startIndex: 0,
+      },
+    });
+
+    expect(text(screen, 'title')).toBe('');
+  });
+
   it('cast-behavior 20: shows the item a load with only a queue starts at', async () => {
     const { mock, screen } = queueReceiver();
 

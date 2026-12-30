@@ -146,7 +146,8 @@ describe('buildTitleBar — cast button (owner ruling 2026-07-14)', () => {
     expect(refs.castBtn.hidden).toBe(false);
   });
 
-  it('click emits "cast" on the player — never touches CastSenderPlugin/loadMedia', async () => {
+  // casting/disabled
+  it('only an enabled cast button requests the device picker', async () => {
     const player = new NMVideoPlayer('test').setup({});
 
     await player.ready();
@@ -160,9 +161,13 @@ describe('buildTitleBar — cast button (owner ruling 2026-07-14)', () => {
     const parent = document.createElement('div');
     const refs = buildTitleBar(player as never, parent, { buttons: { cast: true } });
 
+    refs.castBtn.disabled = true;
     refs.castBtn.click();
+    expect(castEvents).toEqual([]);
 
-    expect(castEvents.length).toBe(1);
+    refs.castBtn.disabled = false;
+    refs.castBtn.click();
+    expect(castEvents).toEqual([undefined]);
   });
 
   it('has aria-haspopup="dialog" and a translated aria-label/title', async () => {

@@ -98,12 +98,13 @@ function tick(): Promise<void> {
 
 interface Cast {
   player: NMVideoPlayer;
+  local: ReturnType<typeof makeLocalBackend>;
   tv: FakeMediaSession;
   errors: Array<{ code?: string; reason?: string }>;
 }
 
 /** A player with two audio and two subtitle tracks casts to a television that has the same. */
-async function casting(): Promise<Cast> {
+async function casting(startTime = 0): Promise<Cast> {
   const holder = document.createElement('div');
 
   holder.id = `cast-choices-${++players}`;
@@ -123,6 +124,10 @@ async function casting(): Promise<Cast> {
   await player.load(ITEM);
   await player.play();
 
+  if (startTime > 0) {
+    await player.time(startTime);
+  }
+
   const plugin = player.getPlugin(CastSenderPlugin)!;
   const errors: Cast['errors'] = [];
 
@@ -133,15 +138,138 @@ async function casting(): Promise<Cast> {
   const tv = new FakeMediaSession(TV_TRACKS, [11]);
 
   sdk.session!.mediaSession = tv;
-  sdk.report('isMediaLoadedChanged', { isMediaLoaded: true });
-  await tick();
+
+  if (sdk.loadAnswer === 'now') {
+    sdk.report('isMediaLoadedChanged', { isMediaLoaded: true });
+    await tick();
+  }
 
   return {
     player,
+    local,
     tv,
     errors,
   };
 }
+
+describe('changing cast sessions', () => {
+  // casting/first-update
+  it('keeps the local clock and play state until the first receiver update', async () => {
+    sdk.loadAnswer = 'held';
+    const { player } = await casting(37);
+
+    expect(sdk.loads[0]?.currentTime).toBe(37);
+    expect(sdk.heldLoads).toHaveLength(1);
+    expect(player.timeData().time).toBe(37);
+    expect(player.playState()).toBe('playing');
+
+    sdk.heldLoads[0]!.resolve();
+    await tick();
+    sdk.report('currentTimeChanged', { currentTime: 51 });
+    sdk.report('isPausedChanged', { isPaused: true });
+    expect(player.timeData().time).toBe(51);
+    expect(player.playState()).toBe('paused');
+  });
+
+  // casting/finished-return
+  it('does not restart a finished movie at its last position on disconnect', async () => {
+    const { player, local } = await casting();
+    const events: string[] = [];
+
+    player.on('ended', () => { events.push('ended'); });
+    player.on('playing', () => { events.push('playing'); });
+    sdk.report('currentTimeChanged', { currentTime: 1439 });
+    sdk.session!.mediaSession = { idleReason: 'FINISHED' };
+    sdk.report('playerStateChanged', { playerState: 'IDLE' });
+    await tick();
+    sdk.endSession();
+    await tick();
+
+    expect(events).toEqual(['ended']);
+    expect(local.playing).toBe(false);
+    expect(player.playState()).not.toBe('playing');
+  });
+
+  // casting/late-events
+  it('ignores playback reports from the disconnected television', async () => {
+    const { player, tv } = await casting();
+
+    tv.report({ playbackRate: 1.25 });
+    await tick();
+    expect(player.playbackRate()).toBe(1.25);
+    sdk.endSession();
+    await player.time(42);
+    await player.pause();
+    const speed = player.playbackRate();
+
+    tv.report({ playbackRate: 1.75 });
+    sdk.report('currentTimeChanged', { currentTime: 80 });
+    sdk.report('isPausedChanged', { isPaused: false });
+    await tick();
+
+    expect(player.timeData().time).toBe(42);
+    expect(player.playState()).toBe('paused');
+    expect(player.playbackRate()).toBe(speed);
+  });
+
+  // casting/ending-queue
+  it('keeps the local playlist when the receiver clears its media while ending', async () => {
+    const { player } = await casting();
+    const next = {
+      ...ITEM,
+      id: 2,
+      url: 'https://example.com/next.mp4',
+    };
+
+    player.queueAppend([next]);
+    sdk.context('sessionstatechanged', { sessionState: 'SESSION_ENDING' });
+    sdk.report('mediaInfoChanged', { mediaInfo: null });
+    sdk.report('isMediaLoadedChanged', { isMediaLoaded: false });
+    sdk.endSession();
+    await tick();
+
+    expect(player.queue()).toMatchObject([ITEM, next]);
+  });
+
+  // casting/disconnect-pending
+  it('reports an unanswered speed request as failed when the receiver disappears', async () => {
+    const { player, errors } = await casting();
+
+    vi.useFakeTimers();
+    await player.playbackRate(1.5);
+    expect(sdk.sent.at(-1)?.message).toMatchObject({ playbackRate: 1.5 });
+    expect(errors).toEqual([]);
+    sdk.endSession();
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(errors).toMatchObject([{ code: expect.stringMatching(/^cast:(command|session)\//) }]);
+  });
+
+  // casting/new-session
+  it('takes the next receiver speed despite a pending request on the old one', async () => {
+    const { player, tv } = await casting();
+
+    await player.playbackRate(1.5);
+    await tick();
+    expect(sdk.sent.at(-1)?.message).toMatchObject({ playbackRate: 1.5 });
+    sdk.endSession();
+
+    const next = new FakeMediaSession(TV_TRACKS, [11]);
+    const session = sdk.resumeSession({
+      isMediaLoaded: true,
+      mediaInfo: { contentId: ITEM.url! },
+    });
+
+    next.playbackRate = 1.25;
+    session.mediaSession = next;
+    sdk.context('sessionstatechanged', { sessionState: 'SESSION_RESUMED' });
+    await tick();
+    expect(player.playbackRate()).toBe(1.25);
+    tv.report({ playbackRate: 1.5 });
+    await tick();
+    expect(player.playbackRate()).toBe(1.25);
+  });
+});
 
 describe('cast-behavior 19: the existing calls work on the television', () => {
   it('cast-behavior 19: subtitle() picks the same track on the television, and null turns it off', async () => {
@@ -213,6 +341,21 @@ describe('cast-behavior 19: the existing calls work on the television', () => {
     expect(player.playbackRate()).toBe(1);
 
     expect(errors).toMatchObject([{ reason: 'cast-tracks-failed-no-track' }]);
+  });
+
+  // casting/paused-rate
+  it('keeps the chosen speed when a paused receiver reports zero', async () => {
+    const { player, tv } = await casting();
+
+    tv.report({ playbackRate: 1.5 });
+    await tick();
+    expect(player.playbackRate()).toBe(1.5);
+    sdk.report('isPausedChanged', { isPaused: true });
+    tv.report({ playbackRate: 0 });
+    await tick();
+
+    expect(player.playState()).toBe('paused');
+    expect(player.playbackRate()).toBe(1.5);
   });
 
   it('cast-behavior 19: a speed the television never takes keeps the old one and says why', async () => {
