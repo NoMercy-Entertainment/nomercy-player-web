@@ -24,7 +24,7 @@ const SOURCE_NOT_SUPPORTED = 4;
 const URL_ANSWER_TIMEOUT_MS = 5_000;
 
 /** A server with one of these does not know the question, so it says nothing about the file. */
-const QUESTION_REFUSED = [405, 501] as const satisfies ReadonlyArray<number>;
+const QUESTION_REFUSED = new Set<number>([405, 501]);
 
 const MEDIA_TYPE = /^(?:video|audio)\//i;
 
@@ -131,7 +131,7 @@ async function reasonOfRefusedUrl(
       signal: question.signal,
     });
 
-    if (!answer.ok && !QUESTION_REFUSED.some((status) => status === answer.status))
+    if (!answer.ok && !QUESTION_REFUSED.has(answer.status))
       return reasonOfStatus(answer.status);
 
     if (!answer.ok)
