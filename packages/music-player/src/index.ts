@@ -214,6 +214,10 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
     return Promise.resolve().then(() => {
       if (this._backend) {
+        if (this._backend.audioContext?.() === this.audioContext() && this.audioContext()) {
+          setPlayerAudioContext(this, undefined);
+        }
+
         this._backend.dispose();
         this._backend = undefined;
       }
@@ -223,6 +227,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       this._backend = this._createBackend(kind, opts);
       this._wireBackend(this._backend);
       this.emit('backend:changed', { kind });
+
+      return this._audioOutputReady;
     });
   }
 
@@ -364,6 +370,8 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     // Registering it here keeps AudioGraphPlugin on the one shared context.
     if (typeof instance.audioContext === 'function') {
       setPlayerAudioContext(this, instance.audioContext());
+    } else {
+      this._restoreAudioOutput();
     }
 
     // Native <audio controls> — useful when no UI plugin is loaded. Re-applied

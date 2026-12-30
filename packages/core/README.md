@@ -112,6 +112,29 @@ export class PlayCountPlugin extends Plugin {
 player.addPlugin(PlayCountPlugin);
 ```
 
+## Sound output
+
+Use `audioOutputs()` to list visible outputs. To let the viewer choose, call
+`selectAudioOutput()` from a user action. Pass the selected device’s `deviceId` to
+`audioOutput(deviceId)` to switch. A choice made before playback is kept.
+Pass `''` for the system default. The getter `audioOutput()` returns `null` for that default.
+
+Canceling the picker returns `null`. Denying access also returns `null` and emits a
+`warning` with the reason. A refused switch rejects with a `BrowserPolicyError`.
+
+Two options control switching.
+
+- `audioOutputLoss` defaults to `'default'`. If the selected output disappears, playback
+  continues on the system default. Set `'pause'` to pause before switching.
+- `audioOutputTimeoutMs` limits each device listing or routing step to 10,000 milliseconds
+  by default. It does not time the picker.
+
+Listen for these events to keep the output list and selection up to date.
+
+- `audioOutputs:changed` carries `{ outputs }` after a device change refreshes the list.
+- `audioOutput:changed` carries `{ deviceId }` when the active output changes.
+  The system default uses `null`.
+
 ## Documentation
 
 The [docs site](https://docs.nomercy.tv/nomercy-player-core/) is the full reference, ordered from first player to plugin author:

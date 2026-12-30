@@ -57,6 +57,10 @@ export interface ComposedPlayerMethods<T extends BasePlaylistItem = BasePlaylist
   };
 
   audioContext: () => AudioContext | undefined;
+  /** @internal */
+  _restoreAudioOutput: () => void;
+  /** @internal */
+  _audioOutputReady?: Promise<void>;
   experimental: PlayerExperimental;
   t: {
     (key: string, vars?: Record<string, string>): string;

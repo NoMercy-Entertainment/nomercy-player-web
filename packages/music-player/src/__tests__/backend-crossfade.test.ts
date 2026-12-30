@@ -90,6 +90,39 @@ function runCrossfadeContractSuite(
   container: () => HTMLElement,
 ): void {
   describe(label, () => {
+    it('keeps both sides on the chosen output through promotion and repeat', async () => {
+      const backend = makeBackend();
+      const url = 'https://example.com/track.mp3';
+
+      await backend.setSinkId('headphones');
+
+      for (const track of [url, 'https://example.com/next.mp3', url]) {
+        const loading = backend.loadSecondary(track);
+        const elements = container().querySelectorAll('audio');
+
+        elements.forEach(stubPlay);
+        fireMetadata(container());
+        await loading;
+
+        expect(Array.from(elements, (element) => element.sinkId))
+          .toEqual(['headphones', 'headphones']);
+
+        await backend.setSinkId('speakers');
+
+        expect(Array.from(elements, (element) => element.sinkId))
+          .toEqual(['speakers', 'speakers']);
+
+        await backend.crossfade(0);
+        expect(backend.getSinkId()).toBe('speakers');
+        const replay = backend.load(track);
+
+        fireMetadata(container());
+        await replay;
+        expect(backend.getSinkId()).toBe('speakers');
+        await backend.setSinkId('headphones');
+      }
+    });
+
     describe('supportsCrossfade()', () => {
       it('returns true', () => {
         const audioBackend = makeBackend();

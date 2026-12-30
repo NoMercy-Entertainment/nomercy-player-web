@@ -7,111 +7,144 @@
 // -----------------------------------------------------------------------------
 
 import type { Internals } from '../state';
+import { browserPolicyError, makePlayerErrorEvent } from '../../errors';
+import { isOutputError, outputFailure } from '../../errors/audioOutput';
+import {
+  applyOutput,
+  currentOutput,
+  restoreOutput,
+  waitForOutput,
+} from '../audioRouting';
 
-import { browserPolicyError } from '../../errors';
-
-/**
- * The audio-output mixin's slice of player state — composed into
- * `PlayerCoreState`. Declared here, beside the method that writes it.
- */
 export interface AudioOutputState {
-  /** Currently-selected audio output device id, or null. Written by `audioOutput(deviceId)`. */
+  /** Last output announced to listeners, or null for the system default. */
   _currentAudioOutputId: string | null;
+  /** Settles after queued switches and restores, even if a request fails. */
+  _audioOutputReady?: Promise<void>;
+  /** Choice to restore when playback starts. An empty string selects the system default. */
+  _selectedOutput?: string;
+  /** Detaches the current audio context’s output listener. */
+  _removeSinkListener?: () => void;
 }
 
-// ──────────────────────────────────────────────────────────────────────────
-// Narrow backend interface — local to this mixin
-// ──────────────────────────────────────────────────────────────────────────
+type Picker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
 
-interface _BackendWithMediaElement {
-  mediaElement?: () => HTMLMediaElement & {
-    setSinkId?: (id: string) => Promise<void>;
-    sinkId?: string;
-  };
+function reportOutputFailure(player: Internals, cause: Error): void {
+  if (player._disposeAsked) return;
+
+  const error = outputFailure(cause);
+
+  player.emit('warning', makePlayerErrorEvent(error, 'warning', { kind: 'core' }));
 }
 
-// ──────────────────────────────────────────────────────────────────────────
-// Mixin: audio output device routing.
-// ──────────────────────────────────────────────────────────────────────────
+async function listOutputs(this: Internals): Promise<MediaDeviceInfo[]> {
+  const devices = globalThis.navigator?.mediaDevices;
 
-export const audioOutputMethods = {
-  /**
-   * Enumerate audio output devices. Resolves to `MediaDeviceInfo[]` via
-   * `navigator.mediaDevices.enumerateDevices()`. Browsers gate output-device
-   * enumeration behind a permission grant — call `selectAudioOutput()` first
-   * to trigger the grant.
-   */
-  async audioOutputs(this: Internals): Promise<MediaDeviceInfo[]> {
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
-      return [];
+  if (!devices?.enumerateDevices)
+    return [];
+
+  try {
+    const list = await waitForOutput(this, devices.enumerateDevices());
+
+    return list.filter((device) => device.kind === 'audiooutput');
+  } catch (cause) {
+    if (!isOutputError(cause))
+      throw cause;
+
+    throw outputFailure(cause);
+  }
+}
+
+/** On output loss, audioOutputLoss decides whether to pause before using the system default. */
+export function watchAudioOutputs(player: Internals): void {
+  const devices = globalThis.navigator?.mediaDevices;
+
+  if (!devices?.addEventListener || !devices.enumerateDevices) return;
+
+  let revision = 0;
+
+  const refresh = async (turn: number): Promise<void> => {
+    const outputs = await listOutputs.call(player);
+
+    if (turn !== revision) return;
+
+    player.emit('audioOutputs:changed', { outputs });
+    const selected = player._selectedOutput;
+
+    if (!selected || outputs.some((output) => output.deviceId === selected)) return;
+
+    if ((player.options.audioOutputLoss ?? 'default') === 'pause') {
+      await player.pause();
     }
 
-    const devices = await navigator.mediaDevices.enumerateDevices();
+    if (turn === revision && player._selectedOutput === selected) {
+      await player.audioOutput('');
+    }
+  };
 
-    return devices.filter((mediaDeviceInfo) => mediaDeviceInfo.kind === 'audiooutput');
-  },
-  /**
-   * Open the browser's audio-output picker. Chrome ≥105 exposes
-   * `selectAudioOutput()`; other browsers throw a structured BrowserPolicyError.
-   * Returns the selected device or `null` when the user cancels.
-   */
+  const changed = (): void => {
+    revision += 1;
+    void refresh(revision).catch((cause) => reportOutputFailure(player, cause));
+  };
+
+  devices.addEventListener('devicechange', changed);
+
+  player._policyCleanup.push(() => {
+    revision += 1;
+    devices.removeEventListener('devicechange', changed);
+  });
+}
+
+export const audioOutputMethods = {
+  /** List outputs visible with current permissions, or an empty list if unsupported. */
+  audioOutputs: listOutputs,
+
+  /** Pick a device or return null on cancel or denial. Denial also emits a typed warning. */
   async selectAudioOutput(this: Internals): Promise<MediaDeviceInfo | null> {
-    // selectAudioOutput is Chrome ≥105 only — not yet in TypeScript's bundled DOM lib.
-    type MediaDevicesWithPicker = MediaDevices & { selectAudioOutput?: () => Promise<MediaDeviceInfo> };
-    const md: MediaDevicesWithPicker | undefined = typeof navigator !== 'undefined'
-      ? navigator.mediaDevices as MediaDevicesWithPicker
-      : undefined;
+    const devices: Picker | undefined = globalThis.navigator?.mediaDevices;
 
-    if (!md?.selectAudioOutput) {
-      throw browserPolicyError('core:policy/audioOutputPickerUnsupported', 'Audio output picker not supported in this browser. Chrome ≥105 only.');
+    if (!devices?.selectAudioOutput) {
+      throw browserPolicyError(
+        'core:policy/audioOutputPickerUnsupported',
+        'The sound output cannot be changed on this device.',
+      );
     }
 
     try {
-      return await md.selectAudioOutput();
-    } catch (err) {
-      const name = err instanceof Error
-        ? err.name
-        : '';
+      return await devices.selectAudioOutput();
+    } catch (cause) {
+      if (!isOutputError(cause))
+        throw cause;
 
-      if (name === 'AbortError' || name === 'NotAllowedError')
+      if (cause.name === 'AbortError')
         return null;
 
-      throw err;
+      if (cause.name === 'NotAllowedError') {
+        reportOutputFailure(this, cause);
+
+        return null;
+      }
+
+      if (cause.name === 'UnknownError')
+        throw cause;
+
+      throw outputFailure(cause);
     }
   },
 
-  /**
-   * Read or write the active audio output device.
-   *
-   * `audioOutput()` — returns the current `sinkId` (device id string),
-   * or `null` when using the system default output.
-   *
-   * `audioOutput(deviceId)` — route audio to the device with the given
-   * id. Calls `HTMLMediaElement.setSinkId(deviceId)` on the backend's media
-   * element when available. Throws `BrowserPolicyError` when `setSinkId` is
-   * not supported. Returns a `Promise<void>` that resolves once the switch
-   * completes.
-   */
+  /** Read or set the output ID, even before playback. Refusals reject with BrowserPolicyError. */
   async audioOutput(this: Internals, deviceId?: string): Promise<string | null | void> {
-    const backend = this._peekBackendTyped<_BackendWithMediaElement>();
-    const el = backend?.mediaElement?.();
-
     if (deviceId === undefined) {
-      const liveId = el?.sinkId ?? this._currentAudioOutputId;
+      await this._audioOutputReady;
 
-      return liveId === ''
-        ? null
-        : liveId;
+      return currentOutput(this);
     }
 
-    if (!el || typeof el.setSinkId !== 'function') {
-      throw browserPolicyError('core:policy/setSinkIdUnsupported', 'setSinkId() is not supported in this browser or no media element is bound.');
-    }
+    return applyOutput(this, deviceId);
+  },
 
-    await el.setSinkId(deviceId);
-
-    this._currentAudioOutputId = deviceId === ''
-      ? null
-      : deviceId;
+  _restoreAudioOutput(this: Internals): void {
+    restoreOutput(this, (cause) =>
+      reportOutputFailure(this, cause));
   },
 } as const;

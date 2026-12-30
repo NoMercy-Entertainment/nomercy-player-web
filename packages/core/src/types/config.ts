@@ -243,6 +243,11 @@ export interface BasePlayerConfig extends PlaybackSettings {
   /** The least time between two moves to a better source after the screen, sound output or load changes. Default 30 000. */
   deviceMoveIntervalMs?: number;
 
+  /** When the selected output disappears, continue on the default or pause first. */
+  audioOutputLoss?: 'default' | 'pause';
+  /** Maximum wait for a sound output operation in milliseconds. Defaults to 10 seconds. */
+  audioOutputTimeoutMs?: number;
+
   /** Has a target of an item's `offer` made. Without it only the versions play. */
   sourceRequester?: SourceRequester;
 

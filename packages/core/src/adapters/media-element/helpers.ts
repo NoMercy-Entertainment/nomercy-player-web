@@ -13,6 +13,7 @@ import type { AuthHeaderProvider } from './MediaElementBackend';
 
 import { appendAuthTokenParam } from '../../core/append-auth-token-param';
 import { BrowserPolicyError } from '../../errors';
+import { isOutputError, outputFailure } from '../../errors/audioOutput';
 import { HLS_EXT_RE } from '../stream/hls';
 import { BACKEND_STATE } from './backend-state';
 
@@ -465,11 +466,7 @@ export async function setSinkIdOnElement(
   deviceId: string,
   backendId: BackendId,
 ): Promise<void> {
-  const fn = (
-    el as HTMLMediaElement & { setSinkId?: (id: string) => Promise<void> }
-  ).setSinkId;
-
-  if (typeof fn !== 'function') {
+  if (typeof el.setSinkId !== 'function') {
     throw new BrowserPolicyError({
       code: 'core:policy/setSinkIdUnsupported',
       severity: 'error',
@@ -481,7 +478,14 @@ export async function setSinkIdOnElement(
     });
   }
 
-  await fn.call(el, deviceId);
+  try {
+    await el.setSinkId(deviceId);
+  } catch (cause) {
+    if (!isOutputError(cause))
+      throw cause;
+
+    throw outputFailure(cause);
+  }
 }
 
 /**
@@ -490,7 +494,7 @@ export async function setSinkIdOnElement(
  * throw on missing sinkId must do so in their own layer.
  */
 export function getSinkIdFromElement(el: HTMLMediaElement): string {
-  return (el as HTMLMediaElement & { sinkId?: string }).sinkId ?? '';
+  return el.sinkId ?? '';
 }
 
 /**

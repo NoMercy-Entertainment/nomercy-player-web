@@ -122,6 +122,7 @@ export class OfferedItem {
   async open(startSeconds = 0): Promise<void> {
     this._session.wantedSeconds = startSeconds;
     this._player.on('item', this._onItem);
+    this._player.on('audioOutput:changed', this._device.changed);
     // The device may have changed while nothing listened.
     this._player._sourceJudge.forget();
 
@@ -263,6 +264,7 @@ export class OfferedItem {
     this._isLeft = true;
     this._device.stop();
     this._player.off('item', this._onItem);
+    this._player.off('audioOutput:changed', this._device.changed);
     this._session.leave();
 
     if (this._current) {

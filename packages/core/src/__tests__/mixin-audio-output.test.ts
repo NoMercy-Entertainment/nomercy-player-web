@@ -34,9 +34,11 @@ import {
 import { MockPlayerBase } from './helpers/mock-player-base';
 
 class MockPlayer extends MockPlayerBase {
+  declare backend: () => { mediaElement: () => HTMLMediaElement };
+  declare pause: () => Promise<void>;
   declare setup: (config: any) => this;
   declare ready: () => Promise<void>;
-  declare dispose: () => void;
+  declare dispose: () => Promise<void>;
   declare audioOutputs: () => Promise<MediaDeviceInfo[]>;
   declare selectAudioOutput: () => Promise<MediaDeviceInfo | null>;
   declare audioOutput: {
@@ -194,10 +196,125 @@ describe('audioOutputMethods', () => {
       await expect(mockPlayer.audioOutput()).resolves.toBeNull();
     });
 
-    it('setter throws BrowserPolicyError when no backend / no setSinkId', async () => {
+    it('rejects an attached element without sink support', async () => {
       const mockPlayer = makePlayer('ao-11');
+      const element = document.createElement('audio');
+
+      Object.defineProperty(element, 'setSinkId', { value: undefined });
+      mockPlayer.backend = () => ({ mediaElement: () => element });
 
       await expect(mockPlayer.audioOutput('device-1')).rejects.toBeInstanceOf(BrowserPolicyError);
+    });
+
+    it('keeps a pending choice and returns void before a backend exists', async () => {
+      const player = makePlayer('pending');
+
+      await expect(player.audioOutput('headphones')).resolves.toBeUndefined();
+      await expect(player.audioOutput()).resolves.toBe('headphones');
+      await player.audioOutput('');
+      await expect(player.audioOutput()).resolves.toBeNull();
+    });
+
+    it.each([
+      ['NotAllowedError', 'audioOutputPermissionDenied'],
+      ['SecurityError', 'audioOutputBlocked'],
+      ['NotFoundError', 'audioOutputGone'],
+      ['NotSupportedError', 'setSinkIdUnsupported'],
+    ])('explains %s and keeps the previous route', async (name, reason) => {
+      const player = makePlayer('refusal');
+      const element = document.createElement('audio');
+
+      player.backend = () => ({ mediaElement: () => element });
+      await player.audioOutput('speakers');
+      element.setSinkId = async () => { throw new DOMException('refused', name); };
+
+      await expect(player.audioOutput('headphones')).rejects.toMatchObject({
+        name: 'BrowserPolicyError',
+        code: `core:policy/${reason}`,
+      });
+
+      await expect(player.audioOutput()).resolves.toBe('speakers');
+    });
+
+    it('bounds a stalled output switch and accepts the next choice', async () => {
+      const player = makePlayer('timeout');
+      const element = document.createElement('audio');
+      const original = element.setSinkId.bind(element);
+
+      player.setup({ audioOutputTimeoutMs: 20 });
+      await player.ready();
+      player.backend = () => ({ mediaElement: () => element });
+      element.setSinkId = () => new Promise<void>(() => {});
+
+      await expect(player.audioOutput('stalled')).rejects.toMatchObject({
+        code: 'core:policy/audioOutputTimeout',
+      });
+
+      element.setSinkId = original;
+      await player.audioOutput('speakers');
+      await expect(player.audioOutput()).resolves.toBe('speakers');
+      await player.dispose();
+    });
+
+    it('reports an added output without switching to it', async () => {
+      const speaker: MediaDeviceInfo = {
+        deviceId: 'speaker',
+        kind: 'audiooutput',
+        groupId: 'external',
+        label: 'External speaker',
+        toJSON: () => ({}),
+      };
+      const devices = Object.assign(new EventTarget(), {
+        enumerateDevices: async () => [speaker],
+      });
+      const player = makePlayer('addition');
+      const lists: MediaDeviceInfo[][] = [];
+
+      mockMediaDevices(devices);
+      player.setup({});
+      await player.ready();
+
+      player.on('audioOutputs:changed', ({ outputs }) =>
+        lists.push(outputs));
+
+      devices.dispatchEvent(new Event('devicechange'));
+      await vi.waitFor(() => expect(lists).toEqual([[speaker]]));
+      await expect(player.audioOutput()).resolves.toBeNull();
+      await player.dispose();
+    });
+
+    it.each([undefined, 'pause'])('handles lost output with policy %s', async (policy) => {
+      const devices = Object.assign(new EventTarget(), {
+        enumerateDevices: async (): Promise<MediaDeviceInfo[]> => [],
+      });
+      const player = makePlayer('removal');
+      const element = document.createElement('audio');
+      const changes: Array<string | null> = [];
+      const lists: MediaDeviceInfo[][] = [];
+      let paused = false;
+
+      mockMediaDevices(devices);
+      player.setup({ audioOutputLoss: policy });
+      await player.ready();
+      player.backend = () => ({ mediaElement: () => element });
+      player.pause = async () => { paused = true; };
+
+      player.on('audioOutput:changed', ({ deviceId }) =>
+        changes.push(deviceId));
+
+      player.on('audioOutputs:changed', ({ outputs }) =>
+        lists.push(outputs));
+
+      await player.audioOutput('speakers');
+      devices.dispatchEvent(new Event('devicechange'));
+      await vi.waitFor(() => expect(changes).toEqual(['speakers', null]));
+      expect(lists).toEqual([[]]);
+      expect(paused).toBe(policy === 'pause');
+      expect(element.sinkId).toBe('');
+      await player.dispose();
+      devices.dispatchEvent(new Event('devicechange'));
+      await Promise.resolve();
+      expect(lists).toEqual([[]]);
     });
 
     it('setter calls setSinkId and stores device id when backend has setSinkId', async () => {

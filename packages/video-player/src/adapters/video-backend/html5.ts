@@ -1120,10 +1120,15 @@ export class Html5VideoBackend
     this._standby ??= new StandbyDecoder<HlsInstance>({
       errorEvent: Hls.Events.ERROR,
       createElement: () => this._createStandbyElement(),
+      route: (element) => this.routeSecondary(element),
       createHls: (startPosition) => this._createStandbyHls(Hls, startPosition),
     });
 
     await this._standby.prepare(url, seconds);
+  }
+
+  protected override secondaryElement(): HTMLVideoElement | undefined {
+    return this._standby?.element;
   }
 
   private _createStandbyElement(): HTMLVideoElement {

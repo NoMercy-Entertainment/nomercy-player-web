@@ -660,6 +660,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
       this._createBackend(kind);
       this.emit('backend:changed', { kind });
+
+      return this._audioOutputReady;
     });
   }
 
@@ -810,6 +812,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   /** Bridge backend events to the player's phase and its `firstFrame` / `ended` events. */
   private _wireBackend(instance: IVideoBackend): void {
+    this._restoreAudioOutput();
+
     const on = <E extends BackendEvent>(event: E, fn: (data?: BackendEventPayload[E]) => void): void => {
       instance.on(event, fn);
       this._backendUnwire.push(() => { instance.off(event, fn); });

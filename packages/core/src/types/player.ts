@@ -557,14 +557,9 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
   chapter(): Chapter | null;
   chapter(idx: number): void;
 
-  /**
-   * Read or write the active audio output device.
-   *
-   * `audioOutput()` — current `sinkId`, or `null` for system default.
-   * `audioOutput(deviceId)` — route audio to `deviceId` via `setSinkId`.
-   * Returns `Promise<void>`. Throws `BrowserPolicyError` when unsupported.
-   */
+  /** Read the output ID or null for default. On device loss, audioOutputLoss governs fallback. */
   audioOutput(): Promise<string | null>;
+  /** Keep the choice even before playback starts. Refusals reject with BrowserPolicyError. */
   audioOutput(deviceId: string): Promise<void>;
 
   /**
@@ -873,16 +868,10 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
 
   // ── Audio output ──
 
-  /**
-   * Enumerate audio output devices via `navigator.mediaDevices.enumerateDevices()`.
-   */
+  /** List outputs visible with current permissions, or an empty list if unsupported. */
   audioOutputs(): Promise<MediaDeviceInfo[]>;
 
-  /**
-   * Open the browser audio-output picker (Chrome ≥105). Returns the selected
-   * device or `null` when the user cancels. Throws `BrowserPolicyError` on
-   * unsupported browsers.
-   */
+  /** Pick a device or return null on cancel or denial. Denial also emits a typed warning. */
   selectAudioOutput(): Promise<MediaDeviceInfo | null>;
 
   // ── Cast / handoff ──

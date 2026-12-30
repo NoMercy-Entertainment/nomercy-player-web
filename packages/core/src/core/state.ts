@@ -612,5 +612,13 @@ export function initPlayerCoreState(player: object, opts: { className: string })
  * through a cast.
  */
 export function setPlayerAudioContext(player: object, ctx: AudioContext | undefined): void {
-  (player as Internals)._audioContext = ctx;
+  Object.assign(player, { _audioContext: ctx });
+
+  if (ctx && '_restoreAudioOutput' in player && typeof player._restoreAudioOutput === 'function') {
+    player._restoreAudioOutput();
+  }
+
+  if (!ctx && '_removeSinkListener' in player && typeof player._removeSinkListener === 'function') {
+    player._removeSinkListener();
+  }
 }

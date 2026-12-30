@@ -330,8 +330,33 @@ export abstract class MediaElementBackend<
     return captureStreamFromElement(this.element, this.backendId);
   }
 
+  protected secondaryElement(): HTMLMediaElement | undefined {
+    return undefined;
+  }
+
+  protected async routeSecondary(element: HTMLMediaElement): Promise<void> {
+    const selected = this.getSinkId();
+
+    if (getSinkIdFromElement(element) !== selected) {
+      await setSinkIdOnElement(element, selected, this.backendId);
+    }
+  }
+
   async setSinkId(deviceId: string): Promise<void> {
-    await setSinkIdOnElement(this.element, deviceId, this.backendId);
+    const primary = this.element;
+    const previous = this.getSinkId();
+
+    await setSinkIdOnElement(primary, deviceId, this.backendId);
+    const secondary = this.secondaryElement() ?? this.element;
+
+    if (secondary === primary) return;
+
+    try {
+      await setSinkIdOnElement(secondary, deviceId, this.backendId);
+    } catch (cause) {
+      await setSinkIdOnElement(primary, previous, this.backendId);
+      throw cause;
+    }
   }
 
   getSinkId(): string {
