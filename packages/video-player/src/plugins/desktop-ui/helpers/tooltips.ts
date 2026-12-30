@@ -23,6 +23,7 @@ import type { DesktopUiInternals } from '../internals';
 import type { SliderBarRefs } from './progressBar';
 
 import { CHAPTER_RESTART_SECONDS } from '@nomercy-entertainment/nomercy-player-core';
+import { muteTooltipKey } from './buttonState';
 
 // ── Button-refs bag ────────────────────────────────────────────────────────────
 
@@ -196,8 +197,11 @@ export function wireTooltips(
   const refreshBack = seekTooltip(refs.rewindBtn, 'tooltip.seekBack');
   const refreshForward = seekTooltip(refs.forwardBtn, 'tooltip.seekForward');
 
-  attach(refs.volBtn, () =>
-    translate('tooltip.mute', {}));
+  attach(refs.volBtn, () => {
+    const key = muteTooltipKey(player.volumeState() === 'muted');
+
+    return translate(key, {});
+  });
 
   attach(refs.aspectRatioBtn, () =>
     translate('tooltip.aspectRatio', {}));

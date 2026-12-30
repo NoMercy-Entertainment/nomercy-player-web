@@ -67,6 +67,12 @@ export function actionLabel(pair: string, active: boolean): string {
     : first;
 }
 
+export function muteTooltipKey(muted: boolean): string {
+  return muted
+    ? 'tooltip.unmute'
+    : 'tooltip.mute';
+}
+
 /** Update the volume button icon and aria-label to reflect current mute + level. */
 export function applyMutedIcon(
   volBtn: HTMLButtonElement,
@@ -88,7 +94,14 @@ export function applyMutedIcon(
   }
 
   setBtnIcon(volBtn, svgFromIcon(icon));
-  volBtn.setAttribute('aria-label', actionLabel(translate('tooltip.mute'), muted));
+  const label = translate(muteTooltipKey(muted));
+  const tooltip = volBtn.querySelector('.tooltip-visible');
+
+  volBtn.setAttribute('aria-label', label);
+
+  if (tooltip) {
+    tooltip.textContent = label;
+  }
 }
 
 // ── Playback rate ──────────────────────────────────────────────────────────────

@@ -219,6 +219,10 @@ function _matchLanguage(candidates: Array<string | undefined>, target: string): 
     : codeMatch;
 }
 
+function isForcedSubtitle(track: SubtitleTrack): boolean {
+  return track.forced === true || track.type === 'sign' || track.type === 'forced';
+}
+
 export interface NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem> extends ComposedPlayerMethods<T>, VideoTrackMethods {}
 
 /**
@@ -333,6 +337,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     this.on('item', (data) => {
       const item = data?.item;
 
+      this._subtitlePickedOnItem = false;
       this._applyPosterForRaw(readItemImage(item));
       this._nextItemWarmup.onItemChange(item?.id);
       this.prepareThumbnails(item);
@@ -392,11 +397,14 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       }
 
       this.languageMemory.rememberAudio(this.audioTracks()[id]?.language);
+      this._followSound();
     });
 
     this.on('subtitle', ({ track, itemChange }) => {
       // Neither a default nor the old index on a new item is the viewer's pick.
       if (this._selectingDefaults || itemChange) return;
+
+      this._subtitlePickedOnItem = true;
 
       this.languageMemory.rememberSubtitle(
         track === null
@@ -579,16 +587,6 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     }
   }
 
-  /**
-   * Auto-select the default subtitle and audio tracks from config options
-   * `defaultSubtitleLanguage` / `defaultAudioLanguage`. Called once after
-   * `mediaReady` fires so the backend's track lists are populated.
-   *
-   * Language matching: exact tag first, then prefix (e.g. `'en'` matches
-   * `'en-US'`). No match leaves an UNSELECTED slot alone, but where a track is
-   * already selected the slot is handed to the stream's own default rendition
-   * instead. No warning either way.
-   */
   private _applyDefaultTracks(): void {
     const subtitle = this._defaultSubtitle();
 
@@ -616,18 +614,63 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     void this.subtitle(index);
   }
 
+  private _subtitlePickedOnItem = false;
+
+  private _subtitleChoice(): SubtitleChoice | undefined {
+    const restore = this.getPlugin(VideoPreferencesPlugin)?.opts?.restoreSubtitle !== false;
+    const remembered = this._subtitlePickedOnItem || restore
+      ? this.languageMemory.subtitleChoice()
+      : undefined;
+
+    if (remembered)
+      return remembered;
+
+    if (this.options?.defaultSubtitleLanguage)
+      return { language: this.options.defaultSubtitleLanguage };
+
+    return undefined;
+  }
+
+  private _followSound(): void {
+    if (this._subtitleChoice()) return;
+
+    const index = this._automaticSigns();
+
+    if (index !== undefined) {
+      this._selectOwnSubtitle(index);
+    }
+  }
+
+  private _automaticSigns(): number | undefined {
+    const language = this.audioTrack()?.track.language;
+
+    if (!language)
+      return undefined;
+
+    const languages = this.subtitles().map((track) =>
+      isForcedSubtitle(track)
+        ? track.language
+        : undefined);
+    const index = _matchLanguage(languages, language);
+    const current = this.subtitle();
+
+    if (current?.index === index)
+      return undefined;
+
+    if (index >= 0)
+      return index;
+
+    return current && isForcedSubtitle(current.track)
+      ? -1
+      : undefined;
+  }
+
   /** `-1` for off; `undefined` when nothing is wanted, or this list does not have it. */
   private _defaultSubtitle(): number | undefined {
-    const remembered = this.getPlugin(VideoPreferencesPlugin)?.opts?.restoreSubtitle === false
-      ? undefined
-      : this.languageMemory.subtitleChoice();
-    const wanted: SubtitleChoice | undefined = remembered ??
-      (this.options?.defaultSubtitleLanguage
-        ? { language: this.options.defaultSubtitleLanguage }
-        : undefined);
+    const wanted = this._subtitleChoice();
 
     if (!wanted)
-      return undefined;
+      return this._automaticSigns();
 
     if (wanted === SUBTITLES_OFF)
       return -1;
@@ -645,7 +688,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   /** @internal */
   _restoreSubtitle(chosen: SubtitleTrack | undefined): void {
-    const kept = chosen
+    const keepChoice = chosen && (!isForcedSubtitle(chosen) || this._subtitleChoice());
+    const kept = keepChoice
       ? sameSubtitleTrack(this.subtitles(), chosen, _matchLanguage)
       : -1;
 
@@ -1017,6 +1061,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     on('subtitleTracks', () => {
       this.emit('subtitles', { tracks: this.subtitles() });
+      this._followSound();
     });
 
     on('live', (data?: { live: boolean }) => {
@@ -1124,6 +1169,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       // source of an offer opens, core puts the sound of the viewer back itself.
       if (!this._offered?.viewer) {
         this._selectDefaultAudio();
+        this._followSound();
       }
     });
   }

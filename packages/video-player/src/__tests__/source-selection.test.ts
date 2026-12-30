@@ -3,6 +3,7 @@ import { mount } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { NMVideoPlayer } from '../index';
+import { VideoPreferencesPlugin } from '../plugins/video-preferences';
 
 const tracks = [
   {
@@ -249,6 +250,72 @@ it('The viewer’s caption choice beats the configured language on the next item
 
   await vi.waitFor(() => expect(player.subtitle()?.track.language).toBe('en'));
   expect(player.subtitle()?.index).toBe(1);
+});
+
+async function playWithSigns() {
+  const { player, backend } = await setup('');
+  const signs = episode.subtitles.map((track) => ({
+    ...track,
+    id: `signs-${track.id}`,
+    url: `https://example.com/${track.language}-signs.vtt`,
+    ...(track.language === 'nl'
+      ? { type: 'sign', language: 'nld' }
+      : { forced: true }),
+  }));
+
+  backend.audioTracks = () => [...tracks, {
+    id: 'french',
+    language: 'fr',
+    label: 'French',
+  }];
+
+  await playItem(player, { ...episode, subtitles: [...episode.subtitles, ...signs] });
+
+  return player;
+}
+
+it('Automatic signs follow the selected sound and clear when its language has no signs', async () => {
+  const player = await playWithSigns();
+
+  expect(player.audioTrack()?.track.language).toBe('nl');
+  await vi.waitFor(() => expect(player.subtitle()?.track.language).toBe('nld'));
+  await player.audioTrack(0);
+  await vi.waitFor(() => expect(player.subtitle()?.track.forced).toBe(true));
+  await player.audioTrack(2);
+  await vi.waitFor(() => expect(player.subtitle()).toBeNull());
+});
+
+it.each([true, false])('Manual Off with restoreSubtitle=%s', async (restoreSubtitle) => {
+  const player = await playWithSigns();
+
+  await player.addPlugin(VideoPreferencesPlugin, { restoreSubtitle }).ready();
+  await player.subtitle(0);
+  await player.subtitle(null);
+  await player.audioTrack(0);
+  player.emit('mediaReady');
+  await player.audioTrack(1);
+
+  expect(player.subtitle()).toBeNull();
+});
+
+it('Automatic signs never become full captions when the sidecar files change', async () => {
+  const player = await playWithSigns();
+  const selections: Array<number | null> = [];
+
+  await vi.waitFor(() => expect(player.subtitle()?.track.type).toBe('sign'));
+
+  player.once('subtitle', ({ track }) => {
+    selections.push(track);
+  });
+
+  await player.replaceSidecarTracks({ subtitles: episode.subtitles });
+  await vi.waitFor(() => expect(selections).toEqual([null]));
+  expect(player.subtitle()).toBeNull();
+  const signs = episode.subtitles.map((track) => ({ ...track, type: 'forced' }));
+
+  await player.replaceSidecarTracks({ subtitles: signs });
+  await vi.waitFor(() => expect(player.subtitle()?.track.language).toBe('nl'));
+  expect(player.subtitle()?.track.type).toBe('forced');
 });
 
 // tracks/forced-default
