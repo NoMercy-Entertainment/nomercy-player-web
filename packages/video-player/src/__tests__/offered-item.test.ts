@@ -264,6 +264,24 @@ describe('an item with an offer', () => {
       .toEqual([['chosen hevc', 'refused hevc'], 'screen_hdcp_missing']);
   });
 
+  // protection/output-alternative
+  it('switches to the allowed version when the screen refuses the first', async () => {
+    player.options = { ...player.options, videoCodecOrder: ['H265'] };
+    await open([HEVC, H264]);
+    await player.play();
+    expect(element.src).toBe(HEVC.url);
+
+    seconds = 12;
+    backend.stopSource(SCREEN_REFUSES);
+    await vi.waitUntil(() => told.length > 2 || failures.length > 0);
+
+    expect(told.at(-1)).toBe('switched hevc h264');
+    expect(element.src).toBe(H264.url);
+    expect(seconds).toBe(12);
+    expect(player.playState()).toBe('playing');
+    expect(failures).toEqual([]);
+  });
+
   it('rejects the load when the screen refuses the video before it is open', async () => {
     vi.spyOn(element, 'readyState', 'get').mockReturnValue(0);
     const load = backend.load('https://media.example.com/film.mp4');
