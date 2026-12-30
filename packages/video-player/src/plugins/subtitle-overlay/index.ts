@@ -296,6 +296,9 @@ export class SubtitleOverlayPlugin extends Plugin<NMVideoPlayer, SubtitleOverlay
   private bindOverlayToVideo(): void {
     const applyRect = (): void => {
       const rect = this.player.videoRect();
+      const width = rect?.width ?? this.player.container.clientWidth;
+
+      this.overlay.style.setProperty('--subtitle-base', `${width * 0.025}px`);
 
       if (!rect) {
         this.overlay.style.width = '100%';
@@ -588,11 +591,7 @@ function ensureStyles(): void {
     padding: 0.5rem 0;
     position: absolute;
     height: fit-content;
-    /* 2.5cqi ≈ web-player subtitle baseline (2.5% of container inline-size).
-     * 100% scale at 960px player ≈ 24px, at 1920px player ≈ 48px.
-     * clamp enforces WCAG 1.4.4: readable at 14px min, sane at 56px max.
-     * --subtitle-scale is set inline per-area from subtitleStyle.fontSize. */
-    font-size: clamp(14px, calc(var(--subtitle-scale, 1) * 2.5cqi), 56px);
+    font-size: clamp(14px, calc(var(--subtitle-scale, 1) * var(--subtitle-base)), 56px);
 }
 .subtitle-overlay .subtitle-area.aligned-start { text-align: left; }
 .subtitle-overlay .subtitle-area.aligned-center { text-align: center; }

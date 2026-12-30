@@ -217,6 +217,42 @@ describe('DesktopUiPlugin — playback feedback', () => {
       return player.container.querySelector('.player-message.visible')?.textContent;
     }
 
+    it('SOUND-8 shows an immediate manual pick and suppresses a late restore', async () => {
+      const player = await makeStartedPlayer();
+
+      await player.audioTrack(1);
+      expect(visibleMessage(player)).toBe('Audio: Japanese');
+
+      vi.advanceTimersByTime(6000);
+      await player.audioTrack(0, 'automatic');
+      expect(visibleMessage(player)).toBeUndefined();
+    });
+
+    it('SOUND-8 names manual captions and Off, including during loading', async () => {
+      const player = await makeStartedPlayer();
+      const track = {
+        id: 'full',
+        type: 'full',
+        language: 'eng',
+        label: 'English',
+        url: '/full.vtt',
+      };
+
+      Object.assign(player, { subtitles: () => [track] });
+      player.emit('waiting', {});
+      player.emit('subtitle', { track: 0, origin: 'manual' });
+      expect(visibleMessage(player)).toBe('Subtitles: English (Full)');
+
+      await player.subtitle(null);
+      expect(visibleMessage(player)).toBe('Subtitles: Off');
+
+      vi.advanceTimersByTime(6000);
+      player.emit('playing', {});
+      player.emit('subtitle', { track: 0, origin: 'automatic' });
+      player.emit('subtitle', { track: null, itemChange: true });
+      expect(visibleMessage(player)).toBeUndefined();
+    });
+
     it('is named when the viewer switches', async () => {
       const player = await makeStartedPlayer();
 

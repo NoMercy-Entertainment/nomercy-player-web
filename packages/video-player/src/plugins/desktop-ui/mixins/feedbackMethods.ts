@@ -15,15 +15,15 @@
  * (DesktopUiPlugin). This mixin reads and writes them via DesktopUiInternals.
  */
 
-import type { PlayerErrorEvent } from '@nomercy-entertainment/nomercy-player-core';
+import type { BaseEventMap, PlayerErrorEvent } from '@nomercy-entertainment/nomercy-player-core';
 import type { DesktopUiInternals } from '../internals';
 
-import { audioTrackLabel } from '../data/language-names';
+import { audioTrackLabel, subtitleTrackLabel } from '../data/language-names';
 import { resolveUiLanguage } from '../helpers/menus';
 
 const NOTICE_MS = 1200;
 
-/** The player restores the viewer's saved language just after an item starts. */
+/** Only legacy senders omit the origin of a sound change. */
 const TRACK_SETTLE_MS = 3000;
 
 export const feedbackMethods = {
@@ -111,14 +111,35 @@ export const feedbackMethods = {
       settledAt = Math.min(settledAt, Date.now() + TRACK_SETTLE_MS);
     });
 
-    this.on('audioTrack', ({ id }: { id: number }) => {
+    this.on('audioTrack', ({ id, origin }: BaseEventMap['audioTrack']) => {
+      if (id === null || origin === 'automatic') return;
+
+      if (!origin && Date.now() < settledAt) return;
+
       const track = this.player.audioTracks()[id];
 
-      if (!track || Date.now() < settledAt) return;
+      if (!track) return;
 
       const label = audioTrackLabel(track, id, resolveUiLanguage(this.player));
 
       this.showMessage(`${this.t('menu.audio')}: ${label}`, NOTICE_MS);
+    });
+
+    this.on('subtitle', ({ track, origin, itemChange }: BaseEventMap['subtitle']) => {
+      if (itemChange || origin !== 'manual') return;
+
+      const selected = track === null
+        ? undefined
+        : this.player.subtitles()[track];
+
+      if (track !== null && !selected) return;
+
+      const label = selected
+        ? subtitleTrackLabel(selected, resolveUiLanguage(this.player), (key) =>
+            this.player.t(key), selected.label)
+        : this.t('menu.off');
+
+      this.showMessage(`${this.t('menu.subtitles')}: ${label}`, NOTICE_MS);
     });
   },
 

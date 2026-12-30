@@ -1,8 +1,10 @@
 import type { MaskCompositor, TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { FrameBudget } from './frameBudget';
 import { MediaFrames } from '../../media-frames';
 
 /** Who else follows the picture: told its position, and every seek. */
 export interface PictureClock {
+	budget: FrameBudget | undefined;
 	tick(positionMs: number): void;
 	seek(positionMs: number): void;
 }
@@ -22,6 +24,9 @@ export class SubtitlePlayback {
 		private clock?: PictureClock,
 	) {
 		this.unsubscribe = engine.on('fontsReady', () => {
+			// A completed search with zero fonts leaves the current mask valid.
+			if (engine.stats().fonts === 0) return;
+
 			void this.frames?.refresh();
 		});
 	}
@@ -54,6 +59,7 @@ export class SubtitlePlayback {
 	}
 
 	private invalidate = (): void => {
+		this.clock?.budget?.reset();
 		this.revision++;
 		this.force = true;
 		delete this.pending;
@@ -94,11 +100,15 @@ export class SubtitlePlayback {
 		if (!video) return;
 
 		try {
+			const mediaTimeMs = seconds * 1000;
+			const rate = video.paused
+				? 0
+				: video.playbackRate;
+			const budget = this.clock?.budget;
 			const frame = await this.engine.render({
-				mediaTimeMs: seconds * 1000,
-				rate: video.paused
-					? 0
-					: video.playbackRate,
+				...budget?.begin(this.engine, mediaTimeMs, rate),
+				mediaTimeMs,
+				rate,
 				discontinuity: revision,
 			}, this.force);
 			const state = this.engine.stats();
@@ -106,6 +116,7 @@ export class SubtitlePlayback {
 			if (revision !== this.revision || video.seeking ||
 				state.token !== frame.token || state.generation !== frame.generation) return;
 
+			budget?.finish(this.pending !== undefined);
 			this.overlay.paint(frame);
 			this.force = frame.kind === 'held';
 		} catch (error) {

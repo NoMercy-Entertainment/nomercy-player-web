@@ -400,9 +400,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this._followSound();
     });
 
-    this.on('subtitle', ({ track, itemChange }) => {
+    this.on('subtitle', ({ track, itemChange, origin }) => {
       // Neither a default nor the old index on a new item is the viewer's pick.
-      if (this._selectingDefaults || itemChange) return;
+      if (origin === 'automatic' || itemChange) return;
 
       this._subtitlePickedOnItem = true;
 
@@ -597,21 +597,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     this._selectDefaultAudio();
   }
 
-  /** True while the player picks a caption itself; such a pick is never remembered. */
-  private _selectingDefaults = false;
-
-  /** Core tells the selection after `beforeSubtitle`, so the mark stays until it did. */
   private _selectOwnSubtitle(index: number): void {
-    const settle = (): void => {
-      this._selectingDefaults = false;
-      this.off('subtitle', settle);
-      this.off('subtitlePrevented', settle);
-    };
-
-    this._selectingDefaults = true;
-    this.on('subtitle', settle);
-    this.on('subtitlePrevented', settle);
-    void this.subtitle(index);
+    void this.subtitle(index, 'automatic');
   }
 
   private _subtitlePickedOnItem = false;
@@ -730,7 +717,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     if (targetIdx !== undefined && targetIdx !== selectedIdx) {
       this._automaticAudioIndex = targetIdx;
-      void this.audioTrack(targetIdx);
+      void this.audioTrack(targetIdx, 'automatic');
     }
   }
 

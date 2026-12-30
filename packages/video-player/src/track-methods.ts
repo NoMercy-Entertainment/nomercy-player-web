@@ -24,7 +24,7 @@ export interface VideoTrackMethods {
   /** The selected subtitle track; with a choice, select it or turn subtitles off. */
   subtitle: {
     (): CurrentSubtitleSelection | null;
-    (idx: number | null): Promise<void>;
+    (idx: number | null, origin?: 'manual' | 'automatic'): Promise<void>;
   };
   /** How subtitles look; with a value, change it. */
   subtitleStyle: {

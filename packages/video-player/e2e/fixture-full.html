@@ -32,6 +32,7 @@
       import { KeyHandlerPlugin } from '/src/plugins/key-handler/index.ts';
       import { SubtitleOverlayPlugin } from '/src/plugins/subtitle-overlay/index.ts';
       import { AssSubtitlesPlugin } from '/src/plugins/ass-subtitles/index.ts';
+      import { LocalStorageBackend } from '@nomercy-entertainment/nomercy-player-core';
 
       window.__playerError = null;
       window.__playerReady = false;
@@ -49,6 +50,7 @@
         window.KeyHandlerPlugin = KeyHandlerPlugin;
         window.SubtitleOverlayPlugin = SubtitleOverlayPlugin;
         window.AssSubtitlesPlugin = AssSubtitlesPlugin;
+        window.LocalStorageBackend = LocalStorageBackend;
 
         window.__playerReady = true;
       } catch (e) {

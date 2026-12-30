@@ -534,7 +534,7 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
    * full cancellable cycle.
    */
   audioTrack(): CurrentAudioTrackSelection | null;
-  audioTrack(idx: number): Promise<void>;
+  audioTrack(idx: number, origin?: 'manual' | 'automatic'): Promise<void>;
 
   /**
    * Read or write the active quality level.

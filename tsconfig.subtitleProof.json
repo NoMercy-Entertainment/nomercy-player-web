@@ -1,0 +1,148 @@
+{
+  "extends": "./packages/video-player/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./packages",
+    "paths": {
+      "@nomercy-entertainment/nomercy-libass": [
+        "../nomercy-libass-fonts/engine-web/dist/index.d.ts"
+      ],
+      "@nomercy-entertainment/nomercy-video-player/plugins/ass-subtitles": [
+        "./packages/video-player/src/plugins/ass-subtitles/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-video-player": [
+        "./packages/video-player/src/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core": [
+        "./packages/core/src/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/clock": [
+        "./packages/core/src/adapters/clock/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/media-element": [
+        "./packages/core/src/adapters/media-element/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/cue-parser": [
+        "./packages/core/src/adapters/cue-parser/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/element-factory": [
+        "./packages/core/src/adapters/element-factory/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/event-bus": [
+        "./packages/core/src/adapters/event-bus/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/fetch": [
+        "./packages/core/src/adapters/fetch/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/id-generator": [
+        "./packages/core/src/adapters/id-generator/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/language-matcher": [
+        "./packages/core/src/adapters/language-matcher/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/lifecycle-registry": [
+        "./packages/core/src/adapters/lifecycle-registry/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/logger": [
+        "./packages/core/src/adapters/logger/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/media-list": [
+        "./packages/core/src/adapters/media-list/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/platform": [
+        "./packages/core/src/adapters/platform/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/preload": [
+        "./packages/core/src/adapters/preload/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/shuffle-strategy": [
+        "./packages/core/src/adapters/shuffle-strategy/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/realtime": [
+        "./packages/core/src/adapters/realtime/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/retry-policy": [
+        "./packages/core/src/adapters/retry-policy/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/storage": [
+        "./packages/core/src/adapters/storage/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/stream": [
+        "./packages/core/src/adapters/stream/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/subtitle-renderer": [
+        "./packages/core/src/adapters/subtitle-renderer/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/translator": [
+        "./packages/core/src/adapters/translator/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/url-resolver": [
+        "./packages/core/src/adapters/url-resolver/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/drm": [
+        "./packages/core/src/plugins/drm/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/cast-sender": [
+        "./packages/core/src/plugins/cast-sender/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/tab-leader": [
+        "./packages/core/src/plugins/tab-leader/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/key-handler": [
+        "./packages/core/src/plugins/key-handler/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/media-session": [
+        "./packages/core/src/plugins/media-session/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/message": [
+        "./packages/core/src/plugins/message/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/embed": [
+        "./packages/core/src/plugins/embed/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/audio-graph": [
+        "./packages/core/src/plugins/audio-graph/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/canvas": [
+        "./packages/core/src/plugins/canvas/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/mixer": [
+        "./packages/core/src/plugins/mixer/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/volume-memory": [
+        "./packages/core/src/plugins/volume-memory/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/equalizer": [
+        "./packages/core/src/plugins/equalizer/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/spectrum": [
+        "./packages/core/src/plugins/spectrum/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/plugins/visualization": [
+        "./packages/core/src/plugins/visualization/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/streams/native": [
+        "./packages/core/src/adapters/stream/native.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/streams/hls": [
+        "./packages/core/src/adapters/stream/hls.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/cue-parser/vtt": [
+        "./packages/core/src/adapters/cue-parser/vtt.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/adapters/cue-parser/lrc": [
+        "./packages/core/src/adapters/cue-parser/lrc.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/testing": [
+        "./packages/core/src/testing/index.ts"
+      ],
+      "@nomercy-entertainment/nomercy-player-core/vite-plugin": [
+        "./packages/core/src/vite-plugin.ts"
+      ]
+    },
+    "noEmit": true
+  },
+  "include": [
+    "packages/video-player/src/**/*",
+    "packages/core/src/**/*"
+  ]
+}

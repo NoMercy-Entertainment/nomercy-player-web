@@ -73,7 +73,7 @@ export class CueTracker<T> {
   }
 
   /** Subscribe to a player's `time` and `seek` events to start dispatching. */
-  attach(player: CueTrackerTarget): void {
+  attach(player: CueTrackerTarget, position?: number): void {
     this.detach();
     this.playerRef = player;
 
@@ -82,6 +82,10 @@ export class CueTracker<T> {
 
     player.on('time', this.boundOnTime);
     player.on('seek', this.boundOnSeek);
+
+    if (position !== undefined && Number.isFinite(position)) {
+      this.onTime(position);
+    }
   }
 
   /**
