@@ -21,7 +21,7 @@
  * | avgBitrate     | null (not wired)         | null              |
  * | presentedFrames | number (getVideoPlaybackQuality) | null     |
  * | droppedFrames  | number (getVideoPlaybackQuality) | null      |
- * | decoderStalls  | null (not wired)         | null              |
+ * | decoderStalls  | waits during playback    | waits during playback |
  * | joinTime       | number (firstFrame event)| number            |
  * | sessionDurationMs | number (timer)        | number            |
  *
@@ -58,8 +58,7 @@ export interface PlaybackMetrics {
   droppedFrames: number | null;
   /**
    * Number of times the decoder stalled waiting for data.
-   * `null` — no backend currently reports this; reserved for future MSE
-   * `QueuingStrategy` instrumentation.
+   * `null` until the first wait outside startup and seeking.
    */
   decoderStalls: number | null;
   /** ms from page load to the first `play()` call (session join latency). */

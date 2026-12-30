@@ -31,6 +31,7 @@ export interface LegacyTrackEntry {
   file?: string;
   label?: string;
   language?: string;
+  lang?: string;
   type?: string;
   /** Where the server gives a subtitle in time windows. */
   windows?: string;
@@ -132,10 +133,13 @@ function normalizeTracks(tracks: LegacyTrackEntry[] | undefined): LegacyTrackEnt
     return undefined;
 
   return tracks.map((track): LegacyTrackEntry =>
-    track.kind === 'subtitles' && track.type === undefined
+    track.kind === 'subtitles'
       ? {
           ...track,
-          ...(track.label !== undefined
+          ...(track.language === undefined && track.lang !== undefined
+            ? { language: track.lang }
+            : {}),
+          ...(track.type === undefined && track.label !== undefined
             ? { type: track.label }
             : {}),
         }

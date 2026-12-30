@@ -26,7 +26,7 @@ function levelPlaylist(count: number): string {
   return `${body}#EXT-X-ENDLIST\n`;
 }
 
-function fakeFetch(segmentBytes = 1000) {
+function fakeFetch(segmentBytes = 1000, master = MASTER) {
   const calls: string[] = [];
   const impl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
@@ -37,7 +37,7 @@ function fakeFetch(segmentBytes = 1000) {
       throw new DOMException('aborted', 'AbortError');
 
     if (url.endsWith('master.m3u8'))
-      return new Response(MASTER);
+      return new Response(master);
 
     if (url.endsWith('index.m3u8'))
       return new Response(levelPlaylist(10));
@@ -58,6 +58,15 @@ function options(fetchImpl: typeof fetch, extra: Partial<Parameters<HlsWarmCache
 }
 
 describe('HlsWarmCache', () => {
+  it('skips a malformed resolution before fetching a variant playlist', async () => {
+    const { calls, impl } = fakeFetch(undefined, MASTER.replace('320x180', 'broken'));
+
+    await new HlsWarmCache().warm(`${BASE}/master.m3u8`, options(impl));
+
+    expect(calls).toContain(`${BASE}/v1/index.m3u8`);
+    expect(calls).not.toContain(`${BASE}/v0/index.m3u8`);
+  });
+
   it('fetches the master, the matching level playlist, its first N segments and the default audio rendition', async () => {
     const { calls, impl } = fakeFetch();
     const cache = new HlsWarmCache();

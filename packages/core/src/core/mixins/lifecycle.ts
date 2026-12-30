@@ -813,17 +813,21 @@ function _wireStalls(self: Internals): void {
   const begin = (): void => {
     if (!isAsked && since === 0) {
       since = Date.now();
+      self._metrics.decoderStalls = (self._metrics.decoderStalls ?? 0) + 1;
     }
   };
 
   const end = (): void => {
     const session = elapsedMs(self._metricsStartedAt);
 
-    if (since === 0 || session <= 0) return;
+    if (since === 0) return;
 
     total += elapsedMs(since);
     since = 0;
-    self._metrics.rebufferRatio = total / session;
+
+    if (session > 0) {
+      self._metrics.rebufferRatio = total / session;
+    }
   };
 
   const ask = (): void => {

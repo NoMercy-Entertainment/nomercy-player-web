@@ -57,6 +57,7 @@ export interface BackendEventPayload extends MinimalBackendEventPayload {
   loadstart: Event;
   loadedmetadata: {
     url: string;
+    manifest?: boolean;
     kind: string;
     duration: number;
   };

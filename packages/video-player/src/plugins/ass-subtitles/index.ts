@@ -198,9 +198,7 @@ export class AssSubtitlesPlugin
 				id,
 				suggestion,
 				cause: error,
-				severity: severity === 'warning' || severity === 'info'
-					? severity
-					: 'error',
+				severity: rendererSeverity(code, severity),
 			});
 		} else {
 			this.report({
@@ -237,6 +235,7 @@ export class AssSubtitlesPlugin
 				read: (href, signal) => this.fetch<ArrayBuffer>(href, {
 					responseType: 'arrayBuffer',
 					signal,
+					...this.assetAuth(href),
 				}),
 				accept: (path, bytes) => {
 					this.lastRead = {
@@ -248,6 +247,20 @@ export class AssSubtitlesPlugin
 				},
 			}),
 		});
+	}
+
+	private assetAuth(href: string) {
+		const base = this.player.baseUrl();
+
+		if (!base || this.player.auth()?.mediaOrigins !== undefined)
+			return {};
+
+		const server = new URL(base, document.baseURI);
+		const asset = new URL(href, server);
+
+		return asset.origin === server.origin
+			? {}
+			: { auth: false } as const;
 	}
 
 	private files(): string[] {
@@ -263,3 +276,12 @@ export class AssSubtitlesPlugin
 }
 
 export const assSubtitlesPlugin = AssSubtitlesPlugin;
+
+function rendererSeverity(code: RendererError['code'], severity: string) {
+	if (code === 'libass:track/invalid')
+		return 'warning';
+
+	return severity === 'warning' || severity === 'info'
+		? severity
+		: 'error';
+}

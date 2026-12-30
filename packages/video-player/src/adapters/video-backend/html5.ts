@@ -77,7 +77,7 @@ import {
   toQualityLevel,
   unansweredVariant,
 } from './hls-variants';
-import { createWarmLoader, HlsWarmCache } from './hls-warm-cache';
+import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
 import { damagedPartOf, PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
@@ -179,6 +179,7 @@ interface HlsInstance extends HlsLevelChoice {
   currentLevel: number;
   /** Level the first fragment is fetched from; write it before `startLoad`. */
   startLevel: number;
+  removeLevel(index: number): void;
 
   on(event: string, fn: (event: string, data: any) => void): void;
   attachMedia(el: HTMLVideoElement): void;
@@ -556,6 +557,7 @@ export class Html5VideoBackend
       // index.ts sets the player duration only from this event, so a custom source must emit it too.
       const reportMetadata = (): void => this.emit('loadedmetadata', {
         url,
+        manifest: customSource.kind !== 'native',
         kind: this.kind,
         duration: this.element.duration,
       });
@@ -689,6 +691,7 @@ export class Html5VideoBackend
   private _destroyHls(): void {
     if (!this.hls) return;
 
+    this._lastLevels = undefined;
     this._lastBandwidth = this._bandwidth();
     destroyHlsInstance(this.hls);
     this.hls = undefined;
@@ -704,6 +707,13 @@ export class Html5VideoBackend
     hls: HlsInstance,
     warmedLevelUrl: string | undefined,
   ): Promise<void> {
+    // Drop bad variants before matching levels and starting the first request.
+    for (let i = hls.levels.length - 1; i >= 0 && hls.levels.length > 1; i--) {
+      if (malformedResolution(hls.levels[i]?.attrs)) {
+        hls.removeLevel(i);
+      }
+    }
+
     this._offered?.match(hls.levels);
     await this._prepareLevels(hls);
 
@@ -1892,12 +1902,17 @@ export class Html5VideoBackend
     });
 
     track('timeupdate', (event) => {
+      if (this._state === 'loading') return;
+
       this._restart.played(this.element.currentTime);
       this.emit('timeupdate', event);
     });
 
-    track('durationchange', (event) =>
-      this.emit('durationchange', event));
+    track('durationchange', (event) => {
+      if (this._state !== 'loading') {
+        this.emit('durationchange', event);
+      }
+    });
 
     track('waiting', (event) =>
       this.emit('waiting', event));
@@ -2736,8 +2751,16 @@ export class Html5VideoBackend
     }
   }
 
+  private _lastLevels: string | undefined;
+
   private _emitLevels(): void {
-    this.emit('levels', { levels: this.qualityLevels() });
+    const levels = this.qualityLevels();
+    const snapshot = JSON.stringify(levels);
+
+    if (snapshot === this._lastLevels) return;
+
+    this._lastLevels = snapshot;
+    this.emit('levels', { levels });
   }
 
   private _emitAudioTracks(): void {
@@ -2892,7 +2915,7 @@ export class Html5VideoBackend
    * `refuse` — no SDR rung, no converter, consumer opted out: escalated
    *   through the same fatal-error channel HLS stream errors use.
    *
-   * Always re-emits `levels` so overlay plugins can update their menus.
+   * Announces changed levels so overlay plugins can update their menus.
    */
   private _applyAbrConstraints(displayHdr: boolean): void {
     this._displayHdr = displayHdr;
