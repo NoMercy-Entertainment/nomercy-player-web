@@ -592,6 +592,28 @@ describe('a source that does not come out as it should', () => {
     expect(refusals.map((refusal) => refusal.part)).toEqual([undefined]);
   });
 
+  // errors/no-blame-offline
+  it('an offline device does not disqualify a playable rendition', async () => {
+    const stream = await openPlaylist([level(H264, SOUND, 720), level(H264)]);
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+
+    window.dispatchEvent(new Event('offline'));
+    playing.bufferedTo = 0;
+    fail(stream, 'networkError', 'fragLoadError');
+
+    await watch(20, {
+      seconds: 0,
+      bufferedTo: 0,
+      shown: 0,
+    });
+
+    online.mockRestore();
+    window.dispatchEvent(new Event('online'));
+    stream.fire('fragLoaded');
+    await watch(3);
+    expect([refusals, failures, created.length]).toEqual([[], [], 1]);
+  });
+
   it('blames no source when the network brings no data', async () => {
     await open(FILE);
     playing.bufferedTo = 0;
@@ -602,6 +624,25 @@ describe('a source that does not come out as it should', () => {
       shown: 0,
     });
 
+    expect([refusals, failures]).toEqual([[], []]);
+  });
+
+  // errors/focus-wait
+  it('a temporary system pause does not turn into a stall failure', async () => {
+    await open(FILE);
+    await watch(3);
+    playing.isPaused = true;
+    element.dispatchEvent(new Event('pause'));
+
+    await watch(150, {
+      seconds: 0,
+      bufferedTo: 0,
+      shown: 0,
+    });
+
+    playing.isPaused = false;
+    element.dispatchEvent(new Event('play'));
+    await watch(3);
     expect([refusals, failures]).toEqual([[], []]);
   });
 

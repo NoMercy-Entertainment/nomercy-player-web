@@ -1,5 +1,5 @@
 import type { IRealtimeChannel } from '@nomercy-entertainment/nomercy-player-core';
-import { parseVttSubtitles } from '@nomercy-entertainment/nomercy-player-core';
+import { parseVttSubtitles, PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import FakeHls from '@nomercy-entertainment/test-support/hls.js';
 import { mount } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { SOURCE_OUTAGE_BACKOFF_MS } from '../adapters/video-backend/source-outage';
 import { NMVideoPlayer } from '../index';
 import { resumeTimeOf } from '../player/start-selection';
+import { DrmPlugin } from '../plugins/drm';
 import { LiveTranscodingPlugin } from '../plugins/live-transcoding';
 import { MediaSessionPlugin } from '../plugins/media-session';
 
@@ -41,6 +42,7 @@ afterEach(async () => {
   }
 
   players.clear();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
@@ -144,6 +146,17 @@ it('Changing the server routes the next request without losing position', async 
   expect(player.time()).toBe(27);
 });
 
+// line/initial
+it('waiting for the first frame does not count as a rebuffer', async () => {
+  const { player, video } = await session();
+
+  await player.load(episode);
+  video.dispatchEvent(new Event('waiting'));
+  video.dispatchEvent(new Event('playing'));
+  expect(player.metrics().decoderStalls).toBeNull();
+  expect(player.metrics().rebufferRatio ?? 0).toBe(0);
+});
+
 // line-start/stall-not-recorded
 it('Diagnostics count two waits separated by playback as two stalls', async () => {
   const { player, video } = await session();
@@ -189,6 +202,128 @@ it('A slow link without a round trip measurement sends undefined', async () => {
 });
 
 const playlist = { id: 'episode', url: '/playlist.m3u8' };
+
+// errors/setup
+it('the app receives the original fatal code when setup fails', async () => {
+  const { player } = createPlayer();
+  const codes: string[] = [];
+  const failure = new PlayerError({
+    code: 'core:media/load-failed',
+    severity: 'fatal',
+    scope: { kind: 'core' },
+  });
+
+  player.on('fatal', ({ error }) => {
+    codes.push(error.code);
+  });
+
+  player.setup({
+    playlist: [episode],
+    transformPlaylistItem: () => { throw failure; },
+  });
+
+  await expect(player.ready()).rejects.toThrow();
+  expect(codes).toEqual([failure.code]);
+});
+
+async function licenseSession() {
+  const { player, backend } = createPlayer();
+
+  player.setup({
+    backendFactory: () => backend,
+    baseUrl: remote,
+    auth: { credentials: 'include' },
+  });
+
+  player.addPlugin(DrmPlugin, {
+    keySystem: 'org.w3.clearkey',
+    licenseUrl: '/license',
+  });
+
+  await player.ready();
+  const plugin = player.getPlugin(DrmPlugin);
+
+  if (!plugin)
+    throw new Error('Missing license plugin');
+
+  return { player, plugin };
+}
+
+// line/credentials
+it('license requests keep the configured credentials when the movie changes', async () => {
+  const sent: RequestCredentials[] = [];
+
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
+    const request = new Request(input, options);
+
+    sent.push(request.credentials);
+
+    return new Response(new Uint8Array([1]));
+  });
+
+  const { player, plugin } = await licenseSession();
+
+  for (const movie of [episode, { id: 'next', url: '/next.mp4' }]) {
+    await player.load(movie);
+    await plugin.fetchLicense(new ArrayBuffer(8));
+  }
+
+  expect(sent).toEqual(['include', 'include']);
+});
+
+// errors/license-abort
+it('the app can distinguish a canceled license exchange from a failed license', async () => {
+  const requests: string[] = [];
+
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
+    const request = new Request(input, options);
+
+    requests.push(request.method);
+
+    return new Promise<Response>((_resolve, reject) => {
+      request.signal.addEventListener('abort', () => {
+        reject(new DOMException('Canceled', 'AbortError'));
+      }, { once: true });
+    });
+  });
+
+  const { player, plugin } = await licenseSession();
+  const pending = plugin.fetchLicense(new ArrayBuffer(8));
+
+  await vi.waitFor(() => expect(requests).toEqual(['POST']));
+  player.removePlugin(DrmPlugin);
+
+  await expect(pending).rejects.toMatchObject({
+    code: 'core:network/aborted',
+  });
+
+  expect(requests).toEqual(['POST']);
+});
+
+// errors/repeated-failure
+it('two failed opens leave the full playlist available for recovery', async () => {
+  const { player, backend } = await session();
+  const movies = [episode, { id: 'next', url: '/next.mp4' }];
+  const failed: string[] = [];
+
+  player.queue(movies);
+
+  player.on('itemFailed', ({ item }) => {
+    failed.push(String(item.id));
+  });
+
+  const open = vi.spyOn(backend, 'load').mockRejectedValue(new Error('Cannot open'));
+
+  for (const movie of movies) {
+    await expect(player.load(movie)).rejects.toThrow('Cannot open');
+  }
+
+  expect(failed).toEqual(['episode', 'next']);
+  expect(player.queue().map(({ id }) => id)).toEqual(failed);
+  open.mockRestore();
+  await player.load(episode);
+  expect(backend.state()).toBe('ready');
+});
 
 async function streamEvents(kind: 'native' | 'dash' | 'hls') {
   const { player, backend, video } = await session();
@@ -277,6 +412,99 @@ function interrupt(stream: FakeHls, status: number) {
     response: { code: status },
   });
 }
+
+// errors/stay-quiet
+it('an error held for a retry stays silent on the replacement movie', async () => {
+  const { player, backend, stream } = await streaming();
+  const reports: string[] = [];
+
+  backend.on('stream:recovering', ({ attempt }) =>
+    reports.push(`retry ${attempt}`));
+
+  player.on('itemFailed', ({ error }) =>
+    reports.push(error.code));
+
+  player.on('error', ({ error }) =>
+    reports.push(error.code));
+
+  vi.useFakeTimers();
+  interrupt(stream, 503);
+  expect(reports).toEqual(['retry 1']);
+  const replacement = { ...episode, id: 'next' };
+
+  player.queue([replacement]);
+  await player.load(replacement);
+  await vi.advanceTimersByTimeAsync(150_000);
+  expect(reports).toEqual(['retry 1']);
+  expect(player.item()?.id).toBe('next');
+});
+
+// line/retry-superseded line/retry-cancel
+it('changing movies during playlist backoff cancels the pending request', async () => {
+  const { player, backend, video } = await session();
+  const requests: string[] = [];
+  const attempts: number[] = [];
+  const streams: FakeHls[] = [];
+  const ready = vi.spyOn(video, 'readyState', 'get').mockReturnValue(0);
+
+  FakeHls.onLoadSource = (source, url) => {
+    streams.push(source);
+    requests.push(url);
+  };
+
+  backend.on('stream:recovering', ({ attempt }) =>
+    attempts.push(attempt));
+
+  player.queue([playlist]);
+  const opening = player.load(playlist);
+  const stream = await vi.waitUntil(() => streams[0]);
+
+  vi.useFakeTimers();
+
+  stream.fire('hlsError', {
+    fatal: true,
+    type: 'networkError',
+    details: 'manifestLoadError',
+    response: { code: 503 },
+  });
+
+  expect(attempts).toEqual([1]);
+  const replacement = { id: 'next', url: '/next.m3u8' };
+
+  ready.mockReturnValue(1);
+  player.queue([replacement]);
+  const switched = player.load(replacement);
+
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(requests).toEqual([`${local}/playlist.m3u8`, `${local}/next.m3u8`]);
+  video.dispatchEvent(new Event('loadedmetadata'));
+  await Promise.all([opening, switched]);
+  expect(player.item()?.id).toBe('next');
+});
+
+// errors/reset
+it('a healthy replacement plays after a terminal source failure', async () => {
+  const { player, backend, video } = await session();
+  const failures: string[] = [];
+
+  player.on('itemFailed', ({ error }) =>
+    failures.push(error.code));
+
+  vi.spyOn(backend, 'load').mockRejectedValueOnce(new Error('Cannot open'));
+  await expect(player.load(episode)).rejects.toThrow('Cannot open');
+  expect(failures).toHaveLength(1);
+  const next = { id: 'next', url: '/next.mp4' };
+
+  player.queue([next]);
+  await player.load(next);
+  await player.play();
+  video.dispatchEvent(new Event('playing'));
+  video.currentTime = 3;
+  video.dispatchEvent(new Event('timeupdate'));
+  expect(player.playState()).toBe('playing');
+  expect(player.time()).toBe(3);
+  expect(failures).toHaveLength(1);
+});
 
 // picture/video-fetch-fails-is-error
 it('A missing video rendition reports a download failure while audio plays', async () => {

@@ -148,6 +148,30 @@ describe('faults of a stream', () => {
     expect(ends[0]).toEqual({ code: 'manifestLoadError', reason: 'network_unreachable' });
   });
 
+  // errors/obsolete-error
+  it('reloading the same URL cancels an outstanding failure report', async () => {
+    const { recovery, ends } = setup(true);
+    const requests: string[] = [];
+
+    recovery.configure({
+      retryPolicy: { 'core:network/timeout': { attempts: 0 } },
+      fetch: async (_url, options) => {
+        requests.push(String(options?.method));
+        await new Promise<void>((resolve) => setTimeout(resolve, 100));
+
+        return new Response(null, { status: 404 });
+      },
+    });
+
+    recovery.takes(playlistFailure(0));
+    expect(requests).toEqual(['HEAD']);
+    recovery.forget();
+    recovery.watch();
+    recovery.loaded();
+    await vi.advanceTimersByTimeAsync(101);
+    expect(ends).toEqual([]);
+  });
+
   it('loads a media playlist again with startLoad', async () => {
     const { recovery, hls } = setup(true);
 
@@ -481,6 +505,30 @@ describe('faults of a stream', () => {
     expect(ends[0]!.reason).toBe('network_unreachable');
   });
 
+  // line/live-no-progress
+  it('live playlist updates cannot keep a stalled media request alive', async () => {
+    const { recovery, element, ends } = setup();
+
+    element.duration = Number.POSITIVE_INFINITY;
+    recovery.track(new EventTarget());
+
+    for (let sequence = 1; sequence <= 30; sequence++) {
+      const request = Object.assign(new EventTarget(), {
+        status: 200,
+        responseURL: 'https://example.com/live.m3u8',
+      });
+
+      recovery.track(request);
+      request.dispatchEvent(new ProgressEvent('progress', { loaded: 200 }));
+      request.dispatchEvent(new Event('load'));
+      request.dispatchEvent(new Event('loadend'));
+      recovery.listed([{ sn: sequence, cc: 0 }]);
+      await vi.advanceTimersByTimeAsync(2_000);
+    }
+
+    expect(ends.map(({ reason }) => reason)).toEqual(['network_unreachable']);
+  });
+
   it('waits more than two minutes for a line that is away', async () => {
     const { ends } = setup();
 
@@ -586,6 +634,55 @@ describe('faults of a stream', () => {
       await vi.advanceTimersByTimeAsync(130_000);
 
       expect([warnings, ends]).toEqual([[], []]);
+    });
+
+    // line/paused-stall line/paused
+    it('a viewer can leave the movie paused past every stall deadline', async () => {
+      const { recovery, element, ends, warnings } = setup();
+
+      answered(recovery);
+      element.paused = true;
+      await vi.advanceTimersByTimeAsync(150_000);
+      expect([warnings, ends]).toEqual([[], []]);
+    });
+
+    // line/pause-cancels
+    it('pausing after a stall warning cancels the pending failure', async () => {
+      const { recovery, element, ends, warnings } = setup();
+
+      answered(recovery);
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(warnings.map(({ code }) => code)).toEqual(['core:media/stalled']);
+      element.paused = true;
+      await vi.advanceTimersByTimeAsync(150_000);
+      expect(ends).toEqual([]);
+    });
+
+    // line/progress-resets-stall
+    it('playback progress gives the next stall its full timeout', async () => {
+      const { recovery, element, ends } = setup();
+
+      answered(recovery);
+      await vi.advanceTimersByTimeAsync(40_000);
+      element.currentTime += 1;
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(ends).toEqual([]);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(ends).toEqual([{ code: 'core:media/stalled', reason: 'source_corrupt' }]);
+    });
+
+    // errors/overrun
+    it('a clock running past the film duration eventually ends or reports a failure', async () => {
+      const { recovery, element, ends } = setup();
+
+      answered(recovery);
+
+      for (let second = 1; second <= 150; second++) {
+        element.currentTime = element.duration + second;
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+
+      expect(element.ended || ends.length === 1).toBe(true);
     });
 
     it('says nothing of a picture that stands at its real end', async () => {

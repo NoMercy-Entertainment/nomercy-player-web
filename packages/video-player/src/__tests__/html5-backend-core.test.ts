@@ -573,8 +573,9 @@ describe('buffered()', () => {
     } as unknown as TimeRanges;
   }
 
-  it('returns the end of the range that contains currentTime', () => {
-    const videoEl = container.querySelector('video') as HTMLVideoElement;
+  // line/current-buffer
+  it('the buffer indicator stops at the gap after the current position', () => {
+    const videoEl = backend.mediaElement();
 
     Object.defineProperty(videoEl, 'currentTime', {
       value: 30,
@@ -582,7 +583,9 @@ describe('buffered()', () => {
       writable: true,
     });
 
-    Object.defineProperty(videoEl, 'buffered', { value: makeTimeRanges([[0, 60]]), configurable: true });
+    const ranges = makeTimeRanges([[0, 10], [20, 60], [80, 95]]);
+
+    Object.defineProperty(videoEl, 'buffered', { value: ranges, configurable: true });
     expect(backend.buffered()).toBe(60);
   });
 
@@ -625,12 +628,17 @@ describe('buffered()', () => {
     expect(backend.buffered()).toBe(50);
   });
 
-  it('bufferedRanges() returns element.buffered', () => {
-    const videoEl = container.querySelector('video') as HTMLVideoElement;
-    const ranges = makeTimeRanges([[0, 60]]);
+  // line/buffer-gaps
+  it('apps can read both sides of a gap in the buffer', () => {
+    const videoEl = backend.mediaElement();
+    const ranges = makeTimeRanges([[0, 10], [20, 60]]);
 
     Object.defineProperty(videoEl, 'buffered', { value: ranges, configurable: true });
-    expect(backend.bufferedRanges()).toBe(ranges);
+    const reported = backend.bufferedRanges();
+
+    expect(reported).toBe(ranges);
+    expect(reported.length).toBe(2);
+    expect([reported.end(0), reported.start(1)]).toEqual([10, 20]);
   });
 
   it('seekable() returns element.seekable', () => {
