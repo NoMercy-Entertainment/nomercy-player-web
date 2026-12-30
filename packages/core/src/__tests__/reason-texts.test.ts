@@ -161,6 +161,8 @@ describe('every reason code has a text a viewer can read', () => {
     ['cast:command/refused', 'The cast device cannot complete this request.'],
     ['plugin:lyrics/fetch-failed', 'Lyrics are unavailable.'],
     ['plugin:lyrics/no-parser', 'Lyrics are unavailable.'],
+    ['libass:track/invalid', 'Subtitles are unavailable.'],
+    ['libass:font/unreadable', 'Subtitles are unavailable.'],
     ['core:policy/audioOutputPickerUnsupported', 'The sound output cannot be changed on this device.'],
     ['core:policy/setSinkIdUnsupported', 'The sound output cannot be changed on this device.'],
   ])('describes the viewer impact of %s', async (code, sentence) => {

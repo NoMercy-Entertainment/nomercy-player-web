@@ -80,6 +80,10 @@ function keyOf(code: string): string {
   if (hasKey(errorKeys, code))
     return errorKeys[code];
 
+  // The subtitle engine brings its own codes; whichever it is, the viewer misses the subtitles.
+  if (code.startsWith('libass:'))
+    return errorKeys['libass:engine/crashed'];
+
   return playerProblemKey;
 }
 
