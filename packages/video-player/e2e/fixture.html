@@ -23,7 +23,11 @@
       try {
         const player = nmplayer('player');
 
-        player.addPlugin(V1VideoCompatPlugin);
+        const deferred = new URLSearchParams(location.search).has('defer');
+
+        if (!deferred) {
+          player.addPlugin(V1VideoCompatPlugin);
+        }
 
         // Register the ready listener BEFORE setup() so it fires when
         // the async pipeline completes.
@@ -46,7 +50,11 @@
         // Call setup() so V1VideoCompatPlugin installs and the setup
         // pipeline runs (nomercyplayer class, i18n, platform, etc.).
         // No playlist and no autoPlay — we only need the API surface.
-        player.setup({ muted: true });
+        if (deferred) {
+          window.player = player;
+        } else {
+          player.setup({ muted: true });
+        }
       } catch (e) {
         window.__playerError = (e instanceof Error ? e.message : null) || String(e);
         window.__playerReady = false;
