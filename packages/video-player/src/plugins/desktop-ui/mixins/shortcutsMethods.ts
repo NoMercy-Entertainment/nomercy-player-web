@@ -67,12 +67,21 @@ export const shortcutsMethods = {
   },
 
   showShortcuts(this: DesktopUiInternals): void {
+    if (this._shortcutsVisible) return;
+
     const active = handlers(this.player);
 
     if (!active.length || !this.shortcutsOverlay) return;
 
     const step = arrowStep(this.player);
     const keys = active.flatMap((handler) => Array.from(handler.bindings().keys()));
+
+    const video = this.player.videoElement;
+
+    if (video && !video.paused && this.opts.pauseOnHelp !== false) {
+      this._interruptedVideo = video;
+      void this.player.pause();
+    }
 
     this.shortcutsOverlay.openHelp(new Set(keys));
     refreshSeekLabels(this.shortcutsOverlay, this.t.bind(this), step);
@@ -82,5 +91,13 @@ export const shortcutsMethods = {
   hideShortcuts(this: DesktopUiInternals): void {
     this._shortcutsVisible = false;
     this.shortcutsOverlay?.closeHelp();
+
+    const interrupted = this._interruptedVideo;
+
+    delete this._interruptedVideo;
+
+    if (interrupted?.paused && interrupted === this.player.videoElement) {
+      void this.player.play();
+    }
   },
 } as const;

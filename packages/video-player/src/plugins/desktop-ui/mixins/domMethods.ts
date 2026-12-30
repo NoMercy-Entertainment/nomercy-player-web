@@ -24,7 +24,8 @@ import type { DesktopUiOptions } from '../index';
 
 import type { DesktopUiInternals } from '../internals';
 
-import { addClasses } from '@nomercy-entertainment/nomercy-player-core';
+import { addClasses, browserPlatform } from '@nomercy-entertainment/nomercy-player-core';
+import { canFloat } from '../../../player/display';
 import { TheaterState, VolumeState } from '../../../types';
 
 import { setActivity } from '../helpers/activity';
@@ -46,6 +47,67 @@ import { updateSlider } from './transportStateMethods';
 const MAX_CARRY_MS = 750;
 const SEEK_THRESHOLD_SECONDS = 1;
 const MS_PER_SECOND = 1000;
+
+function updatePicture(ui: DesktopUiInternals, started: boolean): void {
+  const { container, videoElement: video } = ui.player;
+
+  ui.pipBtn.disabled = ui.player.platform() === browserPlatform && !canFloat(video);
+
+  if (video?.videoWidth && video.videoHeight) {
+    container.style.setProperty('--video-ratio', `${video.videoWidth} / ${video.videoHeight}`);
+  } else {
+    container.style.removeProperty('--video-ratio');
+  }
+
+  const showPoster = !started && video?.poster && ui.player.live();
+
+  container.classList.toggle('live-poster', Boolean(showPoster));
+
+  if (showPoster) {
+    container.style.setProperty('--live-poster', `url("${video.poster}")`);
+  } else {
+    container.style.removeProperty('--live-poster');
+  }
+}
+
+function watchPicture(ui: DesktopUiInternals, container: HTMLElement): void {
+  let started = ui.player.playState() === 'playing';
+  const refresh = () => updatePicture(ui, started);
+
+  function reset(): void {
+    started = false;
+    refresh();
+  }
+
+  function playing(): void {
+    started = true;
+    refresh();
+  }
+
+  const observer = new MutationObserver(refresh);
+
+  observer.observe(container, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['disablepictureinpicture', 'poster'],
+  });
+
+  ui.lifecycle.addCleanup(() => {
+    observer.disconnect();
+    container.classList.remove('live-poster');
+    container.style.removeProperty('--live-poster');
+    container.style.removeProperty('--video-ratio');
+  });
+
+  ui.listen(container, 'loadedmetadata', refresh, { capture: true });
+  ui.listen(container, 'emptied', refresh, { capture: true });
+  ui.listen(container, 'resize', refresh, { capture: true });
+  ui.listen(container, 'playing', playing, { capture: true });
+  ui.on('beforeLoad', reset);
+  ui.on('live', refresh);
+  ui.on('mediaReady', refresh);
+  refresh();
+}
 
 class Playhead {
   private shown = 0;
@@ -265,7 +327,7 @@ export const domMethods = {
     this.applyAudioIcon();
     this.applyQualityIcon();
     this.applyAspectRatioIcon();
-    this.applyPipIcon(Boolean(document.pictureInPictureElement));
+    this.applyPipIcon(this.player.pip() === 'on');
     const theaterActive = this.player.theater() === TheaterState.ON;
 
     this.applyTheaterIcon(theaterActive);
@@ -570,8 +632,10 @@ export const domMethods = {
 
     new Playhead(this).listen();
 
-    this.on('item', (payload) =>
-      this.handleCurrentChange(payload.item));
+    this.on('item', (payload) => {
+      delete this._interruptedVideo;
+      this.handleCurrentChange(payload.item);
+    });
 
     this.on('listeners-changed', (payload) => {
       if ((payload.name === 'back' || payload.name === 'close') && this.topBarRefs) {
@@ -802,14 +866,8 @@ export const domMethods = {
     this.listen(this.pipBtn, 'click', () => { this.player.togglePip(); });
     this.listen(this.fsBtn, 'click', () => { this.player.toggleFullscreen(); });
 
-    const videoEl = this.player.videoElement;
-
-    if (videoEl) {
-      this.listen(videoEl, 'enterpictureinpicture', () =>
-        this.applyPipIcon(true));
-
-      this.listen(videoEl, 'leavepictureinpicture', () =>
-        this.applyPipIcon(false));
+    if (container) {
+      watchPicture(this, container);
     }
 
     this.listen(document, 'click', (event: Event) => {

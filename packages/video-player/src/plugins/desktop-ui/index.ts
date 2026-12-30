@@ -229,6 +229,8 @@ export interface DesktopUiOptions {
   kind?: 'full' | 'trailer';
   /** Control labels, keyed by action. Unspecified labels use the current language. */
   strings?: Readonly<Record<string, string>>;
+  /** Pause while keyboard help is open and resume the interrupted item on close. */
+  pauseOnHelp?: boolean;
   hideTitle?: boolean;
   disableClickToPause?: boolean;
   inactivityMs?: number;
@@ -442,6 +444,7 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   // ── keyboard shortcuts overlay ───────────────────────────────────
   private declare shortcutsOverlay: ShortcutsOverlay | null;
   private declare _shortcutsVisible: boolean;
+  private declare _interruptedVideo?: HTMLVideoElement;
 
   // ── extracted-concern state ─────────────────────────────────────
   private declare _activityState: ActivityState;

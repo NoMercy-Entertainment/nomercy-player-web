@@ -130,6 +130,7 @@ export interface DesktopUiInternals {
   // ── Keyboard shortcuts overlay ────────────────────────────────────────────────
   shortcutsOverlay: ShortcutsOverlay | null;
   _shortcutsVisible: boolean;
+  _interruptedVideo?: HTMLVideoElement;
 
   // ── Extracted-concern state bags ──────────────────────────────────────────────
   _activityState: ActivityState;

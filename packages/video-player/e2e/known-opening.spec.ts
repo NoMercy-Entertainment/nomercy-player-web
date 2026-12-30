@@ -266,11 +266,14 @@ async function finish(page: Page) {
 }
 
 // queue/end-paused
-test('The final pause leaves the playhead at the beginning', async ({ page }) => {
+test('The final pause holds the last frame until replay', async ({ page }) => {
   await finish(page);
 
   expect(await page.evaluate(() => window.player.playState())).toBe('paused');
-  expect(await page.evaluate(() => window.player.time())).toBe(0);
+  const duration = await page.evaluate(() => window.player.videoElement?.duration);
+
+  expect(duration).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.player.time())).toBe(duration);
 });
 
 // start/replay, queue/replay
