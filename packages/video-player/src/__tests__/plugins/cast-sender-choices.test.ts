@@ -388,7 +388,7 @@ describe('cast-behavior 19: the existing calls work on the television', () => {
 
     await tick();
 
-    expect(seen).toEqual([{ track: 1 }, { rate: 1.25 }]);
+    expect(seen).toEqual([{ track: 1, origin: 'manual' }, { rate: 1.25 }]);
     expect(player.audioTrack()?.index).toBe(1);
     expect(tv.edits).toEqual([]);
     expect(sdk.sent).toHaveLength(sent);

@@ -386,13 +386,19 @@ describe('V1VideoCompatPlugin', () => {
       expect(player.muted()).toBe(false);
     });
 
-    it('gain() returns 0 before a backend exists and the element volume after', async () => {
+    it('gain() is the volume of the video element, there from setup', async () => {
       const player = await buildCompatPlayer();
 
-      expect(player.gain()).toBe(0);
+      player.videoElement!.volume = 0.4;
+      expect(player.gain()).toBe(0.4);
+    });
 
-      player.backend();
-      expect(player.gain()).toBe(player.videoElement!.volume);
+    it('gain() returns 0 while a custom backend is not made yet', async () => {
+      const backendFactory = vi.fn();
+      const player = await buildCompatPlayer({ backendFactory });
+
+      expect(player.gain()).toBe(0);
+      expect(backendFactory).not.toHaveBeenCalled();
     });
 
     it('isPlaying property derives from playState()', async () => {

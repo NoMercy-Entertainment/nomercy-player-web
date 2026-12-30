@@ -185,6 +185,8 @@ test('maps caption times across a discontinuity and a changed local clock', asyn
 test('stops asking for caption segments after turning captions off', async ({ page }) => {
   const requested = await serveWords(page);
 
+  // The sixth segment never answers, so loading ahead cannot reach the end of the film first.
+  await page.route('**/words-5.vtt', () => {});
   await start(page);
   await expect.poll(async () => (await trackCues(page)).length).toBeGreaterThan(0);
   await page.evaluate(() => window.player.subtitle(null));

@@ -482,7 +482,10 @@ async function _startSidecarSubtitle(
     emitChange();
   });
 
-  tracker.attach(self, self.time?.());
+  // Before the first picture there are no words; after it, a paused film shows them at once.
+  tracker.attach(self, self._firstFrameEmitted
+    ? self.time?.()
+    : undefined);
 }
 
 /** Re-point `_currentSubtitleIdx` at `activeId` after the `subtitles()` list was rebuilt. */

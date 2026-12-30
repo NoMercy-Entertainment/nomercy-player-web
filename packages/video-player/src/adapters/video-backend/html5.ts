@@ -330,6 +330,8 @@ export class Html5VideoBackend
   private currentUrl: string | undefined;
   private _state: BackendState = 'idle';
   private static readonly _owners = new WeakMap<HTMLVideoElement, Html5VideoBackend>();
+  /** Elements a player made for itself. They leave with that player, so the next one never takes them over. */
+  private static readonly _created = new WeakSet<HTMLVideoElement>();
   private _liveStart = 0;
   private readonly _openingPieces: BackendEventPayload['stream:fragment-loaded'][] = [];
   private _hadError = false;
@@ -452,7 +454,9 @@ export class Html5VideoBackend
   private _paneReapplyTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(container: HTMLElement) {
-    const existing = container.querySelector<HTMLVideoElement>('video');
+    const existing = [...container.querySelectorAll('video')]
+      .find((video) => !Html5VideoBackend._created.has(video));
+
     let element: HTMLVideoElement;
     let ownsElement: boolean;
 
@@ -463,6 +467,7 @@ export class Html5VideoBackend
       element = container.ownerDocument.createElement('video');
       element.playsInline = true;
       ownsElement = true;
+      Html5VideoBackend._created.add(element);
     }
 
     if (element !== container.firstChild) {
@@ -1424,6 +1429,7 @@ export class Html5VideoBackend
 
     this.element = next;
     Html5VideoBackend._owners.set(next, this);
+    Html5VideoBackend._created.add(next);
     this.hls = handOver.hls;
     this.hlsInstance = handOver.hls;
     this.wireElementEvents();
