@@ -391,6 +391,39 @@ describe('Html5VideoBackend starts on the best variant this device plays', () =>
     expect(second.startLevel).toBe(EVERY_CODEC.indexOf('av1-1080'));
   });
 
+  // quality/first-byte
+  it('A long wait for the first byte lowers the opening bitrate', async () => {
+    const starts: number[] = [];
+
+    for (const wait of [100, 2_000]) {
+      const hls = await load(['h264-360', 'h264-1080']);
+
+      hls.bandwidthEstimate = 12_000_000;
+      hls.ttfbEstimate = wait;
+
+      for (const level of hls.levels) {
+        level.details = { averagetargetduration: 4, live: false };
+      }
+
+      await parseManifest(hls);
+      starts.push(hls.startLevel);
+    }
+
+    expect(starts).toEqual([1, 0]);
+  });
+
+  // quality/hdr-choice
+  it('An HDR screen can favor 1080p HDR over 2160p SDR', async () => {
+    resize(3840, 2160);
+    screenIsHdr = true;
+    flipScreen();
+    const hls = await load(['hevc-hdr10-1080', 'hevc-2160']);
+
+    hls.bandwidthEstimate = 50_000_000;
+    await parseManifest(hls);
+    expect(hls.startLevel).toBe(0);
+  });
+
   it('starts in a codec that fits a measured slow connection', async () => {
     const first = await start(EVERY_CODEC);
 

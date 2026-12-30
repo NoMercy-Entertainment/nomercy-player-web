@@ -48,7 +48,7 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function setup() {
+async function setup(defaultSubtitleLanguage = 'nl') {
   const host = mount('selection');
   const backend = new Html5VideoBackend(host);
   const video = backend.mediaElement();
@@ -84,7 +84,7 @@ async function setup() {
   player.setup({
     backendFactory: () => backend,
     defaultAudioLanguage: 'nl',
-    defaultSubtitleLanguage: 'nl',
+    defaultSubtitleLanguage,
   });
 
   await player.ready();
@@ -226,4 +226,326 @@ it('Only a changed quality list is announced again', async () => {
   stream.fire('hlsManifestParsed');
 
   await vi.waitFor(() => expect(announced).toEqual([[360, 720], [360]]));
+});
+
+async function playItem(player: NMVideoPlayer, item = episode) {
+  player.playNow([item]);
+  await vi.waitFor(() => expect(player.playState()).toBe('playing'));
+}
+
+// tracks/priority
+it('The viewer’s caption choice beats the configured language on the next item', async () => {
+  const { player } = await setup();
+
+  await playItem(player);
+  await vi.waitFor(() => expect(player.subtitle()?.track.language).toBe('nl'));
+  await player.subtitle(0);
+
+  await playItem(player, {
+    ...episode,
+    id: 'second',
+    subtitles: [...episode.subtitles].reverse(),
+  });
+
+  await vi.waitFor(() => expect(player.subtitle()?.track.language).toBe('en'));
+  expect(player.subtitle()?.index).toBe(1);
+});
+
+// tracks/forced-default
+it('A forced track listed first leaves the regular captions on by default', async () => {
+  const { player } = await setup();
+  const regular = {
+    id: 'regular',
+    label: 'Dutch',
+    language: 'nl',
+    url: 'https://example.com/full.vtt',
+    type: 'full',
+    default: true,
+  };
+  const forced = {
+    ...regular,
+    id: 'forced',
+    url: 'https://example.com/forced.vtt',
+    type: 'forced',
+    default: false,
+  };
+
+  await playItem(player, { ...episode, subtitles: [forced, regular] });
+  await vi.waitFor(() => expect(player.subtitle()?.track.url).toBe(regular.url));
+});
+
+// tracks/no-match
+it('The captions shortcut enables the first track when the preferred language is missing', async () => {
+  const { player } = await setup('fr');
+
+  await playItem(player);
+  expect(player.subtitle()).toBeNull();
+  player.cycleSubtitles();
+  await vi.waitFor(() => expect(player.subtitle()?.track.language).toBe('en'));
+});
+
+// tracks/channel-fit
+it('The best soundtrack within the output limit wins over too many or too few channels', async () => {
+  const { player, backend } = await setup();
+
+  backend.audioTracks = () => [8, 2, 6].map((channels) => ({
+    id: String(channels),
+    label: 'Dutch',
+    language: 'nl',
+    maxChannels: 6,
+    channels,
+  }));
+
+  await player.load(episode);
+  await vi.waitFor(() => expect(player.audioTrack()?.track.channels).toBe(6));
+});
+
+// tracks/group-change
+it('Changing video groups replaces the soundtracks announced to the app', async () => {
+  const { player, backend } = await setup();
+  const stream = await ladder(player);
+  const groups: string[][] = [];
+
+  backend.audioTracks = Html5VideoBackend.prototype.audioTracks;
+
+  player.on('audioTracks', ({ tracks: available }) => {
+    groups.push(available.map((track) => track.label));
+  });
+
+  for (const [level, name] of ['Stereo', 'Surround'].entries()) {
+    stream.currentLevel = level;
+    stream.fire('hlsLevelSwitched', { level });
+    stream.audioTracks = [{ name, lang: 'nl' }];
+    stream.fire('hlsAudioTracksUpdated');
+  }
+
+  expect(groups).toEqual([['Stereo'], ['Surround']]);
+});
+
+// tracks/keep-channels
+it('Returning to automatic picture quality keeps the selected surround sound', async () => {
+  const { player, backend } = await setup();
+  const stream = await ladder(player);
+
+  backend.audioTracks = Html5VideoBackend.prototype.audioTracks;
+  backend.setAudioTrack = Html5VideoBackend.prototype.setAudioTrack;
+
+  stream.audioTracks = ['2', '6'].map((channels) => ({
+    channels,
+    name: 'English',
+    lang: 'en',
+  }));
+
+  stream.fire('hlsAudioTracksUpdated');
+  player.quality(1);
+  await player.audioTrack(1);
+  expect(stream.audioTrack).toBe(1);
+  player.quality('auto');
+  stream.fire('hlsLevelSwitched', { level: 0 });
+  expect(player.quality()).toBe('auto');
+  expect(stream.audioTrack).toBe(1);
+  expect(player.audioTrack()?.track.channels).toBe(6);
+});
+
+// tracks/shared-id
+it('An embedded track and an external track with the same id remain selectable', async () => {
+  const { player, backend } = await setup();
+  const external = {
+    id: 'subtitle-0',
+    language: 'nl',
+    label: 'Dutch',
+    url: 'https://example.com/nl.vtt',
+  };
+
+  backend.subtitleTracks = () => [{
+    id: external.id,
+    language: 'en',
+    label: 'English',
+    url: '',
+  }];
+
+  await playItem(player, { ...episode, subtitles: [external] });
+  const languages = player.subtitles().map((track) => track.language);
+
+  expect([...languages].sort()).toEqual(['en', 'nl']);
+
+  for (const [index, language] of languages.entries()) {
+    await player.subtitle(index);
+    expect(player.subtitle()?.track.language).toBe(language);
+  }
+});
+
+// quality/no-reselect
+it('Picking the active quality again sends no second switch to the engine', async () => {
+  const { player } = await setup();
+  const stream = await ladder(player);
+  const switches: number[] = [];
+
+  Object.defineProperty(stream, 'nextLevel', {
+    get: () => switches.at(-1) ?? -1,
+    set: (level: number) => switches.push(level),
+  });
+
+  player.quality(1);
+  stream.currentLevel = 1;
+  stream.fire('hlsLevelSwitched', { level: 1 });
+  player.quality(1);
+  expect(switches).toEqual([1]);
+});
+
+// quality/reordered-levels
+it('A manual choice follows the same stream when a lower level disappears', async () => {
+  const { player } = await setup();
+  const stream = await ladder(player);
+
+  player.quality(1);
+  expect(player.quality()).toMatchObject({ track: { height: 720 } });
+  stream.levels.shift();
+  stream.fire('hlsManifestParsed');
+  await vi.waitFor(() => expect(player.qualityLevels()).toHaveLength(1));
+  await vi.dynamicImportSettled();
+  expect(player.quality()).toMatchObject({ index: 0, track: { height: 720 } });
+});
+
+function watchLevels(player: NMVideoPlayer) {
+  const changes: number[] = [];
+
+  player.on('level-switched', ({ level }) => {
+    changes.push(level);
+  });
+
+  return changes;
+}
+
+// quality/no-phantom
+it('Seeking beyond the buffer reports no new quality until the picture arrives', async () => {
+  const { player } = await setup();
+  const stream = await ladder(player);
+  const changes = watchLevels(player);
+
+  stream.fire('hlsFragChanged', { frag: { level: 0 } });
+  player.backend()?.currentTime(180);
+  stream.loadLevel = 1;
+  stream.fire('hlsLevelSwitching', { level: 1 });
+  expect(changes).toEqual([0]);
+  stream.fire('hlsFragChanged', { frag: { level: 1 } });
+  expect(changes).toEqual([0, 1]);
+});
+
+// quality/rewind-event
+it('Seeking back reports the quality of the earlier fragment again', async () => {
+  const { player } = await setup();
+  const stream = await ladder(player);
+  const changes = watchLevels(player);
+
+  stream.fire('hlsFragChanged', { frag: { start: 0, level: 0 } });
+  player.backend()?.currentTime(20);
+  stream.fire('hlsFragChanged', { frag: { start: 20, level: 1 } });
+  player.backend()?.currentTime(1);
+  stream.fire('hlsFragChanged', { frag: { start: 0, level: 0 } });
+  expect(changes).toEqual([0, 1, 0]);
+});
+
+// quality/ambiguous-size
+it('A frame size shared by two levels does not identify the playing stream', async () => {
+  const { player, backend } = await setup();
+  const stream = await ladder(player);
+  const video = backend.mediaElement();
+  const changes = watchLevels(player);
+
+  stream.levels = levels.map((level) => ({
+    ...level,
+    height: 720,
+    width: 1280,
+  }));
+
+  stream.fire('hlsManifestParsed');
+
+  Object.defineProperties(video, {
+    videoHeight: { value: 720, configurable: true },
+    videoWidth: { value: 1280, configurable: true },
+  });
+
+  video.dispatchEvent(new Event('resize'));
+  video.dispatchEvent(new Event('timeupdate'));
+  expect(backend.currentLevel()).toBe(-1);
+  expect(changes).toEqual([]);
+  stream.currentLevel = 1;
+  stream.fire('hlsLevelSwitched', { level: 1 });
+  expect(backend.currentLevel()).toBe(1);
+  expect(changes).toEqual([1]);
+});
+
+// quality/end-switch
+it('Switching quality in the last segment lets the item finish once', async () => {
+  const { player, backend } = await setup();
+  const stream = await ladder(player);
+  const video = backend.mediaElement();
+  const endings: number[] = [];
+
+  player.on('ended', () => {
+    endings.push(video.currentTime);
+  });
+
+  video.dispatchEvent(new Event('playing'));
+  video.currentTime = 298;
+  const frag = {
+    start: 296,
+    duration: 4,
+    level: 0,
+  };
+
+  stream.fire('hlsFragChanged', { frag });
+  player.quality(1);
+  expect(stream.nextLevel).toBe(1);
+  expect(endings).toEqual([]);
+  video.currentTime = video.duration;
+  video.dispatchEvent(new Event('timeupdate'));
+  video.dispatchEvent(new Event('ended'));
+  expect(endings).toEqual([300]);
+});
+
+// quality/per-item
+it('A new queue item starts without the previous item’s decoder stalls', async () => {
+  const { player, backend } = await setup();
+  const video = backend.mediaElement();
+
+  await playItem(player);
+  video.dispatchEvent(new Event('waiting'));
+  video.dispatchEvent(new Event('playing'));
+  expect(player.metrics().decoderStalls).toBe(1);
+  await playItem(player, { ...episode, id: 'second' });
+  await vi.waitFor(() => expect(player.item()?.id).toBe('second'));
+  expect(player.metrics().decoderStalls).toBeNull();
+});
+
+// tracks/failed-load
+it('A failed manifest never announces removal of unseen captions', async () => {
+  const { player, backend } = await setup();
+  const lists: string[][] = [];
+  const video = backend.mediaElement();
+  const sources: FakeHls[] = [];
+
+  player.on('subtitles', ({ tracks: available }) => {
+    lists.push(available.map((track) => track.id));
+  });
+
+  vi.spyOn(video, 'readyState', 'get').mockReturnValue(0);
+
+  FakeHls.onLoadSource = (stream) => {
+    sources.push(stream);
+  };
+
+  const loading = backend.load(episode.url);
+  const stream = await vi.waitUntil(() => sources[0]);
+
+  stream.fire('hlsError', {
+    fatal: true,
+    type: 'networkError',
+    details: 'manifestLoadError',
+    response: { code: 404 },
+  });
+
+  await expect(loading).rejects.toThrow();
+  expect(lists).toEqual([]);
 });
