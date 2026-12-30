@@ -42,10 +42,12 @@ export class FrameCounter {
       presented: totalVideoFrames - droppedVideoFrames,
       dropped: droppedVideoFrames,
     };
-    // A browser counts from zero again after a new source.
+    const { presented, dropped } = this._elementCount;
+    // A new source counts from zero again. `presented` alone can go down: a shown frame may
+    // still be called dropped later.
     const isContinued = element === this._element &&
-      count.presented >= this._elementCount.presented &&
-      count.dropped >= this._elementCount.dropped;
+      totalVideoFrames >= presented + dropped &&
+      droppedVideoFrames >= dropped;
     const before = isContinued
       ? this._elementCount
       : NO_FRAMES;

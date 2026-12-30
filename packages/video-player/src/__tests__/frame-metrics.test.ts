@@ -84,4 +84,11 @@ describe('metrics() counts the frames of the item that plays', () => {
 
     expect(frames()).toEqual([105, 5]);
   });
+
+  it('counts a frame once when the browser first calls it shown and then dropped', () => {
+    play(100, 4);
+    play(100, 6);
+
+    expect(frames()).toEqual([94, 6]);
+  });
 });
