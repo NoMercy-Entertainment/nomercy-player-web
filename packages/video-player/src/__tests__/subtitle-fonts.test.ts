@@ -213,7 +213,7 @@ it('reports only successfully attached file names to the host', async () => {
   await vi.waitUntil(() => attached().length === 1 && warnings.length > 0);
 
   expect(attached()).toEqual(['attachment-42.ttf']);
-  expect(plugin.fonts()).toEqual(['attachment-42.ttf']);
+  await expect.poll(() => plugin.renderer()?.stats().fontFiles).toEqual(['attachment-42.ttf']);
 });
 
 function holdDownloads(missing?: string) {
