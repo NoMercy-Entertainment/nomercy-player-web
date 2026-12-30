@@ -268,6 +268,51 @@ function showFailure(player: NMVideoPlayer, error: PlayerError) {
   return control('.player-message.visible').textContent;
 }
 
+// events-and-options/update-labels
+it('changing language updates the play button already on screen', async () => {
+  const player = await controls();
+  const button = control('#playback');
+
+  expect(button.getAttribute('aria-label')).toBe('Afspelen / Pauzeren');
+  await player.language('en');
+
+  expect(control('#playback').getAttribute('aria-label')).toBe('Play / Pause');
+});
+
+// lifetime/clean-controls
+it('a disconnected speed menu cannot change playback speed', async () => {
+  const player = await controls();
+
+  control('#speed').click();
+  const button = control('#speed-button-2');
+
+  button.click();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(player.playbackRate()).toBe(2);
+  await player.playbackRate(1);
+  player.removePlugin(DesktopUiPlugin);
+  expect(button.isConnected).toBe(false);
+  button.click();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(player.playbackRate()).toBe(1);
+});
+
+// lifetime/idle-timer
+it('closing the player cancels the pending control fade', async () => {
+  const player = await controls();
+  const container = player.container;
+
+  expect(visible(player)).toBe(true);
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+  await player.dispose();
+  const classes = container.className;
+
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(movie);
+  expect(container.className).toBe(classes);
+});
+
 // controls-1/strings-in-app-language
 it('Dutch play labels, mute notices and missing file errors follow the app language', async () => {
   const player = await controls();

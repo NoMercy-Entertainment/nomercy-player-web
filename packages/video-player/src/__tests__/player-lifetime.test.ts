@@ -364,6 +364,7 @@ it('counts startup, first frame, stalls, elapsed time and both frame totals', as
 });
 
 // system-setup/ready-and-complete-events
+// events-and-options/ready
 it('announces ready once before playback and completion at the end', async () => {
   const { open, engine } = watchView();
   const player = open();
@@ -371,6 +372,9 @@ it('announces ready once before playback and completion at the end', async () =>
 
   player.on('ready', () =>
     events.push('ready'));
+
+  player.on('playing', () =>
+    events.push('playing'));
 
   player.on('ended', () =>
     events.push('ended'));
@@ -383,7 +387,91 @@ it('announces ready once before playback and completion at the end', async () =>
   engine.tell({ engine: 'durationchange' });
   engine.tell({ engine: 'ended' });
 
-  expect(events).toEqual(['ready', 'ended']);
+  expect(events).toEqual(['ready', 'playing', 'ended']);
+});
+
+async function protectedView(access: () => Promise<object>) {
+  const { open } = watchView();
+  const player = open();
+  const drm = { keySystem: 'org.w3.clearkey' };
+  const item = { ...film, drm };
+
+  const original = Object.getOwnPropertyDescriptor(navigator, 'requestMediaKeySystemAccess');
+
+  Object.defineProperty(navigator, 'requestMediaKeySystemAccess', {
+    configurable: true,
+    value: access,
+  });
+
+  onTestFinished(() => {
+    if (original) {
+      Object.defineProperty(navigator, 'requestMediaKeySystemAccess', original);
+    } else {
+      Reflect.deleteProperty(navigator, 'requestMediaKeySystemAccess');
+    }
+  });
+
+  player.addPlugin(DrmPlugin, { ...drm, licenseUrl: 'https://example.com/license' });
+  player.setup({});
+  await player.ready();
+  const video = player.backend().mediaElement();
+
+  player.queue([item]);
+
+  return { player, video };
+}
+
+// lifetime/protected-open
+it('closing a protected title finishes while key access is pending', async () => {
+  const pending = new Set<string>();
+  const { player } = await protectedView(() => {
+    pending.add(film.id);
+
+    return new Promise<never>(() => {});
+  });
+
+  await vi.waitUntil(() => pending.has(film.id));
+  await player.dispose();
+
+  expect(player.phase()).toBe('disposed');
+});
+
+// lifetime/key-release
+it('closing a protected title releases all sessions without a closed notification', async () => {
+  const active = new Set<EventTarget>();
+  const keys = {
+    createSession() {
+      const session = Object.assign(new EventTarget(), {
+        closed: new Promise<never>(() => {}),
+        async generateRequest() {
+          active.add(session);
+        },
+        async close() {
+          active.delete(session);
+        },
+      });
+
+      return session;
+    },
+  };
+  const { player, video } = await protectedView(async () => ({ createMediaKeys: async () => keys }));
+  let bound = false;
+
+  Object.defineProperty(video, 'setMediaKeys', {
+    value: async (selected: object) => { bound = selected === keys; },
+  });
+
+  await vi.waitUntil(() => bound);
+
+  for (const byte of [1, 2]) {
+    const initData = new Uint8Array([byte]).buffer;
+
+    video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData }));
+  }
+
+  expect(active.size).toBe(2);
+  await player.dispose();
+  expect(active.size).toBe(0);
 });
 
 // system-setup/ready-dispose-quiet
