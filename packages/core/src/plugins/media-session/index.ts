@@ -103,7 +103,7 @@ type Action =
  *   than keep showing stale artwork for a track that is no longer playing.
  * - `time` + `seek` → calls `setPositionState` so the lock-screen scrubber
  *   tracks the current position.
- * - `waiting` / `stalled` hold the position at rate 0; `playing` counts again.
+ * - `waiting` / `stalled` hold the position at a standing rate until `playing`.
  * - `metadata(meta)` also emits `plugin:media-session:metadata` (typed
  *   {@link MediaSessionEvents}), so the cast sender can follow the now-playing text.
  * - OS action handlers: `play`, `pause`, `stop`, `previoustrack`, `nexttrack`,
@@ -146,6 +146,7 @@ export class MediaSessionPlugin<
 
   /** Last position pushed, so a wait can hold it still. */
   private _lastPosition = 0;
+  private waiting = false;
 
   /** Bumped by every push and clear; a push that resolves late is dropped. */
   private _pushToken = 0;
@@ -162,7 +163,9 @@ export class MediaSessionPlugin<
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     this.on('item' as keyof BaseEventMap, ((data: BaseEventMap['item']) => {
-      if (!data?.item) {
+      if (data?.item === undefined) return;
+
+      if (data.item === null) {
         this.clearMetadata();
 
         return;
@@ -201,13 +204,13 @@ export class MediaSessionPlugin<
     // A wait for data stands still; browsers refuse a rate of exactly 0.
     for (const waitEvent of ['waiting', 'stalled']) {
       this.on(waitEvent as keyof BaseEventMap, (() => {
-        this.updatePositionState(this._lastPosition, STANDING_RATE);
+        this.waiting = true;
+        this.refreshPosition();
       }) as never);
     }
 
-    this.on('playing' as keyof BaseEventMap, (() => {
-      this.updatePositionState(this._lastPosition);
-    }) as never);
+    this.on('duration', this.refreshPosition);
+    this.on('playing', this.onPlaying);
 
     this.addPlaybackActions();
     this.addNavigationActions();
@@ -233,6 +236,12 @@ export class MediaSessionPlugin<
    * `navigator.mediaSession`.
    */
   override dispose(): void {
+    this._pushToken++;
+
+    const actions = this.registeredActions;
+
+    this.registeredActions = new Set();
+
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     try {
@@ -241,15 +250,13 @@ export class MediaSessionPlugin<
       // JSDOM / older browsers may throw on metadata assignment.
     }
 
-    for (const action of this.registeredActions) {
+    for (const action of actions) {
       try {
         navigator.mediaSession.setActionHandler(action, null);
       } catch {
         // Action unsupported on this UA — safe to ignore.
       }
     }
-
-    this.registeredActions.clear();
   }
 
   /**
@@ -340,15 +347,16 @@ export class MediaSessionPlugin<
     }
   }
 
-  /**
-   * Push a position update to `navigator.mediaSession.setPositionState`. This
-   * drives the scrubber on the lock screen and OS Now Playing widget.
-   *
-   * Silently skips the call when `duration` is not a finite positive number,
-   * because browsers reject those inputs with a `TypeError`.
-   *
-   * Called automatically by the `time` and `seek` player event listeners.
-   */
+  private readonly refreshPosition = (): void => {
+    this.updatePositionState(this._lastPosition);
+  };
+
+  private readonly onPlaying = (): void => {
+    this.waiting = false;
+    this.setPlaybackState('playing');
+    this.refreshPosition();
+  };
+
   protected updatePositionState(position: number, rate?: number): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
@@ -363,13 +371,17 @@ export class MediaSessionPlugin<
 
     if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0) return;
 
+    const activeRate = rate ?? (typeof playbackRate === 'number'
+      ? playbackRate
+      : 1);
+
     try {
       navigator.mediaSession.setPositionState({
         duration,
         position: Math.max(0, Math.min(position, duration)),
-        playbackRate: rate ?? (typeof playbackRate === 'number'
-          ? playbackRate
-          : 1),
+        playbackRate: this.waiting
+          ? STANDING_RATE
+          : activeRate,
       });
     } catch {
       // setPositionState rejects invalid combos in some browsers — drop silently.
@@ -536,7 +548,15 @@ export class MediaSessionPlugin<
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     try {
-      navigator.mediaSession.setActionHandler(action, handler);
+      const actions = this.registeredActions;
+
+      const handleIfActive: MediaSessionActionHandler = (details) => {
+        if (this.registeredActions === actions && this.enabled()) {
+          handler(details);
+        }
+      };
+
+      navigator.mediaSession.setActionHandler(action, handleIfActive);
       this.registeredActions.add(action);
     } catch {
       // Browser doesn't support this action — keep going.

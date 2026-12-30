@@ -210,7 +210,10 @@ it('holds the system clock still until data arrives', async () => {
 
   engine.tell({ engine: 'waiting' });
 
-  expect.soft(session.position).toMatchObject({ position: 12, playbackRate: 0 });
+  // Browsers reject zero. This rate advances less than a frame in an hour.
+  const standingRate = 0.000001;
+
+  expect.soft(session.position).toMatchObject({ position: 12, playbackRate: standingRate });
 
   engine.tell({ engine: 'playing' });
 

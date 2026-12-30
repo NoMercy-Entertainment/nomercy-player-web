@@ -144,7 +144,7 @@ export const lifecycleMethods = {
     _wireNetworkPolicy(this);
     _wireWakeLockPolicy(this);
     _wireMetrics(this);
-    _wireTimeAndDurationSync(this);
+    _wirePlaybackSync(this);
     _wireChapterGapFillOnDuration(this);
     _wireProgressEmit(this);
     _wirePreloadAndTransition(this);
@@ -839,11 +839,23 @@ function _wireStalls(self: Internals): void {
 }
 
 /**
- * Mirror the latest `time` and `duration` event values onto internal slots
- * so reads from non-event paths (transition tick, progress emit, preload
- * orchestration) don't need to re-derive them from the backend on every call.
+ * Mirror playback reports for callers that read state between events.
  */
-function _wireTimeAndDurationSync(self: Internals): void {
+function _wirePlaybackSync(self: Internals): void {
+  // Receiver reports update the next volume step without writing back to the device.
+  const onVolumeSync = ({ level }: { level: number }): void => {
+    if (!Number.isFinite(level) || level === self._internalVolume) return;
+
+    self._internalVolume = Math.max(0, Math.min(100, level));
+    self._volumeBeforeMute = self._internalVolume;
+  };
+
+  self.on('volume', onVolumeSync);
+
+  self._policyCleanup.push(() => {
+    self.off('volume', onVolumeSync);
+  });
+
   const onTimeSync = ({ time }: { time: number }): void => {
     self._internalCurrentTime = time;
   };

@@ -19,10 +19,11 @@ import {
 import { mount } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, expect, it, vi } from 'vitest';
 
+import { toQualityLevel } from '../adapters/video-backend/hls-variants';
 import { NMVideoPlayer, V1VideoCompatPlugin } from '../index';
 import { DesktopUiPlugin } from '../plugins';
 import { audioTrackLabel } from '../plugins/desktop-ui/data/language-names';
-import { renderQualityPane, renderSpeedPane } from '../plugins/desktop-ui/helpers/menus';
+import { qualityLabel, renderQualityPane, renderSpeedPane } from '../plugins/desktop-ui/helpers/menus';
 
 const trailer = 4000;
 const movie = 5000;
@@ -247,6 +248,16 @@ it('track names prefer label then language then number and quality shows size an
 
   expect.soft(names).toEqual(['Commentary', 'French', 'Track 3']);
   expect(labels(pane).at(-1)).toMatch(/1920\s*[x×]\s*1080.*SDR/i);
+});
+
+it('shows dimensions and range when HLS supplies a height-only label', () => {
+  const level = toQualityLevel({
+    width: 1280,
+    height: 536,
+    attrs: { 'VIDEO-RANGE': 'PQ' },
+  }, 0);
+
+  expect(qualityLabel(level)).toBe('1280×536 HDR');
 });
 
 function showFailure(player: NMVideoPlayer, error: PlayerError) {

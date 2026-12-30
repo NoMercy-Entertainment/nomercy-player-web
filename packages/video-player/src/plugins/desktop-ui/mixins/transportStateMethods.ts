@@ -87,7 +87,7 @@ export const transportStateMethods = {
     this.applyTime(this.player.time?.() ?? 0);
   },
 
-  applyTime(this: DesktopUiInternals, seconds: number): void {
+  applyTime(this: DesktopUiInternals, seconds: number, interpolated?: boolean): void {
     const live = this._isLive();
     const win = live
       ? this._liveWindow()
@@ -116,6 +116,19 @@ export const transportStateMethods = {
       this.updateChapterProgress(pct);
     }
 
+    const current = formatSeconds(seconds);
+    const remaining = this._formatRemaining(seconds, dur);
+
+    if (this.currentTimeEl.textContent !== current) {
+      this.currentTimeEl.textContent = current;
+    }
+
+    if (this.remainingTimeEl.textContent !== remaining) {
+      this.remainingTimeEl.textContent = remaining;
+    }
+
+    if (interpolated) return;
+
     try {
       const buf = this.player.buffered();
       const bufPct = dur > 0
@@ -129,8 +142,6 @@ export const transportStateMethods = {
       }
     } catch { /* SourceBuffer detach */ }
 
-    this.currentTimeEl.textContent = formatSeconds(seconds);
-    this.remainingTimeEl.textContent = this._formatRemaining(seconds, dur);
     this.refreshTransportEnablement();
   },
 

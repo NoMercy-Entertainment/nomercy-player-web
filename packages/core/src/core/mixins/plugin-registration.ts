@@ -571,24 +571,15 @@ export const pluginRegistrationMethods = {
       throw stateError('core:lifecycle/use-plugin-after-dispose', `addPlugin("${id}") called after dispose().`, { id });
     }
 
-    // `static replaces` opt-in: when a plugin declares it replaces another
-    // id, dispose the existing peer (firing `plugin:disposed`) before this
-    // one registers (which will fire `plugin:installed`). Non-matching id
-    // is not an error — registration proceeds as a fresh install.
-    if (PluginClass.replaces) {
-      const isInstalled = this._plugins.entries().some((plugin) => plugin.ctor.id === PluginClass.replaces);
-      const queuedIdx = this._pluginQueue.findIndex((queued) => queued.ctor.id === PluginClass.replaces);
-
-      if (isInstalled) {
-        this.removePluginById(PluginClass.replaces);
-      } else if (queuedIdx >= 0) {
-        this._pluginQueue.splice(queuedIdx, 1);
-      }
-    }
-
     const inflight = _inflightPlugins.get(this);
+    const replaces = PluginClass.replaces;
+    const registered = (candidate: string): boolean =>
+      this._plugins.entries().some((plugin) => plugin.ctor.id === candidate);
+    const queued = (candidate: string): number =>
+      this._pluginQueue.findIndex((entry) => entry.ctor.id === candidate);
+    const duplicate = id !== replaces && (registered(id) || queued(id) >= 0);
 
-    if (this._plugins.entries().some((plugin) => plugin.ctor.id === id) || this._pluginQueue.some((queued) => queued.ctor.id === id) || inflight?.has(id)) {
+    if (duplicate || inflight?.has(id)) {
       throw pluginError('core:plugin/duplicate-id', `Plugin "${id}" is already registered.`, { context: { id } });
     }
 
@@ -607,9 +598,8 @@ export const pluginRegistrationMethods = {
         ? undefined
         : spec.minVersion;
       const reqId = requiredCtor.id;
-      const present = this._plugins.entries().some((plugin) => plugin.ctor.id === reqId) ||
-        this._pluginQueue.some((queued) => queued.ctor.id === reqId) ||
-        inflight?.has(reqId) === true;
+      const available = registered(reqId) || queued(reqId) >= 0 || inflight?.has(reqId);
+      const present = reqId !== replaces && available;
 
       if (!present && !optional) {
         throw pluginError('core:plugin/missing-dep', `Plugin "${id}" requires "${reqId}" but it is not registered.`, {
@@ -657,6 +647,13 @@ export const pluginRegistrationMethods = {
           },
         },
       );
+    }
+
+    // Keep the working instance until every registration check has passed.
+    if (replaces && registered(replaces)) {
+      this.removePluginById(replaces);
+    } else if (replaces && queued(replaces) >= 0) {
+      this._pluginQueue.splice(queued(replaces), 1);
     }
 
     // Pre-setup / mid-setup: queue for the pluginsRegistering pipeline stage.

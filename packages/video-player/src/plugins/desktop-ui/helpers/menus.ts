@@ -555,6 +555,25 @@ export function renderSpeedPane(
   }
 }
 
+export function qualityLabel(level: QualityLevel): string | undefined {
+  const { width, height, dynamicRange } = level;
+  const label = level.label.trim();
+
+  if (!height)
+    return label || undefined;
+
+  if (label && label !== `${height}p`)
+    return label;
+
+  const size = width
+    ? `${width}×${height}`
+    : `${height}p`;
+
+  return dynamicRange
+    ? `${size} ${dynamicRange.toUpperCase()}`
+    : size;
+}
+
 export function renderQualityPane(
   pane: HTMLDivElement,
   player: IVideoPlayer,
@@ -586,9 +605,7 @@ export function renderQualityPane(
     ? levels.find((qualityLevel) => qualityLevel.index === playingIdx)
     : undefined;
   const playingLabel = playingLevel
-    ? (playingLevel.label || (playingLevel.height
-        ? `${playingLevel.height}p`
-        : undefined))
+    ? qualityLabel(playingLevel)
     : undefined;
 
   appendChoice(scroll, 'quality-auto', player.t('plugin.desktop-ui.menu.auto'), auto, () => { player.quality?.('auto'); onPick(); }, listen, player, {
@@ -598,9 +615,7 @@ export function renderQualityPane(
   });
 
   levels.forEach((qualityLevel, i) => {
-    const label = qualityLevel.label || (qualityLevel.height
-      ? `${qualityLevel.height}p`
-      : `Level ${i + 1}`);
+    const label = qualityLabel(qualityLevel) ?? `Level ${i + 1}`;
     const id = `quality-${qualityLevel.height ?? '?'}-${qualityLevel.bitrate ?? i}`;
 
     appendChoice(

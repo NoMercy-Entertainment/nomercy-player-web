@@ -15,6 +15,7 @@
  *       wireSliderBar, wireEvents.
  */
 
+import type { BaseEventMap } from '@nomercy-entertainment/nomercy-player-core';
 import type { VideoPlayerConfig } from '../../../types';
 import type { BottomBarRefs, BottomRowRefs, CenterRefs } from '../helpers/dom';
 import type { MenuControlRefs } from '../helpers/menuControl';
@@ -40,6 +41,82 @@ import { wireVolumeSlider } from '../helpers/responsive';
 import { wireTooltips } from '../helpers/tooltips';
 import { buildTitleBar } from '../helpers/topBar';
 import { arrowStep } from './shortcutsMethods';
+
+const MAX_CARRY_MS = 750;
+const SEEK_THRESHOLD_SECONDS = 1;
+const MS_PER_SECOND = 1000;
+
+class Playhead {
+  private shown = 0;
+  private sample: { time: number; stamp: number } | undefined;
+  private cancelFrame: (() => void) | undefined;
+
+  constructor(private readonly ui: DesktopUiInternals) {}
+
+  listen(): void {
+    for (const event of ['item', 'pause', 'stop', 'ended', 'waiting', 'stalled']) {
+      this.ui.on(event, this.reset);
+    }
+
+    this.ui.on('seek', this.seek);
+    this.ui.on('time', this.report);
+  }
+
+  private readonly advance = (): void => {
+    if (!this.sample || this.ui.player.playState() !== 'playing')
+      return this.reset();
+
+    const elapsed = performance.now() - this.sample.stamp;
+
+    if (elapsed > MAX_CARRY_MS)
+      return this.reset();
+
+    const seconds = this.sample.time + elapsed * this.ui.player.playbackRate() / MS_PER_SECOND;
+    const duration = this.ui.resolveDuration();
+
+    if (duration > 0 && seconds > duration)
+      return this.reset();
+
+    this.shown = Math.max(this.shown, seconds);
+    this.ui.applyTime(this.shown, true);
+  };
+
+  private readonly reset = (): void => {
+    this.cancelFrame?.();
+    this.cancelFrame = undefined;
+    this.sample = undefined;
+  };
+
+  private readonly seek = ({ time, source }: BaseEventMap['seek']): void => {
+    this.reset();
+    this.ui.applyTime(time);
+
+    if (source === 'user' || source === 'scrubber') {
+      this.ui.bumpActivity();
+    }
+  };
+
+  private readonly report = ({ time }: BaseEventMap['time']): void => {
+    const drift = this.shown - time;
+    const late = this.sample && drift > 0 && drift < SEEK_THRESHOLD_SECONDS;
+
+    if (!late) {
+      this.shown = time;
+    }
+
+    this.ui.applyTime(this.shown);
+
+    if (this.ui.player.playState() !== 'playing')
+      return this.reset();
+
+    this.sample = {
+      time,
+      stamp: performance.now(),
+    };
+
+    this.cancelFrame ??= this.ui.frame(this.advance);
+  };
+}
 
 export const domMethods = {
   buildDom(this: DesktopUiInternals): void {
@@ -360,11 +437,10 @@ export const domMethods = {
       this.listen(container, 'pointerdown', () =>
         this.bumpActivity());
 
-      this.listen(container, 'touchstart', () => {
-        if (!this.player.container.classList.contains('active')) {
-          this.bumpActivity();
-        }
-      });
+      const renewActivity = (): void => this.bumpActivity();
+
+      this.listen(container, 'touchstart', renewActivity);
+      this.listen(container, 'focusin', renewActivity);
 
       this.listen(container, 'keydown', (event: Event) => {
         this.bumpActivity();
@@ -418,12 +494,14 @@ export const domMethods = {
       this.listen(zone, 'pointerenter', (event: Event) => {
         if ((event as PointerEvent).pointerType === 'mouse') {
           this._activityState.isControlsHovered = true;
+          this.bumpActivity();
         }
       });
 
       this.listen(zone, 'pointerleave', (event: Event) => {
         if ((event as PointerEvent).pointerType === 'mouse') {
           this._activityState.isControlsHovered = false;
+          this.bumpActivity();
         }
       });
     }
@@ -453,11 +531,7 @@ export const domMethods = {
     this.on('ended', () =>
       this.setPlayingState(false));
 
-    this.on('seek', (payload) => {
-      if (payload?.source) {
-        this.bumpActivity();
-      }
-    });
+    new Playhead(this).listen();
 
     this.on('item', (payload) =>
       this.handleCurrentChange(payload.item));
@@ -489,9 +563,6 @@ export const domMethods = {
 
     this.on('duration', (payload) =>
       this.applyDuration(payload.duration));
-
-    this.on('time', (payload) =>
-      this.applyTime(payload.time));
 
     this.on('live', () =>
       this.applyLive());

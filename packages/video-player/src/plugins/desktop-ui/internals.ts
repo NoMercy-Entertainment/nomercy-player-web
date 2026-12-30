@@ -161,6 +161,7 @@ export interface DesktopUiInternals {
 
   /** Scoped setTimeout — cancelled on plugin dispose. */
   timeout(fn: () => void, ms: number): number;
+  frame(fn: (deltaMs: number, time: number) => void): () => void;
 
   /** Auth-aware fetch. */
   fetch<T = string>(url: string, options?: { responseType?: 'text' | 'json' | 'arrayBuffer' }): Promise<T>;
@@ -250,7 +251,7 @@ export interface DesktopUiInternals {
   applyVolume(level: number): void;
   applyMuted(muted: boolean): void;
   applyRate(): void;
-  applyTime(seconds: number): void;
+  applyTime(seconds: number, interpolated?: boolean): void;
   applyDuration(dur: number): void;
 
   // ── repaint helpers ───────────────────────────────────────────────────────────
