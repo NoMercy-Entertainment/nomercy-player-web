@@ -111,7 +111,7 @@ describe('SeekPrefetch', () => {
 
     new Loader({} as never).load(
       { url: `${BASE}/v1/seg_010.ts`, responseType: 'arraybuffer' } as never,
-      {} as never,
+      { loadPolicy: { maxLoadTimeMs: 20_000 } } as never,
       { onSuccess } as never,
     );
 

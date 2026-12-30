@@ -248,10 +248,14 @@ export class StallWatch {
 
     if (!settled) return;
 
-    if (!buffered || currentTime === this.nudgedAt) return;
-
     const stepSeconds = 0.1;
     const target = currentTime + stepSeconds;
+    // Standing where the nudge left it: nothing played, and another nudge hides the fault.
+    const isNudged = this.nudgedAt !== undefined &&
+      currentTime >= this.nudgedAt &&
+      currentTime <= this.nudgedAt + stepSeconds;
+
+    if (!buffered || isNudged) return;
 
     for (let i = 0; i < buffered.length; i++) {
       if (buffered.start(i) > currentTime || buffered.end(i) <= target) continue;

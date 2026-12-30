@@ -145,6 +145,7 @@ export const playerProblems = [
   'core:lifecycle/pluginsRegistered-failed',
   'core:lifecycle/streamsReady-failed',
   'core:lifecycle/authReady-failed',
+  'core:lifecycle/playlistReady-failed',
   'core:lifecycle/mediaReady-failed',
 ] as const;
 

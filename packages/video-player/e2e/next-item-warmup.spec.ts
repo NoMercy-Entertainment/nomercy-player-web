@@ -41,6 +41,8 @@ async function runHandoff(page: Page, lead: number): Promise<Handoff> {
     await route.continue();
   });
 
+  // The browser keeps 250 entries, and the page's own modules fill those.
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(5_000));
   await page.goto(`/e2e/warmup-fixture.html?lead=${lead}`);
   await page.waitForFunction(() => window.__log?.some((entry) => entry.name === 'playing'), null, { timeout: 20_000 });
   await page.evaluate(() => { window.player.time(11); });

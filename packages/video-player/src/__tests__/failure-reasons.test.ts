@@ -585,7 +585,8 @@ describe('a source that does not come out as it should', () => {
     vi.spyOn(element, 'canPlayType').mockReturnValue('maybe');
     await open(url);
     await watch(3);
-    await watch(12, { seconds: 0, shown: 0 });
+    // The recovery nudge comes first; the ten frozen seconds count from there.
+    await watch(16, { seconds: 0, shown: 0 });
 
     expect([refusals, failures, created.length]).toMatchObject([
       [{
