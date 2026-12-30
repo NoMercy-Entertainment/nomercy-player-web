@@ -36,7 +36,6 @@ import type {
 import type { HtmlPreloadMode } from '../../types';
 import type { HlsSubtitleTrack } from './caption-tracks';
 import type { PrefetchFragment } from './hls-seek-prefetch';
-import type { LevelMeasure } from './hls-source-events';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
 import type { HlsLoaderConstructor } from './hls-warm-cache';
 import type {
@@ -61,7 +60,6 @@ import {
   isHls,
   MediaElementBackend,
   MediaFormatError,
-  panePixels,
   PlainFileFault,
   playsNativeHls,
   resetMediaElement,
@@ -80,7 +78,6 @@ import {
   measuredBandwidth,
   moveToLevel,
   openingPosition,
-  toQualityLevel,
   unansweredVariant,
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
@@ -89,8 +86,10 @@ import { OfferedVersions } from './offered-versions';
 import { OutageRecovery } from './outage-recovery';
 import { PaneWatch } from './pane-watch';
 import { PlaybackSampler } from './playback-sampler';
+import { QualityPick } from './quality-pick';
 import { SoundGraph } from './sound-graph';
 import { AudioTracks } from './sound-tracks';
+import { SourceReport } from './source-report';
 import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */
@@ -348,8 +347,28 @@ export class Html5VideoBackend
     bandwidth: () => this._bandwidth(),
     qualityLevels: () => this.qualityLevels(),
     playingLevel: () => this.currentLevel(),
-    emitLevels: () => this._emitLevels(),
+    emitLevels: () => this._quality.emitLevels(),
     escalate: (details, message, why) => this._escalateHlsError(details, message, why),
+  });
+
+  private readonly _quality = new QualityPick({
+    hls: () => this.hls,
+    variants: () => this._variants,
+    emit: (event, payload) => this.emit(event, payload),
+  });
+
+  private readonly _report = new SourceReport({
+    element: () => this.element,
+    hls: () => this.hls,
+    variants: () => this._variants,
+    hdr: () => this._displayRange.hdr,
+    bandwidth: () => this._bandwidth(),
+    events: () => this._sourceEvents,
+    offered: () => this._offered,
+    playingVersion: () => this.playingVersion(),
+    tellChosen: (chosen) => this.emit('source:chosen', chosen),
+    tellSwitched: (change) => this.emit('source:switched', change),
+    tellMeasured: (change) => this.emit('source:measured', change),
   });
 
   constructor(container: HTMLElement) {
@@ -397,7 +416,7 @@ export class Html5VideoBackend
     this._stoppedWhileLoading = undefined;
     this._isScreenRefused = false;
     this._reopenedAt = undefined;
-    this._pickedLevel = undefined;
+    this._quality.forgetPick();
     this._restart.forget();
     this._isEndedByRecovery = false;
     this._recovery.forget();
@@ -672,7 +691,7 @@ export class Html5VideoBackend
               abrController,
               this._variants,
               Hls.Events.BUFFER_FLUSHING,
-              (instance) => instance === this.hls && this._pickedLevel === undefined,
+              (instance) => instance === this.hls && this._quality.pickedLevel === undefined,
               (decision) => this.emit('stream:level-considered', decision),
             ),
           }
@@ -719,7 +738,7 @@ export class Html5VideoBackend
 
     if (!this.hls) return;
 
-    this._lastLevels = undefined;
+    this._quality.forgetLevels();
     this._lastBandwidth = this._bandwidth();
     const outgoing = this.hls;
 
@@ -751,7 +770,7 @@ export class Html5VideoBackend
     if (this.hls !== hls || this._isScreenRefused) return;
 
     if (!this._switch && !this._offered) {
-      refusedLevels(this._judgedLevels()).forEach((refused) => {
+      refusedLevels(this._report.judgedLevels()).forEach((refused) => {
         this.emit('source:refused', refused);
       });
     }
@@ -767,7 +786,7 @@ export class Html5VideoBackend
       hls.startLevel = startLevel;
     }
 
-    this._holdPick(hls);
+    this._quality.holdPick(hls);
 
     // hls.js reads this again when the media element is attached anew.
     hls.config.autoStartLoad = true;
@@ -776,28 +795,6 @@ export class Html5VideoBackend
 
   /** The versions of an offer that this url holds; without an offer the levels are the versions. */
   private _offered: OfferedVersions | undefined;
-  private _pickedLevel: number | undefined;
-
-  /** A new hls.js instance does not know what the viewer picked. */
-  private _holdPick(hls: HlsInstance): void {
-    this._dropRefusedPick(hls);
-
-    if (this._pickedLevel === undefined) return;
-
-    hls.startLevel = this._pickedLevel;
-    hls.loadLevel = this._pickedLevel;
-  }
-
-  /** A refused level is no pick: automatic quality takes over, and the player hears it. */
-  private _dropRefusedPick(hls: HlsInstance): void {
-    const level = this._pickedLevel;
-
-    if (level === undefined || !this._variants.isRefused(hls.levels[level])) return;
-
-    this._pickedLevel = undefined;
-    hls.nextLevel = -1;
-    this.emit('quality:failed', { level });
-  }
 
   setOpenVersions(versions: ReadonlyArray<SourceVersion>): void {
     if (!this._offered) return;
@@ -806,7 +803,7 @@ export class Html5VideoBackend
     this._variants.askAgain();
 
     if (this.hls) {
-      this._dropRefusedPick(this.hls);
+      this._quality.dropRefusedPick(this.hls);
       void this._levelLimits.prepare(this.hls);
     }
   }
@@ -1309,7 +1306,7 @@ export class Html5VideoBackend
     this._wireHls(Hls, handOver.hls, undefined);
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
     this._attachHlsLevelSwitchedHandler(Hls);
-    this._holdPick(handOver.hls);
+    this._quality.holdPick(handOver.hls);
     void this._levelLimits.prepare(handOver.hls);
     this._audioTracks.announce();
     this.emit('elementswap', { element: next });
@@ -1498,27 +1495,7 @@ export class Html5VideoBackend
   qualityLevels(): QualityLevel[];
   qualityLevels(opts: { includeUnsupported: true }): QualityLevel[];
   qualityLevels(opts?: { includeUnsupported?: true }): QualityLevel[] {
-    if (!this.hls?.levels?.length)
-      return [];
-
-    type QL = QualityLevel & { supported: boolean };
-
-    const all: QL[] = this.hls.levels.map((level, index) => {
-      const refusal = this._variants.refusal(level);
-
-      return {
-        ...toQualityLevel(level, index),
-        supported: !this._variants.isRefused(level),
-        ...(refusal
-          ? { refusal }
-          : {}),
-      };
-    });
-
-    if (opts?.includeUnsupported)
-      return all;
-
-    return all.filter((level) => level.supported);
+    return this._quality.qualityLevels(opts);
   }
 
   private async _probeCodecCapabilities(): Promise<void> {
@@ -1526,38 +1503,11 @@ export class Html5VideoBackend
   }
 
   setQuality(idx: number | 'auto'): void {
-    if (idx === this._pickedLevel) return;
-
-    this._pickedLevel = idx === 'auto'
-      ? undefined
-      : idx;
-
-    if (!this.hls) return;
-
-    this._dropRefusedPick(this.hls);
-
-    // currentLevel would flush the whole buffer and stall; nextLevel switches at the next fragment.
-    this.hls.nextLevel = this._pickedLevel ?? -1;
+    this._quality.setQuality(idx);
   }
 
   currentLevel(): number {
-    if (!this.hls)
-      return -1;
-
-    // hls.currentLevel returns the variant being played. It can be -1 in
-    // the brief window between manifest parse and the first fragment
-    // landing; loadLevel is populated earlier (it's the level being
-    // fetched right now) so it covers the gap.
-    const current = this.hls.currentLevel;
-
-    if (current >= 0)
-      return current;
-
-    const loading = this.hls.loadLevel;
-
-    return typeof loading === 'number'
-      ? loading
-      : -1;
+    return this._quality.currentLevel();
   }
 
   /**
@@ -2071,7 +2021,7 @@ export class Html5VideoBackend
 
   /** The level that plays. A plain file, or Safari's own player, is a playlist of one. */
   private _playingVariant(): AnsweredVariant {
-    const level = this._judgedLevels()[this.currentLevel()];
+    const level = this._report.judgedLevels()[this.currentLevel()];
     const { videoWidth: width, videoHeight: height } = this.element;
 
     return level ?? unansweredVariant({
@@ -2083,19 +2033,19 @@ export class Html5VideoBackend
   private _onMeasured(result: MeasuredResult): void {
     switch (result.reason) {
       case 'measured_smooth':
-        if (!this._tellMeasured(result)) {
+        if (!this._report.tellMeasured(result)) {
           this._variants.remember(this._playingVariant(), result);
         }
 
         return;
       case 'measured_dropped_frames':
-        this._tellMeasured(result);
+        this._report.tellMeasured(result);
         this._playLighter(result);
 
         return;
       case 'measured_no_sound':
         // A silent picture is better than an error, so nothing stops here.
-        if (!this._tellMeasured(result)) {
+        if (!this._report.tellMeasured(result)) {
           this._failSource(result);
         }
 
@@ -2103,23 +2053,6 @@ export class Html5VideoBackend
       default:
         this._onFailedSource(result);
     }
-  }
-
-  /** `false` without an offer: then the levels of the playlist are all there is. */
-  private _tellMeasured(result: MeasuredResult): boolean {
-    if (!this._offered)
-      return false;
-
-    const id = this.playingVersion();
-
-    this.emit('source:measured', {
-      result,
-      ...(id === undefined
-        ? {}
-        : { id }),
-    });
-
-    return true;
   }
 
   private _onFailedSource(failure: SourceFailure): void {
@@ -2175,7 +2108,7 @@ export class Html5VideoBackend
     if (!url || !hasNext)
       return verdict.reason;
 
-    this._pickedLevel = undefined;
+    this._quality.forgetPick();
     this._sourceEvents.failed(playing.index, verdict);
     this._mediaRecoveryStartMs = 0;
 
@@ -2441,18 +2374,6 @@ export class Html5VideoBackend
     }
   }
 
-  private _lastLevels: string | undefined;
-
-  private _emitLevels(): void {
-    const levels = this.qualityLevels();
-    const snapshot = JSON.stringify(levels);
-
-    if (snapshot === this._lastLevels) return;
-
-    this._lastLevels = snapshot;
-    this.emit('levels', { levels });
-  }
-
   // ── Display- and pane-aware ABR helpers ──
 
   /**
@@ -2498,15 +2419,15 @@ export class Html5VideoBackend
       if (level < 0 || level === lastLevel) return;
 
       lastLevel = level;
-      this._forgetFailedPick();
+      this._quality.forgetFailedPick();
       this.emit('level-switched', { level });
-      this._emitPlayingSource(level);
+      this._report.emitPlayingSource(level);
     };
 
     on(Hls.Events.LEVEL_SWITCHING, (_event, data: { level: number }) => {
       const levels = this.hls?.levels ?? [];
 
-      this._sourceEvents.loading(this._judgedLevels(), levels, data.level, this._levelMeasure());
+      this._sourceEvents.loading(this._report.judgedLevels(), levels, data.level, this._report.levelMeasure());
     });
 
     on(Hls.Events.LEVEL_SWITCHED, (_event, data: { level: number }) => {
@@ -2521,53 +2442,6 @@ export class Html5VideoBackend
         emitIfChanged(level);
       }
     });
-  }
-
-  /** hls.js gives a held level up by itself when that level does not load. */
-  private _forgetFailedPick(): void {
-    const level = this._pickedLevel;
-
-    if (level === undefined || !this.hls?.autoLevelEnabled) return;
-
-    this._pickedLevel = undefined;
-    this.emit('quality:failed', { level });
-  }
-
-  private _judgedLevels(): AnsweredVariant[] {
-    return this.hls
-      ? this._variants.judged(this.hls, this._displayRange.hdr, this._bandwidth())
-      : [];
-  }
-
-  private _levelMeasure(): LevelMeasure {
-    const { widthPx, heightPx } = panePixels(this.element);
-
-    return {
-      atSeconds: this.element.currentTime,
-      line: this._bandwidth(),
-      boxWidth: widthPx,
-      boxHeight: heightPx,
-    };
-  }
-
-  private _emitPlayingSource(level: number): void {
-    const { chosen, switched } = this._sourceEvents.playing(this._judgedLevels(), level, {
-      ...this._levelMeasure(),
-      isPicked: this.hls?.autoLevelEnabled === false,
-    });
-
-    // The player tells which source of an offer it opened.
-    if (chosen && !this._offered) {
-      this.emit('source:chosen', chosen);
-    }
-
-    const change = switched && this._offered
-      ? this._offered.withVersionIds(switched, this.hls?.levels ?? [])
-      : switched;
-
-    if (change) {
-      this.emit('source:switched', change);
-    }
   }
 
   private waitForLoadedMetadata(): Promise<void> {
