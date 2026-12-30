@@ -136,8 +136,11 @@ describe('replaceSidecarTracks()', () => {
     });
   });
 
-  it('tells that the chapters and previews are gone when the other file has none', async () => {
+  // queue/reset-track
+  it('clears external subtitles, chapters and previews when the other file has none', async () => {
     await start();
+    await player.subtitle(1);
+    expect(player.subtitle()?.index).toBe(1);
     const told: unknown[] = [];
 
     player.on('chapters', ({ chapters }) =>
@@ -149,6 +152,8 @@ describe('replaceSidecarTracks()', () => {
     await player.replaceSidecarTracks({});
 
     expect(told).toEqual([[], undefined]);
+    expect(player.subtitles()).toEqual([]);
+    expect(player.subtitle()).toBeNull();
   });
 
   it('keeps the language and kind that the viewer chose', async () => {

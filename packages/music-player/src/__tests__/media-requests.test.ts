@@ -190,6 +190,91 @@ function recordPreload() {
   return { locks, requests };
 }
 
+async function attemptAutoplay() {
+  const refusals: string[] = [];
+
+  await setup({ baseUrl });
+
+  player.on('playPrevented', ({ reason }) =>
+    refusals.push(reason));
+
+  player.queue([first]);
+  player.item(first, { autoplay: true });
+  await vi.advanceTimersByTimeAsync(0);
+
+  return { refusals, audio: player.backend().mediaElement() };
+}
+
+// start/silent-refusal
+it('reports blocked autoplay when the ready decoder silently stays paused', async () => {
+  const { audio, refusals } = await attemptAutoplay();
+
+  expect(audio.readyState).toBe(haveEnoughData);
+  expect(audio.paused).toBe(true);
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(refusals).toEqual(['backend-refused']);
+  expect(player.playState()).toBe('paused');
+});
+
+// start/late-autoplay
+it('a short wait for sound after buffering raises no autoplay warning', async () => {
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  vi.mocked(HTMLMediaElement.prototype.play).mockReturnValueOnce(pending);
+  const { audio, refusals } = await attemptAutoplay();
+  const heard: string[] = [];
+
+  player.on('playing', () =>
+    heard.push('playing'));
+
+  audio.dispatchEvent(new Event('waiting'));
+  audio.dispatchEvent(new Event('canplay'));
+  await vi.advanceTimersByTimeAsync(250);
+  Object.defineProperty(audio, 'paused', { value: false, configurable: true });
+  audio.dispatchEvent(new Event('playing'));
+  release();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(heard).toEqual(['playing']);
+  expect(refusals).toEqual([]);
+  expect(player.playState()).toBe('playing');
+});
+
+// queue/preload-events
+it('reports the upcoming song as prepared only after its request finishes', async () => {
+  const completed: string[] = [];
+  const requests: string[] = [];
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await setup({ baseUrl, preloadLeadSeconds: 6 });
+  player.queue([first, second]);
+  await player.load(first);
+
+  player.on('preloadComplete', ({ item }) =>
+    completed.push(String(item.id)));
+
+  vi.stubGlobal('fetch', async (request: Request) => {
+    requests.push(request.url);
+    await pending;
+
+    return new Response('');
+  });
+
+  tick(94);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(requests).toEqual([`${baseUrl}/two.mp3`]);
+  expect(completed).toEqual([]);
+  release();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(completed).toEqual(['two']);
+  expect(player.item()?.id).toBe('one');
+});
+
 // system-setup/preload-resolved-url
 it('preloads at the configured lead with a resolved URL and one screen lock', async () => {
   const { locks, requests } = recordPreload();

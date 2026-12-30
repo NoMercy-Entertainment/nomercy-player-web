@@ -343,10 +343,14 @@ describe('loadingMethods — extended (LOAD-E)', () => {
       expect(player.queue()).toHaveLength(2);
     });
 
-    it('LOAD-E6: emits playlistResolveError and error when fetch fails, then rethrows', async () => {
+    // queue/update-failure
+    it('reports a failed playlist update and keeps the last usable queue', async () => {
       const player = makeSetupPlayer('load-e6');
 
       await player.ready();
+      wireBackend(player, { load: async () => {} });
+      player.queue([ITEM, ITEM_B]);
+      await player.load(ITEM_B);
 
       let playlistResolveErrorFired = false;
       let errorFired = false;
@@ -371,6 +375,8 @@ describe('loadingMethods — extended (LOAD-E)', () => {
       expect(thrown).toBeDefined();
       expect(playlistResolveErrorFired).toBe(true);
       expect(errorFired).toBe(true);
+      expect(player.queue()).toEqual([ITEM, ITEM_B]);
+      expect(player.item()?.id).toBe(ITEM_B.id);
     });
   });
 
@@ -536,6 +542,111 @@ describe('loadingMethods — extended (LOAD-E)', () => {
       expect(starts).toEqual([]);
     },
   );
+
+  // start/replacement-pending
+  it('keeps play pending until the replacement finishes opening', async () => {
+    const player = makeSetupPlayer('replacement-pending');
+    const first = deferredLoadSlot();
+    const second = deferredLoadSlot();
+    const pending: boolean[] = [];
+
+    await player.ready();
+    player.queue([ITEM, ITEM_B]);
+    wireDeferredBackend(player, [first, second]);
+
+    player.on('playPending', (value) =>
+      pending.push(value));
+
+    player.item(0);
+    await first.started;
+    player.item(1);
+    await second.started;
+    first.release();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const during = [...pending];
+
+    second.release();
+    await vi.waitUntil(() => player.playState() === 'playing');
+    expect(during[0]).toBe(true);
+    expect(during).not.toContain(false);
+    expect(pending.at(-1)).toBe(false);
+    expect(player.item()?.id).toBe(ITEM_B.id);
+  });
+
+  // queue/old-refusal
+  it('a delayed refusal cannot pause the new title', async () => {
+    const player = makeSetupPlayer('old-refusal');
+    const first = deferredLoadSlot();
+    const second = deferredLoadSlot();
+    const pauses: string[] = [];
+
+    await player.ready();
+    player.queue([ITEM, ITEM_B]);
+
+    wireBackend(player, {
+      load: async () => {},
+      play: () =>
+        player.item()?.id === ITEM.id
+          ? first.backendLoad()
+          : second.backendLoad(),
+    });
+
+    player.item(0);
+    await first.started;
+    player.item(1);
+    await second.started;
+    second.release();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(player.item()?.id).toBe(ITEM_B.id);
+    expect(player.playState()).toBe('playing');
+
+    player.on('pause', () =>
+      pauses.push('pause'));
+
+    first.fail(new DOMException('Denied', 'NotAllowedError'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(player.playState()).toBe('playing');
+    expect(pauses).toEqual([]);
+  });
+
+  // start/refusal-retry
+  it('a tap starts the same title after autoplay was refused', async () => {
+    const player = makeSetupPlayer('refusal-retry');
+    const refused = deferredLoadSlot();
+    let blocked = true;
+    let audible = false;
+
+    await player.ready();
+    player.queue([ITEM]);
+
+    wireBackend(player, {
+      load: async () => {},
+      play: async () => {
+        if (blocked)
+          return refused.backendLoad();
+
+        audible = true;
+      },
+    });
+
+    const notice = new Promise<void>((resolve) => {
+      player.once('playPrevented', () =>
+        resolve());
+    });
+
+    player.item(0);
+    await refused.started;
+    refused.fail(new DOMException('Denied', 'NotAllowedError'));
+    await notice;
+    expect(player.playState()).toBe('paused');
+    expect(audible).toBe(false);
+    blocked = false;
+    await player.play();
+    expect(audible).toBe(true);
+    expect(player.item()?.id).toBe(ITEM.id);
+    expect(player.playState()).toBe('playing');
+  });
 
   describe('LOAD-E7: playState LOADING / ERROR lifecycle', () => {
     it('reports "loading" while the backend load is in flight and settles to "paused" when nothing played', async () => {

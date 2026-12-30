@@ -642,11 +642,16 @@ describe('MediaList<T>', () => {
       expect(handler).not.toHaveBeenCalled();
     });
 
-    it('no-op on out-of-bounds from', () => {
+    // queue/invalid-move
+    it('moving a nonexistent item leaves the order and selection alone', () => {
       const handler = vi.fn();
 
+      list.setCurrent(2);
       list.on('move', handler);
       list.move(99, 0);
+      expect(list.get().map((item) => item.id)).toEqual(['a', 'b', 'c', 'd']);
+      expect(list.currentIndex()).toBe(2);
+      expect(list.current()?.id).toBe('c');
       expect(handler).not.toHaveBeenCalled();
     });
 
