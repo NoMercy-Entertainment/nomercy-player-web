@@ -13,6 +13,7 @@ import type {
   WithCurrentItem,
 } from '../../types';
 import { Plugin } from '../../core/plugin';
+import { CastSenderPlugin } from '../cast-sender';
 
 /** A position that does not move: the smallest rate `setPositionState` accepts in practice. */
 const STANDING_RATE = 0.000001;
@@ -143,6 +144,7 @@ export class MediaSessionPlugin<
 
   /** Last metadata passed to `metadata(meta)`, for the reader overload. */
   private _lastMetadata: MediaSessionMetadata | undefined;
+  private device: string | undefined;
 
   /** Last position pushed, so a wait can hold it still. */
   private _lastPosition = 0;
@@ -162,6 +164,9 @@ export class MediaSessionPlugin<
    */
   override use(): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+
+    this.on(CastSenderPlugin, 'cast:connected', this.onConnected);
+    this.on(CastSenderPlugin, 'cast:disconnected', this.onDisconnected);
 
     this.on('item' as keyof BaseEventMap, ((data: BaseEventMap['item']) => {
       if (data?.item === undefined) return;
@@ -305,17 +310,38 @@ export class MediaSessionPlugin<
 
     this._lastMetadata = meta;
     this.emit('metadata', meta);
+    this.publish(meta);
+  }
 
+  private readonly onConnected = ({ deviceName }: { deviceName: string }): void => {
+    this.device = deviceName;
+
+    if (this._lastMetadata) {
+      this.publish(this._lastMetadata);
+    }
+  };
+
+  private readonly onDisconnected = (): void => {
+    this.device = undefined;
+
+    if (this._lastMetadata) {
+      this.publish(this._lastMetadata);
+    }
+  };
+
+  private publish(meta: MediaSessionMetadata): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 
     if (typeof MediaMetadata === 'undefined') return;
+
+    const artist = this.device ?? meta.artist;
 
     navigator.mediaSession.metadata = new MediaMetadata({
       ...(meta.title !== undefined
         ? { title: meta.title }
         : {}),
-      ...(meta.artist !== undefined
-        ? { artist: meta.artist }
+      ...(artist !== undefined
+        ? { artist }
         : {}),
       ...(meta.album !== undefined
         ? { album: meta.album }
@@ -335,6 +361,7 @@ export class MediaSessionPlugin<
    */
   clearMetadata(): void {
     this._pushToken++;
+    this._lastMetadata = undefined;
 
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 

@@ -18,6 +18,12 @@ import type {
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
 import type { CastChoiceMedia, CastChoicesHost, CastReceiverSettings } from './choices';
+import type {
+  CastConnection,
+  CastLaunch,
+  CastRoute,
+  CastSenderIdentity,
+} from './route';
 import type { CastSubtitleTracks } from './sidecar';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import {
@@ -32,6 +38,7 @@ import {
 } from '../../core/cast-start';
 import { ensureCastSdkLoaded } from '../../core/mixins/cast';
 import { itemSubtitleFiles } from '../../core/mixins/media-tracks';
+import { receiverLevels } from '../../core/mixins/volume';
 import { Plugin } from '../../core/plugin';
 import { joinPrefix } from '../../core/resolved-url';
 import { BrowserPolicyError, PlayerError } from '../../errors';
@@ -42,9 +49,11 @@ import { CastChoices } from './choices';
 import { CastError, CastErrorCodes, castStatus } from './errors';
 import enBundle from './i18n/en';
 import nlBundle from './i18n/nl';
+import { claim, wakeRoute } from './route';
 import { addSubtitles, castSubtitleTracks, keepSubtitles } from './sidecar';
 
 export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
+export type { CastReceiverSettings } from './choices';
 
 /**
  * Cast sender — Chromecast Web Sender SDK bridge for player ↔ receiver.
@@ -77,8 +86,14 @@ export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
  * can wire `cast:*` events before the SDK loads.
  */
 
-export type { CastReceiverSettings } from './choices';
 export { CastError, CastErrorCodes } from './errors';
+
+export type {
+  CastConnection,
+  CastLaunch,
+  CastRoute,
+  CastSenderIdentity,
+} from './route';
 
 /** The custom message namespace of the library's cast receiver (`@nomercy-entertainment/nomercy-cast-receiver`). */
 export const CAST_RECEIVER_NAMESPACE = 'urn:x-cast:entertainment.nomercy.player';
@@ -107,6 +122,10 @@ export interface CastFeedEntry {
 
 /** Options for {@link CastSenderPlugin}. */
 export interface CastSenderOptions {
+  /** Resume the receiver's saved series position on the initial handoff. */
+  resume?: boolean;
+  serverId?: string;
+  sender?: CastSenderIdentity;
   /** Chromecast app id. */
   chromecastAppId?: string;
   /** Whether AirPlay is allowed (Safari only). */
@@ -382,6 +401,14 @@ export class CastSenderPlugin<
   private routed: boolean = false;
   private available: boolean = false;
   private device: string | null = null;
+  private direct: CastConnection | null = null;
+  private controlTurn = 0;
+  private reportedLevel: number | undefined;
+  private resumePending = false;
+  private opening: BasePlaylistItem | undefined;
+  private selection: AbortController | null = null;
+  private release?: () => void;
+  private stopExit: (() => void) | undefined;
   private sdkReady: Promise<boolean> | null = null;
   private renewingSignIn: boolean = false;
   private stopListening: (() => void) | null = null;
@@ -453,6 +480,8 @@ export class CastSenderPlugin<
    * prevent re-broadcast loops when the bridge mirrors receiver state back.
    */
   override use(): void {
+    this.on('beforeLoad', this.rememberLoad);
+
     this.on(MediaSessionPlugin, 'metadata', (meta) => {
       this.followNowPlaying(meta);
     });
@@ -545,6 +574,10 @@ export class CastSenderPlugin<
    * Cast session. Safe to call multiple times.
    */
   override dispose(): void {
+    if (this.selection) {
+      this.disconnect();
+    }
+
     this.settingsListeners.clear();
 
     if (this.routed) {
@@ -585,6 +618,9 @@ export class CastSenderPlugin<
 
   /** Gives the receiver timed entries; it follows its own media clock, so titles change while this device sleeps. */
   feed(entries: readonly CastFeedEntry[]): void {
+    if (this.direct)
+      return this.direct.feed?.(entries);
+
     this.sendToReceiver({
       type: 'feed',
       entries,
@@ -593,6 +629,9 @@ export class CastSenderPlugin<
 
   /** Shows one entry on the receiver now, for a live stream whose metadata rotates. A no-op without a session. */
   pushLive(entry: CastFeedEntry): void {
+    if (this.direct)
+      return this.direct.pushLive?.(entry);
+
     this.sendToReceiver({
       type: 'live',
       entry,
@@ -627,6 +666,12 @@ export class CastSenderPlugin<
       }
 
       const { type, reason } = (message ?? {}) as { type?: unknown; reason?: unknown };
+
+      if (type === 'exit' && session === this.castContext()?.getCurrentSession?.()) {
+        this.handleRemoteDisconnect(true);
+
+        return;
+      }
 
       if (type === 'credentials') {
         void this.renewSignIn();
@@ -694,6 +739,173 @@ export class CastSenderPlugin<
     return this.device;
   }
 
+  // The backend opens the new item before the player commits its queue cursor.
+  private readonly rememberLoad = (event: BaseEventMap['beforeLoad']): void => {
+    if (this.routed) {
+      this.opening = event.data.item;
+    }
+  };
+
+  entryPolicy(): 'pre-screen' | 'play' {
+    return this.connected
+      ? 'play'
+      : 'pre-screen';
+  }
+
+  remoteControl(): {
+    deviceName: string;
+    pause: () => void;
+    play: () => void;
+  } | null {
+    if (!this.device || !this.connected)
+      return null;
+
+    const remote = this.direct ?? this.remoteSession();
+
+    if (!remote)
+      return null;
+
+    const turn = this.controlTurn;
+    const active = (): boolean => this.connected && turn === this.controlTurn;
+
+    return {
+      deviceName: this.device,
+      pause: () => {
+        if (active()) {
+          remote.pause();
+        }
+      },
+      play: () => {
+        if (active()) {
+          remote.play();
+        }
+      },
+    };
+  }
+
+  async playOnReceiver(position = 0): Promise<boolean> {
+    if (!this.connected || !this._readCurrentItem()?.url)
+      return false;
+
+    const turn = this.controlTurn;
+    const remote = this.direct ?? this.remoteSession();
+    let playing = false;
+
+    try {
+      if (remote) {
+        playing = await withinCastWait(remote.playsCurrentItem(), () =>
+          new CastError(CastErrorCodes.NO_ANSWER, 'cast-status-timeout'));
+      }
+    } catch (error) {
+      if (this.connected && turn === this.controlTurn) {
+        this.fail(CastErrorCodes.NO_ANSWER, 'cast-status-failed', error);
+      }
+
+      return this.connected;
+    }
+
+    if (!this.connected || turn !== this.controlTurn)
+      return false;
+
+    if (remote && playing) {
+      if (remote.currentTime() !== position) {
+        remote.seek(position);
+      }
+
+      if (remote.isPaused()) {
+        remote.play();
+      }
+
+      return true;
+    }
+
+    this.resumePending = false;
+    this.opening = undefined;
+    await this.forwardCurrent(position, true);
+
+    return true;
+  }
+
+  async connectTo(route: CastRoute): Promise<void> {
+    if (this.connected || this.selection) {
+      this.disconnect();
+    }
+
+    const selection = new AbortController();
+    const { signal } = selection;
+
+    this.selection = selection;
+
+    this.release = claim(this.opts?.sender, () =>
+      this.disconnect());
+
+    const ready = await wakeRoute(route, signal);
+
+    if (signal.aborted) return;
+
+    if (!ready) {
+      this.disconnect();
+      this.fail(CastErrorCodes.LAUNCH_TIMEOUT, 'cast-wake-timeout');
+
+      return;
+    }
+
+    try {
+      const answer = route.open(signal).then((session) => {
+        if (signal.aborted) {
+          session.stop();
+        }
+
+        return session;
+      });
+      const connection = await withinCastWait(answer, () =>
+        new CastError(CastErrorCodes.LAUNCH_TIMEOUT, 'cast-start-timeout'));
+
+      if (!signal.aborted) {
+        await this.attachConnection(connection);
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+
+      this.disconnect();
+      this.fail(CastErrorCodes.LAUNCH_FAILED, 'cast-start-failed', error);
+    }
+  }
+
+  private async attachConnection(connection: CastConnection): Promise<void> {
+    this.direct = connection;
+    this.device = connection.deviceName;
+    this.connected = true;
+    this.routed = this.routesPlayback();
+    this.bindControls(connection);
+
+    this.stopExit = connection.onExit?.(() => {
+      if (this.direct === connection) {
+        this.disconnect({ stopReceiver: false });
+      }
+    });
+
+    this.emit('cast:connected', { deviceName: this.device });
+
+    if (!this.routed) {
+      await this.forwardCurrent(this.player.time(), true);
+
+      return;
+    }
+
+    await this.attachRemote({
+      currentTime: () => connection.currentTime(),
+      duration: () => connection.duration(),
+      isPaused: () => connection.isPaused(),
+      playsCurrentItem: () => connection.playsCurrentItem(),
+      play: () => connection.play(),
+      pause: () => connection.pause(),
+      seek: (time) => connection.seek(time),
+      onChange: (listener) => connection.onChange(listener),
+      loadCurrentItem: ({ startTime, autoplay }) => this.forwardCurrent(startTime, autoplay),
+    });
+  }
+
   /**
    * Opens the Cast session picker and waits for the user to choose a device.
    * Once the session is established the bridge attaches RemotePlayerController
@@ -707,6 +919,8 @@ export class CastSenderPlugin<
    * @throws {BrowserPolicyError} `core:policy/castUnavailable` — Cast SDK not loaded.
    */
   async connect(): Promise<void> {
+    if (this.connected) return;
+
     const ctx = this.castContext() ?? (await this.prepareSdk()
       ? this.castContext()
       : null);
@@ -757,6 +971,26 @@ export class CastSenderPlugin<
    */
   disconnect(options: { stopReceiver?: boolean } = {}): void {
     const stopReceiver = options.stopReceiver !== false;
+
+    if (this.selection) {
+      this.selection.abort();
+      this.selection = null;
+      this.release?.();
+      this.stopExit?.();
+      const connection = this.direct;
+
+      this.direct = null;
+      this.loadTurn++;
+
+      if (stopReceiver) {
+        connection?.stop();
+      }
+
+      this.handleRemoteDisconnect(true);
+
+      return;
+    }
+
     const ctx = this.castContext();
 
     if (!ctx) {
@@ -799,11 +1033,13 @@ export class CastSenderPlugin<
    *
    * Default returns a minimal `GenericMediaMetadata` with the title only.
    */
-  protected async buildMetadata(item: TItem, ctors: ChromeCastMediaCtors): Promise<unknown> {
+  protected async buildMetadata(item: BasePlaylistItem, ctors: ChromeCastMediaCtors): Promise<unknown> {
     const meta = new ctors.GenericMediaMetadata();
-    const titled = item as TItem & { title?: string; name?: string };
+    const name = 'name' in item && typeof item.name === 'string'
+      ? item.name
+      : '';
 
-    meta['title'] = titled.title ?? titled.name ?? '';
+    meta['title'] = item.title ?? name;
 
     return meta;
   }
@@ -850,6 +1086,9 @@ export class CastSenderPlugin<
 
   /** Resolve the global cast.framework.CastContext, or null if absent. */
   protected castContext(): CastContextLike | null {
+    if (this.selection)
+      return null;
+
     const fw = this.castFramework();
 
     if (!fw?.CastContext)
@@ -978,6 +1217,8 @@ export class CastSenderPlugin<
   }
 
   private onSessionState(state: string | undefined, errorCode?: string): void {
+    if (this.selection) return;
+
     const states = this.castFramework()?.SessionState;
 
     if (!states || !state) return;
@@ -1005,7 +1246,7 @@ export class CastSenderPlugin<
 
   /** Take on the current session once, whether `connect()`, the browser cast menu or a page reload started it. */
   private async startSession(resumed: boolean): Promise<void> {
-    if (this.connected) return;
+    if (this.connected || this.selection) return;
 
     const session = this.castContext()?.getCurrentSession?.();
 
@@ -1016,8 +1257,10 @@ export class CastSenderPlugin<
     this.lastTime = 0;
     this.lastPaused = true;
     this.attachRemoteListeners();
+
+    this.bindControls(session);
+
     this.choices.reset(resumed);
-    this.mirrorVolume(session?.getVolume?.() ?? this.remotePlayer?.volumeLevel);
     this.emit('cast:connected', { deviceName: this.device });
     this.listenToReceiver(session);
 
@@ -1356,6 +1599,8 @@ export class CastSenderPlugin<
 
   /** Unsubscribes every registered RemotePlayerController listener and clears the remote player references. */
   private detachRemoteListeners(): void {
+    this.opening = undefined;
+    receiverLevels.delete(this.player);
     this.choices.reset();
 
     try {
@@ -1461,7 +1706,7 @@ export class CastSenderPlugin<
   }
 
   /** The item's subtitle files, at the addresses the receiver fetches. */
-  private subtitleTracks(): Promise<CastSubtitleTracks> {
+  private subtitleTracks(item: BasePlaylistItem): Promise<CastSubtitleTracks> {
     // Generic mixin surface not visible on IPlayer, narrowed as for the choices.
     const player = this.player as unknown as ReturnType<CastChoicesHost['player']>;
     const index = player.subtitle?.()?.index;
@@ -1469,7 +1714,7 @@ export class CastSenderPlugin<
       ? undefined
       : player.subtitles()[index]?.url;
 
-    return castSubtitleTracks(itemSubtitleFiles(this.player), chosen, (url) =>
+    return castSubtitleTracks(itemSubtitleFiles({ item: () => item }), chosen, (url) =>
       this.receiverUrl(url));
   }
 
@@ -1544,7 +1789,7 @@ export class CastSenderPlugin<
     try {
       const info = new ctors.MediaInfo(playing.contentId, playing.contentType ?? this.defaultContentType());
 
-      info.metadata = this.nowPlayingMetadata(meta, ctors);
+      info.metadata = this.namedMetadata(this.nowPlayingMetadata(meta, ctors));
       info.streamType = playing.streamType ?? ctors.StreamType.BUFFERED;
       info['duration'] = playing.duration;
 
@@ -1576,28 +1821,100 @@ export class CastSenderPlugin<
     return app === DEFAULT_CAST_RECEIVER_APP_ID || app === 'CC1AD845';
   }
 
+  private bindControls(session: Pick<CastSessionLike, 'getVolume'> | null | undefined): void {
+    this.controlTurn++;
+    this.resumePending = this.opts?.resume === true;
+    this.mirrorVolume(session?.getVolume?.() ?? this.remotePlayer?.volumeLevel);
+    // The initial slider may be an SDK placeholder. Only a getter or a change starts stepping.
+    this.reportedLevel = undefined;
+
+    receiverLevels.set(this.player, () => {
+      const level = session?.getVolume
+        ? session.getVolume()
+        : this.reportedLevel;
+
+      if (level !== undefined && level >= 0 && level <= 1)
+        return Math.round(level * 100);
+
+      return undefined;
+    });
+  }
+
+  private namedMetadata<Value>(metadata: Value): Value {
+    if (this.opts?.sender && metadata && typeof metadata === 'object') {
+      Object.assign(metadata, { deviceName: this.device });
+    }
+
+    return metadata;
+  }
+
+  private async launch(item: BasePlaylistItem, startTime = 0, autoplay = true): Promise<CastLaunch> {
+    const deviceName = this.device;
+
+    if (!deviceName || !item.url)
+      throw new CastError(CastErrorCodes.REFUSED, 'cast-load-failed');
+
+    const describe = async (entry: BasePlaylistItem): Promise<CastLaunch['media']> => ({
+      contentId: await this.receiverUrl(entry.url ?? ''),
+      contentType: this.receiverContentType(entry),
+      metadata: {
+        ...entry.title && { title: entry.title },
+        deviceName,
+      },
+    });
+    const media = await describe(item);
+    const launch: CastLaunch = {
+      media,
+      currentTime: startTime,
+      autoplay,
+    };
+    const server = this.opts?.serverId;
+    const audio = this.player.audioTrack?.()?.track;
+
+    if (server || audio || this.resumePending) {
+      launch.customData = {
+        ...this.resumePending && { resume: true },
+        ...server && { server_id: server },
+        ...audio && { audio },
+      };
+    }
+
+    const queue = this.player.queue?.()?.filter((entry) => entry.url && !('drm' in entry && entry.drm));
+    const startIndex = queue?.findIndex((entry) => entry.id === item.id);
+
+    if (queue && queue.length > 1 && startIndex !== undefined && startIndex >= 0) {
+      const items = await Promise.all(queue.map(async (entry, index) => ({
+        itemId: index + 1,
+        media: index === startIndex
+          ? media
+          : await describe(entry),
+      })));
+
+      launch.queueData = {
+        items,
+        startIndex,
+      };
+    }
+
+    return launch;
+  }
+
   private async forwardCurrent(startTime?: number, autoplay?: boolean): Promise<void> {
+    const direct = this.direct;
     const ctx = this.castContext();
     const session = ctx?.getCurrentSession?.();
     const ctors = this.chromeCastMedia();
 
-    if (!session?.loadMedia || !ctors) return;
+    if (!direct && (!session?.loadMedia || !ctors)) return;
 
-    const item = this._readCurrentItem();
+    const item = this.opening ?? this._readCurrentItem();
 
-    if (!item) return;
+    this.opening = undefined;
+
+    if (!item?.url) return;
 
     const opts: CastSenderOptions = this.opts ?? {};
-    const itemWithMedia = item as TItem & {
-      url?: string;
-      mime?: string;
-      contentType?: string;
-    };
-    const rawUrl = itemWithMedia.url;
-
-    if (!rawUrl) return;
-
-    const contentType = this.receiverContentType(itemWithMedia);
+    const contentType = this.receiverContentType(item);
     let secret: string | undefined;
     const turn = ++this.loadTurn;
     const passed = (): boolean => turn !== this.loadTurn || !this.connected;
@@ -1618,9 +1935,12 @@ export class CastSenderPlugin<
       // Receiver fetches the URL itself — push auth via the player's
       // URL resolver so query-string / signed-URL schemes reach the
       // cast device.
-      const url = await this.receiverUrl(rawUrl);
+      const launch = await this.launch(item, startTime, autoplay);
+      const url = launch.media.contentId;
 
       if (passed()) return;
+
+      this.resumePending = false;
 
       if (/^blob:/iu.test(url)) {
         this.loading = false;
@@ -1629,12 +1949,25 @@ export class CastSenderPlugin<
         return;
       }
 
+      if (direct) {
+        await withinCastWait(direct.loadMedia(launch), () =>
+          new CastError(CastErrorCodes.NO_ANSWER, 'Cast load got no answer'));
+
+        if (!passed()) {
+          this.loading = false;
+        }
+
+        return;
+      }
+
+      if (!session || !ctors) return;
+
       const mediaInfo = new ctors.MediaInfo(url, contentType);
       const metadata = await this.buildMetadata(item, ctors);
 
-      mediaInfo.metadata = metadata;
+      mediaInfo.metadata = this.namedMetadata(metadata);
 
-      const subtitles = await this.subtitleTracks();
+      const subtitles = await this.subtitleTracks(item);
 
       mediaInfo.streamType = opts.live
         ? ctors.StreamType.LIVE
@@ -1642,9 +1975,17 @@ export class CastSenderPlugin<
 
       const request = new ctors.LoadRequest(mediaInfo);
 
-      addSubtitles(mediaInfo, request, this.receiverCustomData(item as { backdrop?: string; themeColor?: string }), subtitles);
+      addSubtitles(mediaInfo, request, this.receiverCustomData(item), subtitles);
 
-      if (startTime) {
+      if (launch.queueData) {
+        request['queueData'] = launch.queueData;
+      }
+
+      if (launch.customData) {
+        request['customData'] = launch.customData;
+      }
+
+      if (startTime || (startTime === 0 && autoplay === true)) {
         request['currentTime'] = startTime;
       }
 
@@ -1700,6 +2041,13 @@ export class CastSenderPlugin<
    * the states differ and a toggle is needed.
    */
   private forwardPlayPause(wantPlaying: boolean): void {
+    if (this.direct) {
+      if (wantPlaying)
+        return this.direct.play();
+
+      return this.direct.pause();
+    }
+
     const remote = this.remotePlayer;
     const ctrl = this.remoteController;
 
@@ -1714,6 +2062,12 @@ export class CastSenderPlugin<
 
   /** Stops the receiver. No-ops gracefully if the receiver is gone. */
   private forwardStop(): void {
+    if (this.direct) {
+      this.disconnect();
+
+      return;
+    }
+
     try {
       this.remoteController?.stop();
     } catch { /* receiver gone — drop. */ }
@@ -1721,6 +2075,9 @@ export class CastSenderPlugin<
 
   /** Seeks the receiver within its media; while an item loads the SDK drops a seek, so it waits. */
   private forwardSeek(time: number): void {
+    if (this.direct)
+      return this.direct.seek(time);
+
     const remote = this.remotePlayer;
     const ctrl = this.remoteController;
 
@@ -1752,6 +2109,7 @@ export class CastSenderPlugin<
   private mirrorVolume(volume: number | undefined): void {
     if (typeof volume !== 'number' || !Number.isFinite(volume)) return;
 
+    this.reportedLevel = volume;
     this.applyingFromRemote = true;
 
     try {
@@ -1772,7 +2130,7 @@ export class CastSenderPlugin<
   }
 
   private forwardVolume(level: number): void {
-    const session = this.castContext()?.getCurrentSession?.();
+    const session = this.direct ?? this.castContext()?.getCurrentSession?.();
 
     if (!session?.setVolume) return;
 

@@ -515,12 +515,16 @@ export {
 } from './plugins/cast-sender';
 
 export type {
+  CastConnection,
+  CastLaunch,
   CastMediaInfo,
   CastMediaMetadata,
   CastReceiverSettings,
   CastRemoteChange,
   CastRemoteSession,
+  CastRoute,
   CastSenderEvents,
+  CastSenderIdentity,
   CastSenderOptions,
   ChromeCastMediaCtors,
 } from './plugins/cast-sender';

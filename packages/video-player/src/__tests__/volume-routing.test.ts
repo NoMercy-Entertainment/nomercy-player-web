@@ -220,7 +220,7 @@ it('the shared mixer saves the mute selected through muted()', async () => {
   expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ muted: true });
 });
 
-async function casting() {
+async function casting(level = 0.37) {
   const sdk = new FakeCastSender();
 
   receiver = sdk;
@@ -232,13 +232,40 @@ async function casting() {
   player.addPlugin(desktopUiPlugin, { volumeSlider: 'vertical' });
   await player.ready();
   await player.volume(83);
-  sdk.remote.volumeLevel = 0.37;
+  sdk.remote.volumeLevel = level;
   await player.getPlugin(CastSenderPlugin)?.connect();
 
   return { player, sdk };
 }
 
 // sound-queue/volume-remote-level-not-shown
+it('N132 N167 waits for a real volume and reads a physical change before stepping down', async () => {
+  const { player, sdk } = await casting(Number.NaN);
+
+  player.volumeDown(5);
+  await Promise.resolve();
+  sdk.report('volumeLevelChanged', { volumeLevel: 0.37 });
+  sdk.remote.volumeLevel = 0.12;
+  player.volumeDown(5);
+  await vi.waitFor(() => expect(sdk.volumes).toHaveLength(1));
+  expect(sdk.volumes).toEqual([0.07]);
+});
+
+it('N132 waits for feedback on receivers without a level getter', async () => {
+  const { player, sdk } = await casting(Number.NaN);
+
+  if (!sdk.session)
+    throw new Error('Missing session');
+
+  Reflect.set(sdk.session, 'getVolume', undefined);
+  player.volumeDown(5);
+  await Promise.resolve();
+  expect(sdk.volumes).toEqual([]);
+  sdk.report('volumeLevelChanged', { volumeLevel: 0.16 });
+  player.volumeDown(5);
+  await vi.waitFor(() => expect(sdk.volumes).toEqual([0.11]));
+});
+
 it('the slider and first volume step start at the receiver level', async () => {
   const { player, sdk } = await casting();
 

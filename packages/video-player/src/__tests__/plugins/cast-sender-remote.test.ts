@@ -208,6 +208,7 @@ const item: VideoPlaylistItem = {
 let counter = 0;
 
 interface CastingOptions {
+  position?: number;
   baseUrl?: string;
   playlistItem?: VideoPlaylistItem;
   beforeConnect?: (cast: FakeCast) => void;
@@ -244,7 +245,7 @@ async function castingPlayer(opts: CastingOptions = {}): Promise<{
   player.queue([current]);
   await player.load(current);
   await player.play();
-  local.time = 30;
+  local.time = opts.position ?? 30;
   local.fire('timeupdate');
 
   const plugin = player.getPlugin(CastSenderPlugin);
@@ -265,6 +266,37 @@ async function castingPlayer(opts: CastingOptions = {}): Promise<{
 }
 
 describe('video cast sender: the receiver is the only output', () => {
+  it.each([0, 30])('N056 N158 plays a connected handoff once at %i without local output', async (position) => {
+    const { local, cast, plugin } = await castingPlayer({ position });
+
+    await plugin.playOnReceiver(position);
+    expect(cast.loadMedia.mock.calls).toHaveLength(1);
+    expect(cast.loadMedia.mock.calls[0]?.[0]).toMatchObject({ currentTime: position, autoplay: true });
+    plugin.remoteControl()?.pause();
+    expect(cast.remote.isPaused).toBe(true);
+    expect(local.playing).toBe(false);
+    expect(local.mediaElement().muted).toBe(true);
+  });
+
+  it('N205 a play from another entry starts the new item once on the same target', async () => {
+    const { local, cast, player, plugin } = await castingPlayer();
+    const next = {
+      ...item,
+      id: 'alternate',
+      url: 'https://example.com/alternate.mp4',
+    };
+
+    player.queue([item, next]);
+    await player.load(next);
+    expect(cast.remote.mediaInfo?.contentId).toBe(next.url);
+    await plugin.playOnReceiver(12);
+    expect(cast.loadMedia.mock.calls).toHaveLength(2);
+    expect(cast.remote.mediaInfo?.contentId).toBe(next.url);
+    expect(cast.remote.currentTime).toBe(12);
+    expect(cast.remote.isPaused).toBe(false);
+    expect(local.playing).toBe(false);
+  });
+
   beforeEach(() => {
     (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
   });
