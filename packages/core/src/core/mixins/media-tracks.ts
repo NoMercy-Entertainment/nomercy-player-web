@@ -482,10 +482,20 @@ async function _startSidecarSubtitle(
     emitChange();
   });
 
-  // Before the first picture there are no words; after it, a paused film shows them at once.
-  tracker.attach(self, self._firstFrameEmitted
-    ? self.time?.()
-    : undefined);
+  if (self._firstFrameEmitted) {
+    tracker.attach(self, self.time?.());
+
+    return;
+  }
+
+  tracker.attach(self);
+
+  // No words before the first picture. A film that opens paused sends no time, so they start here.
+  self.once('firstFrame', () => {
+    if (self[channel.slot] === ctx && ctx.active.size === 0) {
+      tracker.attach(self, self.time?.());
+    }
+  });
 }
 
 /** Re-point `_currentSubtitleIdx` at `activeId` after the `subtitles()` list was rebuilt. */
