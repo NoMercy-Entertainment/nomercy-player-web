@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LIVE',
+  'plugin.desktop-ui.menu.lock': 'Sperren',
+  'plugin.desktop-ui.menu.unlock': 'Entsperren',
+  'plugin.desktop-ui.menu.skipCredits': 'Abspann überspringen',
+  'plugin.desktop-ui.menu.nextEpisode': 'Nächste Folge',
   'plugin.desktop-ui.tooltip.play': 'Abspielen / Pause',
   'plugin.desktop-ui.tooltip.previous': 'Zurück',
   'plugin.desktop-ui.tooltip.next': 'Weiter',

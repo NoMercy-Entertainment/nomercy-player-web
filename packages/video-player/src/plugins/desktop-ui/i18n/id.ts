@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LANGSUNG',
+  'plugin.desktop-ui.menu.lock': 'Kunci',
+  'plugin.desktop-ui.menu.unlock': 'Buka kunci',
+  'plugin.desktop-ui.menu.skipCredits': 'Lewati kredit akhir',
+  'plugin.desktop-ui.menu.nextEpisode': 'Episode berikutnya',
   'plugin.desktop-ui.tooltip.play': 'Putar / Jeda',
   'plugin.desktop-ui.tooltip.previous': 'Sebelumnya',
   'plugin.desktop-ui.tooltip.next': 'Berikutnya',

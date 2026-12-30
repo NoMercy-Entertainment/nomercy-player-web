@@ -141,6 +141,50 @@ describe('cast receiver', () => {
     expect(mock.commands()).toBe(4096 | 8192);
   });
 
+  it('N290 routes remote focus inside the credits and releases it on a new load', () => {
+    const mock = mockCast();
+    const actions: string[] = [];
+
+    document.body.append(root);
+
+    startReceiver(mock.cast, root, {
+      credits: () => ({
+        start: 10,
+        end: 20,
+        skip: (end: number) => actions.push(String(end)),
+        next: () => actions.push('next'),
+      }),
+    });
+
+    mock.load({ contentType: 'video/mp4' });
+    mock.time(12);
+
+    const skip = root.querySelector<HTMLButtonElement>('#skip-credits');
+    const next = root.querySelector<HTMLButtonElement>('#next-episode');
+
+    expect(skip?.hidden).toBe(false);
+    expect(document.activeElement).toBe(skip);
+
+    const right = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'ArrowRight',
+    });
+
+    skip?.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(next);
+    next?.click();
+    mock.time(5);
+    expect(skip?.hidden).toBe(true);
+    mock.time(13);
+    skip?.click();
+    expect(actions).toEqual(['next', '20']);
+    mock.load(track);
+    expect(next?.hidden).toBe(true);
+    root.remove();
+  });
+
   it('renders title, artist, cover and progress after a LOAD of an audio item', () => {
     const mock = mockCast();
 

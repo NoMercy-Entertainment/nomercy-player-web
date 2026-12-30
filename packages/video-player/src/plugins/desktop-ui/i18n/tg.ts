@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ЗИНДА',
+  'plugin.desktop-ui.menu.lock': 'Қулф кардан',
+  'plugin.desktop-ui.menu.unlock': 'Кушодани қулф',
+  'plugin.desktop-ui.menu.skipCredits': 'Гузаронидани навиштаҷоти охир',
+  'plugin.desktop-ui.menu.nextEpisode': 'Қисми навбатӣ',
   'plugin.desktop-ui.tooltip.play': 'Пахш / Таваққуф',
   'plugin.desktop-ui.tooltip.previous': 'Қаблӣ',
   'plugin.desktop-ui.tooltip.next': 'Оянда',

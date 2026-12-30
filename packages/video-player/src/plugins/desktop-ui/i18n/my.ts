@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'တိုက်ရိုက်',
+  'plugin.desktop-ui.menu.lock': 'လော့ခ်ချရန်',
+  'plugin.desktop-ui.menu.unlock': 'လော့ခ်ဖွင့်ရန်',
+  'plugin.desktop-ui.menu.skipCredits': 'အဆုံးစာတန်းကို ကျော်ရန်',
+  'plugin.desktop-ui.menu.nextEpisode': 'နောက်အပိုင်း',
   'plugin.desktop-ui.tooltip.play': 'ဖွင့် / ခေတ္တရပ်',
   'plugin.desktop-ui.tooltip.previous': 'ယခင်',
   'plugin.desktop-ui.tooltip.next': 'နောက်',

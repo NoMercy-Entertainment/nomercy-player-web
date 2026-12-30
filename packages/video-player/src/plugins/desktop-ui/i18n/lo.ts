@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ສົດ',
+  'plugin.desktop-ui.menu.lock': 'ລັອກ',
+  'plugin.desktop-ui.menu.unlock': 'ປົດລັອກ',
+  'plugin.desktop-ui.menu.skipCredits': 'ຂ້າມລາຍຊື່ທ້າຍເລື່ອງ',
+  'plugin.desktop-ui.menu.nextEpisode': 'ຕອນຕໍ່ໄປ',
   'plugin.desktop-ui.tooltip.play': 'ຫຼິ້ນ / ຢຸດຊົ່ວຄາວ',
   'plugin.desktop-ui.tooltip.previous': 'ກ່ອນໜ້າ',
   'plugin.desktop-ui.tooltip.next': 'ຕໍ່ໄປ',

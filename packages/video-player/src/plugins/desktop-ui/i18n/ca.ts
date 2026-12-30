@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'EN DIRECTE',
+  'plugin.desktop-ui.menu.lock': 'Bloqueja',
+  'plugin.desktop-ui.menu.unlock': 'Desbloqueja',
+  'plugin.desktop-ui.menu.skipCredits': 'Omet els crèdits',
+  'plugin.desktop-ui.menu.nextEpisode': 'Episodi següent',
   'plugin.desktop-ui.tooltip.play': 'Reproduir / Pausa',
   'plugin.desktop-ui.tooltip.previous': 'Anterior',
   'plugin.desktop-ui.tooltip.next': 'Següent',

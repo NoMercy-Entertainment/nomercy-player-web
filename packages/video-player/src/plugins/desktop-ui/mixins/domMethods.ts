@@ -41,6 +41,7 @@ import { formatSeconds } from '../helpers/progressBar';
 import { wireVolumeSlider } from '../helpers/responsive';
 import { wireTooltips } from '../helpers/tooltips';
 import { buildTitleBar } from '../helpers/topBar';
+import { wireScreenControls } from '../screenControls';
 import { arrowStep } from './shortcutsMethods';
 import { updateSlider } from './transportStateMethods';
 
@@ -485,6 +486,8 @@ export const domMethods = {
   },
 
   wireEvents(this: DesktopUiInternals): void {
+    wireScreenControls(this);
+
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       // Comma-joined so one listener catches a change in either signal —
       // the CSS media-query-list comma is OR. `renderQualityPane` re-asks
@@ -540,6 +543,8 @@ export const domMethods = {
         // closed it again there, and the overlay never appeared. Stop the
         // event once this handler has consumed it. Every previous test
         // dispatched straight at document, which skipped this listener.
+        if (this.opts?.kind === 'share' && ke.key === '?') return;
+
         if (ke.key === '?' && !ke.ctrlKey && !ke.metaKey && !ke.altKey) {
           ke.preventDefault();
           ke.stopPropagation();

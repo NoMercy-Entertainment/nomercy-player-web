@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LIVE',
+  'plugin.desktop-ui.menu.lock': 'Blochează',
+  'plugin.desktop-ui.menu.unlock': 'Deblochează',
+  'plugin.desktop-ui.menu.skipCredits': 'Sari peste generic',
+  'plugin.desktop-ui.menu.nextEpisode': 'Episodul următor',
   'plugin.desktop-ui.tooltip.play': 'Redare / Pauză',
   'plugin.desktop-ui.tooltip.previous': 'Anterior',
   'plugin.desktop-ui.tooltip.next': 'Următor',

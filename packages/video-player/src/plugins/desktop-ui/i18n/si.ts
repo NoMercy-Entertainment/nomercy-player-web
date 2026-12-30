@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'සජීවී',
+  'plugin.desktop-ui.menu.lock': 'අගුළු දමන්න',
+  'plugin.desktop-ui.menu.unlock': 'අගුළු හරින්න',
+  'plugin.desktop-ui.menu.skipCredits': 'අවසන් නාමාවලිය මඟ හරින්න',
+  'plugin.desktop-ui.menu.nextEpisode': 'ඊළඟ කොටස',
   'plugin.desktop-ui.tooltip.play': 'ධාවනය / විරාමය',
   'plugin.desktop-ui.tooltip.previous': 'පෙර',
   'plugin.desktop-ui.tooltip.next': 'ඊළඟ',

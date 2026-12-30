@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ТИКЕЛЕЙ',
+  'plugin.desktop-ui.menu.lock': 'Кулпулоо',
+  'plugin.desktop-ui.menu.unlock': 'Кулпуну ачуу',
+  'plugin.desktop-ui.menu.skipCredits': 'Титрлерди өткөрүү',
+  'plugin.desktop-ui.menu.nextEpisode': 'Кийинки бөлүм',
   'plugin.desktop-ui.tooltip.play': 'Ойнотуу / Тыныгуу',
   'plugin.desktop-ui.tooltip.previous': 'Мурунку',
   'plugin.desktop-ui.tooltip.next': 'Кийинки',

@@ -1,7 +1,9 @@
+import type { Credits, EndingLabels } from '@video/endingActions';
 import type { BurnInOptions } from './burnIn';
 import type { FeedEntry } from './feed';
 import type { CastMedia, NowPlaying } from './media';
 import type { CastCredentials } from './protocol';
+import { mountEndingActions } from '@video/endingActions';
 import { BurnInGuard } from './burnIn';
 import { dominantColor } from './color';
 import { activeEntry, parseFeedMessage } from './feed';
@@ -45,6 +47,9 @@ export interface CastLike {
 }
 
 export interface ReceiverOptions {
+  /** The sender or host supplies the interval and available actions for this item. */
+  credits?: (media: CastMedia) => Credits | undefined;
+  endingLabels?: EndingLabels;
   /** Start with the now-playing view on. Default `true` on a device with a display (a TV runs the receiver in front anyway); `false` starts dark. */
   screen?: boolean;
   /** Burn-in guard while the view is lit; `false` turns it off. */
@@ -148,6 +153,9 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   const capabilities = context.getDeviceCapabilities();
   const hasDisplay = capabilities?.[framework.system.DeviceCapabilities.DISPLAY_SUPPORTED] !== false;
   const player = root.querySelector<HTMLElement>('cast-media-player');
+  const updateEnding = hasDisplay && options.credits
+    ? mountEndingActions(root, true, options.endingLabels)
+    : undefined;
   const view = new NowPlayingView(root);
   const guard = options.burnIn === false
     ? null
@@ -249,6 +257,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     try {
       const previous = current;
 
+      updateEnding?.(0);
+
       queued = queueOf(request, queued);
       current = request.media ?? queued?.items[queued.startIndex ?? 0]?.media ?? null;
       duration = current?.duration ?? 0;
@@ -322,6 +332,10 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     if (!hasDisplay || current === null) return;
 
     clock = event.currentMediaTime ?? 0;
+
+    if (mediaKind(current) === 'video') {
+      updateEnding?.(clock, options.credits?.(current));
+    }
 
     const index = activeEntry(feed, clock);
 

@@ -462,8 +462,11 @@ export class Html5VideoBackend
     } else {
       element = container.ownerDocument.createElement('video');
       element.playsInline = true;
-      container.appendChild(element);
       ownsElement = true;
+    }
+
+    if (element !== container.firstChild) {
+      container.prepend(element);
     }
 
     super(element, ownsElement, 'html5');

@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'लाइव्ह',
+  'plugin.desktop-ui.menu.lock': 'लॉक करा',
+  'plugin.desktop-ui.menu.unlock': 'अनलॉक करा',
+  'plugin.desktop-ui.menu.skipCredits': 'शेवटची श्रेयनामावली वगळा',
+  'plugin.desktop-ui.menu.nextEpisode': 'पुढील भाग',
   'plugin.desktop-ui.tooltip.play': 'चालवा / थांबवा',
   'plugin.desktop-ui.tooltip.previous': 'मागील',
   'plugin.desktop-ui.tooltip.next': 'पुढील',

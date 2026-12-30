@@ -18,6 +18,22 @@ import { DesktopUiPlugin } from '../desktop-ui';
 import { formatSeconds as fmtTime } from '../desktop-ui/helpers/progressBar';
 import { modifierSeeks, quickSeeks } from './seekSteps';
 
+const SHARE_KEYS = new Set([
+  ' ',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
+  'm',
+  'f',
+  'Escape',
+  'MediaPlay',
+  'MediaPause',
+  'MediaPlayPause',
+  'MediaRewind',
+  'MediaFastForward',
+]);
+
 function hasDisplayMessage<T extends VideoPlaylistItem>(videoPlayer: NMVideoPlayer<T>): videoPlayer is NMVideoPlayer<T> & { displayMessage: (text: string, ms?: number) => void } {
   return typeof (videoPlayer as unknown as { displayMessage?: unknown } /* duck-type check: DesktopUiPlugin mixes displayMessage onto the player; not on the public interface */).displayMessage === 'function';
 }
@@ -39,6 +55,30 @@ export class KeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
 
   private get cfg(): VideoPlayerConfig<T> {
     return this.player.options;
+  }
+
+  override use(): void {
+    const allowed = this.opts?.when ?? this.opts?.whenAllowed;
+
+    const when = (event: KeyboardEvent): boolean => {
+      if (allowed && !allowed(event))
+        return false;
+
+      if (this.player.getPlugin(DesktopUiPlugin)?.opts?.kind !== 'share')
+        return true;
+
+      if (event.altKey || event.ctrlKey || event.shiftKey)
+        return false;
+
+      return SHARE_KEYS.has(event.key);
+    };
+
+    this.opts = {
+      ...this.opts,
+      when,
+    };
+
+    super.use();
   }
 
   /**

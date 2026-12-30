@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ÉLŐ',
+  'plugin.desktop-ui.menu.lock': 'Zárolás',
+  'plugin.desktop-ui.menu.unlock': 'Feloldás',
+  'plugin.desktop-ui.menu.skipCredits': 'Stáblista kihagyása',
+  'plugin.desktop-ui.menu.nextEpisode': 'Következő rész',
   'plugin.desktop-ui.tooltip.play': 'Lejátszás / Szünet',
   'plugin.desktop-ui.tooltip.previous': 'Előző',
   'plugin.desktop-ui.tooltip.next': 'Következő',

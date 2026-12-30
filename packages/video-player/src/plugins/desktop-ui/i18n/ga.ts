@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'BEO',
+  'plugin.desktop-ui.menu.lock': 'Glasáil',
+  'plugin.desktop-ui.menu.unlock': 'Díghlasáil',
+  'plugin.desktop-ui.menu.skipCredits': 'Scipeáil na creidiúintí',
+  'plugin.desktop-ui.menu.nextEpisode': 'An chéad eipeasóid eile',
   'plugin.desktop-ui.tooltip.play': 'Seinn / Sos',
   'plugin.desktop-ui.tooltip.previous': 'Roimhe seo',
   'plugin.desktop-ui.tooltip.next': 'Ar aghaidh',

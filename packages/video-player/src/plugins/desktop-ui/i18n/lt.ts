@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'TIESIOGIAI',
+  'plugin.desktop-ui.menu.lock': 'Užrakinti',
+  'plugin.desktop-ui.menu.unlock': 'Atrakinti',
+  'plugin.desktop-ui.menu.skipCredits': 'Praleisti titrus',
+  'plugin.desktop-ui.menu.nextEpisode': 'Kita serija',
   'plugin.desktop-ui.tooltip.play': 'Leisti / Pristabdyti',
   'plugin.desktop-ui.tooltip.previous': 'Ankstesnis',
   'plugin.desktop-ui.tooltip.next': 'Kitas',

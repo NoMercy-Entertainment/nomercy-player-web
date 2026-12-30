@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'UŽIVO',
+  'plugin.desktop-ui.menu.lock': 'Zaključaj',
+  'plugin.desktop-ui.menu.unlock': 'Otključaj',
+  'plugin.desktop-ui.menu.skipCredits': 'Preskoči odjavnu špicu',
+  'plugin.desktop-ui.menu.nextEpisode': 'Sljedeća epizoda',
   'plugin.desktop-ui.tooltip.play': 'Reproduciraj / Pauza',
   'plugin.desktop-ui.tooltip.previous': 'Prethodno',
   'plugin.desktop-ui.tooltip.next': 'Sljedeće',

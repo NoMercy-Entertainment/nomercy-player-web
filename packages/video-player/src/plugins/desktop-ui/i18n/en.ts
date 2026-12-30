@@ -14,6 +14,10 @@
  */
 const translations = {
   'plugin.desktop-ui.time.live': 'LIVE',
+  'plugin.desktop-ui.menu.lock': 'Lock',
+  'plugin.desktop-ui.menu.unlock': 'Unlock',
+  'plugin.desktop-ui.menu.skipCredits': 'Skip credits',
+  'plugin.desktop-ui.menu.nextEpisode': 'Next episode',
   'plugin.desktop-ui.tooltip.play': 'Play / Pause',
   'plugin.desktop-ui.tooltip.previous': 'Previous',
   'plugin.desktop-ui.tooltip.next': 'Next',

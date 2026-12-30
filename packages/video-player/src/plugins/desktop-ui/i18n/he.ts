@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'שידור חי',
+  'plugin.desktop-ui.menu.lock': 'נעילה',
+  'plugin.desktop-ui.menu.unlock': 'ביטול נעילה',
+  'plugin.desktop-ui.menu.skipCredits': 'דילוג על כתוביות הסיום',
+  'plugin.desktop-ui.menu.nextEpisode': 'הפרק הבא',
   'plugin.desktop-ui.tooltip.play': 'נגן / השהה',
   'plugin.desktop-ui.tooltip.previous': 'הקודם',
   'plugin.desktop-ui.tooltip.next': 'הבא',

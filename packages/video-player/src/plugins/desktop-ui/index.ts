@@ -226,7 +226,11 @@ export interface LayoutBreakpointPayload {
 
 export interface DesktopUiOptions {
   formFactor?: 'phone' | 'tablet' | 'desktop' | 'tv';
-  kind?: 'full' | 'trailer';
+  kind?: 'full' | 'trailer' | 'share';
+  /** Offer a lock on touch screens by default. */
+  touchLock?: boolean;
+  /** The current item's credit window in seconds, when known. */
+  credits?: () => { start: number; end: number } | undefined;
   /** Control labels, keyed by action. Unspecified labels use the current language. */
   strings?: Readonly<Record<string, string>>;
   /** Pause while keyboard help is open and resume the interrupted item on close. */
@@ -518,6 +522,25 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   }
 
   override use(): void {
+    if (this.opts?.kind === 'share') {
+      this.opts = {
+        ...this.opts,
+        buttons: {
+          ...this.opts.buttons,
+          previous: false,
+          next: false,
+          audio: false,
+          subtitles: false,
+          playlist: false,
+          settings: false,
+          quality: false,
+          speed: false,
+          aspectRatio: false,
+          cast: false,
+        },
+      };
+    }
+
     if (this.opts?.kind === 'trailer') {
       this.opts = {
         ...this.opts,

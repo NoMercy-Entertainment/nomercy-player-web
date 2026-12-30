@@ -8,8 +8,16 @@
 
 import { playerVitestConfig } from '../../config/vitest';
 
-export default playerVitestConfig({
+const config = playerVitestConfig({
   configUrl: import.meta.url,
   environment: 'happy-dom',
   include: ['src/**/*.test.ts'],
 });
+
+export default {
+  ...config,
+  resolve: {
+    ...config.resolve,
+    tsconfigPaths: true,
+  },
+};

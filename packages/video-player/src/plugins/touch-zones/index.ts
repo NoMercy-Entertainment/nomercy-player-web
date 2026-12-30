@@ -68,6 +68,8 @@ export interface TouchZonesOptions {
   doubleTapThreshold?: number;
   /** Override the player seek step for double taps. */
   seekSeconds?: number;
+  /** Shorter horizontal movements remain taps. */
+  swipeDistance?: number;
   /**
    * When true, single-click/tap on the center zone never toggles playback.
    * Mirrors `disableClickToPause` on DesktopUiPlugin — both plugins ship their
@@ -106,6 +108,7 @@ function ensureStyles(): void {
     pointer-events: none;
 }
 .nm-touch-box {
+    touch-action: pan-y;
     pointer-events: auto;
     -webkit-tap-highlight-color: transparent;
     position: relative;
@@ -192,6 +195,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     this.addClasses(this.root, ['nm-touch-zones-root']);
 
     this._isMobile = this.detectMobile();
+    this.wireSwipes();
 
     // Capture-phase listener on the CONTAINER, bound to `pointerdown` — the
     // FIRST event of any tap gesture. On touch the real order is
@@ -351,6 +355,58 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     return el;
   }
 
+  private swipe(start: PointerEvent, end: PointerEvent): boolean {
+    const minimumDistance = this.opts?.swipeDistance ?? 48;
+    const x = end.clientX - start.clientX;
+    const y = end.clientY - start.clientY;
+
+    if (Math.abs(x) < minimumDistance || Math.abs(x) <= Math.abs(y))
+      return false;
+
+    if (x > 0) {
+      void this.player.forward(this.opts?.seekSeconds);
+    } else {
+      void this.player.rewind(this.opts?.seekSeconds);
+    }
+
+    return true;
+  }
+
+  private wireSwipes(): void {
+    let start: PointerEvent | undefined;
+    let moved = false;
+
+    const begin = (event: Event): void => {
+      moved = false;
+
+      start = event instanceof PointerEvent && event.pointerType === 'touch'
+        ? event
+        : undefined;
+    };
+
+    const cancel = (): void => { start = undefined; };
+
+    const finish = (event: Event): void => {
+      if (!start || !(event instanceof PointerEvent)) return;
+
+      moved = event.pointerId === start.pointerId && this.swipe(start, event);
+      cancel();
+    };
+
+    const suppressClick = (event: Event): void => {
+      if (!moved) return;
+
+      moved = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+
+    this.listen(this.root, 'pointerdown', begin);
+    this.listen(this.root, 'pointerup', finish);
+    this.listen(this.root, 'pointercancel', cancel);
+    this.listen(this.root, 'click', suppressClick, { capture: true });
+  }
+
   private doubleTap(
     onDouble: (event: Event) => void,
     onSingle?: (event: Event) => void,
@@ -445,11 +501,8 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
       state.hideTimer = null;
     }
 
-    // Position the indicator at the VIDEO's vertical centre, not the
-    // container's centre. The container may be taller than the video
-    // (letterboxing, bottom bar) so a CSS-only 50% sits off-centre on
-    // the actual frame.
-    const video = (this.player as { videoElement?: HTMLVideoElement }).videoElement;
+    // Keep CSS centering until the mounted video has a measured height.
+    const video = this.player.videoElement;
     const parent = state.el.parentElement;
 
     if (video && parent) {
@@ -457,7 +510,9 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
       const parentRect = parent.getBoundingClientRect();
       const centreY = videoRect.top + videoRect.height / 2 - parentRect.top;
 
-      state.el.style.top = `${centreY}px`;
+      state.el.style.top = videoRect.height > 0
+        ? `${centreY}px`
+        : '';
     }
 
     state.accumulated += seconds;

@@ -191,7 +191,9 @@ export const transportStateMethods = {
 
     if (this.topBarRefs) {
       this.topBarRefs.backBtn.hidden = this.pipActive || !this.player.hasListeners('back');
-      this.topBarRefs.closeBtn.hidden = this.pipActive || !this.player.hasListeners('close');
+      const trailer = this.opts?.kind === 'trailer';
+
+      this.topBarRefs.closeBtn.hidden = this.pipActive || (!trailer && !this.player.hasListeners('close'));
       // Opt-in gate (`buttons.cast`), not listener presence — unlike
       // back/close, the button can ship before its listener is wired. PiP
       // still hides it: same floating-chrome-wrong-surface reasoning.

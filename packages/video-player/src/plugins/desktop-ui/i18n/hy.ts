@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ՈՒՂԻՂ',
+  'plugin.desktop-ui.menu.lock': 'Կողպել',
+  'plugin.desktop-ui.menu.unlock': 'Ապակողպել',
+  'plugin.desktop-ui.menu.skipCredits': 'Բաց թողնել վերջնագրերը',
+  'plugin.desktop-ui.menu.nextEpisode': 'Հաջորդ սերիան',
   'plugin.desktop-ui.tooltip.play': 'Նվագարկել / Դադար',
   'plugin.desktop-ui.tooltip.previous': 'Նախորդ',
   'plugin.desktop-ui.tooltip.next': 'Հաջորդ',

@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'OTSE',
+  'plugin.desktop-ui.menu.lock': 'Lukusta',
+  'plugin.desktop-ui.menu.unlock': 'Ava lukk',
+  'plugin.desktop-ui.menu.skipCredits': 'Jäta lõputiitrid vahele',
+  'plugin.desktop-ui.menu.nextEpisode': 'Järgmine osa',
   'plugin.desktop-ui.tooltip.play': 'Esita / Paus',
   'plugin.desktop-ui.tooltip.previous': 'Eelmine',
   'plugin.desktop-ui.tooltip.next': 'Järgmine',

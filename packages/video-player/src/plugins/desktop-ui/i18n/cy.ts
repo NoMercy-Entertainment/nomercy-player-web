@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'BYW',
+  'plugin.desktop-ui.menu.lock': 'Cloi',
+  'plugin.desktop-ui.menu.unlock': 'Datgloi',
+  'plugin.desktop-ui.menu.skipCredits': 'Hepgor y credydau',
+  'plugin.desktop-ui.menu.nextEpisode': 'Pennod nesaf',
   'plugin.desktop-ui.tooltip.play': 'Chwarae / Oedi',
   'plugin.desktop-ui.tooltip.previous': 'Blaenorol',
   'plugin.desktop-ui.tooltip.next': 'Nesaf',

@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'DIREKTEAN',
+  'plugin.desktop-ui.menu.lock': 'Blokeatu',
+  'plugin.desktop-ui.menu.unlock': 'Desblokeatu',
+  'plugin.desktop-ui.menu.skipCredits': 'Saltatu kredituak',
+  'plugin.desktop-ui.menu.nextEpisode': 'Hurrengo atala',
   'plugin.desktop-ui.tooltip.play': 'Erreproduzitu / Pausa',
   'plugin.desktop-ui.tooltip.previous': 'Aurrekoa',
   'plugin.desktop-ui.tooltip.next': 'Hurrengoa',
