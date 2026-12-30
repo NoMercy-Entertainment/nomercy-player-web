@@ -184,6 +184,31 @@ it('discards artwork that resolves after stop or a change of title', async () =>
   expect(session.metadata).toMatchObject({ title: 'Sunrise', artwork: [] });
 });
 
+// system-media/idle-card
+it('clearing the stopped queue leaves no title or active system playback', async () => {
+  const { player, session } = await watching();
+
+  expect(session.metadata).toMatchObject({ title: film.title });
+  await player.stop();
+  player.queueClear();
+
+  expect(session.metadata).toBeNull();
+  expect(session.playbackState).toBe('none');
+});
+
+// system-media/notification-resume
+it('a system play request starts the selected movie again after stop', async () => {
+  const { player, handlers, session } = await watching();
+
+  await player.stop();
+  expect(session.playbackState).toBe('none');
+  handlers.get('play')?.({ action: 'play' });
+
+  await vi.waitFor(() => expect(player.videoElement?.paused).toBe(false));
+  expect(session.playbackState).toBe('playing');
+  expect(player.time()).toBe(0);
+});
+
 // system-setup/null-item-keeps-session
 it('keeps the title visible through a gap in queue replacement', async () => {
   const { player, session } = await watching();

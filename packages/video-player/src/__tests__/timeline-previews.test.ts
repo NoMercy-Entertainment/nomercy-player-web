@@ -108,8 +108,18 @@ it('live progress advances relative to the finite seekable window', async () => 
   expect(width('.slider-progress')).toBe(75);
 });
 
-// picture/playhead-smooth
-it('the playhead advances between reports and never retreats on a late report', async () => {
+// seek/full-on-end
+it('the bar fills when the movie ends between clock reports', async () => {
+  const { player } = await timeline();
+
+  tick(player, 99.7);
+  expect(width('.slider-progress')).toBeCloseTo(99.7);
+  player.emit('ended');
+  expect(width('.slider-progress')).toBe(100);
+});
+
+// picture/playhead-smooth, seek/jitter
+it('the bar advances, ignores a late report and follows a short backward seek', async () => {
   const { player } = await timeline();
 
   const engine = fakeEngine(() => player.videoElement, false);
@@ -128,6 +138,8 @@ it('the playhead advances between reports and never retreats on a late report', 
     expect.soft(advanced).toBeCloseTo(20.2, 1);
     engine.tell({ engine: 'time', seconds: 20.05 });
     expect(width('.slider-progress')).toBeGreaterThanOrEqual(advanced);
+    await player.time(19.9, { source: 'user' });
+    expect(width('.slider-progress')).toBeCloseTo(19.9);
   } finally {
     vi.useRealTimers();
     await player.dispose();

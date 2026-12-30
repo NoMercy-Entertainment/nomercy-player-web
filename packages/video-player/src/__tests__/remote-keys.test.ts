@@ -56,6 +56,88 @@ function settings(player: NMVideoPlayer) {
   return button;
 }
 
+async function withMovie(check: (player: NMVideoPlayer) => Promise<void>) {
+  const player = await keyboard();
+  const engine = fakeEngine(() => player.videoElement, false);
+
+  try {
+    player.queueAppend({ id: 'clip', url: 'https://example.com/clip.mp4' });
+    await check(player);
+  } finally {
+    await player.dispose();
+    engine.remove();
+  }
+}
+
+// system-media/idle-toggle
+it('the play key opens the queued movie and starts it from idle', async () => {
+  await withMovie(async (player) => {
+    expect(player.playState()).not.toBe(PlayState.PLAYING);
+    press(document, 'MediaPlay');
+    await vi.waitFor(() => expect(player.videoElement?.paused).toBe(false));
+    expect(player.playState()).toBe(PlayState.PLAYING);
+    expect(player.item()?.id).toBe('clip');
+  });
+});
+
+// access-and-input/held-key
+it('holding the toggle leaves playback paused after the first press', async () => {
+  await withMovie(async (player) => {
+    player.item(0, { autoplay: true });
+    await vi.waitUntil(() => player.playState() === PlayState.PLAYING);
+    document.dispatchEvent(keyEvent(' '));
+    await vi.waitUntil(() => player.playState() === PlayState.PAUSED);
+
+    const changes: string[] = [];
+
+    player.on('beforePlay', () =>
+      changes.push('play'));
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {
+      bubbles: true,
+      key: ' ',
+      repeat: true,
+    }));
+
+    document.dispatchEvent(keyEvent(' ', 'keyup'));
+
+    expect(changes).toEqual([]);
+    expect(player.videoElement?.paused).toBe(true);
+  });
+});
+
+// access-and-input/announce-once
+it('repeating a volume report produces only one live announcement', async () => {
+  const player = await keyboard();
+
+  player.on('volume', ({ level }) =>
+    player.announce(`Volume ${level}%`));
+
+  player.emit('volume', { level: 50 });
+  player.emit('volume', { level: 50 });
+
+  const statuses = player.container.querySelectorAll('[aria-live]');
+
+  expect(Array.from(statuses, (node) => node.textContent)).toEqual(['Volume 50%']);
+});
+
+// access-and-input/stale-speech
+it('an announcement for the old movie leaves the live region on a title change', async () => {
+  await withMovie(async (player) => {
+    player.item(0, { autoplay: true });
+    await vi.waitUntil(() => player.playState() === PlayState.PLAYING);
+    player.announce('First movie');
+
+    const speech = () => player.container.querySelector('[aria-live]')?.textContent;
+
+    expect(speech()).toBe('First movie');
+    player.queueAppend({ id: 'next', url: 'https://example.com/next.mp4' });
+    player.item(1, { autoplay: true });
+    await vi.waitUntil(() => player.item()?.id === 'next');
+    expect(speech()).not.toBe('First movie');
+  });
+});
+
 // controls-1/one-press-one-action
 it('each TV key produces one action including the host Enter binding', async () => {
   const player = await keyboard(true);
