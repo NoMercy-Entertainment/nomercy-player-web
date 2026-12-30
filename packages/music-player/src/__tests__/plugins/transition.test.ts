@@ -415,6 +415,24 @@ describe('TransitionPlugin', () => {
     expect(backend.loadSecondary).toHaveBeenCalledTimes(2);
   });
 
+  it('cuts back to the skip target during the transition file', async () => {
+    const { plugin, backend, player, fades } = await setup();
+
+    await player.time(50);
+    plugin.prepare(request());
+    await flush();
+    fades[0]!.resolve();
+    await flush();
+
+    backend.clock = 110.4;
+    await player.rewind(10);
+    await flush();
+    expect(backend.primeSecondary).toHaveBeenLastCalledWith(40000);
+    fades.at(-1)!.resolve();
+    await flush();
+    expect(player.item()?.id).toBe('a');
+  });
+
   it('re-plans a seek inside the window and cancels a seek back past it', async () => {
     const { plugin, player, fades, events } = await setup();
 

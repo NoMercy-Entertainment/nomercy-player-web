@@ -13,67 +13,15 @@ import { makePlayerErrorEvent, PlayerError } from '../../errors';
 import { reportItemFailed } from '../item-failure';
 import { seekStep } from '../seekStep';
 import { PlayState, RepeatState } from '../state';
-import { callerReportedLoads } from './loading';
-import { isSeekValue, seekTarget } from './time';
+import { callerReportedLoads, loadForPlayback, setPlayPending } from './loading';
+import { dispatchSeek, isSeekValue } from './time';
 
 /**
  * The transport mixin's slice of player state — composed into `PlayerCoreState`.
  */
 export interface TransportState {
   _playState: PlayState;
-}
-
-/** Relative seeks offer the delta in beforeSeek. A listener can replace it with an absolute time. */
-async function _dispatchSeek(
-  self: Internals,
-  targetTime: number,
-  opts: ActionOptions,
-  beforeSeekTime: number = targetTime,
-): Promise<boolean> {
-  if (!isSeekValue(targetTime) || !isSeekValue(beforeSeekTime))
-    return false;
-
-  self._assertReady();
-
-  const result = await self._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
-    time: beforeSeekTime,
-    ...(opts.source !== undefined
-      ? { source: opts.source }
-      : {}),
-  });
-
-  if (result.prevented) {
-    self.emit('seekPrevented', {
-      reason: result.reason ?? 'listener-prevented',
-      cause: result.cause,
-    });
-
-    return false;
-  }
-
-  // A listener that changed data.time chose an absolute target, as in time().
-  const requestedTime = result.data.time === beforeSeekTime
-    ? targetTime
-    : result.data.time;
-
-  if (!isSeekValue(requestedTime))
-    return false;
-
-  const finalTime = seekTarget(self, requestedTime);
-
-  self._seekingTransition(() => {
-    self._internalCurrentTime = finalTime;
-
-    self.emit('seek', {
-      time: finalTime,
-      source: result.data.source,
-    });
-  });
-
-  self._seekBackend(finalTime);
-  self.emit('seeked', { time: finalTime });
-
-  return true;
+  _togglePause?: Promise<void>;
 }
 
 function _httpStatusOf(err: unknown): number {
@@ -100,7 +48,7 @@ async function _loadWithAuthRetry(
   try {
     for (let refreshes = 0; ; refreshes++) {
       try {
-        await self.load(item, opts);
+        await loadForPlayback(self, item, opts);
 
         return;
       } catch (err) {
@@ -128,7 +76,8 @@ async function _sourceOfOpenLoad(
   const holds = self._holds;
   let failed = false;
 
-  while (self._openLoads) {
+  while (self._openLoads && self._holds === holds) {
+    setPlayPending(self, true);
     failed = false;
     // The load told the failure with `itemFailed`.
     await self._openLoad?.catch(() => { failed = true; });
@@ -169,7 +118,7 @@ async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
 
   if (item && !self._offered && (item.url || item.offer)) {
     try {
-      await self.load(item);
+      await loadForPlayback(self, item);
     } catch {
       // The load told the failure with `itemFailed`.
       return false;
@@ -421,6 +370,7 @@ export const transportMethods = {
 
     this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.PAUSED;
+    setPlayPending(this, false);
 
     if (this._phase === 'playing' || this._phase === 'starting') {
       this._transitionPhase('paused');
@@ -458,6 +408,7 @@ export const transportMethods = {
 
     this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.STOPPED;
+    setPlayPending(this, false);
     this._transitionPhase('stopped');
 
     if (!result.data.silent) {
@@ -471,18 +422,24 @@ export const transportMethods = {
     this._resolveBackend()?.stop?.();
   },
 
-  /**
-   * Flip between play and pause depending on current `_playState`. Routes
-   * through the underlying `play()` / `pause()` so the `beforePlay` /
-   * `beforePause` dispatch chains still fire.
-   */
+  /** Pause also cancels a start that is waiting for its source. */
   async togglePlayback(this: Internals, opts?: ActionOptions): Promise<void> {
     this._assertReady();
 
-    if (this._playState === PlayState.PLAYING) {
-      await this.pause(opts);
-    } else {
-      await this.play(opts);
+    // A second press can arrive while a listener is deciding whether to allow the pause.
+    if (this._togglePause) {
+      await this._togglePause;
+    }
+
+    if (this._playState !== PlayState.PLAYING && !this._playOnOpen)
+      return this.play(opts);
+
+    this._togglePause = this.pause(opts);
+
+    try {
+      await this._togglePause;
+    } finally {
+      delete this._togglePause;
     }
   },
 
@@ -606,27 +563,18 @@ export const transportMethods = {
     await _loadAndPlay(this, prevItem, result.data ?? {});
   },
 
-  /**
-   * Seek backwards by `seconds` or the current step. Dispatches `beforeSeek` with
-   * the negative delta in `time`; preventable via `preventDefault()` (emits
-   * `seekPrevented`). Clamps the result to 0 — rewinding past the start
-   * lands at the start, not at a negative time.
-   */
+  /** Offer the destination in seconds, clamped to the start. */
   async rewind(this: Internals, seconds = this.seekStep(), opts: ActionOptions = {}): Promise<void> {
-    const target = this._internalCurrentTime - seconds;
+    if (!isSeekValue(seconds)) return;
 
-    await _dispatchSeek(this, target, opts, -seconds);
+    await dispatchSeek(this, this._internalCurrentTime - seconds, opts);
   },
 
-  /**
-   * Seek forwards by `seconds` or the current step. Dispatches `beforeSeek` with
-   * the positive delta in `time`; preventable via `preventDefault()` (emits
-   * `seekPrevented`). Clamped to a known duration, as `time()` is.
-   */
+  /** Offer the destination in seconds, clamped to the end of a finite title. */
   async forward(this: Internals, seconds = this.seekStep(), opts: ActionOptions = {}): Promise<void> {
-    const target = this._internalCurrentTime + seconds;
+    if (!isSeekValue(seconds)) return;
 
-    await _dispatchSeek(this, target, opts, seconds);
+    await dispatchSeek(this, this._internalCurrentTime + seconds, opts);
   },
 
   /**
@@ -636,7 +584,7 @@ export const transportMethods = {
    * is an atomic intent, not a seek-then-play sequence.
    */
   async restart(this: Internals, opts: ActionOptions = {}): Promise<void> {
-    const proceeded = await _dispatchSeek(this, 0, opts);
+    const proceeded = await dispatchSeek(this, 0, opts);
 
     if (proceeded) {
       await this.play(opts);

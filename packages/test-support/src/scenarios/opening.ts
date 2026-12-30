@@ -1,27 +1,44 @@
 import type { FakeEngine } from './engine';
 import type { Playable } from './player';
 
+import { merge } from '@nomercy-entertainment/strict-typescript/array';
 import { vi } from 'vitest';
 
 import items from '../../../core/scenarios/player/items.json';
 import { fakeEngine } from './engine';
 
-const actions = [
+const interruptions = [
 	'lifecycle/stop-cancels-load',
 	'lifecycle/dispose-while-loading',
 	'pause',
+	'toggle',
+	'toggle twice',
+	'toggle twice in the same turn',
 	'stop then play',
 	'stop and play in the same turn',
 ] as const;
 const stages = ['before metadata', 'after metadata', 'during play'] as const;
 
-export const openingCases = stages.flatMap((stage) =>
-	actions.map((action) => [action, stage] as const));
+const selections = ['toggle autoplay', 'toggle paused', 'skip'] as const;
 
-type Action = typeof actions[number];
+export const openingCases = merge(
+	stages.flatMap((stage) => interruptions.map((action) => [action, stage] as const)),
+	selections.map((action) => [action, 'before metadata'] as const),
+);
+
+type Action = typeof interruptions[number] | typeof selections[number];
 type Stage = typeof stages[number];
 type Title = Pick<typeof items[number], 'id' | 'title' | 'url'>;
-type Transport = Pick<Playable<Title>, 'ready' | 'play' | 'pause' | 'stop' | 'dispose' | 'playState'>;
+
+interface Seeking extends Pick<Playable<Title>, 'time' | 'rewind' | 'forward'> {
+	on: (name: 'beforeSeek', listener: (event: { data: { time: number } }) => void) => void;
+}
+
+type Controls = 'ready' | 'play' | 'pause' | 'stop' | 'dispose' | 'playState' | 'togglePlayback';
+
+interface Transport extends Seeking, Pick<Playable<Title>, Controls> {
+	item: (index: number, options: { autoplay: boolean }) => void;
+}
 
 interface Screen {
 	player: Transport;
@@ -36,6 +53,12 @@ function command(player: Transport, action: Action) {
 			return player.dispose();
 		case 'pause':
 			return player.pause();
+		case 'toggle':
+		case 'toggle twice':
+		case 'toggle twice in the same turn':
+		case 'toggle autoplay':
+		case 'toggle paused':
+			return player.togglePlayback();
 		default:
 			return player.stop();
 	}
@@ -74,9 +97,32 @@ async function openMedia(screen: Screen, engine: FakeEngine, stage: Stage) {
 
 async function changePlayback(player: Transport, action: Action) {
 	const stopping = command(player, action);
+
+	if (action === 'toggle twice in the same turn') {
+		const second = player.togglePlayback();
+
+		await stopping;
+
+		return { second };
+	}
+
 	const immediate = action === 'stop and play in the same turn'
 		? player.play()
 		: undefined;
+
+	if (action === 'toggle paused')
+		return { second: stopping };
+
+	if (action.startsWith('toggle')) {
+		await vi.waitUntil(() => player.playState() === 'paused');
+		await stopping;
+
+		const second = action === 'toggle twice'
+			? player.togglePlayback()
+			: undefined;
+
+		return { second };
+	}
 
 	await stopping;
 
@@ -89,7 +135,10 @@ async function changePlayback(player: Transport, action: Action) {
 
 async function interrupt(screen: Screen, engine: FakeEngine, action: Action, stage: Stage) {
 	const { player, events } = screen;
-	const first = Promise.allSettled([player.play()]);
+	const selecting = action === 'toggle autoplay' || action === 'toggle paused';
+	const first = Promise.allSettled([selecting
+		? player.item(0, { autoplay: action === 'toggle autoplay' })
+		: player.play()]);
 	const { media, starts, record } = await openMedia(screen, engine, stage);
 
 	// During element.play(), the player has already announced the initial play intent.
@@ -123,6 +172,46 @@ async function interrupt(screen: Screen, engine: FakeEngine, action: Action, sta
 	};
 }
 
+export async function skipTargets(player: Seeking, distances: number[]) {
+	const targets: number[] = [];
+
+	await player.time(30);
+
+	player.on('beforeSeek', (event) => {
+		targets.push(event.data.time);
+	});
+
+	const positions: number[] = [];
+
+	for (const distance of distances) {
+		if (distance < 0) {
+			await player.rewind(-distance);
+		} else {
+			await player.forward(distance);
+		}
+
+		positions.push(player.time());
+	}
+
+	return { targets, positions };
+}
+
+async function skip(screen: Screen, engine: FakeEngine, stream: boolean) {
+	engine.tell({ engine: 'ready' });
+	await screen.player.play();
+	const observed = await skipTargets(screen.player, [-10, 10, -50, 150]);
+	const destinations = [20, 30, 0, 100];
+
+	return {
+		observed: { ...observed, stream: engine.streaming() },
+		expected: {
+			stream,
+			targets: destinations,
+			positions: destinations,
+		},
+	};
+}
+
 export async function runOpening(screen: Screen, action: Action, stage: Stage, stream = false) {
 	const engine = fakeEngine(screen.element, true);
 	const title = items.find(({ id }) => id === (stream
@@ -135,8 +224,12 @@ export async function runOpening(screen: Screen, action: Action, stage: Stage, s
 	try {
 		await screen.player.ready();
 		screen.append(title);
+
+		if (action === 'skip')
+			return await skip(screen, engine, stream);
+
 		const observed = await interrupt(screen, engine, action, stage);
-		const replay = action === 'stop then play' || action === 'stop and play in the same turn';
+		const replay = resumes(action);
 		const held = heldState(action);
 
 		return {
@@ -163,11 +256,16 @@ export async function runOpening(screen: Screen, action: Action, stage: Stage, s
 	}
 }
 
+function resumes(action: Action) {
+	return action === 'stop then play' || action === 'stop and play in the same turn' ||
+		action.startsWith('toggle twice') || action === 'toggle paused';
+}
+
 function heldState(action: Action) {
 	if (action === 'lifecycle/dispose-while-loading')
 		return false;
 
-	return action === 'pause'
+	return action === 'pause' || action.startsWith('toggle')
 		? 'paused'
 		: 'stopped';
 }

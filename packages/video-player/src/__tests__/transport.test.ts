@@ -14,6 +14,7 @@
  */
 
 import { PlayerError, StateError } from '@nomercy-entertainment/nomercy-player-core';
+import { skipTargets } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NMVideoPlayer } from '../index';
 
@@ -192,22 +193,10 @@ describe('NMVideoPlayer — transport', () => {
   });
 
   describe('rewind() / forward()', () => {
-    it('rewind emits beforeSeek with negative delta', () => {
-      const videoPlayer = setup();
-      let beforeSeekTime: number | undefined;
+    it('offers the destination of each skip and lands there', async () => {
+      const observed = await skipTargets(setup(), [-5, 10]);
 
-      videoPlayer.on('beforeSeek' as any, (evt: any) => { beforeSeekTime = evt.data.time; });
-      videoPlayer.rewind(5);
-      expect(beforeSeekTime).toBe(-5);
-    });
-
-    it('forward emits beforeSeek with positive delta', () => {
-      const videoPlayer = setup();
-      let beforeSeekTime: number | undefined;
-
-      videoPlayer.on('beforeSeek' as any, (evt: any) => { beforeSeekTime = evt.data.time; });
-      videoPlayer.forward(10);
-      expect(beforeSeekTime).toBe(10);
+      expect(observed).toEqual({ targets: [25, 35], positions: [25, 35] });
     });
   });
 

@@ -6,10 +6,12 @@ import type { ActionOptions, IPlayer } from '@nomercy-entertainment/nomercy-play
 import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
 
-export { openingCases, runOpening } from './opening';
+export { fakeEngine } from './engine';
+export { openingCases, runOpening, skipTargets } from './opening';
 
 /** The public methods a scenario calls; both players have them. */
-export interface Playable<Item> extends Pick<IPlayer, 'seekStep' | 'rewind' | 'forward'> {
+export interface Playable<Item> extends Pick<IPlayer,
+	'seekStep' | 'rewind' | 'forward' | 'togglePlayback'> {
 	setup: (config: SeekSetting & { auth?: { bearerToken: string } }) => void;
 	ready: () => Promise<void>;
 	dispose: () => Done;
@@ -159,6 +161,7 @@ export function scenarioSteps<Item>(
 	return {
 		calls: {
 			play: () => player.play(),
+			togglePlayback: () => player.togglePlayback(),
 			pause: () => player.pause(),
 			stop: () => player.stop(),
 			next: () => player.next(),

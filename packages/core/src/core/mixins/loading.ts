@@ -57,6 +57,30 @@ const RESUMABLE_PHASES_FOR_ERROR = ['ready', 'playing', 'paused', 'ended'] as co
 // Loads whose caller reports the failure itself, after its own retries.
 export const callerReportedLoads = new WeakSet<LoadOptions>();
 
+/** Keep the controls in sync without announcing playback before the source is ready. */
+export function setPlayPending(self: Internals, pending: boolean): void {
+  const opening = pending
+    ? self._openLoad
+    : undefined;
+
+  if (self._playOnOpen === opening) return;
+
+  self._playOnOpen = opening;
+
+  if (!self._disposeAsked) {
+    self.emit('playPending', pending);
+  }
+}
+
+/** A plain load opens paused. Remember only loads whose caller will start playback. */
+export function loadForPlayback(self: Internals, item: BasePlaylistItem, opts?: LoadOptions) {
+  const opening = self.load(item, opts);
+
+  setPlayPending(self, true);
+
+  return opening;
+}
+
 /** A play() that raced a failed load left PLAYING with nothing to play. */
 function restorePlayState(self: Internals, prior: PlayState): void {
   const wasPlaying = self._playState === PlayState.PLAYING;
@@ -121,11 +145,19 @@ export const loadingMethods = {
   ): Promise<void> {
     this._openLoads = (this._openLoads ?? 0) + 1;
 
+    const opening = loadingMethods._loadNow.call(this, item, opts);
+
+    this._openLoad = opening;
+
     try {
-      this._openLoad = loadingMethods._loadNow.call(this, item, opts);
-      await this._openLoad;
+      setPlayPending(this, false);
+      await opening;
     } finally {
       this._openLoads -= 1;
+
+      if (this._playOnOpen === opening) {
+        setPlayPending(this, false);
+      }
     }
   },
 

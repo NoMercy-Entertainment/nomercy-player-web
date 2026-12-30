@@ -64,6 +64,57 @@ export function seekTarget(self: Internals, seconds: number): number {
     : seconds);
 }
 
+/** The listener and the backend use the same timeline limits. */
+export function dispatchSeek(
+  self: Internals,
+  targetTime: number,
+  opts: ActionOptions,
+): Promise<boolean> {
+  if (!isSeekValue(targetTime))
+    return Promise.resolve(false);
+
+  self._assertReady();
+
+  return offerSeek(self, seekTarget(self, targetTime), opts);
+}
+
+async function offerSeek(self: Internals, time: number, opts: ActionOptions): Promise<boolean> {
+  const result = await self._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
+    time,
+    ...(opts.source !== undefined
+      ? { source: opts.source }
+      : {}),
+  });
+
+  if (result.prevented) {
+    self.emit('seekPrevented', {
+      reason: result.reason ?? 'listener-prevented',
+      cause: result.cause,
+    });
+
+    return false;
+  }
+
+  if (!isSeekValue(result.data.time))
+    return false;
+
+  const finalTime = seekTarget(self, result.data.time);
+
+  self._seekingTransition(() => {
+    self._internalCurrentTime = finalTime;
+
+    self.emit('seek', {
+      time: finalTime,
+      source: result.data.source,
+    });
+  });
+
+  self._seekBackend(finalTime);
+  self.emit('seeked', { time: finalTime });
+
+  return true;
+}
+
 export const timeMethods = {
   /**
    * Get or seek to a playback position in seconds.
@@ -83,46 +134,7 @@ export const timeMethods = {
     if (seconds === undefined)
       return this._internalCurrentTime;
 
-    if (!isSeekValue(seconds))
-      return Promise.resolve();
-
-    this._assertReady();
-
-    return (async () => {
-      const target = seekTarget(this, seconds);
-      const result = await this._dispatchBefore<{ time: number; source?: string }>('beforeSeek', {
-        time: target,
-        ...(opts.source !== undefined
-          ? { source: opts.source }
-          : {}),
-      });
-
-      if (result.prevented) {
-        this.emit('seekPrevented', {
-          reason: result.reason ?? 'listener-prevented',
-          cause: result.cause,
-        });
-
-        return;
-      }
-
-      if (!isSeekValue(result.data.time)) return;
-
-      const finalTime = seekTarget(this, result.data.time);
-
-      this._seekingTransition(() => {
-        this._internalCurrentTime = finalTime;
-
-        this.emit('seek', {
-          time: this._internalCurrentTime,
-          source: result.data.source,
-        });
-      });
-
-      this._seekBackend(this._internalCurrentTime);
-
-      this.emit('seeked', { time: this._internalCurrentTime });
-    })();
+    return dispatchSeek(this, seconds, opts).then(() => {});
   },
 
   /** @internal */

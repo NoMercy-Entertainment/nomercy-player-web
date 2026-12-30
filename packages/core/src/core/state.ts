@@ -236,6 +236,9 @@ export interface PlayerCoreState<T extends BasePlaylistItem = BasePlaylistItem, 
   /** The latest of those `load()` calls. */
   _openLoad?: Promise<void>;
 
+  /** The specific opening title that a play request or queue navigation will start. */
+  _playOnOpen?: Promise<void> | undefined;
+
   /** Counts `pause()` and `stop()`: a `play()` that was still waiting gives way. */
   _holds?: number;
 

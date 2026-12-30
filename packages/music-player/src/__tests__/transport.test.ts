@@ -24,6 +24,7 @@
  */
 
 import { PlayerError, PlayState, StateError } from '@nomercy-entertainment/nomercy-player-core';
+import { skipTargets } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { NMMusicPlayer } from '../index';
 import { KeyHandlerPlugin } from '../plugins/key-handler';
@@ -67,7 +68,9 @@ describe('NMMusicPlayer — transport', () => {
     }
 
     player.removePlugin(KeyHandlerPlugin);
-    expect(jumps).toEqual([-seconds, seconds, -seconds, seconds]);
+    const pair = [60 - seconds, 60 + seconds];
+
+    expect(jumps).toEqual([...pair, ...pair]);
   }
 
   it('uses the configured step for both directions', async () => {
@@ -276,22 +279,10 @@ describe('NMMusicPlayer — transport', () => {
   });
 
   describe('rewind() / forward()', () => {
-    it('rewind emits beforeSeek with negative delta', () => {
-      const musicPlayer = setup();
-      let beforeSeekTime: number | undefined;
+    it('offers the destination of each skip and lands there', async () => {
+      const observed = await skipTargets(setup(), [-5, 10]);
 
-      musicPlayer.on('beforeSeek' as any, (evt: any) => { beforeSeekTime = evt.data.time; });
-      musicPlayer.rewind(5);
-      expect(beforeSeekTime).toBe(-5);
-    });
-
-    it('forward emits beforeSeek with positive delta', () => {
-      const musicPlayer = setup();
-      let beforeSeekTime: number | undefined;
-
-      musicPlayer.on('beforeSeek' as any, (evt: any) => { beforeSeekTime = evt.data.time; });
-      musicPlayer.forward(10);
-      expect(beforeSeekTime).toBe(10);
+      expect(observed).toEqual({ targets: [25, 35], positions: [25, 35] });
     });
   });
 

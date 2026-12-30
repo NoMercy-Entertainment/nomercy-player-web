@@ -269,21 +269,32 @@ describe('forward()', () => {
     expect((player as unknown as { _internalCurrentTime: number })._internalCurrentTime).toBe(30);
   });
 
-  it('forward() emits beforeSeek with the positive delta (not the absolute target)', async () => {
+  it('forward() offers the absolute target', async () => {
     const player = setupPlayer();
 
     setCurrentTime(player, 50);
 
-    // _dispatchBefore calls listeners with a BeforeEvent object, not the plain data.
-    // Access the value via .data.time.
-    const beforeSeekPayloads: Array<{ data: { time: number } }> = [];
+    const targets: number[] = [];
 
-    player.on('beforeSeek' as never, (data: { data: { time: number } }) =>
-      beforeSeekPayloads.push(data));
+    player.on('beforeSeek', (event) => {
+      targets.push(event.data.time);
+    });
 
     await player.forward(7);
+    expect(targets).toEqual([57]);
+  });
 
-    expect(beforeSeekPayloads[0]!.data.time).toBe(7);
+  it('accepts a listener target equal to the skip distance', async () => {
+    const player = setupPlayer();
+
+    setCurrentTime(player, 50);
+
+    player.on('beforeSeek', (event) => {
+      event.data.time = 10;
+    });
+
+    await player.forward(10);
+    expect(player.time()).toBe(10);
   });
 
   it('forward() lands on an absolute time a beforeSeek listener sets in data.time', async () => {
@@ -373,21 +384,19 @@ describe('rewind()', () => {
     expect(seekedEvents[0]!.time).toBe(0);
   });
 
-  it('rewind() emits beforeSeek with the negative delta', async () => {
+  it('rewind() offers the absolute target', async () => {
     const player = setupPlayer();
 
     setCurrentTime(player, 30);
 
-    // _dispatchBefore calls listeners with a BeforeEvent object, not the plain data.
-    // Access the value via .data.time.
-    const beforeSeekPayloads: Array<{ data: { time: number } }> = [];
+    const targets: number[] = [];
 
-    player.on('beforeSeek' as never, (data: { data: { time: number } }) =>
-      beforeSeekPayloads.push(data));
+    player.on('beforeSeek', (event) => {
+      targets.push(event.data.time);
+    });
 
     await player.rewind(5);
-
-    expect(beforeSeekPayloads[0]!.data.time).toBe(-5);
+    expect(targets).toEqual([25]);
   });
 
   it('rewind() beforeSeek preventDefault emits seekPrevented', async () => {

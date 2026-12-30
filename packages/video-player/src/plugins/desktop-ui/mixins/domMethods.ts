@@ -431,6 +431,8 @@ export const domMethods = {
     this.on('plugin:desktop-ui:shortcuts-toggle', () =>
       this.toggleShortcuts());
 
+    this.on('playPending', this.setPlayingState.bind(this));
+
     this.on('play', () => {
       this.centerWrap.classList.add('dismissed');
       this.setPlayingState(true);

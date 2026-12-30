@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- For rewind and forward, use `beforeSeek.data.time` directly as the target in seconds. Stop adding it to the current time.
 - Removing the current title opens its replacement playing or paused as before, or stops playback if the queue is empty.
 - A refreshed offer skips the file that just failed even when its ID changes.
 - Plain skips use `seekStep` (10 seconds, previously 5 in 2.16.1). Set it in setup or call `player.seekStep(15)` during playback. Read it with `player.seekStep()` or listen for `seekStep` changes. Explicit distances still win.

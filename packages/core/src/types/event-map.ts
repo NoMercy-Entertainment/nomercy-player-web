@@ -69,6 +69,8 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   mediaReadyError: PlayerErrorEvent;
   /** Playback is about to start; a listener may prevent or delay it. */
   beforePlay: BeforeEvent<ActionOptions>;
+  /** While true the opening title will play, so the available action is pause. */
+  playPending: boolean;
   /** The first picture or sound of the item is out. */
   firstFrame: void;
   /**
@@ -96,7 +98,7 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   beforePrevious: BeforeEvent<ActionOptions>;
   /** A listener refused the step to the previous item. */
   previousPrevented: { reason: PreventedReason; cause?: unknown };
-  /** A seek is about to happen; a listener may change the time or prevent it. */
+  /** The clamped destination in seconds. A listener may change the time or prevent the seek. */
   beforeSeek: BeforeEvent<{ time: number; source?: ActionSource }>;
   /** A listener refused the seek. */
   seekPrevented: { reason: PreventedReason; cause?: unknown };

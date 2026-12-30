@@ -171,6 +171,8 @@ export class MediaSessionPlugin<
       void this._pushMetadata(data.item as I);
     }) as never);
 
+    this.on('playPending', this.onPlayPending);
+
     this.on('play' as keyof BaseEventMap, (() => {
       this.setPlaybackState('playing');
     }) as never);
@@ -523,10 +525,13 @@ export class MediaSessionPlugin<
     });
   }
 
-  /**
-   * Install one OS action handler and track it for cleanup in `dispose()`.
-   * Silently skips actions the current browser does not support.
-   */
+  private readonly onPlayPending = (pending: boolean): void => {
+    this.setPlaybackState(pending
+      ? 'playing'
+      : 'paused');
+  };
+
+  /** Skip OS actions the current browser does not support. */
   private registerAction(action: Action, handler: MediaSessionActionHandler): void {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
 

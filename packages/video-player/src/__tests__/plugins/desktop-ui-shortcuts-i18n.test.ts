@@ -21,6 +21,7 @@
  */
 
 import { PlayState } from '@nomercy-entertainment/nomercy-player-core';
+import { fakeEngine } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
@@ -129,7 +130,7 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
     }
 
-    expect(jumps).toEqual([-5, 5, -5, 5]);
+    expect(jumps).toEqual([55, 65, 55, 65]);
   });
 
   it('reads the current step when the viewer opens help', async () => {
@@ -210,10 +211,17 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
       return jumps;
     }
 
-    it('uses the player step for desktop buttons, arrows and media keys', async () => {
+    async function atOneMinute() {
       const player = new NMVideoPlayer('test').setup(options);
 
       await player.time(60);
+
+      return player;
+    }
+
+    it('uses the player step for desktop buttons, arrows and media keys', async () => {
+      const player = await atOneMinute();
+
       player.addPlugin(KeyHandlerPlugin, { cooldownMs: 0 });
       player.addPlugin(desktopUiPlugin, seekButtons);
       const jumps = await start(player);
@@ -226,11 +234,13 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
         press(key);
       }
 
-      expect(jumps).toEqual([-seconds, seconds, -seconds, seconds, -seconds, seconds]);
+      const pair = [60 - seconds, 60 + seconds];
+
+      expect(jumps).toEqual([...pair, ...pair, ...pair]);
     });
 
     it('honors touch and TV overrides while the button keeps the player step', async () => {
-      const player = new NMVideoPlayer('test').setup(options);
+      const player = await atOneMinute();
       const tvOptions = { cooldownMs: 0, arrowSeekSeconds: 7 };
 
       player.addPlugin(TvKeyHandlerPlugin, tvOptions);
@@ -252,7 +262,7 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
         expect(tooltip?.textContent).toBe(`Seek forward ${seconds} s`);
         player.seekStep(25);
         expect(tooltip?.textContent).toBe('Seek forward 25 s');
-        expect(jumps).toEqual([7, -6]);
+        expect(jumps).toEqual([67, 54]);
         const labels = document.querySelectorAll('.keybinds-label');
 
         expect(Array.from(labels, (label) => label.textContent)).toContain('Seek forward 7 s');
@@ -262,18 +272,18 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
     });
 
     it('uses the player step for TV arrows', async () => {
-      const player = new NMVideoPlayer('test').setup(options);
+      const player = await atOneMinute();
 
       player.addPlugin(TvKeyHandlerPlugin, { cooldownMs: 0 });
       const jumps = await start(player);
 
       press('ArrowLeft');
       press('ArrowRight');
-      expect(jumps).toEqual([-seconds, seconds]);
+      expect(jumps).toEqual([60 - seconds, 60 + seconds]);
     });
 
     it('double taps seek and display the same step', async () => {
-      const player = new NMVideoPlayer('test').setup(options);
+      const player = await atOneMinute();
 
       player.addPlugin(TouchZonesPlugin);
       const jumps = await start(player);
@@ -283,7 +293,7 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
       try {
         doubleTap('1');
         doubleTap('3');
-        expect(jumps).toEqual([-seconds, seconds]);
+        expect(jumps).toEqual([60 - seconds, 60 + seconds]);
         expect(document.querySelector('.nm-seek-indicator--left')?.textContent).toBe(`-${seconds}s`);
         expect(document.querySelector('.nm-seek-indicator--right')?.textContent).toBe(`+${seconds}s`);
       } finally {
@@ -292,7 +302,7 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
     });
 
     it('lock screen respects an explicit offset and otherwise uses the step', async () => {
-      const player = new NMVideoPlayer('test').setup(options);
+      const player = await atOneMinute();
       const handlers = lockScreen();
 
       player.addPlugin(MediaSessionPlugin);
@@ -301,9 +311,53 @@ describe('DesktopUiPlugin — shortcuts overlay i18n', () => {
       handlers.get('seekbackward')?.({ action: 'seekbackward' });
       handlers.get('seekforward')?.({ action: 'seekforward' });
       handlers.get('seekforward')?.({ action: 'seekforward', seekOffset: 4 });
-      expect(jumps).toEqual([-seconds, seconds, 4]);
+      expect(jumps).toEqual([60 - seconds, 60 + seconds, 64]);
     });
   });
+
+  it.each(['button', ' ', 'MediaPlayPause', 'pause'])(
+    'shows the pending pause action and stays paused after %s',
+    async (control) => {
+      const handlers = lockScreen();
+      const player = new NMVideoPlayer('test').setup({});
+      const engine = fakeEngine(() => player.videoElement, true);
+
+      try {
+        player.addPlugin(MediaSessionPlugin);
+        player.addPlugin(KeyHandlerPlugin, { cooldownMs: 0 });
+        await player.addPlugin(desktopUiPlugin).ready();
+        player.queueAppend({ id: 'a', url: 'https://example.com/film.mp4' });
+        const opening = player.play();
+
+        await vi.waitUntil(() => engine.opened.length > 0);
+        const center = player.container.querySelector('#center');
+
+        expect(center?.classList.contains('playing')).toBe(true);
+        expect(navigator.mediaSession.playbackState).toBe('playing');
+        pauseOpening(control, handlers);
+        await vi.waitUntil(() => player.playState() === PlayState.PAUSED);
+        expect(center?.classList.contains('playing')).toBe(false);
+        expect(navigator.mediaSession.playbackState).toBe('paused');
+        engine.tell({ engine: 'ready' });
+        await opening;
+        expect(player.videoElement?.paused).toBe(true);
+        expect(player.playState()).toBe(PlayState.PAUSED);
+      } finally {
+        await player.dispose();
+        engine.remove();
+      }
+    },
+  );
+
+  function pauseOpening(control: string, handlers: Map<MediaSessionAction, MediaSessionActionHandler>) {
+    if (control === 'button') {
+      document.querySelector<HTMLButtonElement>('#playback')?.click();
+    } else if (control === 'pause') {
+      handlers.get('pause')?.({ action: 'pause' });
+    } else {
+      press(control);
+    }
+  }
 
   it.each([
     { options: { seekStep: 5 }, seconds: 5 },

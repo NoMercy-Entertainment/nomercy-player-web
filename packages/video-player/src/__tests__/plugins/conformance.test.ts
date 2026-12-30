@@ -508,8 +508,10 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
   it.each([
     { key: 'ArrowLeft', seconds: -10 },
     { key: 'ArrowRight', seconds: 10 },
-  ])('$key requests the default TV step', ({ key, seconds }) => {
+  ])('$key requests the default TV step', async ({ key, seconds }) => {
     const jumps: number[] = [];
+
+    await player.time(60);
 
     player.on('beforeSeek', (event) => {
       jumps.push(event.data.time);
@@ -517,7 +519,7 @@ describe('Plugin conformance: tv-key-handler (real player)', () => {
     });
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-    expect(jumps).toEqual([seconds]);
+    expect(jumps).toEqual([60 + seconds]);
   });
 
   it('MediaRecord emits plugin:tv-key-handler:bookmark with current time', () => {

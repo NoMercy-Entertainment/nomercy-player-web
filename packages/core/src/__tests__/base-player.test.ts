@@ -15,6 +15,7 @@
  */
 
 import type { BasePlaylistItem, PluginCtorWithId } from '../types';
+import { skipTargets } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   composeMixins,
@@ -536,28 +537,10 @@ describe('player-core mixins (kit)', () => {
       expect(paused).toBe(1);
     });
 
-    it('rewind emits beforeSeek with negative delta', () => {
-      const mockPlayer = setupPlayer();
-      let beforeSeekTime: number | undefined;
+    it('offers the destination of each skip and lands there', async () => {
+      const observed = await skipTargets(setupPlayer(), [-5, 10]);
 
-      mockPlayer.on('beforeSeek' as any, (event: any) => {
-        beforeSeekTime = event.data.time;
-      });
-
-      mockPlayer.rewind(5);
-      expect(beforeSeekTime).toBe(-5);
-    });
-
-    it('forward emits beforeSeek with positive delta', () => {
-      const mockPlayer = setupPlayer();
-      let beforeSeekTime: number | undefined;
-
-      mockPlayer.on('beforeSeek' as any, (event: any) => {
-        beforeSeekTime = event.data.time;
-      });
-
-      mockPlayer.forward(10);
-      expect(beforeSeekTime).toBe(10);
+      expect(observed).toEqual({ targets: [25, 35], positions: [25, 35] });
     });
 
     it('restart seeks to 0 then plays', async () => {

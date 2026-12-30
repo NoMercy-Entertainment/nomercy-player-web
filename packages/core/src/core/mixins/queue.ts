@@ -12,6 +12,7 @@ import type { ActionOptions, BasePlaylistItem, LoadOptions } from '../../types';
 import type { Internals } from '../state';
 import { PlayState } from '../state';
 import { interpolateTitleTokens } from '../title-tokens';
+import { loadForPlayback } from './loading';
 
 /**
  * The queue mixin's slice of player state — composed into `PlayerCoreState`.
@@ -490,14 +491,20 @@ export const queueMethods = {
 
       if (!currentItem) return;
 
-      void this.load(currentItem, {
+      const loadOptions: LoadOptions = {
         ...(opts?.source !== undefined
           ? { source: opts.source }
           : {}),
         ...(opts?.startAt !== undefined
           ? { startAt: opts.startAt }
           : {}),
-      }).then(() => {
+      };
+      const autoplay = opts?.autoplay !== false;
+      const opening = autoplay
+        ? loadForPlayback(this, currentItem, loadOptions)
+        : this.load(currentItem, loadOptions);
+
+      void opening.then(() => {
         if (this._currentEpoch !== navigationEpoch) return;
 
         if (this._holds !== holds) return;
@@ -505,10 +512,7 @@ export const queueMethods = {
         // Playing now would play the media that was mounted before the refused load.
         if (this._refusedLoadEpoch === this._loadEpoch) return;
 
-        // Autoplay is the default: picking an item is a decision to watch
-        // it, and a caller that means otherwise passes `autoplay: false`.
-        // Matches core-kmp's `item(id, autoplay = true)`.
-        if (opts?.autoplay !== false) {
+        if (autoplay) {
           // A browser refusing autoplay without a gesture rejects here.
           // That is the ordinary outcome of item() on page load, not an
           // error, and nobody is awaiting this call — left bare it
