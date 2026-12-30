@@ -12,203 +12,203 @@ const server = 'https://media.example.com';
 const haveEnoughData = 4;
 const baseUrl = `${server}/library`;
 const first = {
-	id: 'one',
-	name: 'One',
-	url: '/one.mp3',
-	image: '/images/music/one.jpg',
+  id: 'one',
+  name: 'One',
+  url: '/one.mp3',
+  image: '/images/music/one.jpg',
 };
 const second = {
-	id: 'two',
-	name: 'Two',
-	url: '/two.mp3',
+  id: 'two',
+  name: 'Two',
+  url: '/two.mp3',
 };
 
 let player: NMMusicPlayer;
 let receiver: FakeCastSender;
 
 function decode(this: HTMLMediaElement): void {
-	if (!this.hasAttribute('src')) return;
+  if (!this.hasAttribute('src')) return;
 
-	Object.defineProperties(this, {
-		duration: { value: 100, configurable: true },
-		readyState: { value: haveEnoughData, configurable: true },
-	});
+  Object.defineProperties(this, {
+    duration: { value: 100, configurable: true },
+    readyState: { value: haveEnoughData, configurable: true },
+  });
 
-	this.dispatchEvent(new Event('loadedmetadata'));
-	this.dispatchEvent(new Event('canplay'));
+  this.dispatchEvent(new Event('loadedmetadata'));
+  this.dispatchEvent(new Event('canplay'));
 }
 
 beforeEach(() => {
-	vi.useFakeTimers();
+  vi.useFakeTimers();
 
-	vi.stubGlobal('fetch', async () =>
-		new Response(''));
+  vi.stubGlobal('fetch', async () =>
+    new Response(''));
 
-	vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(decode);
-	vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
-	receiver = new FakeCastSender();
-	receiver.install();
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(decode);
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  receiver = new FakeCastSender();
+  receiver.install();
 
-	const mount = document.createElement('div');
+  const mount = document.createElement('div');
 
-	mount.id = 'requests';
-	document.body.appendChild(mount);
-	player = new NMMusicPlayer(mount.id);
+  mount.id = 'requests';
+  document.body.appendChild(mount);
+  player = new NMMusicPlayer(mount.id);
 });
 
 afterEach(async () => {
-	await player.dispose();
-	receiver.uninstall();
-	vi.restoreAllMocks();
-	vi.unstubAllGlobals();
-	vi.useRealTimers();
-	document.body.replaceChildren();
+  await player.dispose();
+  receiver.uninstall();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  document.body.replaceChildren();
 });
 
 async function setup(options: MusicPlayerConfig = {}): Promise<void> {
-	player.setup({ backend: 'audio-element', ...options });
-	await player.ready();
+  player.setup({ backend: 'audio-element', ...options });
+  await player.ready();
 }
 
 // system-setup/url-warning-reaches-logger
 it('warns through the default player logger about a relative poster', async () => {
-	await setup({ logLevel: 'warn' });
-	const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await setup({ logLevel: 'warn' });
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-	await player.resolveUrl(first.image, 'poster');
+  await player.resolveUrl(first.image, 'poster');
 
-	expect(warnings.mock.calls).toContainEqual([
-		'[nmplayer]',
-		expect.stringContaining(first.image),
-	]);
+  expect(warnings.mock.calls).toContainEqual([
+    '[nmplayer]',
+    expect.stringContaining(first.image),
+  ]);
 });
 
 // system-setup/plugin-stream-url-as-given
 it('loads an absolute plugin stream without changing its address', async () => {
-	const url = 'https://stream.example.com/live.mp3?channel=2&quality=high';
+  const url = 'https://stream.example.com/live.mp3?channel=2&quality=high';
 
-	await setup({ baseUrl });
-	await player.load({ ...first, url });
+  await setup({ baseUrl });
+  await player.load({ ...first, url });
 
-	expect(player.backend().mediaElement().src).toBe(url);
+  expect(player.backend().mediaElement().src).toBe(url);
 });
 
 // sound-queue/fade-relative-url-not-resolved
 it('uses the normal media base for the incoming fade track', async () => {
-	await setup({ baseUrl });
-	player.queue([first, second]);
-	await player.load(first);
-	expect(player.backend().mediaElement().src).toBe(`${baseUrl}/one.mp3`);
+  await setup({ baseUrl });
+  player.queue([first, second]);
+  await player.load(first);
+  expect(player.backend().mediaElement().src).toBe(`${baseUrl}/one.mp3`);
 
-	await player.crossfadeTo(second, { duration: 0 });
+  await player.crossfadeTo(second, { duration: 0 });
 
-	expect(player.item()?.id).toBe(second.id);
-	expect(player.backend().mediaElement().src).toBe(`${baseUrl}/two.mp3`);
+  expect(player.item()?.id).toBe(second.id);
+  expect(player.backend().mediaElement().src).toBe(`${baseUrl}/two.mp3`);
 });
 
 async function publishArtwork(options: MusicPlayerConfig): Promise<void> {
-	vi.stubGlobal('navigator', {
-		mediaSession: { setActionHandler() {}, setPositionState() {} },
-		userAgent: navigator.userAgent,
-	});
+  vi.stubGlobal('navigator', {
+    mediaSession: { setActionHandler() {}, setPositionState() {} },
+    userAgent: navigator.userAgent,
+  });
 
-	vi.stubGlobal('MediaMetadata', class {
-		constructor(data: MediaMetadataInit) {
-			Object.assign(this, data);
-		}
-	});
+  vi.stubGlobal('MediaMetadata', class {
+    constructor(data: MediaMetadataInit) {
+      Object.assign(this, data);
+    }
+  });
 
-	player.addPlugin(MediaSessionPlugin);
-	player.addPlugin(CastSenderPlugin);
-	await setup(options);
-	player.queue([first]);
-	await player.load(first);
-	await vi.advanceTimersByTimeAsync(0);
+  player.addPlugin(MediaSessionPlugin);
+  player.addPlugin(CastSenderPlugin);
+  await setup(options);
+  player.queue([first]);
+  await player.load(first);
+  await vi.advanceTimersByTimeAsync(0);
 }
 
 // system-setup/artwork-url-once
 it('keeps a single music image folder on the system cover', async () => {
-	await publishArtwork({ baseUrl, baseImageUrl: server });
+  await publishArtwork({ baseUrl, baseImageUrl: server });
 
-	expect(navigator.mediaSession.metadata?.artwork[0]?.src).toBe(`${server}${first.image}`);
+  expect(navigator.mediaSession.metadata?.artwork[0]?.src).toBe(`${server}${first.image}`);
 });
 
 // picture/artwork-base
 it('shares an authorized image address with the system and receiver', async () => {
-	const imageBase = 'https://images.example.com/account';
-	const expected = `${imageBase}${first.image}?access=example`;
+  const imageBase = 'https://images.example.com/account';
+  const expected = `${imageBase}${first.image}?access=example`;
 
-	await publishArtwork({
-		baseUrl,
-		baseImageUrl: imageBase,
-		auth: { transformUrl: (path) =>
-			path === first.image
-				? `${path}?access=example`
-				: path },
-	});
+  await publishArtwork({
+    baseUrl,
+    baseImageUrl: imageBase,
+    auth: { transformUrl: (path) =>
+      path === first.image
+        ? `${path}?access=example`
+        : path },
+  });
 
-	const poster = await player.resolveUrl(first.image, 'poster');
+  const poster = await player.resolveUrl(first.image, 'poster');
 
-	expect(poster.href).toBe(expected);
-	expect(navigator.mediaSession.metadata?.artwork[0]?.src).toBe(expected);
-	await player.getPlugin(CastSenderPlugin)?.connect();
-	await vi.advanceTimersByTimeAsync(0);
-	expect(receiver.loads[0]?.media.metadata).toMatchObject({ images: [{ url: expected }] });
+  expect(poster.href).toBe(expected);
+  expect(navigator.mediaSession.metadata?.artwork[0]?.src).toBe(expected);
+  await player.getPlugin(CastSenderPlugin)?.connect();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(receiver.loads[0]?.media.metadata).toMatchObject({ images: [{ url: expected }] });
 });
 
 function tick(time: number): void {
-	player.emit('time', {
-		...player.timeData(),
-		time,
-		position: time,
-	});
+  player.emit('time', {
+    ...player.timeData(),
+    time,
+    position: time,
+  });
 }
 
 function recordPreload() {
-	const locks: string[] = [];
-	const requests: string[] = [];
+  const locks: string[] = [];
+  const requests: string[] = [];
 
-	vi.stubGlobal('navigator', {
-		userAgent: navigator.userAgent,
-		wakeLock: {
-			async request(kind: string) {
-				locks.push(kind);
+  vi.stubGlobal('navigator', {
+    userAgent: navigator.userAgent,
+    wakeLock: {
+      async request(kind: string) {
+        locks.push(kind);
 
-				return { released: false, async release() {} };
-			},
-		},
-	});
+        return { released: false, async release() {} };
+      },
+    },
+  });
 
-	vi.stubGlobal('fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
-		const request = new Request(input, options);
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, options?: RequestInit) => {
+    const request = new Request(input, options);
 
-		requests.push(`${request.method} ${request.url}`);
+    requests.push(`${request.method} ${request.url}`);
 
-		return new Response('');
-	});
+    return new Response('');
+  });
 
-	return { locks, requests };
+  return { locks, requests };
 }
 
 // system-setup/preload-resolved-url
 it('preloads at the configured lead with a resolved URL and one screen lock', async () => {
-	const { locks, requests } = recordPreload();
+  const { locks, requests } = recordPreload();
 
-	await setup({
-		baseUrl,
-		preloadLeadSeconds: 6,
-		wakeLock: 'auto',
-	});
+  await setup({
+    baseUrl,
+    preloadLeadSeconds: 6,
+    wakeLock: 'auto',
+  });
 
-	player.queue([first, second]);
-	await player.load(first);
-	player.emit('phase', { from: 'paused', to: 'starting' });
-	player.emit('phase', { from: 'starting', to: 'playing' });
-	tick(93);
-	await vi.advanceTimersByTimeAsync(0);
-	expect(requests).toEqual([]);
-	tick(94);
-	await vi.advanceTimersByTimeAsync(0);
-	expect(requests).toEqual([`HEAD ${baseUrl}/two.mp3`]);
-	expect(locks).toEqual(['screen']);
+  player.queue([first, second]);
+  await player.load(first);
+  player.emit('phase', { from: 'paused', to: 'starting' });
+  player.emit('phase', { from: 'starting', to: 'playing' });
+  tick(93);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(requests).toEqual([]);
+  tick(94);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(requests).toEqual([`HEAD ${baseUrl}/two.mp3`]);
+  expect(locks).toEqual(['screen']);
 });

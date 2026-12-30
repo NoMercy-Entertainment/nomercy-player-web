@@ -9,257 +9,257 @@ import { lookupCue, parseSpriteVtt } from '../plugins/desktop-ui/helpers/sprite'
 
 const clip = { id: 'clip', url: 'https://example.com/film.mp4' };
 const chapters = Array.from({ length: 6 }, (_value, index) => ({
-	index,
-	start: index * 10,
-	end: (index + 1) * 10,
-	title: `Scene ${index + 1}`,
+  index,
+  start: index * 10,
+  end: (index + 1) * 10,
+  title: `Scene ${index + 1}`,
 }));
 
 afterEach(() => {
-	NMVideoPlayer._resetRegistry();
-	vi.useRealTimers();
-	vi.restoreAllMocks();
-	vi.unstubAllGlobals();
-	document.body.replaceChildren();
+  NMVideoPlayer._resetRegistry();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
 });
 
 async function timeline(duration = 100) {
-	const player = new NMVideoPlayer(mount('timeline').id).setup({});
+  const player = new NMVideoPlayer(mount('timeline').id).setup({});
 
-	player.addPlugin(DesktopUiPlugin);
-	await player.ready();
+  player.addPlugin(DesktopUiPlugin);
+  await player.ready();
 
-	const video = player.backend().mediaElement();
+  const video = player.backend().mediaElement();
 
-	vi.spyOn(player, 'duration').mockReturnValue(duration);
-	player.emit('duration', { duration });
+  vi.spyOn(player, 'duration').mockReturnValue(duration);
+  player.emit('duration', { duration });
 
-	return { player, video };
+  return { player, video };
 }
 
 function width(selector: string) {
-	const bar = document.querySelector<HTMLElement>(selector);
+  const bar = document.querySelector<HTMLElement>(selector);
 
-	if (!bar)
-		throw new Error(selector);
+  if (!bar)
+    throw new Error(selector);
 
-	return Number.parseFloat(bar.style.width);
+  return Number.parseFloat(bar.style.width);
 }
 
 function tick(player: NMVideoPlayer, time: number) {
-	player.emit('time', {
-		...player.timeData(),
-		time,
-		position: time,
-	});
+  player.emit('time', {
+    ...player.timeData(),
+    time,
+    position: time,
+  });
 }
 
 // controls-1/buffered-updates
 it('the buffer grows on download progress while playback stays paused', async () => {
-	const { player, video } = await timeline(200);
-	const buffer = vi.spyOn(player, 'buffered').mockReturnValue(40);
+  const { player, video } = await timeline(200);
+  const buffer = vi.spyOn(player, 'buffered').mockReturnValue(40);
 
-	player.emit('pause', {});
-	video.dispatchEvent(new Event('progress'));
-	expect(width('.slider-buffer')).toBe(20);
+  player.emit('pause', {});
+  video.dispatchEvent(new Event('progress'));
+  expect(width('.slider-buffer')).toBe(20);
 
-	buffer.mockReturnValue(150);
-	video.dispatchEvent(new Event('progress'));
-	expect(width('.slider-buffer')).toBe(75);
-	expect(video.paused).toBe(true);
-	expect(player.time()).toBe(0);
+  buffer.mockReturnValue(150);
+  video.dispatchEvent(new Event('progress'));
+  expect(width('.slider-buffer')).toBe(75);
+  expect(video.paused).toBe(true);
+  expect(player.time()).toBe(0);
 });
 
 // controls-2/buffered-bar-wrong-scale
 it('one percent of buffered video fills one percent of the bar', async () => {
-	const { player } = await timeline(300);
+  const { player } = await timeline(300);
 
-	vi.spyOn(player, 'buffered').mockReturnValue(3);
-	tick(player, 0);
+  vi.spyOn(player, 'buffered').mockReturnValue(3);
+  tick(player, 0);
 
-	expect(width('.slider-buffer')).toBe(1);
+  expect(width('.slider-buffer')).toBe(1);
 });
 
 // controls-1/target-moves-bar-at-once
 it('the bar and clock show a seek target before another time update', async () => {
-	const { player } = await timeline(200);
+  const { player } = await timeline(200);
 
-	tick(player, 20);
-	expect(width('.slider-progress')).toBe(10);
-	await player.time(90, { source: 'user' });
+  tick(player, 20);
+  expect(width('.slider-progress')).toBe(10);
+  await player.time(90, { source: 'user' });
 
-	expect.soft(width('.slider-progress')).toBe(45);
-	expect(document.querySelector('.current-time')?.textContent).toBe('1:30');
+  expect.soft(width('.slider-progress')).toBe(45);
+  expect(document.querySelector('.current-time')?.textContent).toBe('1:30');
 });
 
 // picture/live-duration-infinite
 it('live progress advances relative to the finite seekable window', async () => {
-	const { player } = await timeline(Number.POSITIVE_INFINITY);
+  const { player } = await timeline(Number.POSITIVE_INFINITY);
 
-	vi.spyOn(player, 'seekable').mockReturnValue({
-		length: 1,
-		start: () => 600,
-		end: () => 660,
-	});
+  vi.spyOn(player, 'seekable').mockReturnValue({
+    length: 1,
+    start: () => 600,
+    end: () => 660,
+  });
 
-	tick(player, 615);
-	expect(width('.slider-progress')).toBe(25);
-	tick(player, 645);
-	expect(width('.slider-progress')).toBe(75);
+  tick(player, 615);
+  expect(width('.slider-progress')).toBe(25);
+  tick(player, 645);
+  expect(width('.slider-progress')).toBe(75);
 });
 
 // picture/playhead-smooth
 it('the playhead advances between reports and never retreats on a late report', async () => {
-	const { player } = await timeline();
+  const { player } = await timeline();
 
-	const engine = fakeEngine(() => player.videoElement, false);
+  const engine = fakeEngine(() => player.videoElement, false);
 
-	try {
-		player.queueAppend(clip);
-		player.item(0, { autoplay: true });
-		await vi.waitUntil(() => player.playState() === PlayState.PLAYING);
-		vi.useFakeTimers();
-		engine.tell({ engine: 'time', seconds: 20 });
-		expect(width('.slider-progress')).toBe(20);
-		vi.advanceTimersByTime(200);
+  try {
+    player.queueAppend(clip);
+    player.item(0, { autoplay: true });
+    await vi.waitUntil(() => player.playState() === PlayState.PLAYING);
+    vi.useFakeTimers();
+    engine.tell({ engine: 'time', seconds: 20 });
+    expect(width('.slider-progress')).toBe(20);
+    vi.advanceTimersByTime(200);
 
-		const advanced = width('.slider-progress');
+    const advanced = width('.slider-progress');
 
-		expect.soft(advanced).toBeCloseTo(20.2, 1);
-		engine.tell({ engine: 'time', seconds: 20.05 });
-		expect(width('.slider-progress')).toBeGreaterThanOrEqual(advanced);
-	} finally {
-		vi.useRealTimers();
-		await player.dispose();
-		engine.remove();
-	}
+    expect.soft(advanced).toBeCloseTo(20.2, 1);
+    engine.tell({ engine: 'time', seconds: 20.05 });
+    expect(width('.slider-progress')).toBeGreaterThanOrEqual(advanced);
+  } finally {
+    vi.useRealTimers();
+    await player.dispose();
+    engine.remove();
+  }
 });
 
 // controls-1/chapter-times-seconds
 it('six chapters span one minute and Next stays inside that minute', async () => {
-	const { player } = await timeline(60);
+  const { player } = await timeline(60);
 
-	vi.spyOn(player, 'chapters').mockReturnValue(chapters);
-	player.emit('duration', { duration: 60 });
+  vi.spyOn(player, 'chapters').mockReturnValue(chapters);
+  player.emit('duration', { duration: 60 });
 
-	const markers = document.querySelectorAll<HTMLElement>('.chapter-marker');
+  const markers = document.querySelectorAll<HTMLElement>('.chapter-marker');
 
-	expect(markers).toHaveLength(6);
-	expect(Number.parseFloat(markers[3]?.style.left ?? '')).toBe(50);
+  expect(markers).toHaveLength(6);
+  expect(Number.parseFloat(markers[3]?.style.left ?? '')).toBe(50);
 
-	await player.time(42);
-	nextChapter(player);
-	await vi.waitUntil(() => player.time() !== 42);
-	expect(player.time()).toBe(50);
-	nextChapter(player);
-	await Promise.resolve();
-	expect(player.time()).toBe(50);
+  await player.time(42);
+  nextChapter(player);
+  await vi.waitUntil(() => player.time() !== 42);
+  expect(player.time()).toBe(50);
+  nextChapter(player);
+  await Promise.resolve();
+  expect(player.time()).toBe(50);
 });
 
 // line-start/chapters-run-together-cues
 it('chapter cues remain separate without blank lines', () => {
-	const text = [
-		'WEBVTT',
-		'',
-		'00:00:00.000 --> 00:00:10.000',
-		'Opening',
-		'00:00:10.000 --> 00:00:30.000',
-		'Story',
-		'00:00:30.000 --> 00:01:00.000',
-		'Credits',
-	].join('\n');
-	const { cues } = parseVtt(text);
+  const text = [
+    'WEBVTT',
+    '',
+    '00:00:00.000 --> 00:00:10.000',
+    'Opening',
+    '00:00:10.000 --> 00:00:30.000',
+    'Story',
+    '00:00:30.000 --> 00:01:00.000',
+    'Credits',
+  ].join('\n');
+  const { cues } = parseVtt(text);
 
-	expect(cues.map((cue) => [cue.start, cue.end, cue.payload])).toEqual([
-		[0, 10, 'Opening'],
-		[10, 30, 'Story'],
-		[30, 60, 'Credits'],
-	]);
+  expect(cues.map((cue) => [cue.start, cue.end, cue.payload])).toEqual([
+    [0, 10, 'Opening'],
+    [10, 30, 'Story'],
+    [30, 60, 'Credits'],
+  ]);
 });
 
 // line-start/seek-before-first-sprite-cue
 it('a seek before the first thumbnail uses the last sprite frame', () => {
-	const text = [
-		'WEBVTT',
-		'',
-		'00:00:05.000 --> 00:00:10.000',
-		'preview.jpg#xywh=0,0,160,90',
-		'',
-		'00:00:10.000 --> 00:00:15.000',
-		'preview.jpg#xywh=160,0,160,90',
-	].join('\n');
-	const cues = parseSpriteVtt(text, 'https://example.com/frames.vtt');
-	const sprite = { cues, spriteUrl: 'https://example.com/preview.jpg' };
+  const text = [
+    'WEBVTT',
+    '',
+    '00:00:05.000 --> 00:00:10.000',
+    'preview.jpg#xywh=0,0,160,90',
+    '',
+    '00:00:10.000 --> 00:00:15.000',
+    'preview.jpg#xywh=160,0,160,90',
+  ].join('\n');
+  const cues = parseSpriteVtt(text, 'https://example.com/frames.vtt');
+  const sprite = { cues, spriteUrl: 'https://example.com/preview.jpg' };
 
-	expect(lookupCue(sprite, 2)).toMatchObject({ start: 10, x: 160 });
-	expect(lookupCue(sprite, 5)).toMatchObject({ start: 5, x: 0 });
+  expect(lookupCue(sprite, 2)).toMatchObject({ start: 10, x: 160 });
+  expect(lookupCue(sprite, 5)).toMatchObject({ start: 5, x: 0 });
 });
 
 // system-setup/chapters-without-constructor
 it('plain chapters support navigation without browser constructors or navigator', async () => {
-	vi.stubGlobal('ChapterInformation', undefined);
-	vi.stubGlobal('ResizeObserver', undefined);
-	vi.stubGlobal('navigator', undefined);
+  vi.stubGlobal('ChapterInformation', undefined);
+  vi.stubGlobal('ResizeObserver', undefined);
+  vi.stubGlobal('navigator', undefined);
 
-	const player = new NMVideoPlayer(mount('chapters').id);
-	const engine = fakeEngine(() => player.videoElement, false);
+  const player = new NMVideoPlayer(mount('chapters').id);
+  const engine = fakeEngine(() => player.videoElement, false);
 
-	try {
-		player.setup({
-			platform: {
-				...browserPlatform,
-				network: { ...browserPlatform.network, subscribe: () => vi.fn() },
-			},
-		});
+  try {
+    player.setup({
+      platform: {
+        ...browserPlatform,
+        network: { ...browserPlatform.network, subscribe: () => vi.fn() },
+      },
+    });
 
-		await player.ready();
-		player.queueAppend({ ...clip, chapters });
-		player.item(0);
-		await vi.waitUntil(() => player.chapters().length > 0);
+    await player.ready();
+    player.queueAppend({ ...clip, chapters });
+    player.item(0);
+    await vi.waitUntil(() => player.chapters().length > 0);
 
-		const [opening] = player.chapters();
+    const [opening] = player.chapters();
 
-		expect(Object.getPrototypeOf(opening)).toBe(Object.prototype);
-		expect(opening).toEqual(chapters[0]);
-		nextChapter(player);
-		await vi.waitUntil(() => player.time() > 0);
-		expect(player.time()).toBe(10);
-	} finally {
-		await player.dispose();
-		engine.remove();
-	}
+    expect(Object.getPrototypeOf(opening)).toBe(Object.prototype);
+    expect(opening).toEqual(chapters[0]);
+    nextChapter(player);
+    await vi.waitUntil(() => player.time() > 0);
+    expect(player.time()).toBe(10);
+  } finally {
+    await player.dispose();
+    engine.remove();
+  }
 });
 
 // system-setup/duration-published-when-known
 it('the system seek bar gets the duration before the next playback tick', async () => {
-	const positions: MediaPositionState[] = [];
-	const mediaSession = {
-		setActionHandler: vi.fn(),
-		playbackState: 'none',
-		setPositionState: (state: MediaPositionState) => positions.push(state),
-	};
+  const positions: MediaPositionState[] = [];
+  const mediaSession = {
+    setActionHandler: vi.fn(),
+    playbackState: 'none',
+    setPositionState: (state: MediaPositionState) => positions.push(state),
+  };
 
-	vi.stubGlobal('navigator', {
-		language: 'en',
-		userAgent: navigator.userAgent,
-		mediaSession,
-	});
+  vi.stubGlobal('navigator', {
+    language: 'en',
+    userAgent: navigator.userAgent,
+    mediaSession,
+  });
 
-	const player = new NMVideoPlayer(mount('system').id).setup({});
+  const player = new NMVideoPlayer(mount('system').id).setup({});
 
-	player.addPlugin(MediaSessionPlugin);
-	await player.ready();
+  player.addPlugin(MediaSessionPlugin);
+  await player.ready();
 
-	const duration = vi.spyOn(player, 'duration').mockReturnValue(0);
+  const duration = vi.spyOn(player, 'duration').mockReturnValue(0);
 
-	tick(player, 12);
-	expect(positions).toEqual([]);
-	duration.mockReturnValue(180);
-	player.emit('duration', { duration: 180 });
+  tick(player, 12);
+  expect(positions).toEqual([]);
+  duration.mockReturnValue(180);
+  player.emit('duration', { duration: 180 });
 
-	expect(positions).toEqual([{
-		position: 12,
-		duration: 180,
-		playbackRate: 1,
-	}]);
+  expect(positions).toEqual([{
+    position: 12,
+    duration: 180,
+    playbackRate: 1,
+  }]);
 });

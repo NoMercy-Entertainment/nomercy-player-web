@@ -7,35 +7,35 @@ import { FIRST, mount, settle } from './helpers/cast-mount';
 
 // line-start/connect-transfer-replayed
 it('opens the video once when resync repeats a transfer', async ({ onTestFinished }) => {
-	vi.useFakeTimers();
-	const receiver = new FakeCastSender();
+  vi.useFakeTimers();
+  const receiver = new FakeCastSender();
 
-	receiver.install();
+  receiver.install();
 
-	onTestFinished(() => {
-		receiver.uninstall();
-		vi.useRealTimers();
-	});
+  onTestFinished(() => {
+    receiver.uninstall();
+    vi.useRealTimers();
+  });
 
-	receiver.loadAnswer = 'held';
-	const { plugin, lifecycle } = await mount();
+  receiver.loadAnswer = 'held';
+  const { plugin, lifecycle } = await mount();
 
-	onTestFinished(() => {
-		plugin.dispose();
-		lifecycle.dispose();
-	});
+  onTestFinished(() => {
+    plugin.dispose();
+    lifecycle.dispose();
+  });
 
-	await plugin.connect();
-	await settle();
-	expect(receiver.heldLoads).toHaveLength(1);
+  await plugin.connect();
+  await settle();
+  expect(receiver.heldLoads).toHaveLength(1);
 
-	receiver.context('sessionstatechanged', { sessionState: 'SESSION_RESUMED' });
-	await settle();
-	receiver.heldLoads[0]?.resolve();
-	await settle();
-	receiver.context('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
-	await settle();
+  receiver.context('sessionstatechanged', { sessionState: 'SESSION_RESUMED' });
+  await settle();
+  receiver.heldLoads[0]?.resolve();
+  await settle();
+  receiver.context('sessionstatechanged', { sessionState: 'SESSION_STARTED' });
+  await settle();
 
-	expect(receiver.loads.map((load) => load.media.contentId)).toEqual([FIRST.url]);
-	expect(receiver.heldLoads).toHaveLength(1);
+  expect(receiver.loads.map((load) => load.media.contentId)).toEqual([FIRST.url]);
+  expect(receiver.heldLoads).toHaveLength(1);
 });
