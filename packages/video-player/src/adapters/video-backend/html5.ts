@@ -35,6 +35,7 @@ import type {
   LevelLoadedData,
 } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
+import type { HlsSubtitleTrack } from './caption-tracks';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import type { LevelMeasure } from './hls-source-events';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
@@ -44,8 +45,6 @@ import type {
   BackendState,
   IVideoBackend,
   StreamResolver,
-  SubtitleCue,
-  SubtitleCueChange,
 } from './IVideoBackend';
 import type { WatchedSource } from './playback-sampler';
 import type { HlsAudioTrack } from './sound-tracks';
@@ -53,7 +52,6 @@ import {
   abrCeiling,
   appendAuthTokenParam,
   BANDWIDTH_SHARE_TO_STAY,
-  buildResolvedUrl,
   createAuthorizationXhrSetup,
   damagedPartOf,
   DecodeRestart,
@@ -80,6 +78,7 @@ import {
   supportsNativeHls,
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { CaptionTracks } from './caption-tracks';
 import { drainCaptionCache, finishCaptionFragment, pruneCaptions } from './hls-caption-drain';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
@@ -112,14 +111,6 @@ const STANDBY_BUFFER_SECONDS = 12;
 const STANDBY_LANDED_SECONDS = 0.1;
 /** A second failure within this time, or this near, means that the recovery did not help. */
 const REPEATED_ERROR_MS = 5_000;
-
-interface HlsSubtitleTrack {
-  name?: string;
-  lang?: string;
-  default?: boolean;
-  forced?: boolean;
-  url?: string;
-}
 
 interface BackendLoadOptions {
   headers?: Readonly<Record<string, string>>;
@@ -307,12 +298,6 @@ export class Html5VideoBackend
   private _ended = false;
   /** This source has been on screen, so what fails now was not wrong from its start. */
   private _hasPlayed = false;
-  /**
-   * Listener attached to the active `TextTrack` so we can detach on track
-   * switch / dispose without rebuilding the rest of the listeners map.
-   */
-  private cueChangeHandler: (() => void) | null = null;
-
   private readonly _variants = new HlsVariants();
   private readonly _restart = new DecodeRestart();
   private readonly _sourceEvents = new HlsSourceEvents();
@@ -362,6 +347,15 @@ export class Html5VideoBackend
     onSameTrack: (change) => this.emit('audio-track-switched', change),
     onSwitched: (change) => this.emit('audio-track-switched', change),
     onTracks: (change) => this.emit('audioTracks', change),
+  });
+
+  private readonly _captions = new CaptionTracks({
+    element: () => this.element,
+    hls: () => this.hls,
+    ended: () => this._ended,
+    onTracks: (change) => this.emit('subtitleTracks', change),
+    onCue: (change) => this.emit('subtitleCue', change),
+    onEmptyCue: () => this.emit('subtitleCue', { cues: [] }),
   });
 
   // ── HDR-aware ABR state ──
@@ -590,7 +584,7 @@ export class Html5VideoBackend
     // means nothing returned, and the built-in path runs untouched.
     this._destroyCustomSource();
     this._setLive(false);
-    this._watchTextTracks();
+    this._captions.watchTextTracks();
 
     const customSource = this._streamResolver?.(url);
 
@@ -1000,31 +994,6 @@ export class Html5VideoBackend
     this.element.currentTime = first;
   }
 
-  private _textTrackWatch: { list: TextTrackList; handler: () => void } | undefined;
-
-  /** Report a track the element gains or loses after load; the list is read once at load otherwise. */
-  private _watchTextTracks(): void {
-    if (this._textTrackWatch) {
-      this._textTrackWatch.list.removeEventListener('addtrack', this._textTrackWatch.handler);
-      this._textTrackWatch.list.removeEventListener('removetrack', this._textTrackWatch.handler);
-      this._textTrackWatch = undefined;
-    }
-
-    const list = this.element.textTracks;
-
-    if (typeof list?.addEventListener !== 'function') return;
-
-    const handler = (): void => this.emit('subtitleTracks', { tracks: this.subtitleTracks() });
-
-    list.addEventListener('addtrack', handler);
-    list.addEventListener('removetrack', handler);
-
-    this._textTrackWatch = {
-      list,
-      handler,
-    };
-  }
-
   private readonly _recovery = new HlsFaultRecovery({
     element: () => this.element,
     hls: () => this.hls,
@@ -1392,7 +1361,7 @@ export class Html5VideoBackend
     next.style.cssText = old.style.cssText;
 
     this.detachDomBridges(old);
-    this.detachActiveTextTrack();
+    this._captions.detachActiveTextTrack();
     old.pause();
     old.before(next);
 
@@ -1410,7 +1379,7 @@ export class Html5VideoBackend
     this.wireElementEvents();
     this._teardownPaneResizeObserver();
     this._wirePaneResizeObserver();
-    this._watchTextTracks();
+    this._captions.watchTextTracks();
     this._wireHls(Hls, handOver.hls, undefined);
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
     this._attachHlsLevelSwitchedHandler(Hls);
@@ -1447,7 +1416,7 @@ export class Html5VideoBackend
     // Drop any active subtitle textTrack listener — the new source
     // will repopulate `textTracks` and consumers will pick a track
     // again via `setSubtitleTrack`.
-    this.detachActiveTextTrack();
+    this._captions.detachActiveTextTrack();
 
     const hadStream = Boolean(this.hls);
 
@@ -1464,7 +1433,7 @@ export class Html5VideoBackend
     }
 
     this.currentUrl = undefined;
-    this.emitEmptySubtitleCue();
+    this._captions.emitEmptySubtitleCue();
     this.emit('waiting');
   }
 
@@ -1589,52 +1558,7 @@ export class Html5VideoBackend
   }
 
   subtitleTracks(): SubtitleTrack[] {
-    if (this.hls?.subtitleTracks?.length) {
-      return this.hls.subtitleTracks.map((hlsSubtitleTrack, index) => ({
-        id: `subtitle-${index}`,
-        ...(typeof hlsSubtitleTrack.lang === 'string'
-          ? { language: hlsSubtitleTrack.lang }
-          : {}),
-        label: hlsSubtitleTrack.name ?? `Subtitles ${index + 1}`,
-        kind: 'subtitles' as const,
-        url: hlsSubtitleTrack.url ?? '',
-        ...(hlsSubtitleTrack.forced !== undefined
-          ? { forced: hlsSubtitleTrack.forced }
-          : {}),
-        ...(hlsSubtitleTrack.url
-          ? { format: buildResolvedUrl(hlsSubtitleTrack.url, hlsSubtitleTrack.url).ext }
-          : {}),
-        default: hlsSubtitleTrack.default === true,
-      }));
-    }
-
-    const tt = this.element.textTracks;
-
-    if (!tt || tt.length === 0)
-      return [];
-
-    const out: SubtitleTrack[] = [];
-
-    for (let i = 0; i < tt.length; i++) {
-      const track = tt[i]!;
-
-      if (track.kind !== 'subtitles' && track.kind !== 'captions') continue;
-
-      out.push({
-        id: track.id || `subtitle-${i}`,
-        ...(track.language
-          ? { language: track.language }
-          : {}),
-        label: track.label || `Subtitles ${i + 1}`,
-        kind: track.kind === 'captions'
-          ? 'captions'
-          : 'subtitles',
-        url: '',
-        default: track.mode === 'showing',
-      });
-    }
-
-    return out;
+    return this._captions.subtitleTracks();
   }
 
   setSubtitleTrack(idx: number | null): void {
@@ -1644,220 +1568,7 @@ export class Html5VideoBackend
       return;
     }
 
-    // Detach any previous track listener regardless of new selection;
-    // switching tracks (or to "off") must release the prior cuechange
-    // hook so it doesn't keep emitting stale cues.
-    this.detachActiveTextTrack();
-
-    // Tell HLS.js which subtitle track to demux. `-1` disables the
-    // HLS subtitle pipeline entirely (cues stop being fed into the
-    // element's textTrack list).
-    if (this.hls) {
-      this.hls.subtitleTrack = idx ?? -1;
-    }
-
-    if (idx === null || idx < 0) {
-      this.disableAllSubtitleTextTracks();
-      this.emitEmptySubtitleCue();
-
-      return;
-    }
-
-    // Resolve the matching `TextTrack`. For native HLS, HLS.js
-    // drives `track.mode` — but we want the browser NOT to paint
-    // natively (renderers consume `subtitleCue` events) so we hold
-    // the active track at `mode: 'hidden'` (cues fire `cuechange`,
-    // browser doesn't paint), and disable the rest.
-    const target = this.resolveSubtitleTextTrack(idx);
-    const tt = this.element.textTracks;
-
-    if (tt) {
-      for (let i = 0; i < tt.length; i++) {
-        const track = tt[i]!;
-
-        if (track.kind !== 'subtitles' && track.kind !== 'captions') continue;
-
-        track.mode = track === target
-          ? 'hidden'
-          : 'disabled';
-      }
-    }
-
-    if (!target) {
-      // Track requested but no matching textTrack yet (HLS.js may
-      // still be parsing the WebVTT manifest). Emit empty for now;
-      // the cuechange listener will fire once cues arrive.
-      this.emitEmptySubtitleCue();
-
-      return;
-    }
-
-    let previous: TextTrackCue[] = [];
-
-    const handler = (): void => {
-      previous = Array.from(target.activeCues ?? []);
-      this.emitActiveCues(target);
-    };
-
-    const refresh = (): void => {
-      if (this.element.seeking || this._ended) return;
-
-      const current = target.activeCues;
-
-      if (current?.length !== previous.length || previous.some((cue, i) => current[i] !== cue)) {
-        handler();
-      }
-    };
-
-    const clearExpired = () => {
-      const time = this.element.currentTime;
-      const cues = Array.from(target.activeCues ?? []);
-
-      if (!cues.some((cue) => cue.startTime <= time && time < cue.endTime)) {
-        this.emitEmptySubtitleCue();
-      }
-    };
-
-    target.addEventListener('cuechange', handler);
-    this.element.addEventListener('timeupdate', refresh);
-    this.element.addEventListener('seeking', clearExpired);
-
-    this.cueChangeHandler = () => {
-      target.removeEventListener('cuechange', handler);
-      this.element.removeEventListener('timeupdate', refresh);
-      this.element.removeEventListener('seeking', clearExpired);
-    };
-
-    // Paint the cues that are already active at this moment (cuechange
-    // won't fire again until the next boundary).
-    handler();
-  }
-
-  /**
-   * Match the kit-facing subtitle index back to the underlying
-   * `TextTrack` instance.
-   *
-   * For HLS-managed tracks (`hls.subtitleTracks[idx]`), match against
-   * `element.textTracks` by `language + label`. The catch: HLS streams
-   * with CEA-608 / CEA-708 closed captions embedded in the MPEG-TS
-   * video (e.g. Apple's bipbop-advanced) get auto-extracted by HLS.js
-   * into a `kind: 'captions'` track that often shares the same
-   * `language` and `label` as the WebVTT subtitle track.  Match-by-
-   * lang+label alone ambiguously picks the FIRST one — usually the
-   * CEA captions, which are NOT the same as the WebVTT track the
-   * user selected.  Prefer `kind: 'subtitles'` (WebVTT) over
-   * `kind: 'captions'` (CEA) when both match.
-   *
-   * Native (non-HLS) sources index the textTrack list directly.
-   */
-  private resolveSubtitleTextTrack(idx: number): TextTrack | null {
-    const tt = this.element.textTracks;
-
-    if (!tt || tt.length === 0)
-      return null;
-
-    if (this.hls?.subtitleTracks?.[idx]) {
-      const want = this.hls.subtitleTracks[idx];
-      let captionsFallback: TextTrack | null = null;
-
-      for (let i = 0; i < tt.length; i++) {
-        const track = tt[i]!;
-
-        if (track.kind !== 'subtitles' && track.kind !== 'captions') continue;
-
-        const langOk = !want.lang || track.language === want.lang;
-        const labelOk = !want.name || track.label === want.name;
-
-        if (!langOk || !labelOk) continue;
-
-        if (track.kind === 'subtitles')
-          return track;
-
-        if (!captionsFallback) {
-          captionsFallback = track;
-        }
-      }
-
-      return captionsFallback;
-    }
-
-    // Native: walk subtitle/caption tracks in order and pick the Nth.
-    let nth = -1;
-
-    for (let i = 0; i < tt.length; i++) {
-      const track = tt[i]!;
-
-      if (track.kind !== 'subtitles' && track.kind !== 'captions') continue;
-
-      nth++;
-
-      if (nth === idx)
-        return track;
-    }
-
-    return null;
-  }
-
-  private disableAllSubtitleTextTracks(): void {
-    const tt = this.element.textTracks;
-
-    if (!tt) return;
-
-    for (let i = 0; i < tt.length; i++) {
-      const track = tt[i]!;
-
-      if (track.kind === 'subtitles' || track.kind === 'captions') {
-        track.mode = 'disabled';
-      }
-    }
-  }
-
-  private detachActiveTextTrack(): void {
-    const fn = this.cueChangeHandler;
-
-    this.cueChangeHandler = null;
-
-    if (fn) {
-      fn();
-    }
-  }
-
-  /**
-   * Read the active cues off a `TextTrack` and emit them through the
-   * backend's `subtitleCue` channel. Each `VTTCue` is normalised into
-   * the backend-agnostic `SubtitleCue` shape so renderers don't have
-   * to know whether the source was an HLS-fed VTT or a native track.
-   */
-  private emitEmptySubtitleCue(): void {
-    const change: SubtitleCueChange = {
-      cues: [],
-    };
-
-    this.emit('subtitleCue', change);
-  }
-
-  private emitActiveCues(tt: TextTrack): void {
-    const active = tt.activeCues;
-    const rows: VTTCue[] = [];
-
-    if (active && active.length > 0) {
-      for (let i = 0; i < active.length; i++) {
-        rows.push(active[i] as VTTCue);
-      }
-    }
-
-    // CEA-608/708 gives one cue per screen row at its grid position; a viewer reads them as one block at the bottom.
-    const cues = tt.kind === 'captions'
-      ? mergeCaptionRows(rows)
-      : rows.map(normaliseVttCue);
-    const change: SubtitleCueChange = {
-      cues,
-      ...(tt.language
-        ? { language: tt.language }
-        : {}),
-    };
-
-    this.emit('subtitleCue', change);
+    this._captions.setSubtitleTrack(idx);
   }
 
   qualityLevels(): QualityLevel[];
@@ -3369,121 +3080,4 @@ export class Html5VideoBackend
       this.on('stream:error', onStreamError);
     });
   }
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// Cue normalisation
-// ─────────────────────────────────────────────────────────────────────────
-
-/**
- * Keep only `<i>`, `<b>`, `<u>` so consumers never re-sanitise; same rule as
- *  core's `parseVttSubtitles`. A `<` that could still open a tag is dropped.
- */
-const NON_INLINE_TAG_RE = /<(?!\/?[ibu]>)[^<>]*>/gi;
-const STRAY_TAG_OPEN_RE = /<(?!\/?[ibu]>)(?=[a-z/!?])/gi;
-const ALL_TAG_RE = /<[^>]+>/g;
-
-/**
- * Translate a native `VTTCue` into the backend-agnostic `SubtitleCue`
- * shape. Aligns with the kit's `parseVttSubtitles` payload so consumers
- * (overlays, debug widgets, accessibility tools) don't need to branch on
- * cue origin. `cue.line` is `'auto'` or a percent number; we drop the
- * `'auto'` case (renderers fall back to safe-area positioning). `cue.size`
- * defaults to 100 per the WebVTT spec.
- */
-function mergeCaptionRows(rows: VTTCue[]): SubtitleCue[] {
-  if (rows.length === 0)
-    return [];
-
-  const ordered = rows
-    .map((cue) => ({
-      cue,
-      line: typeof cue.line === 'number'
-        ? cue.line
-        : 0,
-    }))
-    .sort((upper, lower) => upper.line - lower.line)
-    .map(({ cue }) => normaliseVttCue(cue));
-  const text = ordered.map((cue) => cue.text).join('\n');
-  const plainText = ordered.map((cue) => cue.plainText).join('\n');
-
-  return [{
-    text,
-    plainText,
-    align: 'center',
-    size: 100,
-  }];
-}
-
-function normaliseVttCue(cue: VTTCue): SubtitleCue {
-  const raw = cue.text ?? '';
-  const safe = raw.replace(NON_INLINE_TAG_RE, '').replace(STRAY_TAG_OPEN_RE, '');
-  const plain = safe.replace(ALL_TAG_RE, '').trim();
-
-  // `cue.line` is either a number or 'auto'. `cue.snapToLines` decides
-  // whether that number is a LINE INDEX (CEA-608 style: line:1 = top
-  // row, line:15 = bottom row of a 15-row grid) or a PERCENT (WebVTT
-  // `line:NN%` style: 0 = top, 100 = bottom).
-  //
-  // The kit's `SubtitleCue.line` is a percentage. Convert when needed:
-  //
-  //   - snapToLines:false → already a percent, pass through.
-  //   - snapToLines:true with positive N → row N of the 15-row CEA-608
-  //     grid; map to (N - 1) * 100 / 14 so line:1 → 0% (top), line:15
-  //     → 100% (bottom). Anything outside 1–15 clamps to that range.
-  //   - snapToLines:true with negative N → count from the bottom;
-  //     line:-1 → 100% (last row), line:-15 → 0% (first row).
-  let line: number | undefined;
-  const rawLine = cue.line;
-
-  if (typeof rawLine === 'number') {
-    if (cue.snapToLines === false) {
-      if (rawLine >= 0 && rawLine <= 100) {
-        line = rawLine;
-      }
-    } else {
-      const ROWS = 15;
-      const row = rawLine >= 0
-        ? Math.max(1, Math.min(ROWS, rawLine))
-        : Math.max(1, Math.min(ROWS, ROWS + 1 + rawLine));
-
-      line = ((row - 1) * 100) / (ROWS - 1);
-    }
-  }
-
-  let align: 'start' | 'center' | 'end' = 'center';
-  const rawAlign = cue.align;
-
-  if (rawAlign === 'start' || rawAlign === 'left') {
-    align = 'start';
-  } else if (rawAlign === 'end' || rawAlign === 'right') {
-    align = 'end';
-  }
-
-  const size = typeof cue.size === 'number'
-    ? cue.size
-    : 100;
-
-  // `cue.position` is `'auto'` (string) or a number 0–100. Surface
-  // only when it's an explicit number so renderers can fall back to
-  // align-derived defaults.
-  let position: number | undefined;
-  const rawPosition = cue.position;
-
-  if (typeof rawPosition === 'number' && rawPosition >= 0 && rawPosition <= 100) {
-    position = rawPosition;
-  }
-
-  return {
-    text: safe,
-    plainText: plain,
-    ...(line !== undefined
-      ? { line }
-      : {}),
-    align,
-    size,
-    ...(position !== undefined
-      ? { position }
-      : {}),
-  };
 }
