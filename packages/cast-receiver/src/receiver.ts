@@ -1,13 +1,16 @@
 import type { BurnInOptions } from './burnIn';
 import type { FeedEntry } from './feed';
+import type { AudioChoice, ReceiverProgress, ReceiverTrack } from './handoff';
 import type { CastMedia, NowPlaying } from './media';
 import type { CastCredentials } from './protocol';
 import { BurnInGuard } from './burnIn';
 import { dominantColor } from './color';
 import { activeEntry, parseFeedMessage } from './feed';
+import { bestAudio, saveProgress, selectAudio } from './handoff';
 import { applyEntry, mediaKind, nowPlaying } from './media';
 import { NowPlayingView } from './nowPlayingView';
 import { parseCredentials, parseScreenMessage, SCREEN_NAMESPACE } from './protocol';
+import { coverSwap } from './videoSwap';
 
 /** How long the app's sign-in may take before the load is refused. */
 const SIGN_IN_MS = 30_000;
@@ -23,6 +26,12 @@ export interface CastLike {
           setMessageInterceptor: (type: string, handler: Handler) => void;
           addEventListener: (type: string, handler: Handler) => void;
           getDurationSec: () => number;
+          getMediaElement?: () => HTMLMediaElement | null;
+          play?: () => void;
+          getAudioTracksManager?: () => {
+            getTracks: () => ReceiverTrack[];
+            setActiveById: (id: number) => void;
+          };
           addSupportedMediaCommands?: (commands: number, broadcastStatus: boolean) => void;
         };
         addCustomMessageListener: (namespace: string, handler: Handler) => void;
@@ -33,10 +42,21 @@ export interface CastLike {
     };
     CastReceiverOptions: new () => { customNamespaces?: Record<string, string> };
     messages: {
-      MessageType: { LOAD: string; QUEUE_UPDATE: string };
+      MessageType: {
+        LOAD: string;
+        QUEUE_UPDATE: string;
+        SEEK?: string;
+        STOP?: string;
+      };
       Command?: { EDIT_TRACKS: number; PLAYBACK_RATE: number };
     };
-    events: { EventType: { TIME_UPDATE: string; ERROR: string } };
+    events: {
+      EventType: {
+        TIME_UPDATE: string;
+        ERROR: string;
+        PLAYER_LOAD_COMPLETE?: string;
+      };
+    };
     system: {
       MessageType: { JSON: string };
       DeviceCapabilities: { DISPLAY_SUPPORTED: string };
@@ -45,6 +65,10 @@ export interface CastLike {
 }
 
 export interface ReceiverOptions {
+  /** Scoped by the host to the signed-in viewer and series. */
+  progress?: ReceiverProgress;
+  /** Authorize and activate a sender's server after sign-in, before playback. */
+  selectServer?: (serverId: string) => boolean;
   /** Start with the now-playing view on. Default `true` on a device with a display (a TV runs the receiver in front anyway); `false` starts dark. */
   screen?: boolean;
   /** Burn-in guard while the view is lit; `false` turns it off. */
@@ -56,6 +80,7 @@ export interface ReceiverOptions {
 }
 
 export interface Receiver {
+  dispose: () => void;
   /** Asks the senders for new sign-in data, for when the app's server refuses the one it has. */
   requestCredentials: () => void;
   /** Tells every sender that loading or playing failed. */
@@ -93,8 +118,21 @@ function samePlace(held: string | undefined, sent: string | undefined): boolean 
 function queueOf(request: any, held: QueueList | null): QueueList | null {
   const sent = request.queueData as QueueList | undefined;
 
-  if (sent?.items?.length)
+  if (sent?.items) {
+    const index = sent.startIndex ?? 0;
+    const selected = sent.items[index];
+    const items = sent.items.filter((item) => item.media?.contentId?.trim());
+
+    if (items.length !== sent.items.length) {
+      sent.items = items;
+
+      sent.startIndex = selected
+        ? Math.max(0, items.indexOf(selected))
+        : 0;
+    }
+
     return sent;
+  }
 
   const media = request.media as CastMedia | undefined;
   const at = held?.items.findIndex((item) => samePlace(item.media?.contentId, media?.contentId)) ?? -1;
@@ -164,6 +202,22 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   let clock = 0;
   let range: NowPlaying['range'] = null;
   let shownCover = '';
+  let disposed = false;
+  let turn = 0;
+  let furthest = 0;
+  let uncover: (() => void) | undefined;
+  let preview: HTMLProgressElement | undefined;
+  let pendingAudio: { choice: AudioChoice; play: boolean } | undefined;
+  const complete = framework.events.EventType.PLAYER_LOAD_COMPLETE;
+
+  const flush = (): void => {
+    if (!queued || !current) return;
+
+    saveProgress(options.progress, {
+      index: queued.startIndex ?? 0,
+      seconds: furthest,
+    });
+  };
 
   const render = (): void => {
     const kind = current === null
@@ -197,7 +251,7 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     const url = info.cover;
 
     const apply = (color: string | null): void => {
-      if (color !== null && shownCover === url) {
+      if (!disposed && color !== null && shownCover === url) {
         view.accent(color);
       }
     };
@@ -211,7 +265,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     void pickColor(url).then((color) => {
       picked.set(url, color);
       apply(color);
-    });
+    })
+      .catch(() => reportError('cover-failed'));
   };
 
   const show = (): void => {
@@ -231,6 +286,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   };
 
   const reportError = (reason: string, code?: number): void => {
+    if (disposed) return;
+
     try {
       context.sendCustomMessage(SCREEN_NAMESPACE, undefined, code === undefined
         ? {
@@ -245,27 +302,74 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     } catch { /* no sender connected: drop. */ }
   };
 
+  const begin = (media: CastMedia | null, seconds: number): void => {
+    uncover?.();
+    pendingAudio = undefined;
+    preview?.remove();
+    preview = undefined;
+    clock = seconds;
+    furthest = seconds;
+    duration = media?.duration ?? 0;
+
+    if (current !== null && media?.contentId !== current.contentId) {
+      feed = [];
+      live = null;
+    }
+
+    current = media;
+    applied = activeEntry(feed, clock);
+
+    if (media === null) {
+      view.show(nowPlaying({}));
+    } else if (mediaKind(media) === 'video') {
+      const element = playerManager.getMediaElement?.() ?? root.querySelector('video');
+
+      if (element instanceof HTMLVideoElement && typeof element.getVideoPlaybackQuality === 'function') {
+        uncover = coverSwap(element, reportError);
+      }
+    }
+
+    show();
+    render();
+  };
+
   const load = (request: any): any => {
     try {
-      const previous = current;
+      const server = request.customData?.server_id;
 
-      queued = queueOf(request, queued);
-      current = request.media ?? queued?.items[queued.startIndex ?? 0]?.media ?? null;
-      duration = current?.duration ?? 0;
+      if (server !== undefined && !(typeof server === 'string' && options.selectServer?.(server))) {
+        reportError('server-refused');
 
-      // A feed sent before the first load (a sender feeds on connect) belongs to that load.
-      if (previous !== null && current?.contentId !== previous.contentId) {
-        feed = [];
-        live = null;
-        applied = -1;
+        return null;
       }
 
-      show();
-      render();
+      flush();
+      queued = queueOf(request, queued);
+      const saved = request.customData?.resume === true && options.progress?.read();
+
+      if (saved && queued?.items[saved.index]) {
+        queued.startIndex = saved.index;
+        request.currentTime = saved.seconds;
+        request.media = queued.items[saved.index]?.media;
+      }
+
+      begin(request.media ?? queued?.items[queued.startIndex ?? 0]?.media ?? null, request.currentTime ?? 0);
+      const choice = selectAudio(request);
+
+      if (choice && complete && playerManager.getAudioTracksManager && playerManager.play) {
+        pendingAudio = {
+          choice,
+          play: request.autoplay !== false,
+        };
+
+        request.autoplay = false;
+      }
     } catch (error) {
       reportError(error instanceof Error
         ? error.message
         : 'load-failed');
+
+      return null;
     }
 
     return request;
@@ -274,17 +378,51 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   // The SDK changes tracks and speed itself; senders only offer it when the receiver says it takes it.
   const commands = framework.messages.Command;
 
+  if (complete) {
+    playerManager.addEventListener(complete, () => {
+      const pending = pendingAudio;
+
+      if (!pending) return;
+
+      pendingAudio = undefined;
+
+      try {
+        const manager = playerManager.getAudioTracksManager?.();
+        const selected = bestAudio(manager?.getTracks() ?? [], pending.choice);
+
+        if (selected) {
+          manager?.setActiveById(selected.trackId);
+        } else {
+          reportError('audio-track-unavailable');
+        }
+
+        if (pending.play) {
+          playerManager.play?.();
+        }
+      } catch {
+        reportError('audio-track-failed');
+      }
+    });
+  }
+
   if (commands) {
     playerManager.addSupportedMediaCommands?.(commands.EDIT_TRACKS | commands.PLAYBACK_RATE, false);
   }
 
   playerManager.setMessageInterceptor(framework.messages.MessageType.LOAD, (request) => {
+    if (disposed)
+      return null;
+
+    const generation = ++turn;
     const credentials = parseCredentials(request);
 
     if (credentials === null || !options.signIn)
       return load(request);
 
     return signedIn(options.signIn, credentials, request).then((ok) => {
+      if (generation !== turn)
+        return null;
+
       if (ok)
         return load(request);
 
@@ -295,6 +433,20 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   });
 
   playerManager.setMessageInterceptor(framework.messages.MessageType.QUEUE_UPDATE, (request) => {
+    if (disposed)
+      return null;
+
+    if (queued && typeof request.currentItemId === 'number') {
+      const index = queued.items.findIndex((item) => item.itemId === request.currentItemId);
+      const media = queued.items[index]?.media;
+
+      if (media && index !== queued.startIndex) {
+        flush();
+        queued.startIndex = index;
+        begin(media, 0);
+      }
+    }
+
     const items: QueueItem[] = request.items ?? [];
     const update = items.find((item) => item.media?.contentId !== undefined && item.media.contentId === current?.contentId);
 
@@ -318,10 +470,60 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     return request;
   });
 
-  playerManager.addEventListener(framework.events.EventType.TIME_UPDATE, (event) => {
-    if (!hasDisplay || current === null) return;
+  const exit = (): void => {
+    turn++;
 
-    clock = event.currentMediaTime ?? 0;
+    if (!current) return;
+
+    flush();
+    queued = null;
+    begin(null, 0);
+
+    try {
+      context.sendCustomMessage(SCREEN_NAMESPACE, undefined, { type: 'exit' });
+    } catch {
+      reportError('exit-failed');
+    }
+  };
+
+  const { SEEK, STOP } = framework.messages.MessageType;
+
+  if (STOP) {
+    playerManager.setMessageInterceptor(STOP, (request) => {
+      exit();
+
+      return request;
+    });
+  }
+
+  if (SEEK) {
+    playerManager.setMessageInterceptor(SEEK, (request) => {
+      if (!current || !hasDisplay || !Number.isFinite(request.currentTime))
+        return request;
+
+      preview?.remove();
+      preview = root.ownerDocument.createElement('progress');
+      preview.max = duration || playerManager.getDurationSec();
+      preview.value = request.currentTime;
+      preview.style.cssText = 'position:fixed;bottom:5%;left:5%;width:90%;z-index:1';
+      root.append(preview);
+
+      return request;
+    });
+  }
+
+  playerManager.addEventListener(framework.events.EventType.TIME_UPDATE, (event) => {
+    if (current === null || !Number.isFinite(event.currentMediaTime)) return;
+
+    clock = event.currentMediaTime;
+    furthest = Math.max(furthest, clock);
+
+    if (!hasDisplay) return;
+
+    if (preview && Math.abs(clock - preview.value) < 1) {
+      preview.remove();
+      preview = undefined;
+    }
 
     const index = activeEntry(feed, clock);
 
@@ -344,6 +546,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   });
 
   context.addCustomMessageListener(SCREEN_NAMESPACE, (event) => {
+    if (disposed) return;
+
     // Sign-in comes first: a receiver without a display needs it too.
     const credentials = event.data?.type === 'credentials'
       ? parseCredentials(event.data)
@@ -387,8 +591,18 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   startOptions.customNamespaces = { [SCREEN_NAMESPACE]: framework.system.MessageType.JSON };
   render();
   context.start(startOptions);
+  const page = root.ownerDocument.defaultView;
+
+  page?.addEventListener('pagehide', exit);
 
   return {
+    dispose: () => {
+      page?.removeEventListener('pagehide', exit);
+      exit();
+      disposed = true;
+      guard?.stop();
+      view.element.remove();
+    },
     requestCredentials: () => {
       try {
         context.sendCustomMessage(SCREEN_NAMESPACE, undefined, { type: 'credentials' });

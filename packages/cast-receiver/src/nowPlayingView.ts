@@ -114,7 +114,7 @@ export class NowPlayingView {
   progress(current: number, duration: number, range: { start: number; end: number } | null = null): void {
     const second = Math.floor(current);
 
-    if (second === this.drawnSecond) return;
+    if (second === this.drawnSecond || (current < this.drawnSecond && this.drawnSecond - current < 0.25)) return;
 
     this.drawnSecond = second;
 

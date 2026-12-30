@@ -24,7 +24,7 @@ export interface TestItem extends BasePlaylistItem {
 
 export interface Mounted {
   plugin: CastSenderPlugin;
-  player: StubPlayer;
+  player: StubPlayer & { item: () => TestItem | undefined };
   lifecycle: LifecycleRegistry;
   /** Every plugin event, as `[name, payload]`. */
   events: Array<[string, unknown]>;
@@ -54,10 +54,9 @@ export async function mount(
   cast?: CastConfig,
   plugin: CastSenderPlugin = new CastSenderPlugin(),
 ): Promise<Mounted> {
-  const player = new StubPlayer();
   let item: TestItem | undefined = FIRST;
+  const player = Object.assign(new StubPlayer(), { item: () => item });
 
-  Reflect.set(player, 'item', () => item);
   Reflect.set(player, 'options', { cast });
 
   const lifecycle = new LifecycleRegistry();

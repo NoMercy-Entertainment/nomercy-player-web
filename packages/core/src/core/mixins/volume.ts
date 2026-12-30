@@ -10,6 +10,19 @@ import type { Internals } from '../state';
 import { VOLUME_STEP } from '../playback-methods';
 import { VolumeState } from '../state';
 
+export const receiverLevels = new WeakMap<object, () => number | undefined>();
+
+function stepVolume(player: Internals, delta: number): void {
+  const receiver = receiverLevels.get(player);
+  const level = receiver
+    ? receiver()
+    : player._internalVolume;
+
+  if (level !== undefined && Number.isFinite(level)) {
+    void player.volume(level + delta);
+  }
+}
+
 /**
  * The volume mixin's slice of player state — composed into `PlayerCoreState`.
  */
@@ -178,7 +191,7 @@ export const volumeMethods = {
    * same reason as `toggleMute()`.
    */
   volumeUp(this: Internals, step: number = this.options?.volumeStep ?? VOLUME_STEP): void {
-    void this.volume(this._internalVolume + step);
+    stepVolume(this, step);
   },
   /**
    * Lower volume by `step` percentage points (default 5). Delegates to
@@ -186,6 +199,6 @@ export const volumeMethods = {
    * same reason as `toggleMute()`.
    */
   volumeDown(this: Internals, step: number = this.options?.volumeStep ?? VOLUME_STEP): void {
-    void this.volume(this._internalVolume - step);
+    stepVolume(this, -step);
   },
 } as const;

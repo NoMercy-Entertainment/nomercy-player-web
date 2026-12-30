@@ -2,6 +2,7 @@ export type { BurnInOptions } from './burnIn';
 export { dominantColor } from './color';
 export type { FeedEntry, FeedMessage } from './feed';
 export { activeEntry, parseFeedMessage } from './feed';
+export type { Place, ReceiverProgress } from './handoff';
 export type { CastMedia, CastMetadata, NowPlaying } from './media';
 export { formatClock, mediaKind, nowPlaying } from './media';
 export type { Brand } from './media';

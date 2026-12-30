@@ -34,6 +34,43 @@ cast.screen(false); // back to dark
 
 `screen()` is a no-op without a session, and a receiver that does not know the namespace ignores it.
 
+## Send an episode to a connected receiver
+
+Use the same sender plugin for each entry point. Its `entryPolicy()` returns `'pre-screen'`
+for local playback and `'play'` during a transfer. For an explicit Play action, call
+`await cast.playOnReceiver(seconds)` once. Zero starts at the beginning. A false result
+leaves the launch local. A true result means the sender took the request. Subscribe to
+`cast:error` for load failures. The video and music plugins keep the local output silent.
+
+The sender includes the playable queue and its selected index with the request. The
+receiver can select the first item by its queue ID. It does not preload the queue or
+join items for gapless playback. If a language was selected, the receiver prefers its
+label and codec among tracks in that language. A manifest can supply the tracks at load
+completion, before the receiver starts playback.
+
+For a custom receiver, set `serverId` on the sender and supply the receiver's
+`selectServer(id)` callback. Check the ID against the signed-in viewer's authorized
+servers. Return true only after activation. A named server without an accepting callback
+refuses the load. Keep the optional `progress.read()` and `progress.write(place)` adapter
+scoped to the viewer, server and series. The place holds a zero-based `index` and
+`seconds`. Set `resume: true` on the sender to restore the saved place on initial handoff.
+Call `receiver.dispose()` on unmount.
+
+## Connect a selected route
+
+Use `await cast.connectTo(route)` for a device integration. The adapter's optional
+`wake(signal)` returns true when ready. Each of three attempts has a 1.5 second limit.
+The adapter's `open(signal)` supplies a `CastConnection` with the device name, transport
+controls, clock and load method. Cancel pending work on abort. Register `onExit` to
+distinguish leaving playback from an episode transition. Use `sender: { userId, senderId }`
+to share ownership between entry points in one page. Other users and senders keep
+their own targets. Without an identity the plugin owns its route alone.
+
+Read `cast.remoteControl()` on `cast:connected` and `cast:disconnected`. It returns
+the current device name and play and pause actions, or null when disconnected.
+With the Media Session plugin, the browser widget shows the device in the artist
+field while casting and restores the local artist on disconnect.
+
 ## Backdrop and theme color
 
 A playlist item (or a `MediaSessionPlugin` metadata write) may carry `backdrop` (an image URL) and `themeColor` (a plain CSS color). The sender puts both in `MediaInfo.customData` on LOAD and on the in-place follow-up. The now-playing view follows the NoMercy TV player: the backdrop fills the screen from the top, and a wash made from the color (its lightness capped at 0.3) runs down to black over it. Without a backdrop the wash is solid. A backdrop that is the same URL as the cover is shown blurred and centered, because a cover is too small and square to fill a TV sharp. A `QUEUE_UPDATE` with new values changes them in place. When a value is missing or is not a plain color, the receiver keeps its dark default.

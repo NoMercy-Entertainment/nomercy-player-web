@@ -26,12 +26,14 @@
  *  - seed on use() when player already has a current item
  */
 
+import { FakeCastSender } from '@nomercy-entertainment/test-support/cast-sender';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   composeMixins,
   playerCoreMethods,
 } from '../../index';
 import { MediaSessionPlugin } from '../../plugins/media-session';
+import { mount, settle } from '../helpers/cast-mount';
 import { MockPlayerBase } from '../helpers/mock-player-base';
 
 class MockPlayer extends MockPlayerBase {
@@ -169,6 +171,36 @@ describe('MediaSessionPlugin — deep behavioral coverage', () => {
   });
 
   // ── playback state mirroring ───────────────────────────────────────────────
+
+  it('N108 the widget follows the active TV and restores the local artist on exit', async () => {
+    const sdk = new FakeCastSender();
+
+    vi.useFakeTimers();
+    sdk.install();
+
+    try {
+      const { player, plugin, lifecycle } = await mount();
+      const widget = new MediaSessionPlugin();
+
+      widget.initialize(player, {}, lifecycle);
+      widget.use();
+      widget.metadata({ title: 'First', artist: 'Local' });
+
+      for (const deviceName of ['First TV', 'Second TV']) {
+        sdk.startSession(deviceName);
+        await settle();
+        expect(session.metadata).toMatchObject({ title: 'First', artist: deviceName });
+        sdk.endSession();
+        expect(session.metadata).toMatchObject({ title: 'First', artist: 'Local' });
+      }
+
+      widget.dispose();
+      plugin.dispose();
+    } finally {
+      sdk.uninstall();
+      vi.useRealTimers();
+    }
+  });
 
   describe('playback state mirroring', () => {
     it('play event sets playbackState to "playing"', async () => {

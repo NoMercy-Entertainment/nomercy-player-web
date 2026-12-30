@@ -8,14 +8,178 @@
 
 /** How a cast session behaves when the answers are late, doubled, missing or out of order. */
 
-import type { CastRemoteChange, CastRemoteSession } from '../../plugins/cast-sender';
-import { FakeCastSender } from '@nomercy-entertainment/test-support/cast-sender';
+import type { CastLaunch, CastRemoteChange, CastRemoteSession } from '../../plugins/cast-sender';
+import { FakeCastSender, FakeMediaSession } from '@nomercy-entertainment/test-support/cast-sender';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CAST_RECEIVER_NAMESPACE, CastSenderPlugin } from '../../plugins/cast-sender';
 import { PlayState } from '../../types';
 import { FIRST, mount, SECOND, settle, transferToCast } from '../helpers/cast-mount';
 
 const WAIT = 30_000;
+
+function television(deviceName: string) {
+  const loads: CastLaunch[] = [];
+  let stopped = false;
+  let paused = false;
+
+  const session = {
+    deviceName,
+    getVolume: () => 0.25,
+    currentTime: () => 0,
+    duration: () => 180,
+    isPaused: () => paused,
+    playsCurrentItem: async () => false,
+    play: () => { paused = false; },
+    pause: () => { paused = true; },
+    seek: vi.fn(),
+    onChange: () => vi.fn(),
+    stop: () => { stopped = true; },
+    loadMedia: async (load: CastLaunch) => { loads.push(load); },
+  };
+
+  return {
+    loads,
+    stopped: () => stopped,
+    open: async () => session,
+  };
+}
+
+const sender = {
+  userId: 'viewer',
+  senderId: 'phone',
+};
+
+it.each(['sleeping', 'off', 'stopped', 'awake', 'foreground'])('N131 N169 N584 wakes %s before load', async (state) => {
+  const { plugin } = await mount({ sender, serverId: 'allowed' });
+  const target = television('TV');
+  const attempts = ['awake', 'foreground'].includes(state)
+    ? 1
+    : 2;
+  let count = 0;
+
+  const wake = async () => {
+    expect(target.loads).toEqual([]);
+    count++;
+
+    return count === attempts;
+  };
+
+  await plugin.connectTo({ ...target, wake });
+  expect(count).toBe(attempts);
+
+  expect(target.loads).toMatchObject([{
+    media: { contentId: FIRST.url },
+    customData: { server_id: 'allowed' },
+  }]);
+});
+
+it('N131 an unanswered wake has a deadline and cannot start playback later', async () => {
+  const { plugin, events } = await mount({ sender });
+  const target = television('TV');
+  const wake = () => new Promise<boolean>(() => {});
+  const pending = plugin.connectTo({ ...target, wake });
+
+  await vi.advanceTimersByTimeAsync(6000);
+  await pending;
+  expect(events).toContainEqual(['cast:error', expect.objectContaining({ reason: 'cast-wake-timeout' })]);
+  expect(target.loads).toEqual([]);
+});
+
+it.each([
+  { ...sender, userId: 'second' },
+  { ...sender, senderId: 'tablet' },
+])('N162 N163 only the last target opens while another sender keeps playing %o', async (identity) => {
+  const first = await mount({ sender });
+  const same = await mount({ sender: { ...sender } });
+  const other = await mount({ sender: identity });
+  const early = television('Early');
+  const last = television('Last');
+  const independent = television('Other');
+  let answer = (): void => {};
+  const waiting = new Promise<boolean>((resolve) => { answer = () => resolve(true); });
+
+  const pending = first.plugin.connectTo({ ...early, wake: () => waiting });
+
+  await other.plugin.connectTo(independent);
+  await same.plugin.connectTo(last);
+  answer();
+  await pending;
+  expect(early.loads).toEqual([]);
+  expect(last.loads).toHaveLength(1);
+  expect(independent.loads).toHaveLength(1);
+  same.plugin.disconnect();
+  expect(last.stopped()).toBe(true);
+  expect(independent.stopped()).toBe(false);
+  expect(other.plugin.deviceName()).toBe('Other');
+  other.plugin.disconnect();
+});
+
+it('N162 the last tap wins when the earlier open answers after the second', async () => {
+  const { plugin } = await mount({ sender });
+  const early = television('Early');
+  const last = television('Last');
+  let answer = (): void => {};
+  const waiting = new Promise<void>((resolve) => { answer = resolve; });
+
+  const pending = plugin.connectTo({
+    open: async () => {
+      await waiting;
+
+      return early.open();
+    },
+  });
+
+  await settle();
+  await plugin.connectTo(last);
+  answer();
+  await pending;
+  expect(early.stopped()).toBe(true);
+  expect(early.loads).toEqual([]);
+  expect(last.loads).toHaveLength(1);
+  expect(plugin.deviceName()).toBe('Last');
+  plugin.disconnect();
+});
+
+it('N163 a direct remote never forwards volume or stop to another SDK session', async () => {
+  const { plugin, player } = await mount({ sender });
+  const target = television('Direct');
+
+  await plugin.connectTo(target);
+  sdk.startSession('Other');
+  player.emit('volume', { level: 25 });
+  player.emit('stop', {});
+  expect(sdk.volumes).toEqual([]);
+  expect(sdk.commands).toEqual([]);
+  expect(target.stopped()).toBe(true);
+});
+
+it('N056 N397 a local launch stays on the pre-screen and a connected launch skips it', async () => {
+  const { plugin } = await mount();
+
+  expect(plugin.entryPolicy()).toBe('pre-screen');
+  await expect(plugin.playOnReceiver()).resolves.toBe(false);
+  expect(sdk.loads).toEqual([]);
+  await plugin.connect();
+  await settle();
+  expect(plugin.entryPolicy()).toBe('play');
+  plugin.disconnect();
+  expect(plugin.entryPolicy()).toBe('pre-screen');
+});
+
+it('N163 a stale direct remote cannot control the next target', async () => {
+  const { plugin } = await mount({ sender });
+  const early = television('Earlier');
+  const last = television('Later');
+
+  await plugin.connectTo(early);
+  const stale = plugin.remoteControl();
+
+  await plugin.connectTo(last);
+  stale?.pause();
+  expect((await early.open()).isPaused()).toBe(false);
+  expect((await last.open()).isPaused()).toBe(false);
+  plugin.disconnect();
+});
 
 let sdk: FakeCastSender;
 
@@ -71,6 +235,89 @@ afterEach(() => {
 });
 
 describe('cast-behavior 1: a receiver that is not ready yet', () => {
+  it('N108 N158 N160 keeps the named remote across a gap and dismisses on exit', async () => {
+    const { plugin } = await mount({ sender });
+
+    await plugin.connect();
+    await settle();
+    expect(sdk.loads[0]?.media.metadata).toMatchObject({ deviceName: 'Test TV' });
+    sdk.report('isPausedChanged', { isPaused: false });
+    plugin.remoteControl()?.pause();
+    expect(sdk.remote.isPaused).toBe(true);
+    sdk.report('isMediaLoadedChanged', { isMediaLoaded: false });
+    expect(plugin.remoteControl()?.deviceName).toBe('Test TV');
+    sdk.session?.receive(CAST_RECEIVER_NAMESPACE, { type: 'exit' });
+    expect(plugin.remoteControl()).toBeNull();
+    expect(plugin.deviceName()).toBeNull();
+  });
+
+  it('N159 removes repeated track ids but keeps two variants of one language', async () => {
+    const { plugin } = await mount();
+    const ids: number[][] = [];
+
+    plugin.observeSettings((settings) => {
+      if (settings.tracks) {
+        ids.push(settings.tracks.map((track) => track.id));
+      }
+    });
+
+    const media = new FakeMediaSession([1, 1, 2, 3, 3, 4].map((trackId) => ({
+      trackId,
+      type: trackId < 3
+        ? 'AUDIO'
+        : 'TEXT',
+      language: 'nl',
+      name: `Variant ${trackId}`,
+    })));
+
+    sdk.startSession().mediaSession = media;
+    await settle();
+    sdk.report('volumeLevelChanged');
+    expect(ids.pop()).toEqual([1, 2, 3, 4]);
+  });
+
+  it('N070 N133 N161 sends the whole queue, server and audio through the SDK', async () => {
+    const { player, plugin, play } = await mount({ serverId: 'allowed' });
+    const third = { id: 3, url: 'https://example.com/third.mp4' };
+    const audio = {
+      id: 'alternate',
+      language: 'nl',
+      label: 'Surround',
+      codec: 'aac',
+    };
+
+    player.queue([FIRST, SECOND, third]);
+    play(SECOND);
+
+    Reflect.set(player, 'audioTrack', () => ({
+      index: 1,
+      track: audio,
+    }));
+
+    await plugin.connect();
+    await settle();
+
+    expect(sdk.loads[0]).toMatchObject({
+      customData: { server_id: 'allowed', audio },
+      queueData: {
+        startIndex: 1,
+        items: [FIRST, SECOND, third].map((item) => ({ media: { contentId: item.url } })),
+      },
+    });
+  });
+
+  it('N056 N205 N397 reuses the active session on another entry without reopening the picker', async () => {
+    const { plugin, play } = await mount();
+
+    await plugin.connect();
+    await settle();
+    play(SECOND);
+    await plugin.connect();
+    await settle();
+    expect(sdk.calls.filter((call) => call === 'requestSession')).toHaveLength(1);
+    expect(sdk.loads.map((load) => load.media.contentId)).toEqual([FIRST.url, SECOND.url]);
+  });
+
   it('cast-behavior 1: a slow first load is sent once and ends without an error', async () => {
     sdk.loadAnswer = 'held';
     const { plugin, events } = await mount();

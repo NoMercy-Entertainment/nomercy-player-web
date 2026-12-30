@@ -17,6 +17,17 @@ import { startReceiver } from './receiver';
 type Handler = (data: any) => any;
 
 interface MockCast {
+  audio: {
+    played: number[];
+    tracks: Array<{
+      language: string;
+      trackId: number;
+      name: string;
+    }>;
+    active: number;
+  };
+  command: (name: string, request: object) => void;
+  signal: (name: string) => void;
   cast: CastLike;
   load: (media: Record<string, unknown>) => void;
   request: (request: Record<string, unknown>) => Promise<unknown>;
@@ -43,7 +54,17 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
   let duration = 0;
   let commands = 0;
   const sent: MockCast['sent'] = [];
+  const audio: MockCast['audio'] = {
+    played: [],
+    tracks: [],
+    active: 0,
+  };
   const playerManager = {
+    play: () => { audio.played.push(audio.active); },
+    getAudioTracksManager: () => ({
+      getTracks: () => audio.tracks,
+      setActiveById: (id: number) => { audio.active = id; },
+    }),
     addSupportedMediaCommands: (mask: number) => {
       commands |= mask;
     },
@@ -70,6 +91,8 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
       CastReceiverOptions: class {},
       messages: {
         MessageType: {
+          SEEK: 'SEEK',
+          STOP: 'STOP',
           LOAD: 'LOAD',
           QUEUE_UPDATE: 'QUEUE_UPDATE',
         },
@@ -80,6 +103,7 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
       },
       events: {
         EventType: {
+          PLAYER_LOAD_COMPLETE: 'PLAYER_LOAD_COMPLETE',
           TIME_UPDATE: 'TIME_UPDATE',
           ERROR: 'ERROR',
         },
@@ -93,6 +117,9 @@ function mockCast(capabilities: Record<string, boolean> = { DISPLAY_SUPPORTED: t
 
   return {
     cast,
+    audio,
+    command: (name, request) => void interceptors.get(name)?.(request),
+    signal: (name) => void listeners.get(name)?.({}),
     load: (media) => void interceptors.get('LOAD')?.({ media }),
     request: async (request) => interceptors.get('LOAD')?.(request),
     queueUpdate: (items) => void interceptors.get('QUEUE_UPDATE')?.({ items }),
@@ -131,6 +158,345 @@ describe('cast receiver', () => {
   beforeEach(() => {
     root = document.createElement('div');
     root.innerHTML = '<cast-media-player></cast-media-player>';
+  });
+
+  const episodes = [1, 2, 3].map((itemId) => ({
+    itemId,
+    media: {
+      contentId: `https://example.com/${itemId}.mp4`,
+      contentType: 'video/mp4',
+      metadata: { title: `Episode ${itemId}` },
+    },
+  }));
+
+  it('N052 N075 keeps swaps covered until frames advance and retries a stuck decoder once', async () => {
+    vi.useFakeTimers();
+    const mock = mockCast();
+    const video = document.createElement('video');
+    let frames = 0;
+    let retries = 0;
+
+    Object.defineProperties(video, {
+      paused: { value: false },
+      getVideoPlaybackQuality: {
+        value: () => ({
+          totalVideoFrames: frames,
+          droppedVideoFrames: 0,
+        }),
+      },
+      load: { value: () => { retries++; } },
+      play: { value: () => Promise.resolve() },
+    });
+
+    root.append(video);
+    startReceiver(mock.cast, root);
+
+    try {
+      for (const episode of episodes) {
+        await mock.request(episode);
+        frames++;
+        await vi.advanceTimersByTimeAsync(100);
+        expect(video.style.opacity).toBe('0');
+      }
+
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(retries).toBe(1);
+      frames++;
+      await vi.advanceTimersByTimeAsync(200);
+      frames++;
+      await vi.advanceTimersByTimeAsync(200);
+      expect(video.style.opacity).toBe('');
+      mock.command('STOP', {});
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('N126 reports a failed render and ignores late messages after disposal', async () => {
+    const mock = mockCast();
+    const receiver = startReceiver(mock.cast, root, {
+      pickColor: () => Promise.reject(new Error('render')),
+    });
+
+    mock.load(track);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mock.sent.map((entry) => entry.message)).toEqual([{
+      type: 'error',
+      reason: 'cover-failed',
+    }]);
+
+    receiver.dispose();
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'live',
+      entry: { title: 'Late' },
+    });
+
+    expect(root.querySelector('[data-part="title"]')).toBeNull();
+  });
+
+  it('N070 N074 selects the first episode by queue id and keeps both neighbors on a new pick', async () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root);
+
+    await mock.request({
+      queueData: {
+        items: episodes,
+        startIndex: 1,
+      },
+    });
+
+    mock.command('QUEUE_UPDATE', { currentItemId: 1 });
+    expect(text(root, 'title')).toBe('Episode 1');
+    const result = await mock.request({ media: episodes[1]?.media });
+
+    expect(result).toMatchObject({
+      queueData: {
+        items: episodes,
+        startIndex: 1,
+      },
+    });
+  });
+
+  it('N071 saves the furthest position on exit and restores across receiver restarts', async () => {
+    let saved = {
+      index: 0,
+      seconds: 0,
+    };
+    const progress = {
+      read: () => saved,
+      write: (place: typeof saved) => { saved = place; },
+    };
+
+    for (const seconds of [43, 62, 70]) {
+      const mock = mockCast();
+
+      startReceiver(mock.cast, root, { progress });
+      const result = await mock.request({
+        queueData: { items: episodes },
+        customData: { resume: true },
+      });
+
+      expect(result).toMatchObject({
+        queueData: { startIndex: saved.index },
+        currentTime: saved.seconds,
+      });
+
+      mock.command('QUEUE_UPDATE', { currentItemId: 2 });
+      mock.time(seconds);
+      mock.time(seconds - 10);
+      mock.command('STOP', {});
+
+      expect(saved).toEqual({
+        index: 1,
+        seconds,
+      });
+    }
+  });
+
+  it('N072 N285 previews a seek before the decoder clock changes', () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root);
+
+    mock.load({
+      ...episodes[0]?.media,
+      duration: 200,
+    });
+
+    mock.command('SEEK', { currentTime: 50 });
+    expect(root.querySelector('progress')?.value).toBe(50);
+    mock.time(50);
+    expect(root.querySelector('progress')).toBeNull();
+  });
+
+  it('N069 N240 uses the new stream clock immediately and replaces live titles without loading', async () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root);
+    mock.load(track);
+    mock.time(120);
+
+    await mock.request({
+      media: {
+        ...track,
+        contentId: 'live',
+      },
+      currentTime: 4,
+    });
+
+    mock.message(SCREEN_NAMESPACE, {
+      type: 'feed',
+      entries: [{
+        at: 0,
+        title: 'Opening',
+      }, {
+        at: 90,
+        title: 'Closing',
+      }],
+    });
+
+    expect(text(root, 'title')).toBe('Opening');
+    mock.time(92);
+    expect(text(root, 'title')).toBe('Closing');
+    mock.time(4);
+    expect(text(root, 'title')).toBe('Opening');
+
+    for (const title of ['First', 'Second']) {
+      mock.message(SCREEN_NAMESPACE, {
+        type: 'live',
+        entry: { title },
+      });
+
+      expect(text(root, 'title')).toBe(title);
+    }
+  });
+
+  it.each(['', 'other'])('N161 authorizes the sender server before playback over %s', async (initial) => {
+    let selected = initial;
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root, {
+      selectServer: (serverId: string) => {
+        selected = serverId;
+
+        return serverId === 'allowed';
+      },
+    });
+
+    await mock.request({
+      media: track,
+      customData: { server_id: 'allowed' },
+    });
+
+    expect(selected).toBe('allowed');
+    const refused = await mock.request({
+      media: track,
+      customData: { server_id: 'other' },
+    });
+
+    expect(refused).toBeNull();
+  });
+
+  it('N133 N474 selects language, variant and format before autoplay on a reordered TV', async () => {
+    const mock = mockCast();
+    const audio = {
+      language: 'nl',
+      label: 'Surround',
+      codec: 'aac',
+    };
+    const chosen = {
+      type: 'AUDIO',
+      language: 'nl',
+      name: audio.label,
+      trackContentType: 'audio/aac',
+      trackId: 9,
+    };
+    const tracks = [
+      {
+        ...chosen,
+        trackId: 1,
+        language: 'en',
+      },
+      {
+        ...chosen,
+        trackId: 2,
+        name: 'Stereo',
+      },
+      {
+        ...chosen,
+        trackId: 3,
+        trackContentType: 'audio/opus',
+      },
+      chosen,
+    ];
+
+    startReceiver(mock.cast, root);
+    const request = await mock.request({
+      media: {
+        ...episodes[0]?.media,
+        tracks,
+      },
+      activeTrackIds: [1, 17],
+      customData: { audio },
+    });
+
+    expect(request).toMatchObject({ activeTrackIds: [17, 9] });
+  });
+
+  it('N160 sends exit only on stop and keeps the remote through an episode gap', async () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root);
+    await mock.request({ queueData: { items: episodes } });
+    mock.command('QUEUE_UPDATE', { currentItemId: 2 });
+    expect(mock.sent).toEqual([]);
+    mock.command('STOP', {});
+    expect(mock.sent.map((entry) => entry.message)).toEqual([{ type: 'exit' }]);
+  });
+
+  it('N133 holds autoplay until the manifest provides the selected audio', async () => {
+    const mock = mockCast();
+    const audio = {
+      language: 'nl',
+      label: 'Surround',
+    };
+
+    startReceiver(mock.cast, root);
+    const request = await mock.request({
+      media: episodes[0]?.media,
+      autoplay: true,
+      customData: { audio },
+    });
+
+    expect(request).toMatchObject({ autoplay: false });
+
+    mock.audio.tracks.push({
+      language: 'en',
+      trackId: 3,
+      name: 'Stereo',
+    }, {
+      language: 'nl',
+      trackId: 5,
+      name: 'Surround',
+    });
+
+    mock.signal('PLAYER_LOAD_COMPLETE');
+    expect(mock.audio.active).toBe(5);
+    mock.signal('PLAYER_LOAD_COMPLETE');
+    expect(mock.audio.played).toEqual([5]);
+  });
+
+  it('N071 N160 flushes on page exit and ignores stale load answers', async () => {
+    const mock = mockCast();
+    const writes: number[] = [];
+    let accept = (): void => {};
+    const signIn = () => new Promise<boolean>((resolve) => { accept = () => resolve(true); });
+
+    const receiver = startReceiver(mock.cast, root, {
+      signIn,
+      progress: {
+        read: () => null,
+        write: (place) => { writes.push(place.seconds); },
+      },
+    });
+    const late = mock.request({
+      credentials: 'example',
+      media: episodes[0]?.media,
+    });
+
+    await mock.request({ queueData: { items: episodes } });
+    mock.time(37);
+    accept();
+    await expect(late).resolves.toBeNull();
+    window.dispatchEvent(new Event('pagehide'));
+    expect(writes).toEqual([37]);
+    receiver.dispose();
+    expect(writes).toEqual([37]);
   });
 
   it('cast-behavior 19: tells its senders it takes a track change and a speed change', () => {

@@ -60,6 +60,19 @@ export interface CastReceiverSettings {
   activeTrackIds: number[];
 }
 
+function uniqueTracks(tracks: TvTrack[]): TvTrack[] {
+  const seen = new Set<number>();
+
+  return tracks.filter((track) => {
+    if (seen.has(track.trackId))
+      return false;
+
+    seen.add(track.trackId);
+
+    return true;
+  });
+}
+
 function receiverTrack(track: TvTrack): ReceiverTrack {
   const result: ReceiverTrack = {
     id: track.trackId,
@@ -218,7 +231,7 @@ export class CastChoices {
   }
 
   private tvTracks(choice: 'subtitle' | 'audio'): Array<LocalTrack & { id: number }> {
-    return (this.watched?.media?.tracks ?? [])
+    return uniqueTracks(this.watched?.media?.tracks ?? [])
       .filter((track) => track.type === TRACK_TYPES[choice])
       .map((track) => ({
         id: track.trackId,
@@ -264,7 +277,7 @@ export class CastChoices {
     };
 
     if (tracks) {
-      settings.tracks = tracks.map(receiverTrack);
+      settings.tracks = uniqueTracks(tracks).map(receiverTrack);
     }
 
     if (media?.playbackRate !== undefined) {
