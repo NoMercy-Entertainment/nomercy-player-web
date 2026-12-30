@@ -18,9 +18,8 @@ import {
   reasonOfStatus,
   retryConfigFor,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { probeSignal } from './probe-signal';
 import { isOriginDownStatus, SOURCE_OUTAGE_BACKOFF_MS } from './source-outage';
-
-const PROBE_TIMEOUT_MS = 5_000;
 
 const NO_ANSWER_CODE = 'core:network/timeout';
 const PLAYLIST_CODE = 'core:stream/playlist';
@@ -76,7 +75,7 @@ export async function reasonOfLostPlaylist(
     const answer = await ask(url, {
       method: 'HEAD',
       redirect: 'manual',
-      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+      signal: probeSignal(),
     });
 
     return answer.type === 'opaqueredirect'

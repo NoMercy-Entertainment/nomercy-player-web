@@ -8,12 +8,12 @@
 
 import type { ErrorPart, IFetch, ReasonCode } from '@nomercy-entertainment/nomercy-player-core';
 import type { RecoveryLimits } from './recovery-limits';
+import { probeSignal } from './probe-signal';
 
 /** Read in one go; holds the box headers in front of the media of a file made for streaming. */
 const CHUNK_BYTES = 262_144;
 const BOX_HEADER_BYTES = 8;
 const LARGE_HEADER_BYTES = 16;
-const PROBE_TIMEOUT_MS = 5_000;
 /** A file has a handful of top boxes; more than this is not worth reading on. */
 const TOP_BOXES = 32;
 /** The sample entries an encrypted picture or sound track carries. */
@@ -35,7 +35,7 @@ export interface Mp4Facts {
 async function chunkOf(url: string, ask: IFetch, from: number): Promise<Chunk | undefined> {
   const answer = await ask(url, {
     headers: { Range: `bytes=${from}-${from + CHUNK_BYTES - 1}` },
-    signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    signal: probeSignal(),
   });
   const total = Number(/\/(\d+)$/.exec(answer.headers.get('content-range') ?? '')?.[1]);
 
