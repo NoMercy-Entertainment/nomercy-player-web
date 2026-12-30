@@ -1,0 +1,219 @@
+import {
+  AudioGraphPlugin,
+  EqualizerPlugin,
+  MixerPlugin,
+  VolumeMemoryPlugin,
+} from '@nomercy-entertainment/nomercy-player-core';
+import { FakeCastSender } from '@nomercy-entertainment/test-support/cast-sender';
+import {
+  makeMockGain,
+  MockAudioContext,
+  MockGainNode,
+  MockSourceNode,
+} from '@nomercy-entertainment/test-support/web-audio';
+import { afterEach, expect, it, vi } from 'vitest';
+import { NMVideoPlayer, PlayState } from '../index';
+import { CastSenderPlugin } from '../plugins/cast-sender';
+import { desktopUiPlugin } from '../plugins/desktop-ui';
+
+class MixerContext extends MockAudioContext {
+  createStereoPanner() {
+    return Object.assign(new MockSourceNode(), { pan: makeMockGain(0) });
+  }
+
+  createBiquadFilter() {
+    return Object.assign(new MockGainNode(), {
+      frequency: makeMockGain(),
+      Q: makeMockGain(),
+    });
+  }
+}
+
+function mount(id: string) {
+  const container = document.createElement('div');
+
+  container.id = id;
+  document.body.append(container);
+
+  return id;
+}
+
+let video: NMVideoPlayer | undefined;
+let receiver: FakeCastSender | undefined;
+
+function videoPlayer() {
+  video = new NMVideoPlayer(mount('volume-video')).setup({});
+
+  return video;
+}
+
+afterEach(async () => {
+  await video?.dispose();
+  receiver?.uninstall();
+  video = undefined;
+  receiver = undefined;
+  document.body.replaceChildren();
+  localStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+function slider() {
+  const input = document.querySelector<HTMLInputElement>('.volume-slider-vertical-input');
+
+  if (!input) {
+    throw new Error('Missing vertical volume control');
+  }
+
+  return input;
+}
+
+// controls-1/volume-scale-0-100
+it('moving the slider to maximum sends 100 to the player', async () => {
+  const player = videoPlayer();
+
+  player.addPlugin(desktopUiPlugin, { volumeSlider: 'vertical' });
+  await player.ready();
+  await player.volume(17);
+
+  const input = slider();
+  const levels: number[] = [];
+
+  player.on('volume', ({ level }) =>
+    levels.push(level));
+
+  input.value = input.max;
+  input.dispatchEvent(new Event('input'));
+  await vi.waitFor(() => expect(levels).toEqual([100]));
+  expect(player.volume()).toBe(100);
+});
+
+// sound-queue/engine-own-stop-not-announced
+it('an engine pause changes the playback state and informs listeners', async () => {
+  const player = videoPlayer();
+
+  await player.ready();
+
+  const element = player.backend().mediaElement();
+  const states: string[] = [];
+
+  player.on('pause', () =>
+    states.push(player.playState()));
+
+  element.dispatchEvent(new Event('play'));
+  expect(player.playState()).toBe(PlayState.PLAYING);
+  element.dispatchEvent(new Event('pause'));
+  expect(states).toEqual([PlayState.PAUSED]);
+  expect(player.playState()).toBe(PlayState.PAUSED);
+});
+
+// sound-queue/volume-old-scale-misread
+it('a saved one percent restores one percent', async () => {
+  const saved = JSON.stringify({ level: 1, muted: false });
+
+  localStorage.setItem('nmplayer-volume-memory-volume', saved);
+
+  const player = videoPlayer();
+
+  player.addPlugin(VolumeMemoryPlugin);
+  await player.ready();
+  await vi.waitFor(() => expect(player.volume()).toBe(1));
+});
+
+// sound-queue/eq-and-mixer-fight-pregain
+it('applying and resetting an equalizer preset keep the mixer silent', async () => {
+  vi.stubGlobal('AudioContext', MixerContext);
+
+  const player = videoPlayer();
+
+  player.addPlugin(AudioGraphPlugin);
+  player.addPlugin(MixerPlugin);
+  player.addPlugin(EqualizerPlugin);
+  await player.ready();
+
+  const mixer = player.getPlugin(MixerPlugin);
+  const equalizer = player.getPlugin(EqualizerPlugin);
+
+  mixer?.muted(true);
+
+  const gains = MockAudioContext.lastInstance?.createGain.mock.results;
+  const output = gains?.find((result) => result.value.gain.value === 0)?.value;
+
+  expect(output?.gain.value).toBe(0);
+  equalizer?.preset('Rock');
+  expect(equalizer?.preset()).toBe('Rock');
+  expect(output?.gain.value).toBe(0);
+  equalizer?.reset();
+  expect(equalizer?.preset()).toBeUndefined();
+  expect(output?.gain.value).toBe(0);
+  mixer?.muted(false);
+  expect(output?.gain.value).toBeGreaterThan(0);
+});
+
+// sound-queue/mixer-api-names-differ
+it('the shared mixer saves the mute selected through muted()', async () => {
+  vi.stubGlobal('AudioContext', MixerContext);
+
+  const player = videoPlayer();
+  const key = 'nmplayer-mixer-level';
+
+  player.addPlugin(AudioGraphPlugin);
+  player.addPlugin(MixerPlugin, { persistKey: 'level' });
+  await player.ready();
+
+  const mixer = player.getPlugin(MixerPlugin);
+
+  mixer?.muted(true);
+  expect(mixer?.muted()).toBe(true);
+  localStorage.removeItem(key);
+  mixer?.save();
+  expect(JSON.parse(localStorage.getItem(key) ?? '{}')).toMatchObject({ muted: true });
+});
+
+async function casting() {
+  const sdk = new FakeCastSender();
+
+  receiver = sdk;
+  sdk.install();
+
+  const player = videoPlayer();
+
+  player.addPlugin(CastSenderPlugin);
+  player.addPlugin(desktopUiPlugin, { volumeSlider: 'vertical' });
+  await player.ready();
+  await player.volume(83);
+  sdk.remote.volumeLevel = 0.37;
+  await player.getPlugin(CastSenderPlugin)?.connect();
+
+  return { player, sdk };
+}
+
+// sound-queue/volume-remote-level-not-shown
+it('the slider and first volume step start at the receiver level', async () => {
+  const { player, sdk } = await casting();
+
+  expect(slider().valueAsNumber).toBe(37);
+  expect.soft(player.volume()).toBe(37);
+  player.volumeUp(1);
+  await vi.waitFor(() => expect(sdk.volumes).toHaveLength(1));
+  expect(sdk.volumes).toEqual([0.38]);
+});
+
+// sound-queue/volume-repeats-or-changes-alone
+it('idle receiver reports leave the slider steady without volume echoes', async () => {
+  const { sdk } = await casting();
+
+  for (let i = 0; i < 3; i++) {
+    sdk.report('volumeLevelChanged', { volumeLevel: 0.37 });
+    expect(slider().valueAsNumber).toBe(37);
+  }
+
+  expect(sdk.volumes).toEqual([]);
+});
+
+// sound-queue/volume-cross-device-does-nothing
+it('a volume change sends the chosen level to the receiver', async () => {
+  const { player, sdk } = await casting();
+
+  await player.volume(61);
+  expect(sdk.volumes).toEqual([0.61]);
+});
