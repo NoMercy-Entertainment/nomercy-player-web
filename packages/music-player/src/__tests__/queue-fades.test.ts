@@ -274,13 +274,15 @@ it('smart shuffle advances to the song it prepared', async () => {
 });
 
 // sound-queue/fade-preload-races-plugin
-it('zero fade prepares one copy and keeps the current song playing', async () => {
+const zeroFade = it.each([{ crossfadeDuration: 0 }, {}]);
+
+zeroFade('zero fade prepares one copy and keeps the current song playing', async (options) => {
   const { player, prepared, backend } = start();
   const finished: string[] = [];
 
   player.addPlugin(AutoAdvancePlugin, {
     crossfade: true,
-    crossfadeDuration: 0,
+    ...options,
     preloadNextOnEnding: true,
   });
 
@@ -298,6 +300,10 @@ it('zero fade prepares one copy and keeps the current song playing', async () =>
   expect.soft(prepared).toEqual([second.url]);
   expect.soft(player.item()?.id).toBe(first.id);
   expect(player.playState()).toBe(PlayState.PLAYING);
+
+  backend.fire('ended');
+  await vi.waitFor(() => expect(player.item()?.id).toBe(second.id));
+  expect(prepared).toEqual([second.url]);
 });
 
 // sound-queue/fade-song-info-late

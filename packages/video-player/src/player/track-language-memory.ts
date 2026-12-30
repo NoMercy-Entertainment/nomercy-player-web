@@ -6,10 +6,75 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { IStorage, SubtitleTrack } from '@nomercy-entertainment/nomercy-player-core';
+import type { AudioTrack, IStorage, SubtitleTrack } from '@nomercy-entertainment/nomercy-player-core';
+import { normalizeLanguage } from '@nomercy-entertainment/nomercy-player-core';
 
 const AUDIO_KEY = 'nmplayer-language-audio';
 const SUBTITLE_KEY = 'nmplayer-language-subtitle';
+
+interface SoundTrack extends AudioTrack {
+  codec?: string;
+  characteristics?: string;
+  maxChannels?: number;
+  playable?: boolean;
+  decodesNatively?: boolean;
+}
+
+const COMMENTARY = /commentary|descriptive|audio[\s-]*description/i;
+const DESCRIPTION_ROLE = 'public.accessibility.describes-video';
+const UNKNOWN_CHANNELS = 0;
+
+function audioCandidate(track: SoundTrack, index: number, video: HTMLVideoElement | undefined) {
+  const codec = track.codec === 'aac'
+    ? 'mp4a.40.2'
+    : track.codec;
+  const mime = `audio/mp4; codecs="${codec}"`;
+  const native = track.decodesNatively ?? Boolean(codec && (
+    (typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported?.(mime)) ||
+    video?.canPlayType(mime)
+  ));
+  const commentary = COMMENTARY.test(track.label) || /\bAD\b/.test(track.label) ||
+    track.characteristics?.includes(DESCRIPTION_ROLE);
+  const channels = track.channels ?? UNKNOWN_CHANNELS;
+
+  return {
+    index,
+    language: normalizeLanguage(track.language),
+    playable: track.playable ?? (!codec || native),
+    commentary: Number(Boolean(commentary)),
+    preferred: Number(track.default === true),
+    channels: Math.min(channels, track.maxChannels ?? channels),
+    native: Number(native),
+  };
+}
+
+/** Keep a pick on this item. Equal main tracks stay in manifest order. */
+export function matchAudioTrack(
+  tracks: readonly SoundTrack[],
+  wanted: string | undefined,
+  selected: number | null,
+  video: HTMLVideoElement | undefined,
+): number | undefined {
+  const language = normalizeLanguage(wanted);
+  const playable = tracks.map((track, index) => audioCandidate(track, index, video))
+    .filter((track) => track.playable);
+  const matches = playable.filter((track) => language && track.language === language);
+
+  if (selected !== null && matches.some((track) => track.index === selected))
+    return selected;
+
+  if (!matches.length) {
+    return selected === null
+      ? undefined
+      : playable.find((track) => track.preferred)?.index;
+  }
+
+  return matches.sort((first, second) =>
+    first.commentary - second.commentary ||
+    second.preferred - first.preferred ||
+    second.channels - first.channels ||
+    second.native - first.native)[0]?.index;
+}
 
 /** Recorded when the viewer turns subtitles off, so a later item stays off. */
 export const SUBTITLES_OFF = 'off';

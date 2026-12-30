@@ -105,6 +105,9 @@ interface HlsAudioTrack {
   lang?: string;
   name?: string;
   default?: boolean;
+  channels?: string;
+  audioCodec?: string;
+  characteristics?: string;
   details?: { fragments?: PrefetchFragment[] };
 }
 
@@ -1340,14 +1343,23 @@ export class Html5VideoBackend
   audioTracks(): AudioTrack[] {
     // HLS-managed sources: hls.audioTracks gives language + name.
     if (this.hls?.audioTracks?.length) {
-      return this.hls.audioTracks.map((hlsAudioTrack, index) => ({
-        id: `audio-${index}`,
-        ...(typeof hlsAudioTrack.lang === 'string'
-          ? { language: hlsAudioTrack.lang }
-          : {}),
-        label: hlsAudioTrack.name ?? `Track ${index + 1}`,
-        default: hlsAudioTrack.default === true,
-      }));
+      return this.hls.audioTracks.map((track, index) => {
+        const channels = track.channels && Number.parseInt(track.channels, 10);
+        const maxChannels = this._sourceCtx?.destination.maxChannelCount;
+
+        return {
+          id: `audio-${index}`,
+          ...(typeof track.lang === 'string'
+            ? { language: track.lang }
+            : {}),
+          label: track.name ?? `Track ${index + 1}`,
+          default: track.default === true,
+          ...(channels && { channels }),
+          ...(maxChannels && { maxChannels }),
+          ...(track.audioCodec && { codec: track.audioCodec }),
+          ...(track.characteristics && { characteristics: track.characteristics }),
+        };
+      });
     }
 
     // Native: HTMLMediaElement.audioTracks. Measured absent in Chrome 152,

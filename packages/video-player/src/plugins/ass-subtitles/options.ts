@@ -1,5 +1,7 @@
 import type { LibassEngineOptions } from '@nomercy-entertainment/nomercy-libass';
 
+const DEFAULT_FONT_DOWNLOADS = 2;
+
 /** Options for the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesOptions {
 	/** Renderer options. The plugin supplies `fetch` and prepares no masks ahead. */
@@ -10,7 +12,7 @@ export interface AssSubtitlesOptions {
 	fonts?: string[];
 	/** One fallback font URL. Wins over `engine.fallbackFonts`. */
 	fallbackFont?: string;
-	/** Font downloads at once. Wins over `engine.fontTiming.maxConcurrentDownloads`. */
+	/** Font downloads at once. Overrides `engine.fontTiming.maxConcurrentDownloads`. Default 2. */
 	fontFetchConcurrency?: number;
 	/**
 	 * Largest file read whole. Unset, only a file whose time windows failed is limited, to 10 MiB.
@@ -39,14 +41,11 @@ export function engineOptions(options: AssSubtitlesOptions) {
 		...(fallbackFont
 			? { fallbackFonts: [{ url: fallbackFont }] }
 			: {}),
-		...(fontFetchConcurrency
-			? {
-					fontTiming: {
-						...engine?.fontTiming,
-						maxConcurrentDownloads: fontFetchConcurrency,
-					},
-				}
-			: {}),
+		fontTiming: {
+			...engine?.fontTiming,
+			maxConcurrentDownloads: fontFetchConcurrency ??
+				engine?.fontTiming?.maxConcurrentDownloads ?? DEFAULT_FONT_DOWNLOADS,
+		},
 		...(workerUrl
 			? { workerUrl: new URL(workerUrl, document.baseURI) }
 			: {}),

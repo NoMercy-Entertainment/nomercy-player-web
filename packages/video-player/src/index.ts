@@ -67,6 +67,7 @@ import { VideoPreloadStrategy } from './player/preload';
 import { withSidecarTracks } from './player/sidecar-tracks';
 import { isValidStartTime, pickStartItem, resumeTimeOf } from './player/start-selection';
 import {
+  matchAudioTrack,
   matchSubtitleTrack,
   sameSubtitleTrack,
   SUBTITLES_OFF,
@@ -349,12 +350,18 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this._emitVideoRect();
     });
 
-    // Record the chosen LANGUAGE, not the index — an index means a different
-    // language on the next file. Fires for the viewer's own pick and for the
-    // selection _applyDefaultTracks restores, which write the same value.
-    // The caption slot below is different: only the viewer's pick is kept.
+    this.on('audioTrackState', ({ state }) => {
+      if (state === AudioTrackState.DEFAULT) {
+        this._automaticAudioIndex = null;
+      }
+    });
+
     this.on('audioTrack', ({ id }) => {
       if (id === null) return;
+
+      if (id !== this._automaticAudioIndex) {
+        this._automaticAudioIndex = null;
+      }
 
       this.languageMemory.rememberAudio(this.audioTracks()[id]?.language);
     });
@@ -565,6 +572,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       : this._defaultSubtitle() ?? -1);
   }
 
+  // Core routes both kinds of switch through audioTrack(). Only defaults can be ranked again.
+  private _automaticAudioIndex: number | null = null;
+
   private _selectDefaultAudio(): void {
     const pendingPick = this._pendingAudioApply;
 
@@ -586,28 +596,14 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     try { audioTracks = this.audioTracks(); } catch { /* not yet available */ }
 
-    const matchIdx = audioLang
-      ? _matchLanguage(audioTracks.map((audioTrack) => audioTrack.language), audioLang)
-      : -1;
+    const viewerIndex = selectedIdx === this._automaticAudioIndex
+      ? null
+      : selectedIdx;
+    const targetIdx = matchAudioTrack(audioTracks, audioLang, viewerIndex, this.videoElement);
 
-    // With no language to honour, fall back to whichever rendition the stream
-    // marks default. The selected index survives an item change, so a stale
-    // one left alone ticks the previous item's track in the menu while the
-    // stream plays its own default.
-    const targetIdx = matchIdx >= 0
-      ? matchIdx
-      : audioTracks.findIndex((audioTrack) => audioTrack.default === true);
-
-    if (matchIdx >= 0) {
-      if (selectedIdx !== matchIdx) {
-        this.audioTrack(matchIdx);
-      }
-    } else if (
-      // Nothing to honour: only correct a selection that actually disagrees.
-      // Re-asserting the track already playing costs a switch for no change.
-      targetIdx >= 0 && selectedIdx !== null && selectedIdx !== targetIdx
-    ) {
-      this.audioTrack(targetIdx);
+    if (targetIdx !== undefined && targetIdx !== selectedIdx) {
+      this._automaticAudioIndex = targetIdx;
+      void this.audioTrack(targetIdx);
     }
   }
 

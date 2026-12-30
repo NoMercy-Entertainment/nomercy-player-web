@@ -15,15 +15,17 @@ export type { IPlaylistGenerator } from './IPlaylistGenerator';
 export { LinearPlaylistGenerator } from './linear';
 export { SmartShuffleGenerator } from './smart-shuffle';
 
+const NO_FADE = 0;
+
 /** Options for {@link AutoAdvancePlugin}. */
 export interface AutoAdvanceOptions {
   /** Master toggle. Default `true`. */
   enabled?: boolean;
   /** On `itemEndingSoon`, peek + load the next item into the next slot. Default `false`. */
   preloadNextOnEnding?: boolean;
-  /** On `itemEndingSoon`, hand off to `player.crossfadeTo`. Default `false`. */
+  /** Crossfade on `itemEndingSoon` only with a positive duration. Default `false`. */
   crossfade?: boolean;
-  /** Crossfade duration in seconds. Default `0` (hard cut). */
+  /** Seconds of overlap. Zero or omitted plays the whole song and advances on `ended`. */
   crossfadeDuration?: number;
   /**
    * Custom "what's next?" queue-ordering strategy (tag-aware shuffle,
@@ -174,9 +176,10 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
 
   private async onItemEndingSoon(): Promise<void> {
     const next = this.resolveNext();
-    const duration = this.opts?.crossfadeDuration ?? 0;
+    const duration = this.opts?.crossfadeDuration ?? NO_FADE;
+    const shouldFade = this.opts?.crossfade === true && duration > NO_FADE;
 
-    if (this.opts?.crossfade === true && next) {
+    if (shouldFade && next) {
       try {
         await this.player.crossfadeTo(next, {
           duration,

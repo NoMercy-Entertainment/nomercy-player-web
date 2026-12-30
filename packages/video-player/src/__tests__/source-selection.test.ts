@@ -64,6 +64,11 @@ async function setup() {
   vi.spyOn(video, 'readyState', 'get').mockReturnValue(1);
   vi.spyOn(video, 'duration', 'get').mockReturnValue(300);
 
+  vi.spyOn(video, 'canPlayType').mockImplementation((type) =>
+    type.includes('mp4a.40.2')
+      ? 'probably'
+      : '');
+
   vi.spyOn(video, 'play').mockImplementation(async () => {
     sounds.push(selected);
     video.dispatchEvent(new Event('playing'));
@@ -130,6 +135,57 @@ it('The main track wins by default flag, channel count and native codec', async 
   backend.audioTracks = () => [{ ...alternative, codec: 'truehd' }, main];
   await player.load({ ...episode, id: 'third' });
   await vi.waitFor(() => expect(player.audioTrack()?.index).toBe(1));
+});
+
+it('A viewer selection survives another track list in the same language', async () => {
+  const { player, backend } = await setup();
+  const main = {
+    id: 'main',
+    language: 'nl',
+    label: 'Dutch',
+    default: true,
+  };
+
+  const other = {
+    ...main,
+    id: 'other',
+    default: false,
+  };
+
+  backend.audioTracks = () => [main, other];
+  await player.load(episode);
+  await player.audioTrack(1);
+  backend.emit('audioTracks', { tracks: backend.audioTracks() });
+  await vi.dynamicImportSettled();
+  expect(player.audioTrack()?.index).toBe(1);
+});
+
+it('HLS skips unsupported audio and ranks the playable main tracks by channels', async () => {
+  const { player, backend } = await setup();
+  const stream = await ladder(player);
+  const stereo = {
+    lang: 'nl',
+    name: 'Dutch',
+    channels: '2',
+    audioCodec: 'mp4a.40.2',
+  };
+
+  const unsupported = {
+    ...stereo,
+    audioCodec: 'mlpa',
+    default: true,
+  };
+
+  backend.audioTracks = Html5VideoBackend.prototype.audioTracks;
+
+  stream.audioTracks = [
+    unsupported,
+    stereo,
+    { ...stereo, channels: '6/JOC' },
+  ];
+
+  stream.fire('hlsManifestParsed');
+  await vi.waitFor(() => expect(player.audioTrack()?.index).toBe(2));
 });
 
 async function ladder(player: NMVideoPlayer) {

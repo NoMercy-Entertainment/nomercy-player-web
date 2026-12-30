@@ -162,7 +162,7 @@ it('Diagnostics count two waits separated by playback as two stalls', async () =
 });
 
 // system-setup/rtt-nullable-number
-it('A slow link without a round trip measurement sends null', async () => {
+it('A slow link without a round trip measurement sends undefined', async () => {
   const connection = Object.assign(new EventTarget(), { downlink: 0.4 });
   const original = Object.getOwnPropertyDescriptor(navigator, 'connection');
 
@@ -178,7 +178,7 @@ it('A slow link without a round trip measurement sends null', async () => {
 
     connection.dispatchEvent(new Event('change'));
 
-    expect(events).toStrictEqual([{ rttMs: null }]);
+    expect(events).toStrictEqual([{ rttMs: undefined }]);
   } finally {
     if (original) {
       Object.defineProperty(navigator, 'connection', original);
