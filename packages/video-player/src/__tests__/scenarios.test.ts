@@ -65,6 +65,7 @@ describe('the shared scenarios on the video player', () => {
 		const left = scenarios.filter((scenario) => !runsWith(scenario, FAKE_ENGINE));
 
 		expect(new Set(left.map(({ id }) => id))).toEqual(new Set([
+			'line/busy-server-starts-silently',
 			'line/retries-stop-at-failure',
 			'line/silence-ends-the-title',
 			'queue/direct-load-plays-after-silence',
