@@ -93,17 +93,13 @@ const NON_INLINE_TAG_RE = /<(?!\/?[ibu]>)[^<>]*>/gi;
 const STRAY_TAG_OPEN_RE = /<(?!\/?[ibu]>)(?=[a-z/!?])/gi;
 const SPRITE_FRAGMENT_RE = /^([^#]+)#xywh=(-?\d+),(-?\d+),(\d+),(\d+)$/;
 
-interface CueSettings {
-  linePosition?: number;
-  alignment?: 'start' | 'center' | 'end';
-  size?: number;
-}
+export type VttCueSettings = Pick<VTTSubtitlePayload, 'linePosition' | 'alignment' | 'size'>;
 
 interface RawCue {
   start: number;
   end: number;
   body: string;
-  settings: CueSettings;
+  settings: VttCueSettings;
 }
 
 /** Low-level: returns cues whose payload is the raw text body (no inline-tag stripping). */
@@ -312,8 +308,8 @@ function appendCue(cues: RawCue[], timing: RegExpExecArray, lines: string[]): vo
  * in legacy files. Unrecognised values are dropped silently so a malformed cue
  * still renders centred at the safe-area baseline.
  */
-function parseCueSettings(raw: string | undefined): CueSettings {
-  const out: CueSettings = {};
+function parseCueSettings(raw: string | undefined): VttCueSettings {
+  const out: VttCueSettings = {};
 
   if (!raw)
     return out;

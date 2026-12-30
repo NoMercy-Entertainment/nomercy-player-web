@@ -16,6 +16,8 @@ export interface Chapter {
   index: number;
   /** Chapter start time (seconds). */
   start: number;
+  startTime?: number;
+  imageUrl?: string;
   /** Chapter end time (seconds). */
   end: number;
   /** Display name of the chapter. */

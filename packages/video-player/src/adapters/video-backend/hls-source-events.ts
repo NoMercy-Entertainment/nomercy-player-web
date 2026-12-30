@@ -8,9 +8,8 @@
 
 import type {
   AnsweredVariant,
-  SourceChosen,
+  PlayingLevel,
   SourceRefused,
-  SourceSwitched,
   Verdict,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { HlsLevel } from './hls-variants';
@@ -51,11 +50,8 @@ function unexplained(
   });
 }
 
-/** What a level that came on screen means for the source that plays. */
-export interface PlayingLevel {
-  chosen?: SourceChosen;
-  switched?: SourceSwitched;
-}
+/** Deprecated. Import from core. */
+export type { PlayingLevel };
 
 export function refusedLevels(variants: ReadonlyArray<AnsweredVariant>): SourceRefused[] {
   return variants.flatMap(({ index, answer }) => {

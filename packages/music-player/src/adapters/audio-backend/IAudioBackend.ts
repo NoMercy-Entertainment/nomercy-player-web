@@ -7,11 +7,12 @@
 // -----------------------------------------------------------------------------
 
 import type {
-  AuthHeaderProvider,
   BackendLoaderState,
   BackendState,
   CrossfadeCurve,
-  MinimalBackendEventPayload,
+  IMediaBackend,
+  MediaBackendEvents,
+  PlayerError,
 } from '@nomercy-entertainment/nomercy-player-core';
 
 export const AUDIO_BACKEND_KIND = {
@@ -29,34 +30,13 @@ export type AudioBackendKind = typeof AUDIO_BACKEND_KIND[keyof typeof AUDIO_BACK
  */
 export type BackendEvent = keyof BackendEventPayload;
 
-/**
- * Typed payload map for backend events. All DOM-bridge events carry the
- * original `Event` object; internal lifecycle events carry metadata.
- *
- * Extends the kit's `MinimalBackendEventPayload` so the shared
- * `bridgeBackendPlayState` helper (and any other core primitive constrained
- * to the minimal contract) accepts this map directly.
- */
-export interface BackendEventPayload extends MinimalBackendEventPayload {
-  loadstart: Event;
+export interface BackendEventPayload extends MediaBackendEvents {
   loadedmetadata: Event;
-  canplay: Event;
-  play: Event;
-  /**
-   * Fires when media is actually rendering — after buffering resolves, not
-   * just on element.play(). Use this to hide buffering spinners.
-   */
-  playing: Event;
-  pause: Event;
-  ended: Event;
-  timeupdate: Event;
-  /** The browser learned the length, or changed it. */
-  durationchange: Event;
-  waiting: Event;
-  stalled: Event;
-  ratechange: Event;
-  encrypted: Event;
-  error: Event;
+  'source:stopped': {
+    cause: PlayerError;
+    atSeconds: number;
+    wasPlaying: boolean;
+  };
   'backend:loading': { url: string; kind: AudioBackendKind };
   'backend:loaded': {
     url: string;
@@ -88,53 +68,11 @@ export type { BackendLoaderState, BackendState, CrossfadeCurve };
  *   - **Action = verb:** `play()`, `pause()`, `stop()`, `mute()`, `unmute()`
  *   - **Time / position uses `currentTime(seconds)` for seeking** — no separate `seek`
  */
-export interface IAudioBackend {
+export interface IAudioBackend extends IMediaBackend<BackendEventPayload> {
   readonly kind: AudioBackendKind;
 
   // Lifecycle
   load(url: string, opts?: { preload: 'auto' | 'metadata' | 'none' }): Promise<void>;
-  unload(): void;
-  dispose(): void;
-
-  /**
-   * Wire the provider whose return value goes into the `Authorization`
-   * header of network requests the backend issues itself (hls.js
-   * manifests/segments). Optional — backends without their own network
-   * stack omit it.
-   */
-  setAuthHeaderProvider?(provider: AuthHeaderProvider): void;
-
-  // Transport
-  play(): Promise<void>;
-  pause(): void;
-  stop(): void;
-
-  // Time / position
-  currentTime(): number;
-  currentTime(seconds: number): void;
-  duration(): number;
-  /**
-   * The absolute timeline position, in seconds, that buffered data reaches.
-   * Not a duration ahead of the playhead, and not a fraction: a scrubber
-   * draws its buffered bar as `buffered() / duration()`, the same frame of
-   * reference `currentTime()` and `duration()` use.
-   *
-   * `0` when no data is buffered at all.
-   */
-  buffered(): number;
-  bufferedRanges(): TimeRanges;
-  seekable(): TimeRanges;
-  playbackRate(): number;
-  playbackRate(rate: number): void;
-
-  // Volume
-  volume(): number;
-  volume(level: number): void;
-  mute(): void;
-  unmute(): void;
-
-  // State
-  state(): BackendState;
 
   // Effect-chain mount points — audio-graph plugins tap these
   outputNode(ctx: AudioContext): AudioNode;
@@ -164,30 +102,6 @@ export interface IAudioBackend {
 
   // Raw element access — cast SDKs and other low-level integrations bind here
   mediaElement(): HTMLMediaElement;
-
-  // MediaStream capture — clip / record plugins consume this
-  captureStream(): MediaStream;
-
-  // Audio output device routing
-  setSinkId(deviceId: string): Promise<void>;
-  getSinkId(): string;
-
-  // EME / DRM
-  mediaKeys(): MediaKeys | undefined;
-  setMediaKeys(keys: MediaKeys): Promise<void>;
-  /** HDCP / output-protection capability of the current sink. */
-  outputProtectionState(): 'unrestricted' | 'restricted' | 'unsupported';
-
-  // Loader backpressure — caller pauses fetch when an upstream gate
-  // (encoder, transcode pipeline) needs the buffer to drain first.
-  pauseLoader(): void;
-  resumeLoader(): void;
-  loaderState(): BackendLoaderState;
-
-  // Events — generic on the event name so each listener receives the correct
-  // payload type automatically. No `any` at the call site.
-  on<E extends BackendEvent>(event: E, fn: (data?: BackendEventPayload[E]) => void): void;
-  off<E extends BackendEvent>(event: E, fn: (data?: BackendEventPayload[E]) => void): void;
 
   // ── Crossfade ────────────────────────────────────────────────────────────
 

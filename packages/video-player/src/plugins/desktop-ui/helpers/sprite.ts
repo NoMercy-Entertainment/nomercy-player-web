@@ -6,25 +6,13 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-/**
- * Sprite thumbnail loader for the slider-pop preview.
- *
- * Parses a sprite VTT (cue body = `image.webp#xywh=x,y,w,h`), preloads
- * the sprite image, and exposes a `lookup(time)` that returns the cue
- * covering that time.
- */
+import type { SpriteCue } from '@nomercy-entertainment/nomercy-player-core';
+import { parseSpriteVtt } from '@nomercy-entertainment/nomercy-player-core';
 
-import { parseVttSprite } from '@nomercy-entertainment/nomercy-player-core';
-
-export interface SpriteCue {
-  start: number;
-  end: number;
-  url: string;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+/** Deprecated. Import from core. */
+export type { SpriteCue };
+/** Deprecated. Import from core. */
+export { parseSpriteVtt };
 
 export interface SpriteSet {
   cues: SpriteCue[];
@@ -33,33 +21,13 @@ export interface SpriteSet {
 }
 
 /**
- * Parse a sprite VTT into cues. Delegates parsing to core's `parseVttSprite`,
- * then maps the `CueList<VTTSpritePayload>` output to the flat `SpriteCue[]`
- * shape the sprite renderer expects.
- *
- * `baseUrl` is the URL of the VTT file itself — used to resolve relative sprite
- * image paths.
- */
-export function parseSpriteVtt(text: string, baseUrl: string): SpriteCue[] {
-  const result = parseVttSprite(text, baseUrl);
-
-  return result.cues.map((cue) => ({
-    start: cue.start,
-    end: cue.end,
-    url: cue.payload.url,
-    x: cue.payload.x,
-    y: cue.payload.y,
-    w: cue.payload.w,
-    h: cue.payload.h,
-  }));
-}
-
-/**
  * Pluggable transports for sprite loading. Auth-protected backends route both
  * requests through the plugin's authenticated fetch — a bare `fetch` / `Image`
  * src can't carry an `Authorization` header.
  */
 export interface SpriteFetchers {
+  text?: (url: string) => Promise<string | null>;
+  bytes?: (url: string) => Promise<Uint8Array | null>;
   /** Fetch the VTT body. Return `null` on failure. */
   fetchText?: (url: string) => Promise<string | null>;
   /**
@@ -93,11 +61,21 @@ function preloadImage(url: string): Promise<void> {
 }
 
 /** Load + parse a sprite VTT, then preload its sprite image. */
+async function imageUrl(url: string, fetchers?: SpriteFetchers): Promise<string | null> {
+  if (fetchers?.fetchImageUrl)
+    return fetchers.fetchImageUrl(url);
+
+  const bytes = await fetchers?.bytes?.(url);
+
+  return bytes
+    ? URL.createObjectURL(new Blob([new Uint8Array(bytes)]))
+    : null;
+}
+
 export async function loadSpriteSet(vttUrl: string, fetchers?: SpriteFetchers): Promise<SpriteSet | null> {
   try {
-    const text = fetchers?.fetchText
-      ? await fetchers.fetchText(vttUrl)
-      : await defaultFetchText(vttUrl);
+    const read = fetchers?.fetchText ?? fetchers?.text ?? defaultFetchText;
+    const text = await read(vttUrl);
 
     if (!text)
       return null;
@@ -108,9 +86,7 @@ export async function loadSpriteSet(vttUrl: string, fetchers?: SpriteFetchers): 
       return null;
 
     const rawUrl = cues[0]!.url;
-    const resolvedUrl = fetchers?.fetchImageUrl
-      ? await fetchers.fetchImageUrl(rawUrl)
-      : null;
+    const resolvedUrl = await imageUrl(rawUrl, fetchers);
     const spriteUrl = resolvedUrl ?? rawUrl;
 
     await preloadImage(spriteUrl);
@@ -134,7 +110,7 @@ export function lookupCue(set: SpriteSet, time: number): SpriteCue | null {
 
   const found = set.cues.find((spriteCue) => time >= spriteCue.start && time < spriteCue.end);
 
-  return found ?? set.cues.at(-1) ?? null;
+  return found ?? set.cues[set.cues.length - 1] ?? null;
 }
 
 // ── Slider-pop paint helpers ───────────────────────────────────────────────────

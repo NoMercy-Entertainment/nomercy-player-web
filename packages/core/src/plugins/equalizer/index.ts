@@ -34,6 +34,74 @@ export type {
 
 /** Sticky-zero snap window for the pre-gain slider — matches the reference plugin. */
 const PRE_GAIN_SNAP_THRESHOLD = 0.05;
+const DEFAULT_RESONANCE = 1;
+
+type BandInput = EqBand | {
+  frequency: EqBandFrequency;
+  gainDb: number;
+  bandwidth?: number;
+};
+type PresetInput = EqPreset | { name: string; bands: BandInput[] };
+
+function normalizePreset(input: PresetInput): EqPreset {
+  if ('values' in input)
+    return input;
+
+  return {
+    name: input.name,
+    values: input.bands.map(normalizeBand),
+  };
+}
+
+function preampOffset(gainDb: number): number {
+  return 10 ** (gainDb / 20) - 1;
+}
+
+function bandGain(input: BandInput): number {
+  if ('gain' in input)
+    return input.gain;
+
+  return input.frequency === 'Pre'
+    ? preampOffset(input.gainDb)
+    : input.gainDb;
+}
+
+function normalizeBand(input: BandInput): EqBand {
+  const gain = bandGain(input);
+  const band = {
+    ...input,
+    gain,
+  };
+
+  if (input.bandwidth !== undefined && input.bandwidth > 0) {
+    const ratio = 2 ** input.bandwidth;
+
+    return {
+      ...band,
+      q: Math.sqrt(ratio) / (ratio - 1),
+    };
+  }
+
+  return band;
+}
+
+function readBand(band: EqBand): EqBand {
+  if (band.frequency === 'Pre') {
+    return {
+      ...band,
+      gainDb: 20 * Math.log10(1 + band.gain),
+    };
+  }
+
+  const resonance = band.q ?? DEFAULT_RESONANCE;
+  const bandwidth = 2 * Math.asinh(1 / (2 * resonance)) / Math.LN2;
+
+  return {
+    ...band,
+    gainDb: band.gain,
+    bandwidth,
+  };
+}
 
 /** Options for {@link EqualizerPlugin}. */
 export interface EqualizerOptions {
@@ -42,7 +110,7 @@ export interface EqualizerOptions {
    * pre-gain pseudo-band). Defaults to {@link DEFAULT_BANDS} (10 standard
    * frequencies + pre-gain).
    */
-  bands?: ReadonlyArray<EqBand>;
+  bands?: ReadonlyArray<BandInput>;
   /**
    * Name of a built-in or custom preset to apply immediately on `use()`.
    * When omitted, the chain starts at the configured `bands` values (or
@@ -54,7 +122,7 @@ export interface EqualizerOptions {
    * by `presets()`. Built-in presets remain available unless you supply a
    * preset with the same name to override it.
    */
-  presets?: ReadonlyArray<EqPreset>;
+  presets?: ReadonlyArray<PresetInput>;
   /**
    * Override the min/max/step ranges used by the slider helper methods
    * (`bandSliderMin`, `bandSliderMax`, etc.). Useful when a UI uses a
@@ -161,6 +229,36 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
   static override readonly requires: ReadonlyArray<RequireSpec> = [AudioGraphPlugin];
 
   private graph: AudioGraphPlugin | null = null;
+  private connected = false;
+
+  equalizerEnabled(): boolean {
+    return this.connected;
+  }
+
+  private readonly onGraphChange = ({ id, opts }: { id: string; opts: unknown }): void => {
+    if (id !== AudioGraphPlugin.id || !opts || typeof opts !== 'object') return;
+
+    if ('eqEnabled' in opts && typeof opts.eqEnabled === 'boolean') {
+      this.connectFilters(opts.eqEnabled);
+    }
+  };
+
+  private connectFilters(enabled: boolean): void {
+    const graph = this.graph;
+
+    if (!graph || !this.preGainNode || enabled === this.connected) return;
+
+    this.connected = enabled;
+
+    for (const node of [this.preGainNode, ...this.filterNodes]) {
+      if (enabled) {
+        graph.insertEffect(node, 'post');
+      } else {
+        graph.removeEffect(node);
+      }
+    }
+  }
+
   private preGainNode: GainNode | null = null;
   private filterNodes: BiquadFilterNode[] = [];
 
@@ -194,7 +292,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       ? this.opts.bands
       : DEFAULT_BANDS;
 
-    this._bands = initialBands.map((eqBand) => ({ ...eqBand }));
+    this._bands = initialBands.map(normalizeBand);
     this._sliderValues = this.opts?.sliderValues ?? DEFAULT_SLIDER_VALUES;
 
     // Build the audio chain: preGain → filter[0..N-1] → (downstream).
@@ -211,7 +309,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
 
       node.type = band.type ?? 'peaking';
       node.frequency.value = band.frequency;
-      node.Q.value = band.q ?? 1;
+      node.Q.value = band.q ?? DEFAULT_RESONANCE;
       node.gain.value = band.gain;
 
       return node;
@@ -224,11 +322,8 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     // all postEffects sequentially and disconnects old edges before reconnecting,
     // so a secondary link pass would create duplicate fan-out edges and amplify
     // the signal at each filter stage.
-    graph.insertEffect(preGain, 'post');
-
-    for (const biquadFilterNode of this.filterNodes) {
-      graph.insertEffect(biquadFilterNode, 'post');
-    }
+    this.connectFilters(graph.eqEnabled?.() !== false);
+    this.on('plugin:opts:changed', this.onGraphChange);
 
     // Restore persisted state if `persistKey` is set.
     const persistKey = this.opts?.persistKey;
@@ -258,17 +353,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
   override dispose(): void {
     // Persist before tearing down so the next session can restore.
     this.autoSave();
-    const graph = this.graph;
-
-    if (graph) {
-      if (this.preGainNode) {
-        graph.removeEffect(this.preGainNode);
-      }
-
-      for (const biquadFilterNode of this.filterNodes) {
-        graph.removeEffect(biquadFilterNode);
-      }
-    }
+    this.connectFilters(false);
 
     for (const biquadFilterNode of this.filterNodes) {
       try {
@@ -293,17 +378,17 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
    * Mutating the returned array has no effect on the internal state.
    */
   bands(): EqBand[] {
-    return this._bands.map((eqBand) => ({ ...eqBand }));
+    return this._bands.map(readBand);
   }
 
   /**
-   * Returns the current pre-gain value.
+   * Deprecated. Use preGainDb for decibels.
    * This is the raw slider value; the underlying `GainNode` receives `value + 1`
    * so that `0` maps to unity gain.
    */
   preGain(): number;
   /**
-   * Sets the pre-gain. Values within ±0.05 snap to exactly `0` (sticky detent).
+   * Deprecated. Use preGainDb for decibels.
    * Clears the active preset and emits `band:changed` + `change`.
    */
   preGain(gain: number | string): void;
@@ -312,8 +397,19 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       return this.preGainBand().gain;
     }
 
-    const value = this.snapPreGain(this.toFloat(gain));
+    this.setPreamp(this.snapPreGain(this.toFloat(gain)));
+  }
 
+  preGainDb(): number;
+  preGainDb(gainDb: number): void;
+  preGainDb(gainDb?: number): number | void {
+    if (gainDb === undefined)
+      return 20 * Math.log10(1 + this.preGainBand().gain);
+
+    this.setPreamp(preampOffset(gainDb));
+  }
+
+  private setPreamp(value: number): void {
     this.writeBand('Pre', value);
 
     if (this.preGainNode) {
@@ -343,29 +439,39 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
    * Passing `{ frequency: 'Pre', gain }` delegates to `preGain()`.
    * Clears the active preset and emits `band:changed` + `change`.
    */
-  band(target: EqBand): void;
+  band(target: BandInput): void;
   /**
    * Sets the gain for the band at `freq` to `gain` dB.
    * Passing `'Pre'` as `freq` delegates to `preGain()`.
    * Clears the active preset and emits `band:changed` + `change`.
    */
   band(freq: EqBandFrequency, gain: number | string): void;
-  band(targetOrFreq: EqBand | EqBandFrequency, gain?: number | string): number | void {
+  band(targetOrFreq: BandInput | EqBandFrequency, gain?: number | string): number | void {
     if (gain === undefined && typeof targetOrFreq !== 'object') {
       return this.findBand(targetOrFreq as EqBandFrequency)?.gain ?? 0;
     }
 
     const target: EqBand = typeof targetOrFreq === 'object'
-      ? targetOrFreq
+      ? normalizeBand(targetOrFreq)
       : {
           frequency: targetOrFreq as EqBandFrequency,
           gain: this.toFloat(gain ?? 0),
         };
 
     if (target.frequency === 'Pre') {
-      this.preGain(target.gain);
+      const useDecibels = typeof targetOrFreq === 'object' && !('gain' in targetOrFreq);
+
+      if (useDecibels) {
+        this.setPreamp(target.gain);
+      } else {
+        this.preGain(target.gain);
+      }
 
       return;
+    }
+
+    if (target.bandwidth !== undefined && target.q !== undefined) {
+      this.q(target.frequency, target.q);
     }
 
     const value = this.toFloat(target.gain);
@@ -410,7 +516,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
   q(freq: number, value: number): void;
   q(freq: number, value?: number): number | void {
     if (value === undefined) {
-      return this.findBand(freq)?.q ?? 1;
+      return this.findBand(freq)?.q ?? DEFAULT_RESONANCE;
     }
 
     const safe = Math.max(0.0001, value);
@@ -437,8 +543,8 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
    *
    * Emits `preset:changed` and `change`. Persists when `autoSave` is enabled.
    */
-  preset(target: EqPreset | string): void;
-  preset(target?: EqPreset | string): string | undefined | void {
+  preset(target: PresetInput | string): void;
+  preset(target?: PresetInput | string): string | undefined | void {
     if (target === undefined) {
       return this._selectedPreset;
     }
@@ -491,7 +597,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
 
     for (const preset of this.opts?.presets ?? []) {
       if (!this.customPresets.has(preset.name)) {
-        byName.set(preset.name, preset);
+        byName.set(preset.name, normalizePreset(preset));
       }
     }
 
@@ -521,7 +627,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       ? this.opts.bands
       : DEFAULT_BANDS;
 
-    this._bands = fresh.map((eqBand) => ({ ...eqBand }));
+    this._bands = fresh.map(normalizeBand);
     this._selectedPreset = undefined;
     this.applyAllToNodes();
     this.emit('preset:changed', { name: undefined });
@@ -535,8 +641,8 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
    * applied by name via `preset(name)`. Persists the updated catalogue when
    * `autoSave` is enabled.
    */
-  addCustomPreset(preset: EqPreset): void {
-    this.customPresets.set(preset.name, this.clonePreset(preset));
+  addCustomPreset(preset: PresetInput): void {
+    this.customPresets.set(preset.name, this.clonePreset(normalizePreset(preset)));
     this.autoSave();
   }
 
@@ -697,7 +803,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     }
   }
 
-  private resolvePreset(target: EqPreset | string): EqPreset | undefined {
+  private resolvePreset(target: PresetInput | string): EqPreset | undefined {
     if (typeof target === 'string') {
       // Same order as presets(): custom, then option presets, then built-ins.
       const custom = this.customPresets.get(target);
@@ -708,7 +814,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       const fromOpts = this.opts?.presets?.find((preset) => preset.name === target);
 
       if (fromOpts)
-        return fromOpts;
+        return normalizePreset(fromOpts);
 
       const builtin = BUILTIN_PRESETS.find((preset) => preset.name === target);
 
@@ -728,8 +834,8 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       return undefined;
     }
 
-    if (target?.name && Array.isArray(target.values))
-      return target;
+    if (target?.name && ('bands' in target || Array.isArray(target.values)))
+      return normalizePreset(target);
 
     return undefined;
   }
@@ -737,7 +843,10 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
   private clonePreset(eqPreset: EqPreset): EqPreset {
     return {
       name: eqPreset.name,
-      values: eqPreset.values.map((eqBand) => ({ ...eqBand })),
+      values: eqPreset.values.map(readBand),
+      get bands() {
+        return this.values;
+      },
     };
   }
 
@@ -788,7 +897,7 @@ export class EqualizerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
       if (!node) continue;
 
       node.gain.value = band.gain;
-      node.Q.value = band.q ?? 1;
+      node.Q.value = band.q ?? DEFAULT_RESONANCE;
       node.type = band.type ?? 'peaking';
     }
   }

@@ -41,6 +41,7 @@ export interface TabLeaderOptions {
    * leadership to a specific player or content item.
    */
   getLockKey?: () => string;
+  lockKey?: string;
 
   /** `true`: a `play` in a tab that is not the leader takes the lock. `false` (default): that `play` gets `onLost`. */
   takeOverOnPlay?: boolean;
@@ -416,7 +417,7 @@ export class TabLeaderPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends 
     if (typeof optHook === 'function')
       return optHook();
 
-    return DEFAULT_LOCK_KEY;
+    return this.opts?.lockKey ?? DEFAULT_LOCK_KEY;
   }
 
   private _supported(): boolean {

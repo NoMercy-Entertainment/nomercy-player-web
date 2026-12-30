@@ -18,6 +18,7 @@ import type {
 import type {
   CombinationReason,
   ComparedValue,
+  Part,
   Proof,
   RestrictionReason,
   Verdict,
@@ -69,6 +70,10 @@ export type MeasuredPart = keyof MeasuredResults;
  * size limit of the judge.
  */
 export interface Restriction extends ComparedValue {
+  part?: Part;
+  videoCodec?: string;
+  soundCodec?: string;
+  untouched?: { minChannels?: number; versions?: readonly string[] };
   reason: Exclude<RestrictionReason, 'line_too_slow'>;
   /** The video codec it holds for; every codec without it. */
   codec?: string;
@@ -163,7 +168,14 @@ function forPicture(
   video: VideoFacts,
   loadSizeLimit: number,
 ): Restriction | undefined {
-  const { codec, property, reason } = restriction;
+  const { codec = restriction.videoCodec, property, reason } = restriction;
+
+  if (restriction.part && restriction.part !== 'video_decoder')
+    return undefined;
+
+  if (restriction.soundCodec)
+    return undefined;
+
   const device = restriction.device ?? loadSizeLimit;
 
   if (property === 'surround_setting' || (codec && codec !== video.codec))
@@ -411,6 +423,26 @@ export function lineVerdict(bitrate: number, bandwidth: number | undefined): Ver
       };
 }
 
+function limitsSound(limit: Restriction, sound: SoundFacts): boolean {
+  if (limit.part && limit.part !== 'sound_output')
+    return false;
+
+  if (limit.soundCodec && limit.soundCodec !== sound.codec)
+    return false;
+
+  if (limit.property !== 'surround_setting' || sound.channels === undefined)
+    return false;
+
+  const { minChannels, versions } = limit.untouched ?? {};
+
+  if (sound.version && versions?.includes(sound.version))
+    return true;
+
+  return minChannels === undefined
+    ? sound.channels > Number(limit.device)
+    : sound.channels >= minChannels;
+}
+
 function outputVerdict(
   host: PlaybackHost,
   sound: SoundFacts,
@@ -425,7 +457,7 @@ function outputVerdict(
     mixChannels,
     maxChannels,
   } = host.output();
-  const { codec, channels = 0, sampleRate } = sound;
+  const { codec, channels = 0, sampleRate = sound.sampleRateHz } = sound;
   const heardChannels = Math.min(mixChannels || Infinity, maxChannels || Infinity);
   const proof = {
     kind: 'asked',
@@ -641,13 +673,10 @@ export class SourceJudge {
     const candidates = wanted.length > 0
       ? wanted
       : tracks;
-    const surround = this._options.restrictions?.().find(({ property }) =>
-      property === 'surround_setting');
+    const restrictions = this._options.restrictions?.();
     const judged = await Promise.all(candidates.map(async (sound): Promise<JudgedSound> => {
       const decoder = await this._soundDecoder(route, sound);
-      const surroundOff = surround && (sound.channels ?? 0) > Number(surround.device)
-        ? surround
-        : undefined;
+      const surroundOff = restrictions?.find((limit) => limitsSound(limit, sound));
 
       return {
         track: sound,

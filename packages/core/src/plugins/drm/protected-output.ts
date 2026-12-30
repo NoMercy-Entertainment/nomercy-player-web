@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-/** With one of these a session still gives a picture, or may do so in a moment. */
+/** A pending key can still become usable. */
 const PLAYABLE_STATUSES: ReadonlySet<MediaKeyStatus> = new Set<MediaKeyStatus>([
   'usable',
   'output-downscaled',

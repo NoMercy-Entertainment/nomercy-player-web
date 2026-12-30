@@ -179,11 +179,11 @@ describe('KeyHandlerPlugin — deep behavioral coverage', () => {
 
   // ── opts.when predicate ────────────────────────────────────────────────────
 
-  it('opts.when returning false suppresses all key handling', async () => {
+  it.each(['when', 'whenAllowed'])('%s returning false suppresses all key handling', async (option) => {
     const mockPlayer = makePlayer('kh-when-1').setup({});
     const whenFn = vi.fn(() => false);
 
-    mockPlayer.addPlugin(KeyHandlerPlugin, { when: whenFn });
+    mockPlayer.addPlugin(KeyHandlerPlugin, { [option]: whenFn });
     await mockPlayer.ready();
     const inst = mockPlayer.getPluginById('key-handler') as KeyHandlerPlugin;
 
@@ -275,10 +275,10 @@ describe('KeyHandlerPlugin — deep behavioral coverage', () => {
 
   // ── scope: 'container' ────────────────────────────────────────────────────
 
-  it('scope: "container" attaches listener to container element', async () => {
+  it.each(['scope', 'listenerScope'])('%s attaches listener to container element', async (name) => {
     const mockPlayer = makePlayer('kh-scope-container').setup({});
 
-    mockPlayer.addPlugin(KeyHandlerPlugin, { scope: 'container' });
+    mockPlayer.addPlugin(KeyHandlerPlugin, { [name]: 'container' });
     await mockPlayer.ready();
     const inst = mockPlayer.getPluginById('key-handler') as KeyHandlerPlugin;
 

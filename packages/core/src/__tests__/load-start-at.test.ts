@@ -45,6 +45,7 @@ function makePlayer(divId: string): MockPlayer {
 interface BackendSpy {
   loadCalls: Array<{ url: string; hints?: { startTime?: number } }>;
   seekCalls: number[];
+  playingUrl?: string;
 }
 
 function stubBackend(player: MockPlayer, opts?: { canStartAt?: boolean }): BackendSpy {
@@ -60,7 +61,13 @@ function stubBackend(player: MockPlayer, opts?: { canStartAt?: boolean }): Backe
           : {}),
       });
     },
-    play: async () => {},
+    play: async () => {
+      const loaded = spy.loadCalls[spy.loadCalls.length - 1];
+
+      if (loaded) {
+        spy.playingUrl = loaded.url;
+      }
+    },
     pause: () => {},
     currentTime: (seconds: number) => {
       spy.seekCalls.push(seconds);
@@ -71,22 +78,71 @@ function stubBackend(player: MockPlayer, opts?: { canStartAt?: boolean }): Backe
 }
 
 describe('startAt → backend startTime hint', () => {
+  it.each([true, false])('obeys direct load autoplay %s after the backend opens', async (autoplay) => {
+    const player = makePlayer('direct-play').setup({});
+
+    await player.ready();
+    const item = { id: 1, url: 'https://example.com/episode.mp4' };
+
+    player.queue([item]);
+    const backend = stubBackend(player);
+
+    await player.load(item, { autoplay });
+
+    expect(backend.playingUrl).toBe(autoplay
+      ? item.url
+      : undefined);
+  });
+
   beforeEach(() => {
     MockPlayer._resetRegistry();
     document.body.innerHTML = '';
   });
 
-  it('forwards startAt to backend.load as { startTime }', async () => {
+  it.each([{ startAt: 300 }, { startPositionMs: 300_000 }])('forwards %o to the backend in seconds', async (options) => {
     const player = makePlayer('start-at-fwd').setup({});
 
     await player.ready();
     player.queue([{ id: 1, url: 'http://example.test/e1.mp4' }]);
     const spy = stubBackend(player, { canStartAt: true });
 
-    await player.load(player.queue()[0]!, { startAt: 300 });
+    await player.load(player.queue()[0]!, options);
 
     expect(spy.loadCalls).toHaveLength(1);
     expect(spy.loadCalls[0]!.hints).toEqual({ startTime: 300 });
+  });
+
+  it('passes the allowed sources, request headers and audio language for this load only', async () => {
+    const player = makePlayer('load-hints').setup({});
+    const item = { id: 'clip', url: '/clip.mp4' };
+    const source = {
+      ...item,
+      container: 'mp4',
+      sound: [{ codec: 'Aac', language: 'en' }],
+    };
+    const headers = { 'Accept-Language': 'en' };
+
+    await player.ready();
+    player.queue([item]);
+    const spy = stubBackend(player);
+
+    await player.load(item, {
+      sources: [source],
+      preferredAudioLanguage: 'en',
+      headers,
+      startFresh: true,
+      startPositionMs: 1000,
+    });
+
+    await player.load(item);
+
+    expect(spy.loadCalls[0]?.hints).toEqual({
+      versions: [source],
+      preferredAudioLanguage: 'en',
+      headers,
+    });
+
+    expect(spy.loadCalls[1]?.hints).toBeUndefined();
   });
 
   it('passes no hints when startAt is absent or zero', async () => {

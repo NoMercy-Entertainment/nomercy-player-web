@@ -284,6 +284,8 @@ export function normalizeLanguage(lang: string | undefined): string | undefined 
 // ──────────────────────────────────────────────────────────────────────────
 
 export interface SidecarTrack {
+  forced?: boolean;
+  format?: string;
   id?: string;
   kind?: string;
   file?: string;

@@ -6,13 +6,8 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-export const PROBE_TIMEOUT_MS = 5_000;
-
-/** Ends a small check request in time. Older TV browsers have no `AbortSignal.timeout`. */
-export function probeSignal(): AbortSignal {
-  const controller = new AbortController();
-
-  setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
-
-  return controller.signal;
-}
+/** Deprecated. Import from core. */
+export {
+  PROBE_TIMEOUT_MS,
+  probeSignal,
+} from '@nomercy-entertainment/nomercy-player-core';

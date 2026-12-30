@@ -43,7 +43,7 @@ import type { StubPlayer } from '@nomercy-entertainment/nomercy-player-core/test
 import { describePlugin } from '@nomercy-entertainment/nomercy-player-core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { NMVideoPlayer } from '../../index';
+import { NMVideoPlayer, VideoPreferencesPlugin } from '../../index';
 import { AssSubtitlesPlugin } from '../../plugins/ass-subtitles';
 import { CastSenderPlugin } from '../../plugins/cast-sender';
 import { DesktopUiPlugin } from '../../plugins/desktop-ui/index';
@@ -57,6 +57,12 @@ import { TvKeyHandlerPlugin } from '../../plugins/tv-key-handler';
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
+
+describePlugin(VideoPreferencesPlugin, (context) => {
+  it('keeps restore options independent', () => {
+    expect(context.plugin.options()).toMatchObject({ restoreAudio: false, restoreVolume: true });
+  });
+}, { opts: { restoreAudio: false, restoreVolume: true } });
 
 function makePlayerDiv(): HTMLDivElement {
   (NMVideoPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();

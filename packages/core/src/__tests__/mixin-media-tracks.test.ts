@@ -508,6 +508,7 @@ describe('subtitle() — setter paths', () => {
           id: 'eng',
           language: 'eng',
           kind: 'subtitles',
+          forced: true,
           label: 'English (Full)',
           url: '/eng.vtt',
         },
@@ -528,6 +529,7 @@ describe('subtitle() — setter paths', () => {
     const list = player.subtitles();
 
     expect(list.map((track) => track.label)).toEqual(['English (Full)', 'German (Full)']);
+    expect(list[0]).toMatchObject({ forced: true, format: 'vtt' });
 
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,
@@ -1471,6 +1473,22 @@ describe('chapters() / chapter navigation', () => {
     return player;
   }
 
+  it('keeps chapter artwork and exposes both starts in seconds', () => {
+    const player = setupWithChapters([{
+      index: 0,
+      start: 4.25,
+      end: 12,
+      title: 'Bridge',
+      imageUrl: '/bridge.jpg',
+    }]);
+
+    expect(player.chapters()[0]).toMatchObject({
+      startTime: 4.25,
+      start: 4.25,
+      imageUrl: '/bridge.jpg',
+    });
+  });
+
   it('chapters() returns empty array when no item', () => {
     const player = setupPlayer();
 
@@ -1627,6 +1645,28 @@ describe('chapters() / chapter navigation', () => {
 
     player.nextChapter();
     expect(chapterEvents).toHaveLength(0);
+  });
+
+  it('restarts after the configured number of seconds', () => {
+    const player = setupWithChapters([
+      {
+        index: 0,
+        start: 0,
+        end: 5,
+        title: 'Opening',
+      },
+      {
+        index: 1,
+        start: 5,
+        end: 30,
+        title: 'Main',
+      },
+    ], 7);
+    const seek = vi.spyOn(player, 'time');
+
+    player.options['chapterRestartSeconds'] = 1;
+    player.previousChapter();
+    expect(seek).toHaveBeenCalledWith(5, undefined);
   });
 
   it('previousChapter() no-ops when chapter list is empty', () => {

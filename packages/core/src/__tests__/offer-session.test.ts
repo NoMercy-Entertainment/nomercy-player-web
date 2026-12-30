@@ -83,6 +83,25 @@ function target(id: string, height = 720): RequestableSource {
 
 const HEVC = version('v:hevc', 'H265');
 const H264 = version('v:h264', 'H264');
+
+it('returns the play decision and verdicts keyed by source', async () => {
+  const judge = new SourceJudge({ host: () => PLAYS_EVERYTHING });
+  const result = await answerOffer(judge, {
+    id: 'one',
+    versions: [H264],
+    targets: [],
+  }, BOX);
+
+  expect(result).toMatchObject({
+    decision: {
+      kind: 'play',
+      version: H264,
+      startSeconds: 0,
+    },
+    verdicts: { [H264.id]: result.judged[0]?.verdicts },
+  });
+});
+
 const FIRST = target('t:720');
 const SECOND = target('t:480', 480);
 

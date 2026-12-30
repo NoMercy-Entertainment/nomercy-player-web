@@ -30,6 +30,7 @@
  *   - resolveChapterLabel: active chapter with title shown
  */
 
+import type { TvKeyHandlerOptions } from '../../plugins/tv-key-handler';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
@@ -50,10 +51,15 @@ describe('TvKeyHandlerPlugin — extended coverage', () => {
     vi.restoreAllMocks();
   });
 
-  function makePlayer(overrides: Record<string, unknown> = {}): NMVideoPlayer {
+  function makePlayer(overrides: Record<string, unknown> = {}, options?: TvKeyHandlerOptions): NMVideoPlayer {
     const player = new NMVideoPlayer('test').setup({});
 
-    player.addPlugin(tvKeyHandlerPlugin, { cooldownMs: 0, arrowSeekSeconds: 5 } as any);
+    player.addPlugin(tvKeyHandlerPlugin, {
+      cooldownMs: 0,
+      arrowSeekSeconds: 5,
+      ...options,
+    });
+
     Object.assign(player, overrides);
 
     return player;
@@ -92,6 +98,46 @@ describe('TvKeyHandlerPlugin — extended coverage', () => {
   });
 
   // ── Info key ─────────────────────────────────────────────────────────────
+
+  it('uses the configured chapter and missing title words', async () => {
+    const player = await ready(makePlayer({
+      chapters: () => [{
+        start: 0,
+        index: 0,
+        title: 'Scene',
+      }],
+      item: () => ({ id: 'clip' }),
+    }, {
+      chapterWord: 'Part',
+      noTitleWord: 'Untitled',
+    }));
+    const messages: unknown[] = [];
+
+    function recordMessage(message: unknown): void {
+      messages.push(message);
+    }
+
+    player.on('display-message', recordMessage);
+    key('Info');
+    expect(messages[0]).toMatchObject({ text: expect.stringContaining('Untitled  ·  Part 1: Scene') });
+  });
+
+  it('uses the remote locale and an explicit aspect ratio word', async () => {
+    const player = await ready(makePlayer({
+      item: () => ({ id: 'clip' }),
+      cycleAspectRatio: async () => {},
+    }, { locale: 'nl-NL', aspectRatioWord: 'Beeld' }));
+    const messages: unknown[] = [];
+
+    player.on('display-message', (message) =>
+      messages.push(message));
+
+    key('Info');
+    key('a');
+
+    expect(messages[0]).toMatchObject({ text: expect.stringContaining('Geen titel') });
+    expect(messages[1]).toMatchObject({ text: 'Beeld' });
+  });
 
   it('Info key emits plugin:tv-key-handler:info with time and remaining', async () => {
     const infoEvents: unknown[] = [];

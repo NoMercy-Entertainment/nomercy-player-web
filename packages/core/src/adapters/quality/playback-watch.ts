@@ -45,12 +45,26 @@ export interface PlaybackSample {
   frames?: { presented: number; dropped: number };
   /** Decoded since the source started. Left out when it has no sound, or is muted. */
   soundBytes?: number;
+  hasPicture?: boolean;
+  soundBuffers?: number;
+}
+
+function soundCount(sample: PlaybackSample): number | undefined {
+  return sample.soundBytes ?? sample.soundBuffers;
+}
+
+function pictureSeen(sample: PlaybackSample): boolean | undefined {
+  if (sample.hasPicture !== undefined)
+    return sample.hasPicture;
+
+  return sample.frames && sample.frames.presented > 0;
 }
 
 /** Sound that was muted, or frames that were not counted, start to count from now. */
 function isCountedLike(sample: PlaybackSample, before: PlaybackSample): boolean {
   return (sample.frames === undefined) === (before.frames === undefined) &&
-    (sample.soundBytes === undefined) === (before.soundBytes === undefined);
+    (sample.hasPicture === undefined) === (before.hasPicture === undefined) &&
+    (soundCount(sample) === undefined) === (soundCount(before) === undefined);
 }
 
 /** Sees from samples of the player when a source does not come out as it should. */
@@ -124,11 +138,13 @@ export class PlaybackWatch {
     const { frameWindowSeconds, droppedWindows } = this._limits;
     const parts: MeasuredPart[] = [];
 
-    if ((sample.frames?.presented ?? 0) > 0) {
+    if (pictureSeen(sample)) {
       parts.push('picture');
     }
 
-    if ((sample.soundBytes ?? 0) > 0) {
+    const sound = soundCount(sample);
+
+    if (sound !== undefined && sound > 0) {
       parts.push('sound');
     }
 
@@ -157,10 +173,10 @@ export class PlaybackWatch {
       return 'measured_decode_error';
 
     if (sample.seconds - first.seconds >= emptySeconds) {
-      if (sample.frames?.presented === 0)
+      if (pictureSeen(sample) === false)
         return 'measured_black_picture';
 
-      if (sample.soundBytes === 0)
+      if (soundCount(sample) === 0)
         return 'measured_no_sound';
     }
 

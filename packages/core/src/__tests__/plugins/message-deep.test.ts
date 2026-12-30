@@ -151,6 +151,20 @@ describe('MessagePlugin — deep behavioral coverage', () => {
   // ── displayMessage() ──────────────────────────────────────────────────────
 
   describe('displayMessage()', () => {
+    it('hides a message after the configured messageMs', async () => {
+      const player = makePlayer('message-duration').setup({ messageMs: 260 });
+
+      player.addPlugin(MessagePlugin);
+      await player.ready();
+      player.getPlugin(MessagePlugin)?.displayMessage('Ready');
+      const toast = document.querySelector<HTMLElement>('[role="status"]');
+
+      vi.advanceTimersByTime(259);
+      expect(toast?.style.display).toBe('block');
+      vi.advanceTimersByTime(1);
+      expect(toast?.style.display).toBe('none');
+    });
+
     it('string form calls show(text, defaultDuration)', async () => {
       const mockPlayer = makePlayer('msg-dm-1').setup({});
 

@@ -19,18 +19,19 @@ import type {
   AudioTrack as KitAudioTrack,
   Chapter as KitChapter,
   SubtitleTrack as KitSubtitleTrack,
+  LiveSyncOptions,
   LoadOptions,
   PlayState,
   QualityLevel,
   SidecarSubtitleInput,
+  SpriteCue,
   SubtitleStyle,
   VolumeState,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { IChapterSource } from './adapters/chapter-source/IChapterSource';
 import type { ISubtitleStyleStore } from './adapters/subtitle-style-store/ISubtitleStyleStore';
 import type { IThumbnailSource } from './adapters/thumbnail-source/IThumbnailSource';
-import type { IVideoBackend, LiveSyncOptions, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
-import type { RecoveryLimits } from './adapters/video-backend/recovery-limits';
+import type { IVideoBackend, VideoBackendKind } from './adapters/video-backend/IVideoBackend';
 import type { VideoEventMap } from './event-map';
 import type { LegacyTrackEntry } from './player/normalize-item';
 
@@ -60,7 +61,9 @@ export interface FontTrackRef {
  * under the thumbnail without requiring the player to maintain watch history.
  */
 export interface WatchProgress {
-  /** Unix epoch milliseconds of the last watch session. Consumer formats for display. */
+  date?: string;
+  timestampMs?: number;
+  /** Deprecated. Use timestampMs for the last watch session. */
   timestamp: number;
   /** 0–100 percent watched (0 = unwatched, 100 = fully watched). */
   percentage: number;
@@ -69,6 +72,14 @@ export interface WatchProgress {
 }
 
 export interface VideoPlaylistItem extends BasePlaylistItem {
+  playlistType?: string;
+  videoType?: string;
+  videoFileId?: string;
+  durationSeconds?: number;
+  chapterFile?: string;
+  fontManifestUrl?: string;
+  fontUrls?: string[];
+  withSidecarTracks?: (tracks: SidecarTracksInput) => VideoPlaylistItem;
   title?: string;
   url?: string;
   /**
@@ -134,7 +145,7 @@ export interface VideoPlaylistItem extends BasePlaylistItem {
 /** What belongs to one file of a film, in the fields of an item or as the server's `tracks`. */
 export type SidecarTracksInput = Pick<
   VideoPlaylistItem,
-  'subtitles' | 'chapters' | 'previewSpriteUrl' | 'fonts'
+  'subtitles' | 'chapters' | 'previewSpriteUrl' | 'fonts' | 'chapterFile' | 'fontUrls' | 'fontManifestUrl'
 > & {
   tracks?: LegacyTrackEntry[];
 };
@@ -380,6 +391,7 @@ export type VideoBackendFactory = (
 ) => IVideoBackend;
 
 export interface VideoPlayerConfig<T extends BasePlaylistItem = VideoPlaylistItem> extends BasePlayerConfig {
+  liveBehindSeconds?: number;
   muted?: boolean;
   autoPlay?: boolean;
   stretching?: Stretching;
@@ -426,8 +438,6 @@ export interface VideoPlayerConfig<T extends BasePlaylistItem = VideoPlaylistIte
   subtitleStyleStore?: ISubtitleStyleStore;
   /** How a live stream stays near the live edge: target latency, catch-up speed and forward buffer. Applies to live only. */
   liveSync?: LiveSyncOptions;
-  /** How long a failing source may wait, and how much of it may be skipped, before it ends with a reason. */
-  recoveryLimits?: Partial<RecoveryLimits>;
   /** Use hls.js over the element's native HLS when supported, so audio and quality lists fill. Default `false`. */
   preferHlsJs?: boolean;
   /** Bits per second. Before the connection is measured, playback starts in the best codec and range with a variant this small. Default 5,000,000. */
@@ -480,6 +490,8 @@ export interface IVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
    * conditional-type inference for interface types).
    */
   readonly __eventMap__: VideoEventMap<T>;
+
+  thumbnailAt(timeSeconds: number): SpriteCue | null;
 
   // ── Video element ──
 

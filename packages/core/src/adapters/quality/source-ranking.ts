@@ -11,6 +11,7 @@ import type { JudgeContext, JudgedVerdicts, SourceJudge } from './source-judge';
 import type {
   RequestableSource,
   SourceOffer,
+  SourceRequest,
   SourceRequestReason,
   SourceVersion,
 } from './source-offer';
@@ -34,9 +35,20 @@ export interface RankingPane extends PictureBox {
   codecOrder?: ReadonlyArray<VideoCodec>;
 }
 
+type SourceDecision =
+  | {
+    kind: 'play';
+    version: SourceVersion;
+    startSeconds: number;
+  } |
+  { kind: 'request'; request: SourceRequest } |
+  { kind: 'nothingLeft' };
+
 export interface OfferAnswer {
   /** Best first. Empty when nothing of the offer plays here. */
   ranked: JudgedSource[];
+  verdicts?: Readonly<Record<string, Verdicts>>;
+  decision?: SourceDecision;
   /** Every version and target, the refused ones too. */
   judged: JudgedSource[];
   /** Why the version with the best picture does not play as it should. */
@@ -233,6 +245,33 @@ function hasPlainSibling(source: SourceVersion | RequestableSource, offer: Sourc
 }
 
 /** The answer of this device to an offer; what playback showed (`known`, per id) goes over it. */
+function decisionOf(offerId: string, first?: JudgedSource, because?: SourceRequestReason): SourceDecision {
+  if (!first)
+    return { kind: 'nothingLeft' };
+
+  const startSeconds = 0;
+
+  if (!isRequestable(first.source)) {
+    return {
+      kind: 'play',
+      version: first.source,
+      startSeconds,
+    };
+  }
+
+  return {
+    kind: 'request',
+    request: {
+      offerId,
+      target: first.source,
+      startSeconds,
+      ...(because
+        ? { because }
+        : {}),
+    },
+  };
+}
+
 export async function answerOffer(
   judge: SourceJudge,
   offer: SourceOffer,
@@ -264,9 +303,12 @@ export async function answerOffer(
     }))
     .sort((first, second) => compareOrder(first.order, second.order));
   const because = best && firstObstacle(best.entry.verdicts);
+  const ranked = rankSources(judged, pane);
 
   return {
-    ranked: rankSources(judged, pane),
+    ranked,
+    decision: decisionOf(offer.id, ranked[0], because),
+    verdicts: Object.fromEntries(judged.map(({ source, verdicts }) => [source.id, verdicts])),
     judged,
     ...(because
       ? { because }

@@ -146,7 +146,10 @@ function pictureKey(
     decodedRange(video),
     video.hdrVersion?.split('.')[0],
     video.chroma ?? leftOut('chroma', '420'),
-    video.interlaced ?? leftOut('interlaced', false),
+    video.interlaced ?? video.isInterlaced ?? leftOut('interlaced', false),
+    ...(video.profile || video.level
+      ? [video.profile, video.level]
+      : []),
   ]);
 }
 

@@ -135,6 +135,32 @@ async function loadedChapters(loader: (item: BasePlaylistItem) => Promise<Chapte
   }
 }
 
+// Preserve the array shared by the queue, the chapters event and the getter.
+export function chapterTimes(chapters: Chapter[]): Chapter[];
+export function chapterTimes(chapters: readonly Chapter[]): readonly Chapter[];
+
+export function chapterTimes(chapters: readonly Chapter[]): readonly Chapter[] {
+  const missing = (chapter: Chapter): boolean => chapter.startTime !== chapter.start;
+
+  if (chapters.some((chapter) => missing(chapter) && ('startTime' in chapter || !Object.isExtensible(chapter)))) {
+    return chapters.map((chapter) => ({
+      ...chapter,
+      startTime: chapter.start,
+    }));
+  }
+
+  for (const chapter of chapters) {
+    if (!('startTime' in chapter)) {
+      Object.defineProperty(chapter, 'startTime', {
+        configurable: true,
+        get: () => chapter.start,
+      });
+    }
+  }
+
+  return chapters;
+}
+
 async function resolveSidecarFiles(self: Internals, tracks: ReadonlyArray<SidecarTrack>): Promise<SidecarTrack[]> {
   const transformer = self._authConfig?.transformUrl;
   const base = self._baseUrl;
@@ -490,7 +516,7 @@ function _toSubtitleCue(payload: VTTSubtitlePayload): SubtitleCuePayload {
 }
 
 /** Default subtitle style. Spread into `_subtitleStyle` on first read. */
-const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = Object.freeze({
   fontSize: 100,
   fontFamily: 'ReithSans, sans-serif',
   textColor: 'white',
@@ -500,7 +526,7 @@ const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
   edgeStyle: 'textShadow',
   areaColor: 'black',
   windowOpacity: 0,
-};
+});
 
 /**
  * Return subtitle tracks reported by the active backend, or an empty list
@@ -546,6 +572,12 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
         ? { type: track.type }
         : {}),
       url: track.url,
+      ...(track.forced !== undefined
+        ? { forced: track.forced }
+        : {}),
+      ...(track.format
+        ? { format: track.format }
+        : {}),
       ...(track.windows === undefined
         ? {}
         : { windows: track.windows }),
@@ -570,6 +602,12 @@ function _sidecarSubtitleTracks(self: Internals): SubtitleTrack[] {
         ? { type: sidecarTrack.type }
         : {}),
       url: sidecarTrack.file,
+      ...(sidecarTrack.forced !== undefined
+        ? { forced: sidecarTrack.forced }
+        : {}),
+      ...(sidecarTrack.format
+        ? { format: sidecarTrack.format }
+        : {}),
       ...(sidecarTrack.windows === undefined
         ? {}
         : { windows: sidecarTrack.windows }),
@@ -704,6 +742,7 @@ function _dedupedSidecarSubtitles(self: Internals): SubtitleTrack[] {
         ? {
             ...track,
             ext,
+            format: track.format ?? ext,
           }
         : track;
     });
@@ -1134,7 +1173,7 @@ export const mediaTracksMethods = {
     }
 
     if (opts.alwaysEmit || result.changed) {
-      this.emit('chapters', { chapters: result.chapters });
+      this.emit('chapters', { chapters: chapterTimes(result.chapters) });
     }
   },
 
@@ -1664,7 +1703,7 @@ export const mediaTracksMethods = {
     const current = this.item?.() as { chapters?: ReadonlyArray<Chapter> } | undefined | null;
 
     return Array.isArray(current?.chapters)
-      ? current.chapters
+      ? chapterTimes(current.chapters)
       : [];
   },
 
@@ -1735,7 +1774,8 @@ export const mediaTracksMethods = {
     if (currentIdx < 0) return;
 
     const intoChapter = currentTime - list[currentIdx]!.start;
-    const targetIdx = (intoChapter > CHAPTER_RESTART_SECONDS || currentIdx === 0)
+    const restart = this.options?.chapterRestartSeconds ?? CHAPTER_RESTART_SECONDS;
+    const targetIdx = (intoChapter > restart || currentIdx === 0)
       ? currentIdx
       : currentIdx - 1;
 

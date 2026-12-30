@@ -20,11 +20,8 @@ import { transportOptions } from '../auth-fetch/transport';
  * author-settable and defaults to `'plugin'`; pass `'player'` for the global
  * `fetch:*` telemetry names or `'silent'` to emit nothing.
  */
-interface FetchHttp {
+interface FetchHttp extends Pick<AuthFetchOptions<unknown>, 'method' | 'headers' | 'body' | 'bodyBytes'> {
   signal?: AbortSignal;
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
-  body?: BodyInit;
-  headers?: Record<string, string>;
   timeoutMs?: number;
   retry?: RetryConfig;
   scope?: 'plugin' | 'player' | 'silent';

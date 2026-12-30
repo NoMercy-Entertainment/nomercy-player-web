@@ -6,6 +6,8 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import type { ReasonCode } from '../adapters/quality/verdicts';
+
 /**
  * Minimal decode-capability result returned by `player.canPlay(codec)`.
  * Maps directly onto the `MediaCapabilities.decodingInfo()` result so
@@ -26,6 +28,8 @@ export interface CanPlayResult {
  * Consumers use this to render a quality picker.
  */
 export interface QualityLevel {
+  codec?: string;
+  refusal?: ReasonCode;
   /** Stream bitrate in bits per second. */
   bitrate: number;
   /** Encoded video height in pixels, if known. */
@@ -55,6 +59,9 @@ export interface QualityLevel {
  * active backend from the manifest's audio rendition list.
  */
 export interface AudioTrack {
+  codec?: string;
+  sampleRateHz?: number;
+  bitDepth?: number;
   /**
    * Stable track identifier within this manifest. NOT what `audioTrack()`
    * takes: that argument is a position in the list `audioTracks()` returned.
@@ -76,6 +83,8 @@ export interface AudioTrack {
  * any sidecar tracks the consumer registered on the playlist item.
  */
 export interface SubtitleTrack {
+  format?: string;
+  forced?: boolean;
   /**
    * Stable track identifier within this manifest. NOT what `subtitle()`
    * takes: that argument is a position in the list `subtitles()` returned.

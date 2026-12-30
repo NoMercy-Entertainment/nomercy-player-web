@@ -30,6 +30,7 @@ vi.mock('../plugins/desktop-ui/helpers/sprite', () => ({
 }));
 
 const mockLoadSpriteSet = loadSpriteSet as ReturnType<typeof vi.fn>;
+const fakeSet = { cues: [], spriteUrl: 'https://cdn.example.com/sprites.webp' };
 const mockLookupCue = lookupCue as ReturnType<typeof vi.fn>;
 
 afterEach(() => {
@@ -72,8 +73,6 @@ describe('VttSpriteThumbnailSource.load()', () => {
   });
 
   it('returns true when loadSpriteSet returns a SpriteSet', async () => {
-    const fakeSet = { cues: [], imageUrl: 'https://cdn.example.com/sprites.webp' };
-
     mockLoadSpriteSet.mockResolvedValue(fakeSet);
 
     const source = new VttSpriteThumbnailSource();
@@ -87,8 +86,6 @@ describe('VttSpriteThumbnailSource.load()', () => {
   });
 
   it('resets cache before loading a new item', async () => {
-    const fakeSet = { cues: [], imageUrl: 'https://cdn.example.com/sprites.webp' };
-
     mockLoadSpriteSet.mockResolvedValue(fakeSet);
 
     const source = new VttSpriteThumbnailSource();
@@ -125,8 +122,6 @@ describe('VttSpriteThumbnailSource.lookup()', () => {
   });
 
   it('returns null when lookupCue finds no matching cue', async () => {
-    const fakeSet = { cues: [], imageUrl: '' };
-
     mockLoadSpriteSet.mockResolvedValue(fakeSet);
     mockLookupCue.mockReturnValue(null);
 
@@ -140,8 +135,6 @@ describe('VttSpriteThumbnailSource.lookup()', () => {
   });
 
   it('maps a lookupCue result to a ThumbnailFrame', async () => {
-    const fakeSet = { cues: [], imageUrl: '' };
-
     mockLoadSpriteSet.mockResolvedValue(fakeSet);
 
     const fakeCue = {
@@ -177,8 +170,6 @@ describe('VttSpriteThumbnailSource.lookup()', () => {
 
 describe('VttSpriteThumbnailSource.unload()', () => {
   it('clears the cache so lookup returns null after unload', async () => {
-    const fakeSet = { cues: [], imageUrl: '' };
-
     mockLoadSpriteSet.mockResolvedValue(fakeSet);
 
     mockLookupCue.mockReturnValue({

@@ -11,10 +11,13 @@ import { Plugin } from '../../core/plugin';
 import { PluginError } from '../../errors';
 import { AudioGraphPlugin } from '../audio-graph';
 
+const UNITY_GAIN_DB = 0;
+
 /** Options for {@link MixerPlugin}. */
 export interface MixerOptions {
   /** Initial gain in dB. `0` = unity gain (default). Positive boosts, negative attenuates. */
   gain?: number;
+  gainDb?: number;
   /**
    * Initial stereo pan position. `-1` = full left, `0` = centre (default),
    * `1` = full right. Values outside ±1 are clamped.
@@ -138,7 +141,7 @@ export class MixerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends Plug
       ? this.loadPersisted(persistKey)
       : undefined;
 
-    const initialGain = restored?.gain ?? this.opts?.gain ?? 0;
+    const initialGain = restored?.gain ?? this.opts?.gain ?? this.opts?.gainDb ?? UNITY_GAIN_DB;
     const initialPan = restored?.pan ?? this.opts?.pan ?? 0;
     const initialMuted = restored?.muted ?? false;
 

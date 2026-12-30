@@ -15,6 +15,7 @@
 import type { VideoPlaylistItem } from '../types';
 
 export interface StartSelection {
+  resumeSeconds?: number;
   index: number;
   /** Offset (seconds) the item should START at — passed as `startAt` so the backend begins fetching there. Absent = start at 0. */
   resumeTime?: number;
@@ -50,9 +51,9 @@ export function pickStartItem(items: ReadonlyArray<VideoPlaylistItem>): StartSel
   const resumeTime = resumeTimeOf(mostRecent);
 
   return resumeTime !== undefined
-    ? {
+    ? Object.defineProperty({
         index,
         resumeTime,
-      }
+      }, 'resumeSeconds', { value: resumeTime })
     : { index };
 }

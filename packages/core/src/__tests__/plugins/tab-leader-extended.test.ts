@@ -330,10 +330,10 @@ describe('TabLeaderPlugin extended', () => {
       expect((plugin as any).getLockKey()).toBe('nomercy-player-leader');
     });
 
-    it('returns custom key from opts.getLockKey()', () => {
+    it.each([{ lockKey: 'custom-key' }, { getLockKey: () => 'custom-key' }])('returns the configured key from %o', (options) => {
       removeLocks();
       const mockPlayer = makePlayer('tl-15');
-      const plugin = makePlugin(mockPlayer, { getLockKey: () => 'custom-key' });
+      const plugin = makePlugin(mockPlayer, options);
 
       expect((plugin as any).getLockKey()).toBe('custom-key');
     });

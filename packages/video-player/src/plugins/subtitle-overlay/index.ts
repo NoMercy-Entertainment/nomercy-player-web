@@ -33,8 +33,9 @@ import {
   Plugin,
 } from '@nomercy-entertainment/nomercy-player-core';
 
-/** Options for {@link SubtitleOverlayPlugin}. Currently no configurable options. */
-export interface SubtitleOverlayOptions {}
+export interface SubtitleOverlayOptions {
+  cueHeightPercent?: number;
+}
 
 // `SubtitleCueChange` and `SubtitleStyle` are imported above from the
 // kit so the overlay's listener parameter types and style cache come
@@ -329,6 +330,11 @@ export class SubtitleOverlayPlugin extends Plugin<NMVideoPlayer, SubtitleOverlay
 
     const textStyle = text.style;
     const areaStyle = area.style;
+    const height = this.opts?.cueHeightPercent;
+
+    areaStyle.minHeight = height === undefined
+      ? ''
+      : `${height}%`;
 
     areaStyle.setProperty('--subtitle-scale', String(style.fontSize / 100));
 

@@ -118,6 +118,10 @@
       "types": "./dist/adapters/url-resolver/index.d.ts",
       "import": "./dist/adapters/url-resolver/index.js"
     },
+    "./plugins/drm": {
+      "types": "./dist/plugins/drm/index.d.ts",
+      "import": "./dist/plugins/drm/index.js"
+    },
     "./plugins/cast-sender": {
       "types": "./dist/plugins/cast-sender/index.d.ts",
       "import": "./dist/plugins/cast-sender/index.js"

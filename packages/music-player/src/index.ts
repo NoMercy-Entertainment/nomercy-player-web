@@ -36,11 +36,13 @@ import {
   CROSSFADE_SECONDS,
   CrossfadeTransitionStrategy,
   EventEmitter,
+  makePlayerErrorEvent,
   MediaFormatError,
   parseDurationSeconds,
   playerCoreMethods,
   setPlayerAudioContext,
   StateError,
+  wrapBackend,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { AudioElementBackend } from './adapters/audio-backend/html5-audio';
 import { WebAudioBackend } from './adapters/audio-backend/web-audio';
@@ -79,6 +81,10 @@ export {
 export { NotImplementedError } from '@nomercy-entertainment/nomercy-player-core';
 
 const _instances = new Map<string, NMMusicPlayer<MusicPlaylistItem>>();
+
+function incomingPositionMs(options?: CrossfadeOptions): number | undefined {
+  return options?.startAtMs ?? options?.startAt;
+}
 
 /**
  * Narrow view of the composed kit internals accessed by `_wireBackend`.
@@ -237,16 +243,12 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
   /** @internal */
   _wrapBackend(wrap: (inner: IAudioBackend) => IAudioBackend): () => void {
-    const inner = this.backend();
-    const outer = wrap(inner);
-
-    this._rewireBackend(outer);
-
-    return () => {
-      if (this._backend === outer) {
-        this._rewireBackend(inner);
-      }
-    };
+    return wrapBackend(
+      this.backend(),
+      wrap,
+      () => this._backend,
+      (backend) => this._rewireBackend(backend),
+    );
   }
 
   private _rewireBackend(next: IAudioBackend): void {
@@ -263,6 +265,11 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   private declare _checkItemEndingSoon: (currentTime: number, duration: number) => void;
   private declare _timeStateAt: (position: number) => KitTimeState;
   private declare _syncDuration: (seconds: number) => void;
+  private declare _itemStopped: (
+    cause: Error,
+    place: BackendEventPayload['source:stopped'],
+  ) => void;
+
   private declare _mediaIsStale: (() => boolean) | undefined;
 
   private _makeTimeupdateHandler(instance: IAudioBackend): () => void {
@@ -329,6 +336,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // A browser pauses an element right before it ends; the incoming track of the fade plays on.
       pauseGuard: () => !(this._isTransitioning && this._outgoingTrackIsOver()),
       onPlay: () => { this.emit('play', undefined); },
+      onEncrypted: (payload) => { this.emit('stream:encrypted', payload); },
       onPlayEvent: () => {
         if (internals._phase === 'starting') {
           internals._transitionPhase('playing');
@@ -366,6 +374,14 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     instance.setAuthHeaderProvider?.((url: string) =>
       this._mediaAuthorization(url));
 
+    instance.setFaultRecovery?.({
+      limits: this.options?.recoveryLimits,
+      retryPolicy: this.options?.retryPolicy,
+      fetch: this.options?.fetch,
+      renewSignIn: () => this.refreshAuth(),
+      isMadeNow: () => this.item()?.madeWhilePlaying === true,
+    });
+
     // AudioElementBackend has no audioContext(); only WebAudioBackend does.
     // Registering it here keeps AudioGraphPlugin on the one shared context.
     if (typeof instance.audioContext === 'function') {
@@ -390,6 +406,21 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
     this._backendUnwire = unwire;
     this._makePlayStateHandlers(source);
+
+    source.on('source:stopped', (data) => {
+      if (data) {
+        this._itemStopped(data.cause, data);
+      }
+    });
+
+    source.on('warning', (data) => {
+      if (!data) return;
+
+      const warning = makePlayerErrorEvent(data.error, 'warning', data.error.scope);
+
+      this.emit('warning', warning);
+    });
+
     source.on('timeupdate', this._makeTimeupdateHandler(instance));
     source.on('loadedmetadata', this._makeLoadedMetadataHandler(instance));
 
@@ -574,7 +605,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
         durationSeconds: targetDurationMs / 1000,
       });
 
-      await this._fillSecondary(url, generation, opts?.startAt);
+      await this._fillSecondary(url, generation, incomingPositionMs(opts));
 
       if (generation !== this._crossfadeGeneration) return;
 
@@ -624,7 +655,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     const generation = ++this._crossfadeGeneration;
 
     this._fadeIsAutomatic = false;
-    await this._fillSecondary(url, generation, opts.startAt);
+    await this._fillSecondary(url, generation, incomingPositionMs(opts));
 
     if (generation !== this._crossfadeGeneration) return;
 
@@ -673,7 +704,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     }
   }
 
-  private async _fillSecondary(url: string, generation: number, startAt?: number): Promise<void> {
+  private async _fillSecondary(url: string, generation: number, startAtMs?: number): Promise<void> {
     const backend = this.backend();
     const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
 
@@ -683,7 +714,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
     if (generation !== this._crossfadeGeneration) return;
 
-    await backend.primeSecondary(startAt);
+    await backend.primeSecondary(startAtMs);
   }
 
   /** `load(item, { slot: 'next' })`: the item waits, silent and paused, until a normal load names it. */

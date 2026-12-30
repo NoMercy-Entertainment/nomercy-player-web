@@ -17,6 +17,9 @@ export function withSidecarTracks(
   const {
     subtitles: oldSubtitles,
     chapters: oldChapters,
+    chapterFile: oldChapterFile,
+    fontManifestUrl: oldManifest,
+    fontUrls: oldFontUrls,
     previewSpriteUrl: oldPreviews,
     fonts: oldFonts,
     tracks: oldTracks,

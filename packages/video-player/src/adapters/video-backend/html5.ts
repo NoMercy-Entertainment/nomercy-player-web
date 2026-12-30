@@ -10,9 +10,12 @@ import type {
   AnsweredVariant,
   AudioTrack,
   DisplayRangeProbe,
+  FaultRecoveryOptions,
   HdrOnSdrFallback,
+  HlsReadPiece,
   HostState,
   IStreamSource,
+  LiveSyncOptions,
   MeasuredResult,
   PlayerError,
   QualityLevel,
@@ -31,7 +34,6 @@ import type {
   LevelLoadedData,
 } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
-import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import type { LevelMeasure } from './hls-source-events';
 import type { HlsLevel, HlsLevelChoice } from './hls-variants';
@@ -40,38 +42,43 @@ import type {
   BackendEventPayload,
   BackendState,
   IVideoBackend,
-  LiveSyncOptions,
   StreamResolver,
   SubtitleCue,
   SubtitleCueChange,
 } from './IVideoBackend';
 import type { WatchedSource } from './playback-sampler';
-import type { FaultRecoveryOptions } from './recovery-limits';
 import {
   abrCeiling,
   appendAuthTokenParam,
   BANDWIDTH_SHARE_TO_STAY,
+  buildResolvedUrl,
   createAuthorizationXhrSetup,
+  damagedPartOf,
+  DecodeRestart,
+  definiteFailureCode,
   destroyHlsInstance,
   detectDisplayHdr,
   explanationOf,
   hdrDecision,
+  hlsErrorCode,
+  HlsFaultRecovery,
   isHls,
   MediaElementBackend,
   MediaFormatError,
   mediaFormatError,
   panePixels,
+  PlainFileFault,
   playsNativeHls,
   reasonOfStatus,
   resetMediaElement,
   sizeAbrCeiling,
+  SOURCE_OUTAGE_BACKOFF_MS,
+  sourceOutageRetryLimit,
   StreamError,
   supportsNativeHls,
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
-import { DecodeRestart } from './decode-restart';
 import { drainCaptionCache } from './hls-caption-drain';
-import { HlsFaultRecovery } from './hls-fault-recovery';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
 import {
@@ -86,14 +93,7 @@ import {
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
-import { damagedPartOf, PlainFileFault } from './plain-file-fault';
 import { PlaybackSampler } from './playback-sampler';
-import {
-  definiteFailureCode,
-  hlsErrorCode,
-  SOURCE_OUTAGE_BACKOFF_MS,
-  sourceOutageRetryLimit,
-} from './source-outage';
 import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */
@@ -115,6 +115,8 @@ interface HlsAudioTrack {
   default?: boolean;
   channels?: string;
   audioCodec?: string;
+  sampleRateHz?: number;
+  bitDepth?: number;
   characteristics?: string;
   details?: { fragments?: PrefetchFragment[] };
 }
@@ -128,12 +130,48 @@ interface HlsSubtitleTrack {
 }
 
 interface BackendLoadOptions {
+  headers?: Readonly<Record<string, string>>;
+  preferredAudioLanguage?: string;
   preload?: HtmlPreloadMode;
   startTime?: number;
   versions?: ReadonlyArray<SourceVersion>;
 }
 
 /** Only what differs from the second and the level on screen. */
+function loadHeaders(xhr: XMLHttpRequest, media: string, address: string, headers?: BackendLoadOptions['headers']): void {
+  if (!headers || !address) return;
+
+  const origin = new URL(media, document.baseURI);
+
+  if (new URL(address, origin).origin !== origin.origin) return;
+
+  for (const [name, value] of Object.entries(headers)) {
+    xhr.setRequestHeader(name, value);
+  }
+}
+
+function audioFacts(track: HlsAudioTrack, version?: SourceVersion): Partial<AudioTrack> {
+  const matches = version?.sound.filter((sound) => sound.language === track.lang);
+  const sound = matches?.length === 1
+    ? matches[0]
+    : undefined;
+  const codec = track.audioCodec ?? sound?.codec;
+  const sampleRateHz = track.sampleRateHz ?? sound?.sampleRateHz ?? sound?.sampleRate;
+  const bitDepth = track.bitDepth ?? sound?.bitDepth;
+
+  return {
+    ...(codec
+      ? { codec }
+      : {}),
+    ...(sampleRateHz !== undefined
+      ? { sampleRateHz }
+      : {}),
+    ...(bitDepth !== undefined
+      ? { bitDepth }
+      : {}),
+  };
+}
+
 interface StoppedPlace {
   atSeconds?: number;
   level?: number;
@@ -622,6 +660,9 @@ export class Html5VideoBackend
       const authorize = createAuthorizationXhrSetup(this._authHeaderProvider);
       const hlsInstance: HlsInstance = new Hls({
         ...this._hlsControllers(Hls),
+        ...(opts?.preferredAudioLanguage
+          ? { audioPreference: { lang: opts.preferredAudioLanguage } }
+          : {}),
         // Loading starts in _startOnBestVariant, once the device answered for each variant.
         autoStartLoad: false,
         enableWorker: true,
@@ -638,6 +679,7 @@ export class Html5VideoBackend
         xhrSetup: (xhr: XMLHttpRequest, address: string): void => {
           this._recovery.track(xhr);
           authorize(xhr, address);
+          loadHeaders(xhr, url, address, opts?.headers);
         },
       });
 
@@ -723,6 +765,7 @@ export class Html5VideoBackend
               this._variants,
               Hls.Events.BUFFER_FLUSHING,
               (instance) => instance === this.hls && this._pickedLevel === undefined,
+              (decision) => this.emit('stream:level-considered', decision),
             ),
           }
         : {}),
@@ -1536,7 +1579,7 @@ export class Html5VideoBackend
           default: track.default === true,
           ...(channels && { channels }),
           ...(maxChannels && { maxChannels }),
-          ...(track.audioCodec && { codec: track.audioCodec }),
+          ...audioFacts(track, this._versionAt(this.currentLevel())),
           ...(track.characteristics && { characteristics: track.characteristics }),
         };
       });
@@ -1648,6 +1691,12 @@ export class Html5VideoBackend
         label: hlsSubtitleTrack.name ?? `Subtitles ${index + 1}`,
         kind: 'subtitles' as const,
         url: hlsSubtitleTrack.url ?? '',
+        ...(hlsSubtitleTrack.forced !== undefined
+          ? { forced: hlsSubtitleTrack.forced }
+          : {}),
+        ...(hlsSubtitleTrack.url
+          ? { format: buildResolvedUrl(hlsSubtitleTrack.url, hlsSubtitleTrack.url).ext }
+          : {}),
         default: hlsSubtitleTrack.default === true,
       }));
     }
@@ -1895,10 +1944,17 @@ export class Html5VideoBackend
 
     type QL = QualityLevel & { supported: boolean };
 
-    const all: QL[] = this.hls.levels.map((level, index) => ({
-      ...toQualityLevel(level, index),
-      supported: !this._variants.isRefused(level),
-    }));
+    const all: QL[] = this.hls.levels.map((level, index) => {
+      const refusal = this._variants.refusal(level);
+
+      return {
+        ...toQualityLevel(level, index),
+        supported: !this._variants.isRefused(level),
+        ...(refusal
+          ? { refusal }
+          : {}),
+      };
+    });
 
     if (opts?.includeUnsupported)
       return all;

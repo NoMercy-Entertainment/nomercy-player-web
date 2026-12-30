@@ -201,6 +201,28 @@ describe('loadSpriteSet', () => {
     previewSpriteUrl: BASE_URL,
   };
 
+  it('uses the supplied sprite text and image bytes', async () => {
+    vi.stubGlobal('fetch', async () =>
+      new Response(null, { status: 404 }));
+
+    const images: string[] = [];
+    const result = await loadSpriteSet(BASE_URL, {
+      text: async () => VTT_BASIC,
+      bytes: async (url) => {
+        images.push(url);
+
+        return new Uint8Array([1, 2]);
+      },
+    });
+
+    expect(images).toEqual(['https://cdn.example.com/thumbs/sprite.webp']);
+    expect(result?.spriteUrl.startsWith('blob:')).toBe(true);
+
+    if (result) {
+      URL.revokeObjectURL(result.spriteUrl);
+    }
+  });
+
   function previews(text = VTT_BASIC) {
     const source = new VttSpriteThumbnailSource();
     const images: string[] = [];

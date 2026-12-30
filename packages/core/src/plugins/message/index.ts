@@ -61,6 +61,21 @@ export class MessagePlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends Pl
   static override readonly version: string = '2.0.0';
   static override readonly description: string = 'Toast / message overlay with persistent + transient modes';
 
+  private get messageMs(): number {
+    const defaultDurationMs = 3000;
+    const player = this.player;
+
+    if (!('options' in player) || !player.options || typeof player.options !== 'object')
+      return defaultDurationMs;
+
+    const { options } = player;
+
+    if ('messageMs' in options && typeof options.messageMs === 'number')
+      return options.messageMs;
+
+    return defaultDurationMs;
+  }
+
   private toast: HTMLDivElement | null = null;
   private hideTimeout: number | null = null;
   private queueRunId: number = 0;
@@ -97,7 +112,7 @@ export class MessagePlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends Pl
    * @param text The message text to display.
    * @param ms   Display duration in milliseconds. Defaults to `3000`.
    */
-  show(text: string, ms: number = 3000): void {
+  show(text: string, ms: number = this.messageMs): void {
     const el = this.toast;
 
     if (!el) return;
@@ -181,7 +196,7 @@ export class MessagePlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends Pl
         : item.text;
       const ms = (typeof item === 'string'
         ? undefined
-        : item.durationMs) ?? this.opts?.durationMs ?? 3000;
+        : item.durationMs) ?? this.opts?.durationMs ?? this.messageMs;
 
       this.cancelHideTimeout();
       const el = this.toast;

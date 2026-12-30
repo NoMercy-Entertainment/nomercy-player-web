@@ -42,12 +42,16 @@
 import type { Chapter, Translations } from '@nomercy-entertainment/nomercy-player-core';
 import type { VideoPlaylistItem } from '../../types';
 
-import { translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
+import { getLazyTranslationLoader, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
 import { MessagePlugin } from '@nomercy-entertainment/nomercy-player-core/plugins/message';
 import { formatSeconds } from '../desktop-ui/helpers/progressBar';
 import { KeyHandlerPlugin } from '../key-handler';
 
 export interface TvKeyHandlerOptions {
+  locale?: string;
+  chapterWord?: string;
+  noTitleWord?: string;
+  aspectRatioWord?: string;
   /**
    * Override the player seek step for TV arrows.
    * (Color-button seeks are fixed at 30/60/90/120 s — not affected by this.)
@@ -65,8 +69,23 @@ export class TvKeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
   static override readonly description: string = 'TV remote control bindings — Color buttons, Info OSD, MediaRecord bookmark, TV-aware Arrow seek and volume';
   static override readonly translations: Translations = translationsFromGlob('./i18n/*.ts');
 
+  declare opts: KeyHandlerPlugin<T>['opts'] & TvKeyHandlerOptions;
+  private words: Record<string, string> | undefined;
+
   private get tvOpts(): TvKeyHandlerOptions {
-    return (this.opts as TvKeyHandlerOptions | undefined) ?? {};
+    return this.opts ?? {};
+  }
+
+  override async use(): Promise<void> {
+    super.use();
+    const locale = this.tvOpts.locale?.toLowerCase().split('-')[0];
+
+    if (!locale) return;
+
+    const { translations } = TvKeyHandlerPlugin;
+    const load = getLazyTranslationLoader(translations);
+
+    this.words = translations[locale] ?? await load?.(locale);
   }
 
   /**
@@ -107,7 +126,7 @@ export class TvKeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
   protected override addAspectRatioKeys(): void {
     const cycle = (): void => {
       void this.player.cycleAspectRatio?.();
-      this.osdMessage(this.t('aspectRatio.cycled'));
+      this.osdMessage(this.tvOpts.aspectRatioWord ?? this.word('aspectRatio.cycled'));
     };
 
     this.bind('a', cycle);
@@ -192,13 +211,17 @@ export class TvKeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
     this.osdMessage(parts.join('  ·  '), displayMs);
   }
 
+  private word(key: string): string {
+    return this.words?.[`plugin.tv-key-handler.${key}`] ?? this.t(key);
+  }
+
   private resolveTitle(): string {
     const item = this.player.item?.();
 
     if (typeof item?.title === 'string' && item.title.length > 0)
       return item.title;
 
-    return this.t('info.noTitle');
+    return this.tvOpts.noTitleWord ?? this.word('info.noTitle');
   }
 
   private resolveChapterLabel(currentTime: number): string {
@@ -215,10 +238,11 @@ export class TvKeyHandlerPlugin<T extends VideoPlaylistItem = VideoPlaylistItem>
       return '';
 
     const chapterNumber = active.index + 1;
+    const word = this.tvOpts.chapterWord ?? this.word('info.chapter');
 
     return active.title.length > 0
-      ? `${this.t('info.chapter')} ${chapterNumber}: ${active.title}`
-      : `${this.t('info.chapter')} ${chapterNumber}`;
+      ? `${word} ${chapterNumber}: ${active.title}`
+      : `${word} ${chapterNumber}`;
   }
 
   /**

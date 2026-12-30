@@ -360,20 +360,17 @@ export class TransitionPlugin extends Plugin<NMMusicPlayer, TransitionOptions, T
     this.phase = 'idle';
   }
 
-  private async crossfadeAs(item: MusicPlaylistItem, startAt: number, at?: number): Promise<void> {
+  private async crossfadeAs(item: MusicPlaylistItem, startAtMs: number, at?: number): Promise<void> {
     this.allowedCrossfadeId = item.id;
 
     try {
-      await this.player.crossfadeTo(item, at === undefined
-        ? {
-            duration: this.fadeMs() / 1000,
-            startAt,
-          }
-        : {
-            duration: this.fadeMs() / 1000,
-            startAt,
-            at,
-          });
+      await this.player.crossfadeTo(item, {
+        duration: this.fadeMs() / 1000,
+        startAtMs,
+        ...(at === undefined
+          ? {}
+          : { at }),
+      });
     } finally {
       this.allowedCrossfadeId = undefined;
     }

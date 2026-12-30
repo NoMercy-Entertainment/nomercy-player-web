@@ -579,6 +579,11 @@ it('a manual quality change announces the selected level when it plays', async (
 
   stream.currentLevel = 0;
 
+  const changes: unknown[] = [];
+
+  player.on('stream:level-switched', (data) =>
+    changes.push(data));
+
   player.on('level-switched', ({ level }) =>
     selected.push(level));
 
@@ -589,6 +594,7 @@ it('a manual quality change announces the selected level when it plays', async (
   stream.fire('hlsLevelSwitched', { level: stream.currentLevel });
 
   expect(selected).toEqual([1]);
+  expect(changes).toEqual([{ level: 1, label: '720p' }]);
 });
 
 // events-and-options/reset-stats

@@ -13,15 +13,13 @@ export type { CastSenderEvents, CastSenderOptions } from './cast-sender';
 export type { SettingsToggleItem, SubtitleMenuAction } from './desktop-ui/helpers/menus';
 export { desktopUiPlugin, DesktopUiPlugin } from './desktop-ui/index';
 export type { DesktopUiOptions } from './desktop-ui/index';
-export { drmPlugin, DrmPlugin } from './drm';
-export type { DrmEvents, DrmOptions } from './drm';
 // Cross-library plugins (from the kit, with video-specific defaults where applicable)
 export { keyHandlerPlugin, KeyHandlerPlugin } from './key-handler';
 // Heavy orchestration plugins — server coordination, DRM, cast handoff, skip ranges
 export { liveTranscodingPlugin, LiveTranscodingPlugin } from './live-transcoding';
-
 export type { LiveTranscodingEvents, LiveTranscodingOptions } from './live-transcoding';
 export { mediaSessionPlugin, MediaSessionPlugin } from './media-session';
+
 export { subtitleOverlayPlugin, SubtitleOverlayPlugin } from './subtitle-overlay/index';
 export type { SubtitleOverlayOptions } from './subtitle-overlay/index';
 export { touchZonesPlugin, TouchZonesPlugin } from './touch-zones';
@@ -66,6 +64,12 @@ export type {
   VisualizationOptions,
   VolumeMemoryOptions,
 } from '@nomercy-entertainment/nomercy-player-core';
+
+/** Deprecated. Import from core. */
+export { drmPlugin, DrmPlugin } from '@nomercy-entertainment/nomercy-player-core/plugins/drm';
+
+/** Deprecated. Import from core. */
+export type { DrmEvents, DrmOptions } from '@nomercy-entertainment/nomercy-player-core/plugins/drm';
 
 export { embedPlugin, EmbedPlugin } from '@nomercy-entertainment/nomercy-player-core/plugins/embed';
 

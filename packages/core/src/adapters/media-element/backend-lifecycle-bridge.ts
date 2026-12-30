@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { PlayerErrorEvent } from '../../errors';
-import type { BasePlayerConfig } from '../../types';
+import type { BaseEventMap, BasePlayerConfig } from '../../types';
 import type { MinimalBackendEventPayload } from './MediaElementBackend';
 import { BrowserPolicyError, makePlayerErrorEvent } from '../../errors';
 import { browserPlatform } from '../platform/browser';
@@ -42,6 +42,7 @@ export interface BackendLifecycleBridgeOptions<TPayload extends MinimalBackendEv
   setPlaying: (playing: boolean) => void;
   /** Called once when the backend transitions from not-playing to playing. */
   onPlay: () => void;
+  onEncrypted?: (payload: BaseEventMap['stream:encrypted']) => void;
   /**
    * Called on every raw `play` backend event, regardless of whether the
    * gated transition in `onPlay` fired. Covers per-medium logic that must
@@ -96,6 +97,21 @@ export function bridgeBackendPlayState<TPayload extends MinimalBackendEventPaylo
   backend: BackendLifecycleSource<TPayload>,
   options: BackendLifecycleBridgeOptions<TPayload>,
 ): void {
+  if (options.onEncrypted) {
+    backend.on('encrypted', (event) => {
+      if (!event || typeof event !== 'object') return;
+
+      if (!('initData' in event) || !(event.initData instanceof ArrayBuffer)) return;
+
+      if (!('initDataType' in event) || typeof event.initDataType !== 'string') return;
+
+      options.onEncrypted?.({
+        initData: event.initData,
+        initDataType: event.initDataType,
+      });
+    });
+  }
+
   backend.on('play', () => {
     if (!options.isPlaying()) {
       options.setPlaying(true);

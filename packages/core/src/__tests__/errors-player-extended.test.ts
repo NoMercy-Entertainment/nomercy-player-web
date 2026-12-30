@@ -77,6 +77,25 @@ describe('PlayerError.isHttp()', () => {
 // ── makePlayerErrorEvent() ────────────────────────────────────────────────────
 
 describe('makePlayerErrorEvent()', () => {
+  it('exposes the same code, reason and details as the underlying error', () => {
+    const error = new PlayerError({
+      code: 'core:media/decode',
+      scope: { kind: 'core' },
+      reason: 'measured_decode_error',
+      context: { frame: 17 },
+      suggestion: 'Try a different quality.',
+      message: 'Video stopped',
+    });
+
+    expect(makePlayerErrorEvent(error, 'error', error.scope)).toMatchObject({
+      code: error.code,
+      message: error.message,
+      reason: error.reason,
+      suggestion: error.suggestion,
+      context: error.context,
+    });
+  });
+
   function makeEvent(): ReturnType<typeof makePlayerErrorEvent> {
     const err = new PlayerError({
       code: 'core:test',
@@ -119,6 +138,7 @@ describe('makePlayerErrorEvent()', () => {
     const evt = makePlayerErrorEvent(err, 'warning', { kind: 'core' }, 12345);
 
     expect(evt.timestamp).toBe(12345);
+    expect(evt.timestampMs).toBe(evt.timestamp);
   });
 
   describe('markHandled()', () => {

@@ -125,6 +125,12 @@ function makeInstrumentedMixer(
 }
 
 describe('MixerPlugin extended', () => {
+  it('reads an initial gain in decibels', () => {
+    const { mixer } = makeInstrumentedMixer(makePlayer('attenuation'), { gainDb: -6 });
+
+    expect(mixer.gain()).toBe(-6);
+  });
+
   beforeEach(() => {
     MockPlayer._resetRegistry();
   });

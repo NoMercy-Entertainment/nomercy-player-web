@@ -9,7 +9,7 @@
 import type { SubtitleCueChange } from '@nomercy-entertainment/nomercy-player-core';
 import { browserPlatform, MemoryStorageBackend } from '@nomercy-entertainment/nomercy-player-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NMVideoPlayer } from '../index';
+import { NMVideoPlayer, VideoPreferencesPlugin } from '../index';
 import { desktopUiPlugin } from '../plugins/desktop-ui';
 import * as spriteModule from '../plugins/desktop-ui/helpers/sprite';
 import { subtitleOverlayPlugin } from '../plugins/subtitle-overlay';
@@ -53,6 +53,15 @@ function emitCue(player: NMVideoPlayer, text: string): void {
 describe('replaceable video parts', () => {
   beforeEach(mount);
   afterEach(reset);
+
+  it('keeps skipPromptMs available to the host without changing messageMs', async () => {
+    const player = new NMVideoPlayer('parts').setup({ skipPromptMs: 1250, messageMs: 250 });
+
+    await player.ready();
+
+    expect(player.options.skipPromptMs).toBe(1250);
+    expect(player.options.messageMs).toBe(250);
+  });
 
   it('draws subtitle text with the given subtitleRenderer', async () => {
     const player = new NMVideoPlayer('parts').setup({
@@ -196,6 +205,68 @@ describe('replaceable video parts', () => {
 
     expect(loadSprites).not.toHaveBeenCalled();
     expect(image?.style.width).toBe('16px');
+
+    expect(player.thumbnailAt(4)).toMatchObject({
+      url: 'http://example.test/own.webp',
+      width: 16,
+      height: 9,
+      start: 0,
+    });
+  });
+
+  it.each([true, false])('restores volume and quality by height only when enabled %s', async (enabled) => {
+    const storage = new MemoryStorageBackend();
+
+    storage.setJSON('nmplayer-video-preferences-volume', 32);
+    storage.setJSON('nmplayer-video-preferences-quality', { height: 720 });
+    const player = new NMVideoPlayer('parts').setup({ storage, defaultVolume: 76 });
+    const levels = [{
+      index: 2,
+      label: '720p',
+      height: 720,
+      bitrate: 2500000,
+    }];
+
+    vi.spyOn(player, 'qualityLevels').mockReturnValue(levels);
+    const selected: Array<number | 'auto'> = [];
+
+    player.on('quality:requested', ({ level }) =>
+      selected.push(level));
+
+    await player.addPlugin(VideoPreferencesPlugin, {
+      restoreVolume: enabled,
+      restoreQuality: enabled,
+    }).ready();
+
+    player.emit('levels', { levels });
+
+    expect(player.volume()).toBe(enabled
+      ? 32
+      : 76);
+
+    expect(selected).toEqual(enabled
+      ? [2]
+      : []);
+
+    await player.volume(63);
+    expect(storage.getJSON('nmplayer-video-preferences-volume')).toBe(63);
+    player.quality('auto');
+    expect(storage.getJSON('nmplayer-video-preferences-quality')).toEqual({ auto: true });
+  });
+
+  it('leaves the current style alone when subtitle style restore is off', async () => {
+    const saved: number[] = [];
+    const player = new NMVideoPlayer('parts').setup({
+      subtitleStyleStore: {
+        load: async () => ({ fontSize: 150 }),
+        save: async (style) => { saved.push(style.fontSize); },
+        clear: async () => {},
+      },
+    });
+
+    await player.addPlugin(VideoPreferencesPlugin, { restoreSubtitleStyle: false }).ready();
+    player.subtitleStyle({ fontSize: 90 });
+    expect(saved).toEqual([90]);
   });
 
   it('applies the stored subtitle style and saves a change', async () => {

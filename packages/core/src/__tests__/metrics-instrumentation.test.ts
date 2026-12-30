@@ -68,6 +68,12 @@ describe('metrics instrumentation', () => {
     mockPlayer.emit('firstFrame');
 
     expect(mockPlayer.metrics().ttff).toBe(30);
+
+    expect(mockPlayer.metrics()).toMatchObject({
+      ttffMs: 30,
+      startupSeconds: 0.03,
+      ttfbMs: null,
+    });
   });
 
   it('does not overwrite TTFF on a second play→firstFrame pair', async () => {
@@ -100,6 +106,7 @@ describe('metrics instrumentation', () => {
     mockPlayer.emit('firstFrame');
 
     expect(mockPlayer.metrics().joinTime).toBe(35);
+    expect(mockPlayer.metrics().joinTimeMs).toBe(35);
   });
 
   it('accumulates rebufferRatio across multiple stalls', async () => {
@@ -122,6 +129,7 @@ describe('metrics instrumentation', () => {
     mockPlayer.emit('play', {});
 
     expect(mockPlayer.metrics().rebufferRatio).toBeCloseTo(0.6);
+    expect(mockPlayer.metrics()).toMatchObject({ bufferingEvents: 2, bufferingSeconds: 0.06 });
   });
 
   it('says that the engine waits or stalled when the player does', async () => {
@@ -171,6 +179,29 @@ describe('metrics instrumentation', () => {
 
     mockPlayer.recordMetric('customFoo', 42);
     expect(mockPlayer.metrics().customFoo).toBe(42);
+    const snapshot = mockPlayer.metrics();
+
+    mockPlayer.recordMetric('customFoo', 55);
+    expect(snapshot.custom).toEqual({ customFoo: 42 });
+    expect(mockPlayer.metrics().custom).toEqual({ customFoo: 55 });
+  });
+
+  it('records milliseconds under either time name', async () => {
+    const player = make('metric-alias');
+
+    await player.ready();
+
+    player.recordMetric('ttffMs', 1250);
+    player.recordMetric('ttfbMs', 125);
+    player.recordMetric('joinTimeMs', 1400);
+
+    expect(player.metrics()).toMatchObject({
+      ttff: 1250,
+      ttfb: 125,
+      joinTime: 1400,
+      startupSeconds: 1.25,
+      custom: {},
+    });
   });
 
   it('metrics() snapshot includes a fresh sessionDurationMs', async () => {

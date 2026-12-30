@@ -7,7 +7,7 @@ import type { Chapter } from './chapter';
 import type { BasePlayerConfig, CastTarget } from './config';
 import type { CueEventPayload, SubtitleCueChange } from './cues';
 import type { BeforeEvent } from './events';
-import type { PlaybackMetrics } from './metrics';
+import type { PlaybackSnapshot } from './metrics';
 import type { TimeState } from './playback';
 import type {
   ActionOptions,
@@ -448,7 +448,7 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   /** The player cannot be seen any more. */
   'visibility:hidden': void;
   /** The figures about how playback goes. */
-  'playback:metrics': PlaybackMetrics;
+  'playback:metrics': PlaybackSnapshot;
   /** Fetch lifecycle — observability for loading UI / telemetry. */
   'fetch:start': { url: string; pluginId?: string };
   /** A request is tried again. */

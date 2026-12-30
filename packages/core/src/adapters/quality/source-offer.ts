@@ -53,6 +53,9 @@ export interface VideoFacts {
   chroma?: '420' | '422' | '444';
   /** `false` when it is left out and not named in `unknown`. */
   interlaced?: boolean;
+  isInterlaced?: boolean;
+  profile?: string;
+  level?: string;
   range?: VideoRange;
   /** Dolby Vision profile: 5, 7, 8.1, 8.4 or 10. */
   hdrVersion?: string;
@@ -67,6 +70,7 @@ export interface SoundFacts {
   version?: string;
   channels?: number;
   sampleRate?: number;
+  sampleRateHz?: number;
   bitDepth?: number;
   language?: string;
   unknown?: ReadonlyArray<string>;

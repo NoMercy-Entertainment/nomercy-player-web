@@ -901,6 +901,9 @@ describe('audioTracks() — HLS path', () => {
         lang: 'en',
         name: 'English',
         default: true,
+        audioCodec: 'flac',
+        sampleRateHz: 96_000,
+        bitDepth: 24,
       },
       {
         lang: 'fr',
@@ -910,6 +913,12 @@ describe('audioTracks() — HLS path', () => {
     ];
 
     const tracks = backend.audioTracks();
+
+    expect(tracks[0]).toMatchObject({
+      codec: 'flac',
+      sampleRateHz: 96_000,
+      bitDepth: 24,
+    });
 
     expect(tracks).toHaveLength(2);
     expect(tracks[0]!.id).toBe('audio-0');
@@ -1076,11 +1085,14 @@ describe('subtitleTracks() — HLS path', () => {
         name: 'English',
         lang: 'en',
         default: true,
+        forced: true,
         url: 'eng.vtt',
       },
     ];
 
     const tracks = backend.subtitleTracks();
+
+    expect(tracks[0]).toMatchObject({ format: 'vtt', forced: true });
 
     expect(tracks).toHaveLength(1);
     expect(tracks[0]!.id).toBe('subtitle-0');
@@ -1635,6 +1647,8 @@ describe('qualityLevels()', () => {
 
     const all = backend.qualityLevels({ includeUnsupported: true });
 
+    expect(all[0]?.codec).toBe('av01.0.08M.08');
+
     expect(all).toHaveLength(1);
   });
 
@@ -1807,6 +1821,37 @@ describe('bandwidthEstimate()', () => {
 // ---------------------------------------------------------------------------
 
 describe('setAuthHeaderProvider()', () => {
+  it('keeps per-load headers on the media origin and sets the preferred audio language', async () => {
+    const loading = backend.load('https://example.invalid/test.m3u8', {
+      headers: { 'Accept-Language': 'fr' },
+      preferredAudioLanguage: 'fr',
+    });
+
+    await flushMicrotasks();
+    const element = backend.mediaElement();
+
+    Object.defineProperty(element, 'readyState', { value: 1, configurable: true });
+    element.dispatchEvent(new Event('loadedmetadata'));
+    await loading;
+    const configure = _hlsRegistry.lastConfig?.['xhrSetup'];
+
+    if (typeof configure !== 'function')
+      throw new TypeError('Missing request setup');
+
+    const sent: string[] = [];
+    const request = new XMLHttpRequest();
+
+    vi.spyOn(request, 'setRequestHeader').mockImplementation((name, value) => {
+      sent.push(`${name}: ${value}`);
+    });
+
+    configure(request, 'https://other.invalid/fragment.ts');
+    expect(sent).toEqual([]);
+    configure(request, 'https://example.invalid/fragment.ts');
+    expect(sent).toEqual(['Accept-Language: fr']);
+    expect(_hlsRegistry.lastConfig?.['audioPreference']).toEqual({ lang: 'fr' });
+  });
+
   it('injects Authorization header into xhrSetup when provider returns a value', async () => {
     backend.setAuthHeaderProvider(() => 'Bearer test-token');
 

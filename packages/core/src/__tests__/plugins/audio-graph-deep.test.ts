@@ -104,6 +104,7 @@ function makeAudioContext(): AudioContext & { _analyser: AnalyserNode; _gain: Ga
 function wirePlugin(
   opts: {
     latencyHint?: AudioContextLatencyCategory;
+    eqEnabled?: boolean;
     fftSize?: number;
     smoothing?: number;
   } = {},
@@ -265,6 +266,15 @@ describe('AudioGraphPlugin — deep behavioral coverage', () => {
       const analyser2 = plugin.analyserSource();
 
       expect(analyser1).toBe(analyser2);
+    });
+
+    it('keeps an explicit equalizer bypass', () => {
+      const { plugin } = wirePlugin({ eqEnabled: false });
+
+      expect(plugin.eqEnabled()).toBe(false);
+      plugin.eqEnabled(true);
+      expect(plugin.eqEnabled()).toBe(true);
+      expect(plugin.options().eqEnabled).toBe(true);
     });
 
     it('applies opts.fftSize to the analyser node', () => {

@@ -190,6 +190,66 @@ it('chapter cues remain separate without blank lines', () => {
 });
 
 // line-start/seek-before-first-sprite-cue
+it('thumbnailAt reads a sidecar without a UI and clears it on the next item', async () => {
+  const text = 'WEBVTT\n\n00:00:02.500 --> 00:00:07.000\nscene.jpg#xywh=8,4,120,60\n';
+  const player = new NMVideoPlayer(mount('preview').id).setup({
+    fetch: async () => new Response(text),
+  });
+
+  await player.ready();
+  expect(player.thumbnailAt(3)).toBeNull();
+  player.emit('item', { item: { ...clip, previewSpriteUrl: 'https://example.com/grid.vtt' }, index: 0 });
+
+  await vi.waitFor(() => expect(player.thumbnailAt(3)).toMatchObject({
+    start: 2.5,
+    end: 7,
+    url: 'https://example.com/scene.jpg',
+    x: 8,
+    y: 4,
+    width: 120,
+    height: 60,
+  }));
+
+  player.emit('item', { item: { id: 'next' }, index: 1 });
+  expect(player.thumbnailAt(3)).toBeNull();
+  await player.dispose();
+});
+
+it('thumbnailAt ignores an old load that finishes after the current one', async () => {
+  const finishes: Array<(ready: boolean) => void> = [];
+  let sheet = 0;
+  const player = new NMVideoPlayer(mount('late-preview').id).setup({
+    thumbnailSource: () => {
+      const x = ++sheet;
+
+      return {
+        load: () => new Promise<boolean>((resolve) => finishes.push(resolve)),
+        lookup: () => ({
+          spriteUrl: '/image.jpg',
+          start: 0,
+          end: 4,
+          x,
+          y: 1,
+          w: 2,
+          h: 3,
+        }),
+        unload: () => {},
+      };
+    },
+  });
+
+  await player.ready();
+  player.emit('item', { item: clip, index: 0 });
+  player.emit('item', { item: { id: 'later' }, index: 1 });
+  finishes[1]?.(true);
+  await Promise.resolve();
+  finishes[0]?.(true);
+  await Promise.resolve();
+  expect(player.thumbnailAt(1)?.x).toBe(2);
+  await player.dispose();
+  expect(player.thumbnailAt(1)).toBeNull();
+});
+
 it('a seek before the first thumbnail uses the last sprite frame', () => {
   const text = [
     'WEBVTT',

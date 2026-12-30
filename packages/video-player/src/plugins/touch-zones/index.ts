@@ -58,7 +58,13 @@ import type { NMVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/no
 import { Plugin, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
 
 export interface TouchZonesOptions {
-  /** Milliseconds between taps that still counts as a double-tap. Default 300. */
+  doubleTapThresholdMs?: number;
+  /** Deprecated. Use doubleTapThresholdMs. */
+  doubleTapWindowMs?: number;
+  volumeZones?: boolean;
+  runWindowMs?: number;
+  hideDelayMs?: number;
+  /** Deprecated. Use doubleTapThresholdMs. */
   doubleTapThreshold?: number;
   /** Override the player seek step for double taps. */
   seekSeconds?: number;
@@ -70,6 +76,12 @@ export interface TouchZonesOptions {
    */
   disableClickToPause?: boolean;
 }
+
+export type TouchZoneOptions = TouchZonesOptions;
+
+const DOUBLE_TAP_THRESHOLD_MS = 300;
+const INDICATOR_HIDE_DELAY_MS = 200;
+const RUN_WINDOW_MS = 1000;
 
 interface ZonePos {
   x: { start: number; end: number };
@@ -201,7 +213,7 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
       );
     }
 
-    if (this._isMobile) {
+    if (this.opts?.volumeZones ?? this._isMobile) {
       this.buildSeekBack(this.root, {
         x: {
           start: 1,
@@ -347,7 +359,8 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
     let singleTimer: ReturnType<typeof setTimeout> | null = null;
 
     return (event: Event): void => {
-      const delay = this.opts?.doubleTapThreshold ?? 300;
+      const delay = this.opts?.doubleTapThresholdMs ?? this.opts?.doubleTapThreshold ??
+        this.opts?.doubleTapWindowMs ?? DOUBLE_TAP_THRESHOLD_MS;
       const now = Date.now();
       const gap = now - lastTap;
 
@@ -466,8 +479,8 @@ export class TouchZonesPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> e
       state.hideTimer = setTimeout(() => {
         state.el.classList.remove('nm-seek-indicator--visible');
         state.hideTimer = null;
-      }, 200);
-    }, 1000);
+      }, this.opts?.hideDelayMs ?? INDICATOR_HIDE_DELAY_MS);
+    }, this.opts?.runWindowMs ?? RUN_WINDOW_MS);
   }
 
   private buildSeekBack(parent: HTMLElement, pos: ZonePos): void {

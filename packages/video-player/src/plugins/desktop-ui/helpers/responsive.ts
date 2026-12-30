@@ -452,6 +452,13 @@ export function wireNoHover(
   listen: (target: EventTarget, event: string, fn: (event: Event) => void) => void,
   emitBreakpoint: (payload: LayoutBreakpointPayload) => void,
 ): void {
+  if (opts?.formFactor) {
+    state.isNoHover = opts.formFactor !== 'desktop';
+    container.toggleAttribute('data-no-hover', state.isNoHover);
+
+    return;
+  }
+
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
 
   const mql = window.matchMedia('(hover: none) and (pointer: coarse)');

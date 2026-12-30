@@ -26,6 +26,8 @@ export type { AudioBackendKind } from './adapters/audio-backend/IAudioBackend';
  * fields via the generic on `nmplayer<T>('id')`.
  */
 export interface MusicPlaylistItem extends BasePlaylistItem {
+  favorite?: boolean;
+  link?: string;
   name: string;
   /**
    * Legacy cover-art field, superseded by the inherited `image` field — the
@@ -74,7 +76,9 @@ export type { CrossfadeCurve };
 export interface CrossfadeOptions {
   duration: number;
   curve?: CrossfadeCurve;
-  /** Start position of the incoming item in milliseconds (default 0). */
+  /** Incoming position in milliseconds. */
+  startAtMs?: number;
+  /** Deprecated. Use startAtMs. This value remains in milliseconds. */
   startAt?: number;
   /** Fade start in seconds on `player.audioClock()`; omitted or past = now. */
   at?: number;

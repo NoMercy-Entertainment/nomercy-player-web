@@ -66,7 +66,7 @@ describe('SubtitleOverlayPlugin', () => {
   it('subtitleCue event with active cues renders .subtitle-area with cue text', async () => {
     const player = setup();
 
-    player.addPlugin(subtitleOverlayPlugin);
+    player.addPlugin(subtitleOverlayPlugin, { cueHeightPercent: 12 });
     await player.ready();
 
     const cue = {
@@ -92,6 +92,7 @@ describe('SubtitleOverlayPlugin', () => {
     const areas = safezone.querySelectorAll('.subtitle-area');
 
     expect(areas.length).toBeGreaterThanOrEqual(1);
+    expect(safezone.querySelector<HTMLElement>('.subtitle-area')?.style.minHeight).toBe('12%');
 
     const textContent = Array.from(areas).map((area) => area.textContent).join(' ');
 

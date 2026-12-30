@@ -53,6 +53,35 @@ describe('crossfade on a planned time and to a non-item source', () => {
     document.body.innerHTML = '';
   });
 
+  it.each([{ startAtMs: 1250 }, { startAt: 1250 }])('primes the same incoming moment with %o', async (offset) => {
+    const { player, backend } = await setup();
+    const [first, second] = items;
+
+    if (!first || !second)
+      throw new Error('Two songs required');
+
+    const options = { ...offset, duration: 0.1 };
+
+    await player.crossfadeTo(second, options);
+    expect(backend.primeSecondary).toHaveBeenNthCalledWith(1, 1250);
+    await player.crossfadeToSource('/intro.ogg', options);
+    expect(backend.primeSecondary).toHaveBeenNthCalledWith(2, 1250);
+  });
+
+  it('keeps the favorite toggle link separate from the stream URL', async () => {
+    const { player } = await setup();
+    const song: MusicPlaylistItem = {
+      id: 'song',
+      name: 'Ballad',
+      url: '/song.mp3',
+      favorite: true,
+      link: '/songs/song/favorite',
+    };
+
+    player.queue([song]);
+    expect(player.queue()[0]).toEqual(song);
+  });
+
   it('crossfadeTo passes `at` and `startAt` to the backend', async () => {
     const { player, backend } = await setup();
 
