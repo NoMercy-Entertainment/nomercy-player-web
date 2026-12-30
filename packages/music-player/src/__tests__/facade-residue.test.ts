@@ -217,19 +217,19 @@ describe('NMMusicPlayer facade residue', () => {
       expect(durations).toEqual([187]);
     });
 
-    it('emits nothing when the item duration is a human-readable string', async () => {
+    it('reads the item duration when it is written as minutes and seconds', async () => {
       const { player, harness } = await makePlayer();
 
       player.queue([track('a', { duration: '3:42' })]);
 
-      let emitCount = 0;
+      const durations: number[] = [];
 
-      player.on('duration' as any, () => { emitCount++; });
+      player.on('duration', ({ duration }) => { durations.push(duration); });
 
       harness.setDuration(0);
       harness.fire('loadedmetadata');
 
-      expect(emitCount).toBe(0);
+      expect(durations).toEqual([222]);
     });
 
     it('emits nothing when there is no current item to fall back to', async () => {

@@ -63,6 +63,7 @@ export const errorKeys = {
   'core:stream/server-error': 'core.reason.server_error',
   'libass:engine/crashed': 'core.subtitles.unavailable',
   'libass:engine/out-of-memory': 'core.subtitles.unavailable',
+  'libass:track/invalid': 'core.subtitles.unavailable',
   'plugin:twitch/clip-unavailable': 'core.media.allDecodeFailed',
   'plugin:twitch/stream-unavailable': 'core.media.allDecodeFailed',
   'video:media/hdr-unplayable': 'core.reason.screen_no_hdr',

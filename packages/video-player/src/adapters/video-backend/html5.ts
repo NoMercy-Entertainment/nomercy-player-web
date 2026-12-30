@@ -462,6 +462,7 @@ export class Html5VideoBackend
     this._networkErrorEscalated = false;
     this._ended = false;
     this._state = 'loading';
+    this._timeWhileLoading = undefined;
     const signal = this.loadSignal();
 
     this.emit('loadstart');
@@ -665,7 +666,14 @@ export class Html5VideoBackend
       kind: this.kind,
       duration: this.element.duration,
     });
+
+    // A paused title that opened at a saved place has no later tick to tell it.
+    if (this._timeWhileLoading) {
+      this.emit('timeupdate', this._timeWhileLoading);
+    }
   }
+
+  private _timeWhileLoading: Event | undefined;
 
   /** The loader and level choice every hls.js instance of this backend runs with. */
   private _hlsControllers(Hls: HlsConstructor): Record<string, unknown> {
@@ -1914,7 +1922,11 @@ export class Html5VideoBackend
     });
 
     track('timeupdate', (event) => {
-      if (this._state === 'loading') return;
+      if (this._state === 'loading') {
+        this._timeWhileLoading = event;
+
+        return;
+      }
 
       this._restart.played(this.element.currentTime);
       this.emit('timeupdate', event);

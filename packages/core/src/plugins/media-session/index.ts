@@ -146,6 +146,7 @@ export class MediaSessionPlugin<
 
   /** Last position pushed, so a wait can hold it still. */
   private _lastPosition = 0;
+  private _titleId: BasePlaylistItem['id'] | undefined;
   private waiting = false;
 
   /** Bumped by every push and clear; a push that resolves late is dropped. */
@@ -165,7 +166,12 @@ export class MediaSessionPlugin<
     this.on('item' as keyof BaseEventMap, ((data: BaseEventMap['item']) => {
       if (data?.item === undefined) return;
 
-      if (this._lastPosition !== 0) {
+      // The same title with new words plays on from where it is.
+      const isNewTitle = data.item?.id !== this._titleId;
+
+      this._titleId = data.item?.id;
+
+      if (isNewTitle && this._lastPosition !== 0) {
         this._lastPosition = 0;
         navigator.mediaSession.setPositionState?.({});
       }
