@@ -56,13 +56,15 @@ export async function buildRequest<T>(url: string, opts: AttemptCtx<T>): Promise
   const headers = new Headers();
 
   const effectiveBearer = opts.auth?.bearerToken;
+  let authorization: string | undefined;
 
   if (effectiveBearer !== undefined && mayCarryToken(opts.auth, url, opts.baseUrl)) {
     const token = await guardAuthCallback(opts, 'bearerToken', () =>
       resolveHeader(effectiveBearer));
 
     if (token) {
-      headers.set('Authorization', `Bearer ${token}`);
+      authorization = `Bearer ${token}`;
+      headers.set('Authorization', authorization);
     }
   }
 
@@ -108,6 +110,12 @@ export async function buildRequest<T>(url: string, opts: AttemptCtx<T>): Promise
   if (signRequest) {
     request = await guardAuthCallback(opts, 'signRequest', () =>
       signRequest(request));
+
+    const carriedBearer = request.headers.get('Authorization') === authorization;
+
+    if (carriedBearer && !mayCarryToken(opts.auth, request.url, opts.baseUrl)) {
+      request.headers.delete('Authorization');
+    }
   }
 
   return request;

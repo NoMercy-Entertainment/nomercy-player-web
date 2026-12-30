@@ -504,30 +504,89 @@ test('an encrypted part plays with its own key before the full segment exists', 
   expect(await rendered(page, 4.2)).toBeGreaterThan(4.2);
 });
 
+function growBox(bytes: Buffer, name: string, extra: number) {
+  const offset = bytes.indexOf(name) - 4;
+
+  bytes.writeUInt32BE(bytes.readUInt32BE(offset) + extra, offset);
+}
+
+// FFmpeg writes sample encryption records for a regular MP4 only. Group them
+// with the same samples in the fragmented timeline for Media Source playback.
+function protectedGroups(movie: Buffer, groups: Buffer[]) {
+  const records = movie.indexOf('senc') + 12;
+  let record = records;
+  let sample = movie.indexOf('mdat') + 4;
+
+  return groups.map((group) => {
+    const run = group.indexOf('trun');
+    const count = group.readUInt32BE(run + 8);
+    const first = record;
+
+    for (let i = 0; i < count; i++) {
+      const pairs = movie.readUInt16BE(record + 8);
+
+      record += 10 + pairs * 6;
+    }
+
+    const encryption = Buffer.concat([
+      movie.subarray(records - 16, records),
+      movie.subarray(first, record),
+    ]);
+
+    encryption.writeUInt32BE(encryption.length);
+    encryption.writeUInt32BE(count, 12);
+    const payload = group.indexOf('mdat') + 4;
+    const size = group.length - payload;
+
+    growBox(group, 'moof', encryption.length);
+    growBox(group, 'traf', encryption.length);
+    group.writeUInt32BE(payload + encryption.length, run + 12);
+    const bytes = movie.subarray(sample, sample + size);
+
+    sample += size;
+
+    return Buffer.concat([
+      group.subarray(0, payload - 8),
+      encryption,
+      group.subarray(payload - 8, payload),
+      bytes,
+    ]);
+  });
+}
+
 function encryptedMovie(key: Buffer, identifier: Buffer) {
-  const input = test.info().outputPath('clear.mp4');
   const file = test.info().outputPath('protected.mp4');
 
-  encode(fragmented, 5, input);
+  const encryption = [
+    '-encryption_scheme',
+    'cenc-aes-ctr',
+    '-encryption_key',
+    key.toString('hex'),
+    '-encryption_kid',
+    identifier.toString('hex'),
+  ];
 
-  execFileSync('mp4encrypt', [
-    '--method',
-    'MPEG-CENC',
-    '--strict',
-    '--key',
-    `1:${key.toString('hex')}:random`,
-    '--property',
-    `1:KID:${identifier.toString('hex')}`,
-    '--pssh-v1',
-    '1077efecc0b24d02ace33c1e52e2fb4b:',
-    input,
-    file,
-  ], {
-    timeout: 10000,
-    windowsHide: true,
-  });
+  encode([...encryption, '-f', 'mp4'], 5, file);
 
-  return fragments(readFileSync(file));
+  const movie = readFileSync(file);
+  const { init, media } = fragments(encode([...fragmented, ...encryption], 5));
+
+  for (const name of ['senc', 'saio', 'saiz']) {
+    init.write('free', init.indexOf(name));
+  }
+
+  const protection = Buffer.concat([
+    Buffer.from('0000003470737368010000001077efecc0b24d02ace33c1e52e2fb4b00000001', 'hex'),
+    identifier,
+    Buffer.alloc(4),
+  ]);
+
+  growBox(init, 'moov', protection.length);
+
+  return {
+    init: Buffer.concat([init, protection]),
+    media: protectedGroups(movie, media),
+  };
 }
 
 async function licensed(page: Page) {

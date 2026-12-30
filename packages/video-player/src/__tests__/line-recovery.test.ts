@@ -519,16 +519,33 @@ it('each manifest notification gives the address just opened', async () => {
   expect(addresses).toEqual([local + playlist.url, local + next.url]);
 });
 
+function loadedPiece(stream: FakeHls, sn: number | 'initSegment', url: string) {
+  const frag = {
+    sn,
+    url,
+    type: 'main',
+    duration: sn === 'initSegment'
+      ? 0
+      : 4,
+    stats: { loading: { start: 10, end: 50 } },
+  };
+
+  stream.fire('hlsFragLoaded', { frag, payload: new ArrayBuffer(16) });
+}
+
 // events-and-options/load-order
 it('the app hears the playlist and its segments in playback order', async () => {
   const { player } = await session();
   const addresses: string[] = [];
+  const initialization = `${local}/init.mp4`;
   const pieces = [`${local}/first.ts`, `${local}/second.ts`];
   const sources: FakeHls[] = [];
 
   FakeHls.onLoadSource = (stream) => {
     sources.push(stream);
     stream.fire('hlsManifestParsed');
+
+    loadedPiece(stream, 'initSegment', initialization);
   };
 
   player.on('stream:manifest-loaded', ({ url }) =>
@@ -544,18 +561,10 @@ it('the app hears the playlist and its segments in playback order', async () => 
     throw new Error('Missing stream');
 
   for (const [sn, url] of pieces.entries()) {
-    const frag = {
-      sn,
-      url,
-      type: 'main',
-      duration: 4,
-      stats: { loading: { start: 10, end: 50 } },
-    };
-
-    source.fire('hlsFragLoaded', { frag, payload: new ArrayBuffer(16) });
+    loadedPiece(source, sn, url);
   }
 
-  expect(addresses).toEqual([local + playlist.url, ...pieces]);
+  expect(addresses).toEqual([local + playlist.url, initialization, ...pieces]);
 });
 
 // events-and-options/level

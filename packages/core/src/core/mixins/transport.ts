@@ -316,6 +316,10 @@ export const transportMethods = {
    * await it before transitioning back.
    */
   _seekingTransition(this: Internals, doSeek: () => void): void {
+    if (this._phase === 'ended') {
+      this._transitionPhase('paused');
+    }
+
     const prior = this._phase;
     const shouldTransition = prior === 'playing' || prior === 'paused' || prior === 'starting';
 

@@ -65,9 +65,11 @@ export function setPlayPending(self: Internals, pending: boolean): void {
 
   if (self._playOnOpen === opening) return;
 
+  const changed = Boolean(self._playOnOpen) !== pending;
+
   self._playOnOpen = opening;
 
-  if (!self._disposeAsked) {
+  if (changed && !self._disposeAsked) {
     self.emit('playPending', pending);
   }
 }
@@ -166,7 +168,13 @@ export const loadingMethods = {
     this._openLoad = opening;
 
     try {
-      setPlayPending(this, false);
+      // The caller can claim the replacement for playback in this same turn.
+      queueMicrotask(() => {
+        if (this._openLoad === opening && this._playOnOpen !== opening) {
+          setPlayPending(this, false);
+        }
+      });
+
       await opening;
 
       if (this._refusedLoadEpoch === this._loadEpoch && this._playOnOpen === opening) {

@@ -8,17 +8,34 @@
 
 import type { AttemptCtx, Outcome } from './types';
 
-/**
- * Decode a successful response body per `ctx.responseType`. Returns a `'value'`
- * outcome on success, or a `'throw'` outcome wrapping the parse failure.
- *
- * `'text'` is the default; an optional `ctx.parser` post-processes the string
- * (e.g. JSON.parse, custom format). Parser exceptions and malformed JSON both
- * surface as `core:network/parse-failed` so consumers can catch the class.
- */
-export async function decodeBody<T>(response: Response, ctx: AttemptCtx<T>): Promise<Outcome<T>> {
+/** Fetch returns a complete body for a data URL even with a byte range. */
+function inlineRange(buffer: ArrayBuffer, headers: Headers): ArrayBuffer {
+  const header = headers.get('range');
+  const range = header && /^bytes=(\d*)-(\d*)$/i.exec(header);
+
+  if (!range || !(range[1] || range[2]))
+    return buffer;
+
+  if (!range[1])
+    return buffer.slice(Math.max(0, buffer.byteLength - Number(range[2])));
+
+  const end = range[2]
+    ? Number(range[2]) + 1
+    : buffer.byteLength;
+
+  return buffer.slice(Number(range[1]), end);
+}
+
+export async function decodeBody<T>(
+  response: Response,
+  ctx: AttemptCtx<T>,
+  request: Request,
+): Promise<Outcome<T>> {
   if (ctx.responseType === 'arrayBuffer') {
-    const buffer = await response.arrayBuffer();
+    const bytes = await response.arrayBuffer();
+    const buffer = response.status === 200 && request.url.startsWith('data:')
+      ? inlineRange(bytes, request.headers)
+      : bytes;
 
     return {
       kind: 'value',

@@ -307,16 +307,44 @@ export class HlsWarmCache {
   }
 }
 
-/**
- * Wraps hls.js's own loader: a URL held in `entries` is answered from memory,
- * anything else goes to the network exactly as before.
- */
+function refreshDelay(text: string): number {
+  if (text.includes('#EXTINF:') || text.includes('#EXT-X-ENDLIST'))
+    return 0;
+
+  const duration = /^#EXT-X-TARGETDURATION:(\d+)/m.exec(text);
+
+  return duration
+    ? Number(duration[1]) * 1000
+    : 0;
+}
+
+function openingPlaylist(text: string): string {
+  if (text.includes('#EXTINF:') || text.includes('#EXT-X-ENDLIST'))
+    return text;
+
+  // The parser requires a full fragment before it can read trailing parts.
+  return text.replace(/^#EXT-X-PART:.*$/gm, (line) => {
+    const attributes = parseAttributes(line);
+    const duration = attributes['DURATION'];
+    const uri = attributes['URI'];
+
+    if (attributes['INDEPENDENT'] !== 'YES' || attributes['BYTERANGE'])
+      return line;
+
+    if (!uri || !duration)
+      return line;
+
+    return `#EXTINF:${duration},\n${uri}`;
+  });
+}
+
 export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntries): HlsLoaderConstructor {
   return class WarmLoader implements Loader<LoaderContext> {
-    private readonly _inner: Loader<LoaderContext>;
+    private _inner: Loader<LoaderContext>;
+    private _refresh: ReturnType<typeof setTimeout> | undefined;
     private _aborted = false;
 
-    constructor(config: HlsConfig) {
+    constructor(private readonly config: HlsConfig) {
       this._inner = new Base(config);
     }
 
@@ -328,7 +356,48 @@ export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntrie
       return this._inner.context;
     }
 
-    load(context: LoaderContext, config: LoaderConfiguration, callbacks: LoaderCallbacks<LoaderContext>): void {
+    load(
+      context: LoaderContext,
+      config: LoaderConfiguration,
+      target: LoaderCallbacks<LoaderContext>,
+    ): void {
+      const deadline = performance.now() + config.loadPolicy.maxLoadTimeMs;
+      const callbacks: LoaderCallbacks<LoaderContext> = {
+        ...target,
+        onSuccess: (response, stats, request, network) => {
+          if (this._aborted) return;
+
+          const text = response.data;
+
+          if (typeof text === 'string' && text.startsWith('#EXTM3U')) {
+            const playlist = openingPlaylist(text);
+            const delay = refreshDelay(playlist);
+
+            response.data = playlist;
+
+            if (delay && performance.now() + delay < deadline) {
+              this._refresh = setTimeout(() => {
+                this._inner.destroy();
+                this._inner = new Base(this.config);
+                this._inner.load(context, config, callbacks);
+              }, delay);
+
+              return;
+            }
+          }
+
+          target.onSuccess(response, stats, request, network);
+        },
+      };
+
+      this._load(context, config, callbacks);
+    }
+
+    private _load(
+      context: LoaderContext,
+      config: LoaderConfiguration,
+      callbacks: LoaderCallbacks<LoaderContext>,
+    ): void {
       const key = warmKey(context.url, context.rangeStart, context.rangeEnd);
       const held = entries.get(key);
 
@@ -370,11 +439,13 @@ export function createWarmLoader(Base: HlsLoaderConstructor, entries: WarmEntrie
     }
 
     abort(): void {
+      clearTimeout(this._refresh);
       this._aborted = true;
       this._inner.abort();
     }
 
     destroy(): void {
+      clearTimeout(this._refresh);
       this._aborted = true;
       this._inner.destroy();
     }

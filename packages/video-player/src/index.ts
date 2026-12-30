@@ -902,6 +902,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this._recordFrames(this._frameCounter.read(instance.mediaElement()));
     });
 
+    on('stream:fragment-loaded', (data) => {
+      if (data) {
+        this.emit('stream:fragment-loaded', data);
+      }
+    });
+
     on('loadedmetadata', (data) => {
       if (!data) return;
 
