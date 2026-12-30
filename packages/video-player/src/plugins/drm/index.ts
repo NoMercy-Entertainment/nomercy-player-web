@@ -35,11 +35,15 @@ export interface DrmEvents {
   unsupported: { reason: string };
 }
 
-interface DrmItemHint {
-  drm?: {
-    keySystem?: string;
-    initData?: ArrayBuffer;
-    [key: string]: unknown;
+function keyConfiguration(keySystem: string): MediaKeySystemConfiguration {
+  const fairPlay = keySystem.startsWith('com.apple.fps');
+
+  return {
+    initDataTypes: fairPlay
+      ? ['skd']
+      : ['cenc'],
+    audioCapabilities: [{ contentType: 'audio/mp4;codecs="mp4a.40.2"' }],
+    videoCapabilities: [{ contentType: 'video/mp4;codecs="avc1.42E01E"' }],
   };
 }
 
@@ -57,9 +61,7 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
   static override readonly description: string = 'EME DRM coordination — Widevine / FairPlay / PlayReady with HDCP signalling';
 
   private supported = false;
-  private listening = false;
-  /** The keys of the item that plays; the `encrypted` listener outlives an item. */
-  private keys: MediaKeys | undefined;
+  private itemRequests: AbortController | undefined;
   private readonly output = new ProtectedOutput(
     (session) => this.stopForScreen(session),
     ({ sessionId }, error) => this.emit('key:error', {
@@ -74,7 +76,7 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
       ? navigator
       : undefined;
 
-    if (!nav || typeof (nav as Navigator & { requestMediaKeySystemAccess?: unknown }).requestMediaKeySystemAccess !== 'function') {
+    if (!nav || typeof nav.requestMediaKeySystemAccess !== 'function') {
       this.emit('unsupported', { reason: 'requestMediaKeySystemAccess not available in this environment' });
 
       return;
@@ -82,25 +84,39 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
 
     this.supported = true;
 
+    this.on('stop', this.leaveItem);
+
     this.on('item', (payload) => {
-      const item = payload?.item as DrmItemHint | undefined;
-      const drm = item?.drm;
+      const item = payload?.item;
 
-      this.output.startItem();
+      this.leaveItem();
 
-      if (!drm) return;
+      if (!item || !('drm' in item)) return;
 
-      void this.tryHandshake(drm.keySystem ?? this.opts?.keySystem);
+      const { drm } = item;
+
+      if (!drm || typeof drm !== 'object') return;
+
+      const keySystem = 'keySystem' in drm && typeof drm.keySystem === 'string'
+        ? drm.keySystem
+        : this.opts?.keySystem;
+
+      this.itemRequests = this.abortable();
+      void this.tryHandshake(keySystem, this.itemRequests.signal);
     });
   }
 
   /** Resets EME support state on teardown. */
   override dispose(): void {
     this.supported = false;
-    this.listening = false;
-    this.keys = undefined;
-    this.output.startItem();
+    this.leaveItem();
   }
+
+  private readonly leaveItem = (): void => {
+    this.itemRequests?.abort();
+    this.itemRequests = undefined;
+    this.output.startItem();
+  };
 
   /**
    * Fetch a license blob from the configured license server. Wraps the
@@ -109,6 +125,7 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
    */
   async fetchLicense(challenge: ArrayBuffer): Promise<ArrayBuffer> {
     const url = this.opts?.licenseUrl;
+    const signal = this.itemRequests?.signal;
 
     if (!url) {
       throw new DrmError({
@@ -133,7 +150,7 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     if (this.opts?.customSignRequest && typeof Request !== 'undefined') {
       const req = new Request(url, {
         method: 'POST',
-        body: transformedChallenge as BodyInit,
+        body: transformedChallenge,
       });
       const signed = await this.opts.customSignRequest(req);
       const signedHeaders: Record<string, string> = {};
@@ -142,7 +159,8 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
       const buf = await this.fetch<ArrayBuffer>(signed.url, {
         responseType: 'arrayBuffer',
         method: 'POST',
-        body: transformedChallenge as BodyInit,
+        body: transformedChallenge,
+        ...(signal && { signal }),
         headers: signedHeaders,
       });
 
@@ -154,7 +172,8 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     const buf = await this.fetch<ArrayBuffer>(url, {
       responseType: 'arrayBuffer',
       method: 'POST',
-      body: transformedChallenge as BodyInit,
+      body: transformedChallenge,
+      ...(signal && { signal }),
     });
 
     return this.opts?.transformLicenseResponse
@@ -172,12 +191,23 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     return ve?.mediaKeys ?? null;
   }
 
-  private openSession(keys: MediaKeys, event: MediaEncryptedEvent): void {
-    const session = keys.createSession();
+  private openSession(keys: MediaKeys, event: MediaEncryptedEvent, signal: AbortSignal): void {
+    const { initData, initDataType } = event;
 
-    this.output.open(session);
+    if (!initData || signal.aborted) return;
 
-    const fail = (err: unknown): void => {
+    const id = `${initDataType}:${new Uint8Array(initData).join(',')}`;
+    const session = this.output.open(keys, id);
+
+    if (!session) return;
+
+    const active = (): boolean => !signal.aborted && this.output.owns(id, session);
+
+    const fail = (err: Error): void => {
+      if (!active()) return;
+
+      this.output.close(id);
+
       this.emit('key:error', {
         sessionId: session.sessionId,
         error: err instanceof Error
@@ -186,16 +216,21 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
       });
     };
 
-    this.listen(session, 'message', (message) => {
-      this.output
-        .during(this.exchangeLicense(session, (message as MediaKeyMessageEvent).message))
-        .catch(fail);
-    });
+    const request = (event: Event): void => {
+      if (!active()) return;
 
-    this.listen(session, 'keystatuseschange', () =>
-      this.output.read(session));
+      if (!('message' in event) || !(event.message instanceof ArrayBuffer)) return;
 
-    session.generateRequest(event.initDataType, event.initData as BufferSource).catch(fail);
+      const exchange = this.exchangeLicense(session, event.message, active);
+
+      void this.output.during(exchange, signal).catch(fail);
+    };
+
+    const read = (): void => this.output.read(id, session);
+
+    this.listen(session, 'message', request, { signal });
+    this.listen(session, 'keystatuseschange', read, { signal });
+    void session.generateRequest(initDataType, initData).catch(fail);
   }
 
   private stopForScreen({ sessionId }: MediaKeySession): void {
@@ -218,8 +253,14 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     this.player.backend().stopSource?.(error);
   }
 
-  private async exchangeLicense(session: MediaKeySession, challenge: ArrayBuffer): Promise<void> {
+  private async exchangeLicense(
+    session: MediaKeySession,
+    challenge: ArrayBuffer,
+    active: () => boolean,
+  ): Promise<void> {
     const license = await this.fetchLicense(challenge);
+
+    if (!active()) return;
 
     if (license.byteLength === 0) {
       throw new DrmError({
@@ -236,14 +277,37 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     await session.update(license);
   }
 
-  private async tryHandshake(keySystem: string | undefined): Promise<void> {
+  private async installCertificate(keys: MediaKeys, signal: AbortSignal): Promise<void> {
+    const certificate = this.opts?.certificate;
+
+    if (certificate === undefined) return;
+
+    const bytes = typeof certificate === 'string'
+      ? await this.fetch<ArrayBuffer>(certificate, {
+          responseType: 'arrayBuffer',
+          signal,
+        })
+      : certificate;
+
+    if (signal.aborted) return;
+
+    if (!await keys.setServerCertificate(bytes)) {
+      throw new DrmError({
+        code: 'core:drm/license-request-failed',
+        severity: 'error',
+        scope: {
+          kind: 'plugin',
+          id: DrmPlugin.id,
+        },
+        message: 'The key system refused the server certificate.',
+      });
+    }
+  }
+
+  private async tryHandshake(keySystem: string | undefined, signal: AbortSignal): Promise<void> {
     if (!this.supported || !keySystem) return;
 
-    const nav = navigator as Navigator & {
-      requestMediaKeySystemAccess?: (keySystem: string, configs: MediaKeySystemConfiguration[]) => Promise<MediaKeySystemAccess>;
-    };
-
-    if (typeof nav.requestMediaKeySystemAccess !== 'function') {
+    if (typeof navigator.requestMediaKeySystemAccess !== 'function') {
       this.emit('unsupported', {
         reason: 'requestMediaKeySystemAccess unavailable at handshake time',
       });
@@ -252,39 +316,34 @@ export class DrmPlugin<T extends VideoPlaylistItem = VideoPlaylistItem> extends 
     }
 
     try {
-      const isFairPlay = keySystem.startsWith('com.apple.fps');
-      const config: MediaKeySystemConfiguration = isFairPlay
-        ? {
-            initDataTypes: ['skd'],
-            audioCapabilities: [{ contentType: 'audio/mp4;codecs="mp4a.40.2"' }],
-            videoCapabilities: [{ contentType: 'video/mp4;codecs="avc1.42E01E"' }],
-          }
-        : {
-            initDataTypes: ['cenc'],
-            audioCapabilities: [{ contentType: 'audio/mp4;codecs="mp4a.40.2"' }],
-            videoCapabilities: [{ contentType: 'video/mp4;codecs="avc1.42E01E"' }],
-          };
-      const access = await nav.requestMediaKeySystemAccess(keySystem, [config]);
+      const config = keyConfiguration(keySystem);
+      const access = await navigator.requestMediaKeySystemAccess(keySystem, [config]);
+
+      if (signal.aborted) return;
+
       const keys = await access.createMediaKeys();
       const video = this.player.videoElement;
 
-      if (!video) return;
+      if (!video || signal.aborted) return;
+
+      if (this.opts?.certificate !== undefined) {
+        await this.installCertificate(keys, signal);
+      }
+
+      if (signal.aborted) return;
 
       await video.setMediaKeys(keys);
 
-      this.keys = keys;
+      if (signal.aborted) return;
 
-      if (!this.listening) {
-        this.listening = true;
+      const encrypted = (event: MediaEncryptedEvent): void => this.openSession(keys, event, signal);
+      const waiting = (): void => this.output.waitForKey();
 
-        this.listen(video, 'encrypted', (event) => {
-          this.openSession(this.keys ?? keys, event as MediaEncryptedEvent);
-        });
-
-        this.listen(video, 'waitingforkey', () =>
-          this.output.waitForKey());
-      }
+      this.listen(video, 'encrypted', encrypted, { signal });
+      this.listen(video, 'waitingforkey', waiting, { signal });
     } catch (err) {
+      if (signal.aborted) return;
+
       this.emit('key:error', {
         sessionId: 'init',
         error: err instanceof Error

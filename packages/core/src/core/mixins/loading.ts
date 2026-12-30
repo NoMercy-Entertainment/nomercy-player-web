@@ -525,6 +525,9 @@ export const loadingMethods = {
    * against, and must not have its position updates suppressed.
    */
   _mediaIsStale(this: Internals): boolean {
+    if (this._playState === PlayState.ERROR)
+      return true;
+
     // An element that opens the next source of an offer reports second 0.
     if (this._offered?.viewer)
       return true;

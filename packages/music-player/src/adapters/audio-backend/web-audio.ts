@@ -357,11 +357,7 @@ export class WebAudioBackend
       });
     }
 
-    const result = this.element.play();
-
-    return result instanceof Promise
-      ? result
-      : Promise.resolve();
+    return super.play();
   }
 
   // ── Volume overrides (GainNode path + prevVolume bookkeeping) ─────────────

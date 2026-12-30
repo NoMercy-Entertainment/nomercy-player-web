@@ -487,6 +487,7 @@ export const transportMethods = {
 
     this._holds = (this._holds ?? 0) + 1;
     this._playState = PlayState.STOPPED;
+    this._internalCurrentTime = 0;
     setPlayPending(this, false);
     this._transitionPhase('stopped');
 

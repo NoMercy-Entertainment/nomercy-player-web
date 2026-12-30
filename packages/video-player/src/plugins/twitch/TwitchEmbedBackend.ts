@@ -215,7 +215,7 @@ export class TwitchEmbedBackend extends MediaElementBackend<HTMLVideoElement, Ba
     // Twitch's own prompts (the mature-content gate) need clicks until the stream plays.
     this.mount.style.pointerEvents = 'auto';
 
-    const attempt = ++this.loadAttempt;
+    const attempt = this.loadAttempt;
     const sdk = await loadSdk();
 
     if (attempt !== this.loadAttempt) return;
@@ -258,6 +258,7 @@ export class TwitchEmbedBackend extends MediaElementBackend<HTMLVideoElement, Ba
 
   /** Removes the embed and stops polling it. */
   unload(): void {
+    this.loadAttempt += 1;
     window.clearInterval(this.poller);
     this.player = undefined;
     this.mount.replaceChildren();
@@ -275,8 +276,13 @@ export class TwitchEmbedBackend extends MediaElementBackend<HTMLVideoElement, Ba
 
   /** Puts the embed on top first, because Twitch refuses to play while it reads as covered. */
   override async play(): Promise<void> {
+    const attempt = this.loadAttempt;
+
     this.raiseEmbed();
     await new Promise<void>((resolve) => window.setTimeout(resolve, RAISE_SETTLE_MS));
+
+    if (attempt !== this.loadAttempt) return;
+
     this.player?.play();
   }
 
@@ -511,6 +517,9 @@ export class TwitchEmbedBackend extends MediaElementBackend<HTMLVideoElement, Ba
     this.holdQuality();
     this.reportQuality();
     this.reportDuration();
+
+    if (this.backendState === 'paused') return;
+
     this.signal('timeupdate');
 
     if (this.sliceLength > 0 && this.currentTime() >= this.sliceLength) {

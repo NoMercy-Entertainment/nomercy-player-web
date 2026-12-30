@@ -307,6 +307,7 @@ export const containerClassEmitMethods = {
    */
   emit(this: Internals, event: any, data?: any): void {
     if (String(event) === 'fatal') {
+      this._bufferedAtFailure = this.buffered();
       this._playState = PlayState.ERROR;
     }
 
