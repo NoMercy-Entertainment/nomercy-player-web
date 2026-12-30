@@ -258,7 +258,10 @@ async function watch(page: Page, stream = broadcast()) {
   await page.waitForFunction(() => {
     const video = window.player.videoElement;
 
-    return window.player.live() && video && video.currentTime > 0 && !video.paused;
+    // The jump to the live point ends after the clock already reads past zero.
+    const isMoving = video && video.currentTime > 0 && !video.paused && !video.seeking;
+
+    return window.player.live() && isMoving;
   }, undefined, { timeout: 8000 });
 
   return stream;
