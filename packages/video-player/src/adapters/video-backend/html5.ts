@@ -57,7 +57,6 @@ import {
   DecodeRestart,
   definiteFailureCode,
   destroyHlsInstance,
-  detectDisplayHdr,
   explanationOf,
   hdrDecision,
   hlsErrorCode,
@@ -79,6 +78,7 @@ import {
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
 import { CaptionTracks } from './caption-tracks';
+import { DisplayRange } from './display-range';
 import { drainCaptionCache, finishCaptionFragment, pruneCaptions } from './hls-caption-drain';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsSourceEvents, refusedLevels } from './hls-source-events';
@@ -94,6 +94,7 @@ import {
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
+import { PaneWatch } from './pane-watch';
 import { PlaybackSampler } from './playback-sampler';
 import { SoundGraph } from './sound-graph';
 import { AudioTracks } from './sound-tracks';
@@ -358,6 +359,15 @@ export class Html5VideoBackend
     onEmptyCue: () => this.emit('subtitleCue', { cues: [] }),
   });
 
+  private readonly _displayRange = new DisplayRange({
+    onChange: (displayNowHdr) => this._onDisplayHdrChange(displayNowHdr),
+  });
+
+  private readonly _paneWatch = new PaneWatch({
+    element: () => this.element,
+    onReapply: () => this._applyAbrConstraints(this._displayRange.hdr),
+  });
+
   // ── HDR-aware ABR state ──
   /**
    * Dynamic-range constraint strategy for HLS.js ABR.
@@ -384,44 +394,17 @@ export class Html5VideoBackend
    *      ensures for well-formed manifests (same resolution tier). No extra
    *      audio continuity guard is needed here.
    */
-  /** Whether the active display reported HDR capability at the last check. */
-  private _displayHdr: boolean = false;
   /**
    * Per-level SDR/HDR classification. Populated after each MANIFEST_PARSED.
    * Index matches `hls.levels[i]`. `true` = HDR (PQ or HLG), `false` = SDR.
    */
   private _levelIsHdr: boolean[] = [];
   /**
-   * matchMedia query for display HDR capability. Tracked so we can remove
-   *  the listener on dispose without leaking the closure.
-   */
-  private _hdrMql: MediaQueryList | undefined;
-  /**
-   * Bound listener for `_hdrMql` change events. Stored so we can call
-   *  `removeEventListener` with the same reference on dispose.
-   */
-  private _hdrMqlListener: (() => void) | undefined;
-  /**
    * Consumer policy for an all-HDR item on an SDR display, pushed in by
    * `NMVideoPlayer` via `setHdrOnSdrFallback`. `undefined` until then —
    * `hdrDecision`'s own default (`'play'`) applies at read time.
    */
   private _hdrOnSdrFallback: HdrOnSdrFallback | undefined;
-  private _displayRangeProbe: DisplayRangeProbe | undefined;
-  /**
-   * Observer on the media element, so the ceiling follows a window drag, a
-   * fullscreen toggle and an orientation change. The facade's own observer
-   * feeds the `videoRect` event on `NMVideoPlayer` and the backend holds no
-   * reference to the facade, so the size signal is re-derived here.
-   */
-  private _paneObserver: ResizeObserver | undefined;
-  /**
-   * Pending coalesced re-apply. A drag fires the observer on every frame and
-   * every `autoLevelCapping` write is a decision ABR has to react to, so the
-   * burst collapses into one apply.
-   */
-  private _paneReapplyTimer: ReturnType<typeof setTimeout> | undefined;
-
   constructor(container: HTMLElement) {
     const existing = [...container.querySelectorAll('video')]
       .find((video) => !Html5VideoBackend._created.has(video));
@@ -446,8 +429,8 @@ export class Html5VideoBackend
     super(element, ownsElement, 'html5');
     this.element.preservesPitch = true;
     this.wireElementEvents();
-    this._wireHdrMatchMedia();
-    this._wirePaneResizeObserver();
+    this._displayRange.wire();
+    this._paneWatch.wire();
   }
 
   // ── Lifecycle ──
@@ -1377,8 +1360,8 @@ export class Html5VideoBackend
     this.hls = handOver.hls;
     this.hlsInstance = handOver.hls;
     this.wireElementEvents();
-    this._teardownPaneResizeObserver();
-    this._wirePaneResizeObserver();
+    this._paneWatch.teardown();
+    this._paneWatch.wire();
     this._captions.watchTextTracks();
     this._wireHls(Hls, handOver.hls, undefined);
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
@@ -1446,8 +1429,8 @@ export class Html5VideoBackend
       this._retryTimer = undefined;
     }
 
-    this._teardownHdrMatchMedia();
-    this._teardownPaneResizeObserver();
+    this._displayRange.teardown();
+    this._paneWatch.teardown();
     this._sound.teardown();
     this.unload();
     this.detachDomBridges(this.element);
@@ -2664,7 +2647,7 @@ export class Html5VideoBackend
     await this._probeCodecCapabilities();
 
     if (this.hls === hls) {
-      this._applyAbrConstraints(this._displayHdr);
+      this._applyAbrConstraints(this._displayRange.hdr);
     }
   }
 
@@ -2691,86 +2674,7 @@ export class Html5VideoBackend
   }
 
   setDisplayRangeProbe(probe: DisplayRangeProbe): void {
-    this._displayRangeProbe = probe;
-    this._displayHdr = detectDisplayHdr(probe);
-    this._onDisplayHdrChange(this._displayHdr);
-  }
-
-  /**
-   * Wire a combined-query matchMedia listener once. The comma joins the two
-   * queries as an OR at the CSS level, so one listener catches a change in
-   * either signal; the boolean answer itself always comes from
-   * `detectDisplayHdr`, which asks them in priority order (video plane
-   * before page) rather than trusting whichever one the event fired for.
-   */
-  private _wireHdrMatchMedia(): void {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-
-    const mql = window.matchMedia('(video-dynamic-range: high), (dynamic-range: high)');
-
-    this._displayHdr = detectDisplayHdr(this._displayRangeProbe);
-    this._hdrMql = mql;
-
-    const listener = (): void => {
-      this._onDisplayHdrChange(detectDisplayHdr(this._displayRangeProbe));
-    };
-
-    this._hdrMqlListener = listener;
-    mql.addEventListener('change', listener);
-  }
-
-  /**
-   * Watch the media element's box so the pane ceiling follows the layout.
-   *
-   * The element rather than the container: `object-fit` letterboxing means the
-   * container can be wider than the picture, and the picture is what a
-   * rendition has to cover. A video without a size of its own fills the box
-   * around it, so that one is watched too.
-   */
-  private _wirePaneResizeObserver(): void {
-    if (typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(() => {
-      this._schedulePaneReapply();
-    });
-
-    observer.observe(this.element);
-
-    if (this.element.parentElement) {
-      observer.observe(this.element.parentElement);
-    }
-
-    this._paneObserver = observer;
-  }
-
-  private _schedulePaneReapply(): void {
-    if (this._paneReapplyTimer !== undefined) return;
-
-    this._paneReapplyTimer = setTimeout(() => {
-      this._paneReapplyTimer = undefined;
-      this._applyAbrConstraints(this._displayHdr);
-    }, 0);
-  }
-
-  /** Disconnect the pane observer and drop a pending re-apply. Called from `dispose()`. */
-  private _teardownPaneResizeObserver(): void {
-    if (this._paneReapplyTimer !== undefined) {
-      clearTimeout(this._paneReapplyTimer);
-      this._paneReapplyTimer = undefined;
-    }
-
-    this._paneObserver?.disconnect();
-    this._paneObserver = undefined;
-  }
-
-  /** Remove the matchMedia listener. Called from `dispose()`. */
-  private _teardownHdrMatchMedia(): void {
-    if (this._hdrMql && this._hdrMqlListener) {
-      this._hdrMql.removeEventListener('change', this._hdrMqlListener);
-    }
-
-    this._hdrMql = undefined;
-    this._hdrMqlListener = undefined;
+    this._displayRange.setDisplayRangeProbe(probe);
   }
 
   /**
@@ -2827,7 +2731,7 @@ export class Html5VideoBackend
    * Announces changed levels so overlay plugins can update their menus.
    */
   private _applyAbrConstraints(displayHdr: boolean): void {
-    this._displayHdr = displayHdr;
+    this._displayRange.record(displayHdr);
 
     if (!this.hls || this._levelIsHdr.length === 0) return;
 
@@ -2932,7 +2836,7 @@ export class Html5VideoBackend
     return {
       ...panePixels(this.element),
       ...this._codecOrder,
-      hdr: this._displayHdr,
+      hdr: this._displayRange.hdr,
     };
   }
 
@@ -3004,7 +2908,7 @@ export class Html5VideoBackend
 
   private _judgedLevels(): AnsweredVariant[] {
     return this.hls
-      ? this._variants.judged(this.hls, this._displayHdr, this._bandwidth())
+      ? this._variants.judged(this.hls, this._displayRange.hdr, this._bandwidth())
       : [];
   }
 
