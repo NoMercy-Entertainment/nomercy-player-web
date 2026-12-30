@@ -278,6 +278,194 @@ function interrupt(stream: FakeHls, status: number) {
   });
 }
 
+// events-and-options/resize
+it('video size notifications only reach listeners when dimensions change', async () => {
+  const { backend, video } = await session();
+  const sizes: number[][] = [];
+
+  backend.on('resize', () => {
+    sizes.push([video.videoWidth, video.videoHeight]);
+  });
+
+  function resize(columns: number, rows: number) {
+    Object.defineProperties(video, {
+      videoWidth: { configurable: true, value: columns },
+      videoHeight: { configurable: true, value: rows },
+    });
+
+    video.dispatchEvent(new Event('resize'));
+  }
+
+  resize(640, 360);
+  resize(640, 360);
+  resize(640, 480);
+  resize(720, 480);
+
+  expect(sizes).toEqual([[640, 360], [640, 480], [720, 480]]);
+});
+
+// events-and-options/new-source
+it('each manifest notification gives the address just opened', async () => {
+  const { player } = await session();
+  const addresses: string[] = [];
+  const next = { id: 'next', url: '/next.m3u8' };
+
+  player.on('stream:manifest-loaded', ({ url }) =>
+    addresses.push(url));
+
+  await player.load(playlist);
+  await player.load(next);
+
+  expect(addresses).toEqual([local + playlist.url, local + next.url]);
+});
+
+// events-and-options/load-order
+it('the app hears the playlist and its segments in playback order', async () => {
+  const { player } = await session();
+  const addresses: string[] = [];
+  const pieces = [`${local}/first.ts`, `${local}/second.ts`];
+  const sources: FakeHls[] = [];
+
+  FakeHls.onLoadSource = (stream) => {
+    sources.push(stream);
+    stream.fire('hlsManifestParsed');
+  };
+
+  player.on('stream:manifest-loaded', ({ url }) =>
+    addresses.push(url));
+
+  player.on('stream:fragment-loaded', ({ url }) =>
+    addresses.push(url));
+
+  await player.load(playlist);
+  const [source] = sources;
+
+  if (!source)
+    throw new Error('Missing stream');
+
+  for (const [sn, url] of pieces.entries()) {
+    const frag = {
+      sn,
+      url,
+      type: 'main',
+      duration: 4,
+      stats: { loading: { start: 10, end: 50 } },
+    };
+
+    source.fire('hlsFragLoaded', { frag, payload: new ArrayBuffer(16) });
+  }
+
+  expect(addresses).toEqual([local + playlist.url, ...pieces]);
+});
+
+// events-and-options/level
+it('a manual quality change announces the selected level when it plays', async () => {
+  const { player, stream } = await streaming();
+  const selected: number[] = [];
+
+  stream.levels = [
+    { height: 360, bitrate: 500_000 },
+    { height: 720, bitrate: 2_000_000 },
+  ];
+
+  stream.currentLevel = 0;
+
+  player.on('level-switched', ({ level }) =>
+    selected.push(level));
+
+  player.quality(1);
+  expect(stream.nextLevel).toBe(1);
+  expect(selected).toEqual([]);
+  stream.currentLevel = stream.nextLevel;
+  stream.fire('hlsLevelSwitched', { level: stream.currentLevel });
+
+  expect(selected).toEqual([1]);
+});
+
+// events-and-options/reset-stats
+it('the new source starts without the old download estimate', async () => {
+  const { player, stream } = await streaming();
+
+  stream.bandwidthEstimate = 2_000_000;
+  expect(player.bandwidth()).toBe(2_000_000);
+  await player.load({ id: 'next', url: '/next.m3u8' });
+
+  expect(player.bandwidth()).toBe(0);
+});
+
+// lifetime/late-hls
+it('late stream updates cannot publish levels or restart a closed video', async () => {
+  const { backend, stream, video } = await streaming();
+  const heard: string[] = [];
+
+  backend.on('levels', () =>
+    heard.push('levels'));
+
+  backend.on('level-switched', ({ level }) =>
+    heard.push(String(level)));
+
+  backend.on('playing', () =>
+    heard.push('playing'));
+
+  stream.fire('hlsLevelSwitched', { level: 0 });
+  expect(heard).toEqual(['0']);
+  backend.dispose();
+  stream.fire('hlsManifestParsed', { levels: stream.levels });
+  stream.fire('hlsLevelSwitched', { level: 1 });
+  await Promise.resolve();
+
+  expect(video.paused).toBe(true);
+  expect(heard).toEqual(['0']);
+});
+
+// lifetime/other-owner
+it('the old owner releases a shared video without resetting its new source', async () => {
+  const host = mount('shared');
+  const video = document.createElement('video');
+
+  host.append(video);
+  vi.spyOn(video, 'readyState', 'get').mockReturnValue(1);
+  const previous = new Html5VideoBackend(host);
+  const current = new Html5VideoBackend(host);
+
+  try {
+    await previous.load(`${local}/first.mp4`);
+    await current.load(`${local}/second.mp4`);
+    expect(current.mediaElement()).toBe(previous.mediaElement());
+    expect(video.src).toBe(`${local}/second.mp4`);
+    previous.dispose();
+
+    expect(video.src).toBe(`${local}/second.mp4`);
+  } finally {
+    current.dispose();
+  }
+});
+
+// lifetime/cancel-timeout
+it('closing during buffering cancels the late timeout error', async () => {
+  const { player, backend, video } = await session();
+  const errors: string[] = [];
+
+  vi.useFakeTimers();
+  vi.spyOn(video, 'paused', 'get').mockReturnValue(false);
+
+  backend.on('error', () =>
+    errors.push('error'));
+
+  await backend.load(local + episode.url);
+  video.dispatchEvent(new Event('play'));
+  video.dispatchEvent(new Event('playing'));
+  video.dispatchEvent(new Event('waiting'));
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(vi.getTimerCount()).toBeGreaterThan(0);
+  await player.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+  await vi.advanceTimersByTimeAsync(150_000);
+
+  expect(errors).toEqual([]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 // picture/video-fetch-fails-is-error
 it('A missing video rendition reports a download failure while audio plays', async () => {
   const { backend, stream, video } = await streaming();

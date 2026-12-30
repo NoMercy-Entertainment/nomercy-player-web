@@ -479,6 +479,7 @@ describe('cast receiver metadata feed', () => {
     root = freshRoot();
   });
 
+  // events-and-options/timed-metadata
   it('applies each entry on the media clock, forward and after a seek back', () => {
     const mock = mockCast();
 
@@ -492,6 +493,10 @@ describe('cast receiver metadata feed', () => {
 
     mock.time(5);
     expect(text(root, 'title')).toBe('Song A');
+    mock.time(99.99);
+    expect(text(root, 'title')).toBe('Song A');
+    mock.time(100);
+    expect(text(root, 'title')).toBe('Song B');
     mock.time(120);
     expect(text(root, 'title')).toBe('Song B');
     expect(text(root, 'artist')).toBe('Artist B');

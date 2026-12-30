@@ -133,6 +133,65 @@ describe('TwitchEmbedBackend', () => {
     expect(FakeTwitchPlayer.latest.captions).toBe(false);
   });
 
+  // lifetime/unmount
+  it('closing the view while the engine loads prevents a detached embed', async () => {
+    document.body.append(container);
+    const previous = FakeTwitchPlayer.latest;
+    const baseline = vi.getTimerCount();
+    const loading = backend.load(VOD);
+
+    backend.dispose();
+    container.remove();
+    await loading;
+
+    expect(container.childElementCount).toBe(0);
+    expect(FakeTwitchPlayer.latest).toBe(previous);
+    expect(backend.state()).toBe('idle');
+    expect(vi.getTimerCount()).toBe(baseline);
+  });
+
+  async function runningClock() {
+    const ticks: number[] = [];
+
+    backend.on('timeupdate', () =>
+      ticks.push(backend.currentTime()));
+
+    await backend.load(VOD);
+    FakeTwitchPlayer.latest.fire(FakeTwitchPlayer.PLAYING);
+    FakeTwitchPlayer.latest.position = 7;
+    vi.advanceTimersByTime(TICK_MS);
+    expect(ticks.at(-1)).toBe(7);
+
+    return ticks;
+  }
+
+  // events-and-options/paused-clock
+  it('a paused player stops sending clock updates', async () => {
+    const ticks = await runningClock();
+
+    backend.pause();
+    FakeTwitchPlayer.latest.fire(FakeTwitchPlayer.PAUSE);
+    expect(backend.state()).toBe('paused');
+    ticks.length = 0;
+    vi.advanceTimersByTime(TICK_MS * 3);
+
+    expect(ticks).toEqual([]);
+  });
+
+  // lifetime/timers
+  it('closing the player cancels its scheduled playback updates', async () => {
+    const baseline = vi.getTimerCount();
+    const ticks = await runningClock();
+
+    expect(vi.getTimerCount()).toBeGreaterThan(baseline);
+    backend.dispose();
+    ticks.length = 0;
+    vi.advanceTimersByTime(TICK_MS * 3);
+
+    expect(ticks).toEqual([]);
+    expect(vi.getTimerCount()).toBe(baseline);
+  });
+
   it('tells the player the real length once the SDK knows it', async () => {
     const durations = reportedDurations(backend);
 
