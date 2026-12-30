@@ -64,7 +64,12 @@ describe('the shared scenarios on the video player', () => {
 	it('leaves to a real engine what a fake one cannot judge', () => {
 		const left = scenarios.filter((scenario) => !runsWith(scenario, FAKE_ENGINE));
 
-		expect(left.map(({ id }) => id)).toEqual(['screen/hdr-only-on-a-plain-screen']);
+		expect(left.map(({ id }) => id).toSorted()).toEqual([
+			'line/retries-stop-at-failure',
+			'line/silence-ends-the-title',
+			'queue/direct-load-plays-after-silence',
+			'screen/hdr-only-on-a-plain-screen',
+		]);
 	});
 
 	it.each(cases.filter(([, scenario]) => runsWith(scenario, FAKE_ENGINE)))('%s', async (id, scenario) => {

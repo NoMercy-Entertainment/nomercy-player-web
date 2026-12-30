@@ -267,8 +267,8 @@ function decidesTheFirstItem({ engine, what }: Step): boolean {
 	return engine === 'ready' || what === 'playlist' || what === 'empty_playlist';
 }
 
-/** The fake engine has none of the abilities a scenario can ask for. */
-export const FAKE_ENGINE: ReadonlySet<string> = new Set();
+/** The runner decides when the fake engine fails; it has no picture and no requests of its own. */
+export const FAKE_ENGINE: ReadonlySet<string> = new Set(['scripted_engine']);
 
 export function runsWith({ needs = [] }: Scenario, abilities: ReadonlySet<string>): boolean {
 	return needs.every((need) => abilities.has(need));
