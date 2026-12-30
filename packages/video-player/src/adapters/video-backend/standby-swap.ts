@@ -7,9 +7,16 @@
 // -----------------------------------------------------------------------------
 
 import type { AuthHeaderProvider, IStreamSource } from '@nomercy-entertainment/nomercy-player-core';
+import type { BackendParts } from './backend-parts';
+import type { ElementEventsParts } from './element-events';
 import type { HlsConstructor, HlsInstance } from './hls-instance';
-import { createAuthorizationXhrSetup } from '@nomercy-entertainment/nomercy-player-core';
+import { createAuthorizationXhrSetup, resetMediaElement } from '@nomercy-entertainment/nomercy-player-core';
+import { wireElementEvents } from './element-events';
+import { createdElements, elementOwners } from './element-owners';
 import { StandbyDecoder } from './standby-decoder';
+
+/** A standby this close to the seek target already shows it. */
+const STANDBY_LANDED_SECONDS = 0.1;
 
 /** How far ahead the standby decoder buffers: enough for the first frame and a little play. */
 const STANDBY_BUFFER_SECONDS = 12;
@@ -27,6 +34,75 @@ export interface StandbySwapOptions {
   authHeader: () => AuthHeaderProvider | undefined;
   hlsControllers: (Hls: HlsConstructor) => Record<string, unknown>;
   route: (element: HTMLVideoElement) => Promise<void>;
+}
+
+export type StandbySwapParts = ElementEventsParts & Pick<
+  BackendParts,
+  'standbySwap' | 'opening' | 'captions' | 'paneWatch' | 'wiring' | 'errors' | 'quality' | 'levelLimits' | 'audioTracks'
+>;
+
+/** Make the decoded standby the media element; the old element and its hls.js go away. */
+export function swapToStandby(parts: StandbySwapParts, seconds: number): boolean {
+  const { host, session } = parts;
+  const handOver = parts.standbySwap.take();
+  const Hls = parts.opening.hlsCtor;
+
+  if (!handOver || !Hls)
+    return false;
+
+  const old = host.element();
+  const wasPlaying = !old.paused && !old.ended;
+  const next = handOver.element;
+
+  for (const { name, value } of Array.from(old.attributes)) {
+    if (name !== 'src') {
+      next.setAttribute(name, value);
+    }
+  }
+
+  next.volume = old.volume;
+  next.muted = old.muted;
+  next.playbackRate = old.playbackRate;
+  next.preservesPitch = old.preservesPitch;
+  next.style.cssText = old.style.cssText;
+
+  host.detachDomBridges(old);
+  parts.captions.detachActiveTextTrack();
+  old.pause();
+  old.before(next);
+
+  parts.opening.destroyHls();
+
+  resetMediaElement(old);
+  elementOwners.delete(old);
+  old.remove();
+
+  host.setElement(next);
+  elementOwners.set(next, host.backend);
+  createdElements.add(next);
+  host.setHls(handOver.hls);
+  wireElementEvents(parts);
+  parts.paneWatch.teardown();
+  parts.paneWatch.wire();
+  parts.captions.watchTextTracks();
+  parts.wiring.wire(Hls, handOver.hls, undefined);
+  parts.errors.attach(Hls, session.currentUrl ?? '');
+  parts.wiring.wireLevelSwitches(Hls);
+  parts.quality.holdPick(handOver.hls);
+  void parts.levelLimits.prepare(handOver.hls);
+  parts.audioTracks.announce();
+  host.backend.emit('elementswap', { element: next });
+
+  // A seek to where the standby already sits would flush the decoded frame and decode again.
+  if (Math.abs(next.currentTime - seconds) > STANDBY_LANDED_SECONDS) {
+    next.currentTime = seconds;
+  }
+
+  if (wasPlaying) {
+    void host.backend.play();
+  }
+
+  return true;
 }
 
 /** A second element, decoded ahead of a seek, that the backend can swap in. */

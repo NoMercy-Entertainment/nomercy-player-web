@@ -7,120 +7,33 @@
 // -----------------------------------------------------------------------------
 
 import type {
-  AnsweredVariant,
   AudioTrack,
   DisplayRangeProbe,
   FaultRecoveryOptions,
   HdrOnSdrFallback,
   HostState,
-  IStreamSource,
   LiveSyncOptions,
-  MeasuredResult,
   PlayerError,
   QualityLevel,
-  ReasonCode,
-  SourceFailure,
   SourceVersion,
   SubtitleTrack,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type {
-  FragBufferedData,
-  FragLoadedData,
-  FragParsedData,
-  LevelLoadedData,
-} from 'hls.js';
-import type { HtmlPreloadMode } from '../../types';
-import type {
-  HlsConstructor,
-  HlsErrorData,
-  HlsFragmentData,
-  HlsInstance,
-  HlsLevelData,
-  HlsManifestData,
-} from './hls-instance';
+import type { HlsInstance } from './hls-instance';
 import type {
   BackendEventPayload,
   BackendState,
   IVideoBackend,
   StreamResolver,
 } from './IVideoBackend';
-import type { WatchedSource } from './playback-sampler';
-import type { LevelSwitch, StoppedPlace } from './source-session';
-import {
-  appendAuthTokenParam,
-  BANDWIDTH_SHARE_TO_STAY,
-  createAuthorizationXhrSetup,
-  damagedPartOf,
-  DecodeRestart,
-  destroyHlsInstance,
-  explanationOf,
-  HlsFaultRecovery,
-  isHls,
-  MediaElementBackend,
-  MediaFormatError,
-  PlainFileFault,
-  playsNativeHls,
-  resetMediaElement,
-  supportsNativeHls,
-  untilAborted,
-} from '@nomercy-entertainment/nomercy-player-core';
-import { CaptionTracks } from './caption-tracks';
-import { DisplayRange } from './display-range';
-import { drainCaptionCache, finishCaptionFragment, pruneCaptions } from './hls-caption-drain';
-import { HlsSourceEvents, refusedLevels } from './hls-source-events';
-import {
-  createFamilyAbrController,
-  HlsVariants,
-  measuredBandwidth,
-  moveToLevel,
-  openingPosition,
-  unansweredVariant,
-} from './hls-variants';
-import { createWarmLoader, malformedResolution } from './hls-warm-cache';
-import { LevelLimits } from './level-limits';
-import { LiveEdge } from './live-edge';
-import { OfferedVersions } from './offered-versions';
-import { OutageRecovery } from './outage-recovery';
-import { PaneWatch } from './pane-watch';
-import { PlaybackSampler } from './playback-sampler';
-import { QualityPick } from './quality-pick';
-import { SoundGraph } from './sound-graph';
-import { AudioTracks } from './sound-tracks';
-import { SourceReport } from './source-report';
-import { SourceSession } from './source-session';
-import { StandbySwap } from './standby-swap';
-import { hlsFatalError, humanCodec } from './stream-failure';
-import { WarmAhead } from './warm-ahead';
-
-const DEFAULT_LIVE_TARGET_LATENCY = 6;
-const DEFAULT_LIVE_FORWARD_BUFFER = 12;
-const FROZEN_REFRESHES = 3;
-/** A standby this close to the seek target already shows it. */
-const STANDBY_LANDED_SECONDS = 0.1;
-/** A second failure within this time, or this near, means that the recovery did not help. */
-const REPEATED_ERROR_MS = 5_000;
-
-interface BackendLoadOptions {
-  headers?: Readonly<Record<string, string>>;
-  preferredAudioLanguage?: string;
-  preload?: HtmlPreloadMode;
-  startTime?: number;
-  versions?: ReadonlyArray<SourceVersion>;
-}
-
-/** Only what differs from the second and the level on screen. */
-function loadHeaders(xhr: XMLHttpRequest, media: string, address: string, headers?: BackendLoadOptions['headers']): void {
-  if (!headers || !address) return;
-
-  const origin = new URL(media, document.baseURI);
-
-  if (new URL(address, origin).origin !== origin.origin) return;
-
-  for (const [name, value] of Object.entries(headers)) {
-    xhr.setRequestHeader(name, value);
-  }
-}
+import type { BackendLoadOptions } from './source-opening';
+import { MediaElementBackend, playsNativeHls } from '@nomercy-entertainment/nomercy-player-core';
+import { BackendParts } from './backend-parts';
+import { bufferedEnd } from './buffered-end';
+import { wireElementEvents } from './element-events';
+import { elementIn, elementOwners } from './element-owners';
+import { closeSource } from './source-closing';
+import { swapToStandby } from './standby-swap';
 
 /**
  * Default video backend. Wraps an `<HTMLVideoElement>` for transport.
@@ -138,122 +51,44 @@ export class Html5VideoBackend
   readonly kind = 'html5' as const;
   readonly reportsAudioTrackApplied = true as const;
 
-  /** First, because every other part reads it. */
-  private readonly _session = new SourceSession();
   private hls: HlsInstance | undefined;
-  private static readonly _owners = new WeakMap<HTMLVideoElement, Html5VideoBackend>();
-  /** Elements a player made for itself. They leave with that player, so the next one never takes them over. */
-  private static readonly _created = new WeakSet<HTMLVideoElement>();
-  private readonly _variants = new HlsVariants();
-  private readonly _restart = new DecodeRestart();
-  private readonly _sourceEvents = new HlsSourceEvents();
-  /** Bits per second the last hls.js instance measured; a new one starts without. */
-  private _lastBandwidth: number | undefined;
+  private _preferHlsJs = false;
+  private _fetch: FaultRecoveryOptions['fetch'];
+  private _stopHostWatch: (() => void) | undefined;
 
-  // ── HLS error-recovery state ──
-  /** Owns the network-outage ladder: its retries, its escalation and its `online` watch. */
-  private readonly _outage = new OutageRecovery({
-    hls: () => this.hls,
-    isLoading: () => this._session.state === 'loading',
-    escalate: (details, message, why, place) => this._escalateHlsError(details, message, why, place),
-    tell: (change) => this.emit('stream:recovering', change),
-  });
-
-  // ── Web Audio graph ──────────────────────────────────────────────────────
-  private readonly _sound = new SoundGraph({ element: () => this.element });
-  private readonly _audioTracks = new AudioTracks({
+  private readonly _parts = new BackendParts({
+    backend: this,
     element: () => this.element,
-    hls: () => this.hls,
-    context: () => this._sound.sourceContext,
-    version: () => this._versionAt(this.currentLevel()),
-    onSameTrack: (change) => this.emit('audio-track-switched', change),
-    onSwitched: (change) => this.emit('audio-track-switched', change),
-    onTracks: (change) => this.emit('audioTracks', change),
-  });
-
-  private readonly _captions = new CaptionTracks({
-    element: () => this.element,
-    hls: () => this.hls,
-    ended: () => this._session.ended,
-    onTracks: (change) => this.emit('subtitleTracks', change),
-    onCue: (change) => this.emit('subtitleCue', change),
-    onEmptyCue: () => this.emit('subtitleCue', { cues: [] }),
-  });
-
-  private readonly _displayRange = new DisplayRange({
-    onChange: (displayNowHdr) => this._onDisplayHdrChange(displayNowHdr),
-  });
-
-  private readonly _paneWatch = new PaneWatch({
-    element: () => this.element,
-    onReapply: () => this._levelLimits.applyAbrConstraints(this._displayRange.hdr),
-  });
-
-  // ── HDR-aware ABR state ──
-  private readonly _levelLimits = new LevelLimits({
-    element: () => this.element,
-    hls: () => this.hls,
-    stopLoad: () => this.hls?.stopLoad(),
-    variants: () => this._variants,
-    probeCodecCapabilities: () => this._probeCodecCapabilities(),
-    displayHdr: () => this._displayRange.hdr,
-    recordDisplayHdr: (displayHdr) => this._displayRange.record(displayHdr),
-    markScreenRefused: () => {
-      this._session.isScreenRefused = true;
+    setElement: (element) => {
+      this.element = element;
     },
-    bandwidth: () => this._bandwidth(),
-    qualityLevels: () => this.qualityLevels(),
-    playingLevel: () => this.currentLevel(),
-    emitLevels: () => this._quality.emitLevels(),
-    escalate: (details, message, why) => this._escalateHlsError(details, message, why),
-  });
-
-  private readonly _quality = new QualityPick({
+    ownsElement: () => this.ownsElement,
+    domHandlers: () => this.domHandlers,
+    detachDomBridges: (element) => this.detachDomBridges(element),
+    routeSecondary: (element) => this.routeSecondary(element),
     hls: () => this.hls,
-    variants: () => this._variants,
-    emit: (event, payload) => this.emit(event, payload),
-  });
-
-  private readonly _report = new SourceReport({
-    element: () => this.element,
-    hls: () => this.hls,
-    variants: () => this._variants,
-    hdr: () => this._displayRange.hdr,
-    bandwidth: () => this._bandwidth(),
-    events: () => this._sourceEvents,
-    offered: () => this._session.offered,
-    playingVersion: () => this.playingVersion(),
-    tellChosen: (chosen) => this.emit('source:chosen', chosen),
-    tellSwitched: (change) => this.emit('source:switched', change),
-    tellMeasured: (change) => this.emit('source:measured', change),
+    setHls: (hls) => {
+      this.hls = hls;
+      this.hlsInstance = hls;
+    },
+    // Stays in this file: auto-advance-and-scrub.test.ts reads its text for this setting.
+    hlsSettings: { startFragPrefetch: true },
+    useNativeHls: () => playsNativeHls(this.element, this._preferHlsJs),
+    authHeader: () => this._authHeaderProvider,
+    authHeaderFor: (url) => this._authHeaderProvider?.(url),
+    probeCodecCapabilities: () => this._probeCodecCapabilities(),
+    loadSignal: () => this.loadSignal(),
+    fetch: () => this._fetch ?? globalThis.fetch,
   });
 
   constructor(container: HTMLElement) {
-    const existing = [...container.querySelectorAll('video')]
-      .find((video) => !Html5VideoBackend._created.has(video));
-
-    let element: HTMLVideoElement;
-    let ownsElement: boolean;
-
-    if (existing) {
-      element = existing;
-      ownsElement = false;
-    } else {
-      element = container.ownerDocument.createElement('video');
-      element.playsInline = true;
-      ownsElement = true;
-      Html5VideoBackend._created.add(element);
-    }
-
-    if (element !== container.firstChild) {
-      container.prepend(element);
-    }
+    const { element, ownsElement } = elementIn(container);
 
     super(element, ownsElement, 'html5');
     this.element.preservesPitch = true;
-    this.wireElementEvents();
-    this._displayRange.wire();
-    this._paneWatch.wire();
+    wireElementEvents(this._parts);
+    this._parts.displayRange.wire();
+    this._parts.paneWatch.wire();
   }
 
   // ── Lifecycle ──
@@ -267,712 +102,110 @@ export class Html5VideoBackend
   readonly canStartAt: boolean = true;
 
   load(url: string, opts?: BackendLoadOptions): Promise<void> {
-    this._session.switching = undefined;
-    this._session.isOpen = false;
-    this._session.isStopped = false;
-    this._session.stoppedWhileLoading = undefined;
-    this._session.isScreenRefused = false;
-    this._session.reopenedAt = undefined;
-    this._quality.forgetPick();
-    this._restart.forget();
-    this._session.isEndedByRecovery = false;
-    this._recovery.forget();
-    this._plainFault.reset();
-
-    this._session.offered = opts?.versions
-      ? new OfferedVersions(url, opts.versions)
-      : undefined;
-
-    this._variants.setOffered(this._session.offered);
-
-    this._sampler.forget();
-    this._session.hasPlayed = false;
-
-    return this._open(url, opts);
-  }
-
-  /** Opens `url`; while a switch runs it is the same source, without the level that stopped. */
-  private async _open(url: string, opts?: BackendLoadOptions): Promise<void> {
-    const previous = Html5VideoBackend._owners.get(this.element);
-
-    if (previous && previous !== this) {
-      previous.unload();
-    }
-
-    Html5VideoBackend._owners.set(this.element, this);
-    this._session.liveStart = 0;
-    this._session.openingPieces.length = 0;
-    this._session.currentUrl = url;
-    this._session.hadError = false;
-    this._outage.isEscalated = false;
-    this._session.ended = false;
-    this._session.state = 'loading';
-    this._session.timeWhileLoading = undefined;
-    const signal = this.loadSignal();
-
-    this.emit('loadstart');
-
-    if (opts?.preload) {
-      this.element.preload = opts.preload;
-    }
-
-    const hlsUrl = isHls(url);
-    const warmed = this._warmAhead.takeWarmed(url);
-
-    this._warmAhead.resetSeekPrefetch(warmed?.entries);
-    let nativeHls = this._useNativeHls();
-
-    // Preferred hls.js that cannot run here leaves the element's own HLS in place.
-    if (hlsUrl && !nativeHls && supportsNativeHls(this.element)) {
-      const { default: Hls } = await import('hls.js');
-
-      nativeHls = !Hls?.isSupported?.();
-    }
-
-    if (signal.aborted) return;
-
-    // Tear down any previous Hls instance BEFORE wiring a new source.
-    // Without this, every load() leaks an Hls that keeps polling segment 0
-    // against the same media element — symptom: thousands of identical
-    // fragment requests after a single playlist switch.
-    this._destroyHls();
-
-    if (!this._session.switching) {
-      this._variants.reset(url);
-      this._sourceEvents.reset();
-    }
-
-    // Clear cues from every existing TextTrack on the element. The
-    // HTML5 textTracks list survives `src` changes — HLS.js / native
-    // renderers keep adding cues on top of whatever was already there,
-    // so without this the second load() through Nth load() see a cue
-    // stream that's the union of every previous item's subtitles.
-    // Symptom: subtitle cues from a previously-loaded item appear
-    // when watching a different item. Removing cues here keeps each
-    // load's text-track state clean.
-    const tt = this.element.textTracks;
-
-    if (tt) {
-      for (let i = 0; i < tt.length; i++) {
-        const track = tt[i]!;
-        const cues = track.cues;
-
-        if (!cues) continue;
-
-        // removeCue mutates the live list — snapshot first.
-        const snap = Array.from(cues);
-
-        for (const cue of snap) {
-          try { track.removeCue(cue); } catch { /* defensive — some browsers refuse for active cues */ }
-        }
-      }
-    }
-
-    // Pause and drop the src so the element resets to HAVE_NOTHING before
-    // the new MSE pipeline is wired. `element.load()` on a srcless element
-    // forces the browser to synchronously reset its internal state machine
-    // (clearing the `ended` flag, draining any queued "load" tasks from the
-    // previous detachMedia + removeAttribute pair) without causing the
-    // black-frame gap — that gap only occurs when load() is called while
-    // the element still holds the previous src. Here the src is already
-    // gone, so `load()` is a clean reset with no visible side-effect.
-    // Without this reset, Chrome defers `sourceopen` on the new MediaSource
-    // until its internal "ended" cleanup task runs — that deferred task is
-    // what produces the ~8 s stall on auto-advance.
-    resetMediaElement(this.element);
-
-    performance.mark('nm:backend:load:start');
-    const headerValue = this._authHeaderProvider?.(url);
-
-    // A consumer's factory is asked first, because the branches below cover
-    // only HLS and whatever the element itself decodes. Nothing registered
-    // means nothing returned, and the built-in path runs untouched.
-    this._destroyCustomSource();
-    this._setLive(false);
-    this._captions.watchTextTracks();
-
-    const customSource = this._streamResolver?.(url);
-
-    if (customSource) {
-      this._customSource = customSource;
-      await untilAborted(customSource.attach(this.element), signal);
-
-      if (signal.aborted) return;
-
-      this._session.state = 'ready';
-      this._session.isOpen = true;
-      performance.mark('nm:backend:load:end');
-      // index.ts sets the player duration only from this event, so a custom source must emit it too.
-      const reportMetadata = (): void => this.emit('loadedmetadata', {
-        url,
-        manifest: customSource.kind !== 'native',
-        kind: this.kind,
-        duration: this.element.duration,
-      });
-
-      if (this.element.readyState >= 1 /* HAVE_METADATA */) {
-        reportMetadata();
-      } else {
-        this.element.addEventListener('loadedmetadata', reportMetadata, { once: true });
-      }
-
-      return;
-    }
-
-    if (hlsUrl && !nativeHls) {
-      const { default: Hls } = await import('hls.js');
-
-      if (signal.aborted) return;
-
-      if (!Hls?.isSupported?.()) {
-        this._session.state = 'error';
-        throw new MediaFormatError({
-          code: 'core:media/hls-unsupported',
-          severity: 'error',
-          scope: {
-            kind: 'backend',
-            id: 'html5',
-          },
-          message: 'Html5VideoBackend: HLS playback unsupported in this environment.',
-          suggestion: 'Use a Chromium-based browser, Safari, or Firefox 119+ for HLS support.',
-        });
-      }
-
-      // The viewer may have moved while hls.js was imported.
-      const startTime = this._session.switching?.seconds ?? opts?.startTime ?? 0;
-      const authorize = createAuthorizationXhrSetup(this._authHeaderProvider);
-      const hlsInstance: HlsInstance = new Hls({
-        ...this._hlsControllers(Hls),
-        ...(opts?.preferredAudioLanguage
-          ? { audioPreference: { lang: opts.preferredAudioLanguage } }
-          : {}),
-        // Loading starts in _startOnBestVariant, once the device answered for each variant.
-        autoStartLoad: false,
-        enableWorker: true,
-        lowLatencyMode: this._liveEdge.maxCatchUpRate() > 1,
-        liveSyncDuration: this._liveEdge.liveSync().targetLatency ?? DEFAULT_LIVE_TARGET_LATENCY,
-        maxLiveSyncPlaybackRate: this._liveEdge.viewerRate() === 1
-          ? this._liveEdge.maxCatchUpRate()
-          : 1,
-        enableCEA708Captions: true,
-        startPosition: startTime > 0
-          ? startTime
-          : -1,
-        startFragPrefetch: true,
-        xhrSetup: (xhr: XMLHttpRequest, address: string): void => {
-          this._recovery.track(xhr);
-          authorize(xhr, address);
-          loadHeaders(xhr, url, address, opts?.headers);
-        },
-      });
-
-      this.hls = hlsInstance;
-      this.hlsInstance = hlsInstance;
-      this._hlsCtor = Hls;
-      this._wireHls(Hls, hlsInstance, warmed?.levelUrl);
-      this._attachHlsErrorHandler(Hls, url);
-      this._attachHlsLevelSwitchedHandler(Hls);
-
-      performance.mark('nm:backend:loadSource');
-      hlsInstance.loadSource(url);
-      performance.mark('nm:backend:attachMedia');
-      hlsInstance.attachMedia(this.element);
-    } else {
-      this.element.src = appendAuthTokenParam(url, headerValue);
-
-      try { this.element.load(); } catch { /* defensive */ }
-    }
-
-    // With `preload: none` the element waits for play(), and that is no stall.
-    if (this.hls || this.element.preload !== 'none') {
-      this._recovery.watch();
-    }
-
-    performance.mark('nm:backend:waitForLoadedMetadata:start');
-    await untilAborted(this.waitForLoadedMetadata(), signal);
-    performance.mark('nm:backend:waitForLoadedMetadata:end');
-
-    if (signal.aborted) return;
-
-    if (this._session.stoppedWhileLoading) {
-      this._session.state = 'error';
-      throw this._session.stoppedWhileLoading;
-    }
-
-    // Native-HLS / progressive path: no hls.js startPosition available, so
-    // position the element as soon as metadata is in. The browser then only
-    // fetches data around the offset (range requests / native HLS engine).
-    if (!this.hls && typeof opts?.startTime === 'number' && opts.startTime > 0) {
-      try { this.element.currentTime = opts.startTime; } catch { /* defensive — some engines refuse pre-canplay seeks */ }
-    }
-
-    this._session.state = 'ready';
-    this._session.isOpen = true;
-
-    this.emit('loadedmetadata', {
-      url,
-      kind: this.kind,
-      duration: this.element.duration,
-    });
-
-    // The player announces the manifest at metadata, after the first pieces arrived.
-    for (const piece of this._session.openingPieces.splice(0)) {
-      if (signal.aborted) return;
-
-      this.emit('stream:fragment-loaded', piece);
-    }
-
-    // A paused title that opened at a saved place has no later tick to tell it.
-    if (this._session.timeWhileLoading) {
-      this.emit('timeupdate', this._session.timeWhileLoading);
-    }
-  }
-
-  /** The loader and level choice every hls.js instance of this backend runs with. */
-  private _hlsControllers(Hls: HlsConstructor): Record<string, unknown> {
-    const { loader, abrController } = Hls.DefaultConfig ?? {};
-
-    return {
-      abrBandWidthFactor: BANDWIDTH_SHARE_TO_STAY,
-      abrEwmaFastVoD: 3,
-      abrEwmaSlowVoD: 4,
-      ...(loader
-        ? { loader: createWarmLoader(loader, this._warmAhead.seekEntries()) }
-        : {}),
-      ...(abrController
-        ? {
-            abrController: createFamilyAbrController(
-              abrController,
-              this._variants,
-              Hls.Events.BUFFER_FLUSHING,
-              (instance) => instance === this.hls && this._quality.pickedLevel === undefined,
-              (decision) => this.emit('stream:level-considered', decision),
-            ),
-          }
-        : {}),
-    };
-  }
-
-  private disconnectNetwork: (() => void) | undefined;
-
-  private _watchConnection(stream: HlsInstance): void {
-    const connection = Reflect.get(navigator, 'connection');
-
-    if (!(connection instanceof EventTarget)) return;
-
-    let route = Reflect.get(connection, 'type');
-
-    const changed = (): void => {
-      const current = Reflect.get(connection, 'type');
-
-      if (current === route || this.hls !== stream) return;
-
-      route = current;
-      this._lastBandwidth = undefined;
-
-      const downlink = Reflect.get(connection, 'downlink');
-      const bitsPerMegabit = 1_000_000;
-
-      if (typeof downlink === 'number' && downlink > 0) {
-        stream.bandwidthEstimate = downlink * bitsPerMegabit;
-      } else if (stream.abrEwmaDefaultEstimate) {
-        stream.bandwidthEstimate = stream.abrEwmaDefaultEstimate;
-      }
-    };
-
-    connection.addEventListener('change', changed);
-    this.disconnectNetwork = () => connection.removeEventListener('change', changed);
-  }
-
-  private _destroyHls(): void {
-    this.disconnectNetwork?.();
-    this.disconnectNetwork = undefined;
-    this._liveEdge.finalPictureEnd = undefined;
-    this._liveEdge.aligningStart = false;
-
-    if (!this.hls) return;
-
-    this._quality.forgetLevels();
-    this._lastBandwidth = this._bandwidth();
-    const outgoing = this.hls;
-
-    this.hls = undefined;
-    this.hlsInstance = undefined;
-    destroyHlsInstance(outgoing);
-  }
-
-  /** Measured on this connection, by this hls.js instance or the one before it. */
-  private _bandwidth(): number | undefined {
-    return (this.hls && measuredBandwidth(this.hls)) ?? this._lastBandwidth;
-  }
-
-  private async _startOnBestVariant(
-    hls: HlsInstance,
-    warmedLevelUrl: string | undefined,
-  ): Promise<void> {
-    // Drop bad variants before matching levels and starting the first request.
-    for (let i = hls.levels.length - 1; i >= 0 && hls.levels.length > 1; i--) {
-      if (malformedResolution(hls.levels[i]?.attrs)) {
-        hls.removeLevel(i);
-      }
-    }
-
-    this._session.offered?.match(hls.levels);
-    await this._levelLimits.prepare(hls);
-
-    // A source that the screen refuses loads nothing.
-    if (this.hls !== hls || this._session.isScreenRefused) return;
-
-    if (!this._session.switching && !this._session.offered) {
-      refusedLevels(this._report.judgedLevels()).forEach((refused) => {
-        this.emit('source:refused', refused);
-      });
-    }
-
-    // The warmed level has its playlist and segments in memory.
-    const warmedLevel = warmedLevelUrl
-      ? hls.levels.findIndex((level) => level.uri === warmedLevelUrl)
-      : -1;
-    const bandwidth = this._bandwidth() ?? hls.bandwidthEstimate ?? 0;
-    const startLevel = this._variants.startLevel(warmedLevel, hls, bandwidth) ?? warmedLevel;
-
-    if (startLevel >= 0 && hls.autoLevelEnabled !== false) {
-      hls.startLevel = startLevel;
-    }
-
-    this._quality.holdPick(hls);
-
-    // hls.js reads this again when the media element is attached anew.
-    hls.config.autoStartLoad = true;
-    hls.startLoad(openingPosition(hls, hls.config.startPosition));
+    return this._parts.opening.load(url, opts);
   }
 
   setOpenVersions(versions: ReadonlyArray<SourceVersion>): void {
-    if (!this._session.offered) return;
-
-    this._session.offered.open(versions);
-    this._variants.askAgain();
-
-    if (this.hls) {
-      this._quality.dropRefusedPick(this.hls);
-      void this._levelLimits.prepare(this.hls);
-    }
+    this._parts.opening.setOpenVersions(versions);
   }
 
   playingVersion(): string | undefined {
-    return this._versionAt(this.currentLevel())?.id;
+    return this._parts.report.versionAt(this.currentLevel())?.id;
   }
-
-  private _versionAt(level: number): SourceVersion | undefined {
-    return this._session.offered?.versionOf(this.hls?.levels[level]);
-  }
-
-  private _activeEvents(stream: HlsInstance): HlsInstance['on'] {
-    return (event, handle) => stream.on(event, (name, data) => {
-      if (this.hls === stream) {
-        handle(name, data);
-      }
-    });
-  }
-
-  private _wireHls(Hls: HlsConstructor, hlsInstance: HlsInstance, warmedLevelUrl: string | undefined): void {
-    const on = this._activeEvents(hlsInstance);
-
-    this._watchConnection(hlsInstance);
-
-    on(Hls.Events.MANIFEST_PARSED, () => {
-      performance.mark('nm:backend:manifest-parsed');
-      this._audioTracks.announce();
-      void this._startOnBestVariant(hlsInstance, warmedLevelUrl);
-    });
-
-    on(Hls.Events.FRAG_PARSED, (_event, data: FragParsedData) => {
-      if (data?.frag?.type === 'main') {
-        finishCaptionFragment(hlsInstance, data.frag.end);
-      }
-    });
-
-    on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
-      if (data?.frag?.byteRangeEndOffset) {
-        this._liveEdge.alignFirstRange(hlsInstance);
-      }
-
-      if (data?.type === 'audiovideo') {
-        drainCaptionCache(hlsInstance);
-      }
-    });
-
-    // hls.js adds its bandwidth sample on this event, before this listener runs.
-    on(Hls.Events.FRAG_BUFFERED, (_event, data: FragBufferedData) => {
-      if (data?.frag?.type === 'main') {
-        if (data.frag.endList) {
-          this._liveEdge.finalPictureEnd = data.frag.elementaryStreams?.video?.endPTS;
-        }
-
-        this._recovery.placed(data.frag);
-      }
-
-      this._variants.moveUp(hlsInstance, this._levelLimits.screen());
-    });
-
-    on(Hls.Events.LEVEL_LOADED, (_event, data: LevelLoadedData) => {
-      this._recovery.listed(data?.details?.fragments ?? []);
-      const live = Boolean(data?.details?.live);
-
-      this._setLive(live);
-
-      if (live) {
-        const start = data.details.fragments?.[0]?.start;
-
-        if (start !== undefined && start !== this._session.liveStart) {
-          this._session.liveStart = start;
-          pruneCaptions(this.element.textTracks, start);
-        }
-
-        const frozen = data.details.misses >= FROZEN_REFRESHES &&
-          data.level === hlsInstance.currentLevel;
-
-        if (frozen && hlsInstance.levels.length > 1) {
-          moveToLevel(hlsInstance, (data.level + 1) % hlsInstance.levels.length);
-        }
-
-        hlsInstance.config.maxBufferLength = this._liveEdge.liveSync().forwardBuffer ?? DEFAULT_LIVE_FORWARD_BUFFER;
-      }
-    });
-
-    on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-      this._audioTracks.announce();
-    });
-
-    // The payload id is manifest-wide; `audioTrack` is the index setAudioTrack takes.
-    on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
-      this.emit('audio-track-switched', { index: hlsInstance.audioTrack });
-    });
-  }
-
-  private readonly _recovery = new HlsFaultRecovery({
-    element: () => this.element,
-    hls: () => this.hls,
-    url: () => this._session.currentUrl ?? '',
-    isLoading: () => this._session.state === 'loading',
-    isGrowing: () => this.isLive(),
-    lowerLevel: (level) => {
-      if (this.hls) {
-        moveToLevel(this.hls, level - 1);
-      }
-    },
-    openAgain: () => this._openAtViewer(),
-    escalate: (code, reason, message) => {
-      this.hls?.stopLoad();
-      this._escalateHlsError(code, message, { reason });
-      this._session.isEndedByRecovery = true;
-    },
-    hold: () => this.element.pause(),
-    warn: (error) => this.emit('warning', { error }),
-    retrying: (details, attempt, maxAttempts) => {
-      this._outage.markRecovering();
-
-      this.emit('stream:recovering', {
-        details,
-        attempt,
-        maxAttempts,
-      });
-    },
-  });
-
-  private _fetch: FaultRecoveryOptions['fetch'];
-  private _decodeEvent: Event | undefined;
-  private readonly _plainFault = new PlainFileFault({
-    element: () => this.element,
-    url: () => this._session.currentUrl ?? '',
-    limits: () => this._recovery.limits(),
-    fetch: () => this._fetch ?? globalThis.fetch,
-    isOffered: () => this._session.offered !== undefined,
-    isPlayWanted: () => this._restart.isPlayWanted,
-    end: (reason, part, wasPlaying) => {
-      if (reason === 'measured_decode_error') {
-        this._failSource({
-          reason,
-          atSeconds: this.element.currentTime,
-          ...(part === 'sound_decoder' || part === 'video_decoder'
-            ? { part }
-            : {}),
-        });
-      }
-
-      this._session.hadError = true;
-      this._session.state = 'error';
-
-      this._stop(new MediaFormatError({
-        code: 'core:media/decode-fatal-all',
-        scope: {
-          kind: 'backend',
-          id: 'html5',
-        },
-        message: 'This file does not play to its end here.',
-        reason,
-        ...(part === undefined
-          ? {}
-          : { part }),
-      }), { wasPlaying });
-
-      if (this._decodeEvent) {
-        this.emit('error', this._decodeEvent);
-      }
-    },
-    warn: (part) => this.emit('warning', {
-      error: new MediaFormatError({
-        code: 'core:media/decode-skip',
-        severity: 'warning',
-        scope: {
-          kind: 'backend',
-          id: 'html5',
-        },
-        message: 'A damaged stretch is skipped.',
-        reason: 'measured_decode_error',
-        ...(part === undefined
-          ? {}
-          : { part }),
-      }),
-    }),
-  });
 
   setFaultRecovery(options: FaultRecoveryOptions): void {
-    this._recovery.configure(options);
+    this._parts.recovery.configure(options);
     this._fetch = options.fetch;
   }
 
-  private readonly _liveEdge = new LiveEdge({
-    element: () => this.element,
-    hls: () => this.hls,
-    isLive: () => this.isLive(),
-    reapplyRate: (rate) => this.playbackRate(rate),
-  });
-
   setLiveSync(options: LiveSyncOptions): void {
-    this._liveEdge.setLiveSync(options);
+    this._parts.liveEdge.setLiveSync(options);
   }
-
-  private _preferHlsJs = false;
 
   setPreferHlsJs(prefer: boolean): void {
     this._preferHlsJs = prefer;
   }
 
   setStartBitrateLimit(bitsPerSecond: number | undefined): void {
-    this._variants.setStartBitrateLimit(bitsPerSecond);
+    this._parts.variants.setStartBitrateLimit(bitsPerSecond);
   }
 
   setVideoCodecOrder(codecOrder: ReadonlyArray<VideoCodec> | undefined): void {
-    this._levelLimits.setVideoCodecOrder(codecOrder);
+    this._parts.levelLimits.setVideoCodecOrder(codecOrder);
   }
-
-  private _stopHostWatch: (() => void) | undefined;
 
   setHostState(host: HostState): void {
     this._stopHostWatch?.();
-    this._variants.setHostState(host);
+    this._parts.variants.setHostState(host);
 
     this._stopHostWatch = host.onChange(() => {
       if (this.hls) {
-        void this._levelLimits.prepare(this.hls);
+        void this._parts.levelLimits.prepare(this.hls);
       }
     });
-  }
-
-  /** The element's own HLS, unless hls.js is preferred and MediaSource lets it run. */
-  private _useNativeHls(): boolean {
-    return playsNativeHls(this.element, this._preferHlsJs);
   }
 
   override playbackRate(): number;
   override playbackRate(rate: number): void;
   override playbackRate(rate?: number): number | void {
+    const { session, liveEdge } = this._parts;
+
     if (rate === undefined) {
-      return this._session.live
-        ? this._liveEdge.viewerRate()
+      return session.live
+        ? liveEdge.viewerRate()
         : super.playbackRate();
     }
 
-    this._liveEdge.chooseRate(rate);
+    liveEdge.chooseRate(rate);
     super.playbackRate(rate);
 
-    this._liveEdge.applyToHls(rate);
+    liveEdge.applyToHls(rate);
   }
 
   isLive(): boolean {
-    return this._session.live || (!this.hls && this.element.duration === Number.POSITIVE_INFINITY);
+    return this._parts.session.live || (!this.hls && this.element.duration === Number.POSITIVE_INFINITY);
   }
-
-  private _setLive(live: boolean): void {
-    if (live === this._session.live) return;
-
-    this._session.live = live;
-    this.emit('live', { live });
-  }
-
-  private readonly _warmAhead = new WarmAhead({
-    hls: () => this.hls,
-    currentLevel: () => this.currentLevel(),
-    useNativeHls: () => this._useNativeHls(),
-    authHeader: () => this._authHeaderProvider,
-  });
 
   async warm(url: string, opts?: { segments?: number }): Promise<void> {
-    await this._warmAhead.warm(url, opts);
+    await this._parts.warmAhead.warm(url, opts);
   }
 
   cancelWarm(): void {
-    this._warmAhead.cancel();
+    this._parts.warmAhead.cancel();
   }
 
   async prefetchAt(seconds: number, opts?: { seconds?: number }): Promise<void> {
-    await this._warmAhead.prefetchAt(seconds, opts);
+    await this._parts.warmAhead.prefetchAt(seconds, opts);
   }
 
-  private _hlsCtor: HlsConstructor | undefined;
-
-  private readonly _standbySwap = new StandbySwap({
-    element: () => this.element,
-    currentUrl: () => this._session.currentUrl,
-    hls: () => this.hls,
-    hlsCtor: () => this._hlsCtor,
-    ownsElement: () => this.ownsElement,
-    live: () => this._session.live,
-    customSource: () => this._customSource,
-    soundNode: () => this._sound.sourceNode,
-    currentLevel: () => this.currentLevel(),
-    authHeader: () => this._authHeaderProvider,
-    hlsControllers: (Hls) => this._hlsControllers(Hls),
-    route: (element) => this.routeSecondary(element),
-  });
-
   setStandbyDecoder(enabled: boolean): void {
-    this._standbySwap.setStandbyDecoder(enabled);
+    this._parts.standbySwap.setStandbyDecoder(enabled);
   }
 
   isPrerolled(seconds: number): boolean {
-    return this._standbySwap.isPrerolled(seconds);
+    return this._parts.standbySwap.isPrerolled(seconds);
   }
 
   async prerollAt(seconds: number): Promise<void> {
-    await this._standbySwap.prerollAt(seconds);
+    await this._parts.standbySwap.prerollAt(seconds);
   }
 
   protected override secondaryElement(): HTMLVideoElement | undefined {
-    return this._standbySwap.standbyElement();
+    return this._parts.standbySwap.standbyElement();
   }
 
   override currentTime(): number;
   override currentTime(seconds: number): void;
   override currentTime(seconds?: number): number | void {
+    const { session, restart, liveEdge } = this._parts;
+
     if (seconds === undefined)
-      return this._session.switching?.seconds ?? super.currentTime();
+      return session.switching?.seconds ?? super.currentTime();
 
-    this._restart.drop();
+    restart.drop();
 
-    if (this._session.switching) {
-      this._session.switching.seconds = seconds;
+    if (session.switching) {
+      session.switching.seconds = seconds;
 
       if (this.hls) {
         this.hls.config.startPosition = seconds;
@@ -981,145 +214,31 @@ export class Html5VideoBackend
       return;
     }
 
-    if (this.isLive()) {
-      const ranges = this.element.seekable;
+    const target = liveEdge.seekTarget(seconds);
 
-      if (ranges.length && seconds >= ranges.end(ranges.length - 1)) {
-        const edge = ranges.end(ranges.length - 1);
-        const sync = this.hls?.liveSyncPosition;
+    if (this.isPrerolled(target) && swapToStandby(this._parts, target)) return;
 
-        seconds = typeof sync === 'number' && sync >= ranges.start(0)
-          ? Math.min(sync, edge)
-          : edge;
-      }
-    }
-
-    if (this._liveEdge.finalPictureEnd && this.element.paused && seconds >= this._liveEdge.finalPictureEnd) {
-      const millisecond = 0.001;
-
-      seconds = Math.max(0, this._liveEdge.finalPictureEnd - millisecond);
-    }
-
-    if (this.isPrerolled(seconds) && this._swapToStandby(seconds)) return;
-
-    super.currentTime(seconds);
-  }
-
-  /** Make the decoded standby the media element; the old element and its hls.js go away. */
-  private _swapToStandby(seconds: number): boolean {
-    const handOver = this._standbySwap.take();
-    const Hls = this._hlsCtor;
-
-    if (!handOver || !Hls)
-      return false;
-
-    const old = this.element;
-    const wasPlaying = !old.paused && !old.ended;
-    const next = handOver.element;
-
-    for (const { name, value } of Array.from(old.attributes)) {
-      if (name !== 'src') {
-        next.setAttribute(name, value);
-      }
-    }
-
-    next.volume = old.volume;
-    next.muted = old.muted;
-    next.playbackRate = old.playbackRate;
-    next.preservesPitch = old.preservesPitch;
-    next.style.cssText = old.style.cssText;
-
-    this.detachDomBridges(old);
-    this._captions.detachActiveTextTrack();
-    old.pause();
-    old.before(next);
-
-    this._destroyHls();
-
-    resetMediaElement(old);
-    Html5VideoBackend._owners.delete(old);
-    old.remove();
-
-    this.element = next;
-    Html5VideoBackend._owners.set(next, this);
-    Html5VideoBackend._created.add(next);
-    this.hls = handOver.hls;
-    this.hlsInstance = handOver.hls;
-    this.wireElementEvents();
-    this._paneWatch.teardown();
-    this._paneWatch.wire();
-    this._captions.watchTextTracks();
-    this._wireHls(Hls, handOver.hls, undefined);
-    this._attachHlsErrorHandler(Hls, this._session.currentUrl ?? '');
-    this._attachHlsLevelSwitchedHandler(Hls);
-    this._quality.holdPick(handOver.hls);
-    void this._levelLimits.prepare(handOver.hls);
-    this._audioTracks.announce();
-    this.emit('elementswap', { element: next });
-
-    // A seek to where the standby already sits would flush the decoded frame and decode again.
-    if (Math.abs(next.currentTime - seconds) > STANDBY_LANDED_SECONDS) {
-      next.currentTime = seconds;
-    }
-
-    if (wasPlaying) {
-      void this.play();
-    }
-
-    return true;
+    super.currentTime(target);
   }
 
   unload(): void {
     this.abortLoad();
-    this._session.openingPieces.length = 0;
-    this._session.switching = undefined;
-    this._restart.forget();
-    this._recovery.forget();
-    this._standbySwap.dispose();
-    this._warmAhead.clearSeekPrefetch();
-    this._session.state = 'idle';
-    this._session.ended = false;
-    this._session.isOpen = false;
-    this._sampler.stop();
-    this._session.mediaRecoveryStartMs = 0;
-    this._outage.reset();
-    // Drop any active subtitle textTrack listener — the new source
-    // will repopulate `textTracks` and consumers will pick a track
-    // again via `setSubtitleTrack`.
-    this._captions.detachActiveTextTrack();
-
-    const hadStream = Boolean(this.hls);
-
-    this._destroyHls();
-    this._destroyCustomSource();
-
-    if (Html5VideoBackend._owners.get(this.element) === this) {
-      Html5VideoBackend._owners.delete(this.element);
-
-      // HLS detach already calls load(). A second load cancels the queued clock reset.
-      if (!hadStream || this.element.hasAttribute('src')) {
-        resetMediaElement(this.element);
-      }
-    }
-
-    this._session.currentUrl = undefined;
-    this._captions.emitEmptySubtitleCue();
-    this.emit('waiting');
+    closeSource(this._parts);
   }
 
   dispose(): void {
-    this._warmAhead.cancel();
+    this._parts.warmAhead.cancel();
     this._stopHostWatch?.();
 
-    this._outage.cancelRetry();
+    this._parts.outage.cancelRetry();
 
-    this._displayRange.teardown();
-    this._paneWatch.teardown();
-    this._sound.teardown();
+    this._parts.displayRange.teardown();
+    this._parts.paneWatch.teardown();
+    this._parts.sound.teardown();
     this.unload();
     this.detachDomBridges(this.element);
 
-    const mayRemove = this.ownsElement && !Html5VideoBackend._owners.has(this.element);
+    const mayRemove = this.ownsElement && !elementOwners.has(this.element);
 
     if (mayRemove && this.element.parentNode) {
       this.element.parentNode.removeChild(this.element);
@@ -1132,44 +251,19 @@ export class Html5VideoBackend
   // getSinkId / mediaKeys / setMediaKeys / mediaElement / pauseLoader /
   // resumeLoader / loaderState / setAuthHeaderProvider
 
-  private _streamResolver?: StreamResolver;
-  private _customSource?: IStreamSource | undefined;
-
-  private _destroyCustomSource(): void {
-    this._customSource?.destroy();
-    this._customSource = undefined;
-  }
-
   /**
    * Wire the lookup that asks the player's stream registry for a consumer's
    * factory. Without it the backend keeps its own HLS and progressive handling
    * and a registered factory is never consulted.
    */
   setStreamResolver(resolver: StreamResolver): void {
-    this._streamResolver = resolver;
+    this._parts.opening.streamResolver = resolver;
   }
 
   // ── Time / position (video-specific: buffered uses currentTime walk) ──
 
   buffered(): number {
-    const ranges = this.element.buffered;
-    const currentTime = this.element.currentTime;
-
-    for (let i = 0; i < ranges.length; i += 1) {
-      if (currentTime >= ranges.start(i) && currentTime <= ranges.end(i))
-        return ranges.end(i);
-    }
-
-    if (ranges.length === 0)
-      return 0;
-
-    // Past every range → clamp to the buffered max; in a gap or before the
-    // first range → nothing is buffered ahead of the playhead.
-    const lastEnd = ranges.end(ranges.length - 1);
-
-    return currentTime > lastEnd
-      ? lastEnd
-      : currentTime;
+    return bufferedEnd(this.element);
   }
 
   // ── Video-specific ──
@@ -1183,18 +277,20 @@ export class Html5VideoBackend
   }
 
   audioTracks(): AudioTrack[] {
-    return this._audioTracks.list();
+    return this._parts.audioTracks.list();
   }
 
   override play(): Promise<void> {
-    if (this._session.live && this.element.currentTime < this._session.liveStart) {
-      this.element.currentTime = this.hls?.liveSyncPosition ?? this._session.liveStart;
+    const { session } = this._parts;
+
+    if (session.live && this.element.currentTime < session.liveStart) {
+      this.element.currentTime = this.hls?.liveSyncPosition ?? session.liveStart;
     }
 
-    if (!this._session.switching)
+    if (!session.switching)
       return super.play();
 
-    this._session.switching.isPlaying = true;
+    session.switching.isPlaying = true;
 
     return Promise.resolve();
   }
@@ -1204,56 +300,62 @@ export class Html5VideoBackend
   }
 
   override pause(): void {
-    // An element the browser already paused tells no second pause.
-    this._restart.wantPlay(false);
+    const { session, restart } = this._parts;
 
-    if (this._session.switching) {
-      this._session.switching.isPlaying = false;
+    // An element the browser already paused tells no second pause.
+    restart.wantPlay(false);
+
+    if (session.switching) {
+      session.switching.isPlaying = false;
     }
 
     super.pause();
   }
 
   setAudioTrack(idx: number): void {
-    if (this._session.switching) {
-      this._session.switching.audioTrack = idx;
+    const { session, audioTracks } = this._parts;
+
+    if (session.switching) {
+      session.switching.audioTrack = idx;
 
       return;
     }
 
-    this._audioTracks.select(idx);
+    audioTracks.select(idx);
   }
 
   subtitleTracks(): SubtitleTrack[] {
-    return this._captions.subtitleTracks();
+    return this._parts.captions.subtitleTracks();
   }
 
   setSubtitleTrack(idx: number | null): void {
-    if (this._session.switching) {
-      this._session.switching.subtitleTrack = idx;
+    const { session, captions } = this._parts;
+
+    if (session.switching) {
+      session.switching.subtitleTrack = idx;
 
       return;
     }
 
-    this._captions.setSubtitleTrack(idx);
+    captions.setSubtitleTrack(idx);
   }
 
   qualityLevels(): QualityLevel[];
   qualityLevels(opts: { includeUnsupported: true }): QualityLevel[];
   qualityLevels(opts?: { includeUnsupported?: true }): QualityLevel[] {
-    return this._quality.qualityLevels(opts);
+    return this._parts.quality.qualityLevels(opts);
   }
 
   private async _probeCodecCapabilities(): Promise<void> {
-    await this._variants.ask(this.hls?.levels ?? []);
+    await this._parts.variants.ask(this.hls?.levels ?? []);
   }
 
   setQuality(idx: number | 'auto'): void {
-    this._quality.setQuality(idx);
+    this._parts.quality.setQuality(idx);
   }
 
   currentLevel(): number {
-    return this._quality.currentLevel();
+    return this._parts.quality.currentLevel();
   }
 
   /**
@@ -1268,31 +370,13 @@ export class Html5VideoBackend
   }
 
   measuredBandwidth(): number | undefined {
-    return this._bandwidth();
+    return this._parts.connection.bandwidth();
   }
 
   // ── State ──
 
   state(): BackendState {
-    if (this._session.hadError)
-      return 'error';
-
-    if (!this._session.currentUrl)
-      return 'idle';
-
-    if (this._session.state === 'loading')
-      return 'loading';
-
-    if (!this.element.paused && !this.element.ended)
-      return 'playing';
-
-    if (this.element.paused && this.element.readyState >= 2 && !this._session.ended)
-      return 'paused';
-
-    if (this.element.readyState >= 1)
-      return 'ready';
-
-    return this._session.state;
+    return this._parts.session.stateOn(this.element);
   }
 
   // ── Capability surface ──
@@ -1320,7 +404,7 @@ export class Html5VideoBackend
    * routing and rewires through its effect chain on `use()`.
    */
   outputNode(ctx: AudioContext): AudioNode {
-    return this._sound.outputNode(ctx);
+    return this._parts.sound.outputNode(ctx);
   }
 
   /**
@@ -1329,7 +413,7 @@ export class Html5VideoBackend
    * volume fader and produce volume-independent spectrum/FFT magnitudes.
    */
   analysisNode(ctx: AudioContext): AudioNode {
-    return this._sound.analysisNode(ctx);
+    return this._parts.sound.analysisNode(ctx);
   }
 
   // ── Events ──
@@ -1337,221 +421,6 @@ export class Html5VideoBackend
   // `EventEmitter<BackendEventPayload>` — no per-class storage, no
   // per-method casts. The map is generic over the payload map so
   // every call site narrows automatically.
-
-  // ── Internals ──
-
-  /**
-   * Wire video-specific DOM events onto the element, tracking each handler
-   * in `this.domHandlers` (inherited from `MediaElementBackend`) so
-   * `detachDomBridges()` removes them cleanly on dispose.
-   *
-   * Video adds `resize`, `emptied`, `loadeddata`, and error-code mapping
-   * on top of the standard 13 events handled by `attachDomBridgesTo`.
-   * Rather than calling the base helper (which would add state-mutation
-   * handlers appropriate for the audio path), video wires its own full
-   * event set here to keep the custom `ended`/`error` side-effects intact.
-   */
-  private wireElementEvents(): void {
-    const track = (event: keyof HTMLVideoElementEventMap, handler: EventListener): void => {
-      this.element.addEventListener(event, handler);
-
-      this.domHandlers.push({
-        event,
-        handler,
-      });
-    };
-
-    track('loadstart', (event) =>
-      this.emit('loadstart', event));
-
-    track('loadeddata', (event) =>
-      this.emit('loadeddata', event));
-
-    track('canplay', (event) =>
-      this.emit('canplay', event));
-
-    track('emptied', (event) =>
-      this.emit('emptied', event));
-
-    track('play', (event) => {
-      this._restart.wantPlay(true);
-      this.emit('play', event);
-    });
-
-    track('playing', (event) =>
-      this.emit('playing', event));
-
-    track('pause', (event) => {
-      // With an error on the element it is the browser that paused, not the viewer.
-      if (!this.element.error) {
-        this._restart.wantPlay(false);
-      }
-
-      this.emit('pause', event);
-    });
-
-    track('timeupdate', (event) => {
-      // Until seeked, the element can still report the position before the latest seek.
-      if (this.element.seeking) return;
-
-      if (this._session.state === 'loading') {
-        this._session.timeWhileLoading = event;
-
-        return;
-      }
-
-      this._restart.played(this.element.currentTime);
-      this.emit('timeupdate', event);
-    });
-
-    track('durationchange', (event) => {
-      if (this._session.state !== 'loading') {
-        this.emit('durationchange', event);
-      }
-    });
-
-    track('waiting', (event) => {
-      const stream = this.hls;
-
-      if (stream?.autoLevelEnabled && stream.mainForwardBufferInfo?.len === 0) {
-        stream.nextAutoLevel = this._variants.allowedLevel(0, stream.levels, 0);
-      }
-
-      this.emit('waiting', event);
-    });
-
-    track('stalled', (event) =>
-      this.emit('stalled', event));
-
-    track('ratechange', (event) =>
-      this.emit('ratechange', event));
-
-    let size: { width: number; height: number } | undefined;
-
-    track('resize', (event) => {
-      const { videoWidth: width, videoHeight: height } = this.element;
-
-      if (size && size.width === width && size.height === height) return;
-
-      size = {
-        width,
-        height,
-      };
-
-      this.emit('resize', event);
-    });
-
-    track('encrypted', (event) => {
-      this._plainFault.encrypted();
-      // `MediaKeyMessageEvent` widens to `Event` for the channel —
-      // EME consumers cast at the listener if they need the keys.
-      this.emit('encrypted', event);
-    });
-
-    track('ended', (event) => {
-      this._session.ended = true;
-      this.emit('ended', event);
-    });
-
-    track('playing', () => {
-      this._session.hasPlayed = true;
-      this._sampler.start();
-    });
-
-    track('play', () => {
-      this._takeUpAgain();
-      this._recovery.watch();
-    });
-
-    track('pause', () =>
-      this._sampler.stop());
-
-    track('seeking', () => {
-      if (this._liveEdge.aligningStart) {
-        this._liveEdge.aligningStart = false;
-        this.hls?.resumeBuffering?.();
-      }
-
-      this._sampler.restart();
-
-      if (this._takeUpAgain() && !this.element.paused) {
-        this._recovery.watch();
-      }
-    });
-
-    track('emptied', () =>
-      this._sampler.restart());
-
-    track('error', (event) => {
-      const mediaErr = this.element.error;
-      const isLoading = this._session.state === 'loading';
-
-      // hls.js hears of a broken decoder only when it appends again, which may be never.
-      if (this.hls && !isLoading && mediaErr && mediaErr.code >= 3) {
-        this._onMediaError('mediaElementError');
-
-        return;
-      }
-
-      // A plain file that stops decoding is looked at first: it says why, and it may well go on.
-      if (!this.hls && mediaErr?.code === 3 && this._session.isOpen) {
-        this._decodeEvent = event;
-        void this._plainFault.decodeFailed(mediaErr.message ?? '');
-
-        return;
-      }
-
-      // A decode error while loading ends the load; an open source was looked at above.
-      if (!this.hls && mediaErr?.code === 3) {
-        const part = damagedPartOf(mediaErr.message ?? '');
-
-        this._failSource({
-          reason: 'measured_decode_error',
-          atSeconds: this.element.currentTime,
-          ...(part
-            ? { part }
-            : {}),
-        });
-      }
-
-      if (!this.hls && mediaErr && !isLoading) {
-        this._stop(mediaErr);
-      }
-
-      this._session.hadError = true;
-      this._session.state = 'error';
-
-      if (mediaErr !== null) {
-        const code = mediaErr.code;
-        // Map MediaError.code → v2 typed error code.
-        //   1 MEDIA_ERR_ABORTED   → media/aborted
-        //   2 MEDIA_ERR_NETWORK   → media/network
-        //   3 MEDIA_ERR_DECODE    → media/decode-fatal-variant (try next rendition)
-        //   4 MEDIA_ERR_SRC_NOT_SUPPORTED → media/decode-fatal-all
-        let v2Code: string;
-
-        switch (code) {
-          case 1:
-            v2Code = 'media/aborted';
-            break;
-          case 2:
-            v2Code = 'media/network';
-            break;
-          case 3:
-            v2Code = 'media/decode-fatal-variant';
-            break;
-          default:
-            v2Code = 'media/decode-fatal-all';
-            break;
-        }
-
-        (event as Event & { mediaErrorCode?: number; v2ErrorCode?: string }).mediaErrorCode = code;
-        (event as Event & { mediaErrorCode?: number; v2ErrorCode?: string }).v2ErrorCode = v2Code;
-      }
-
-      this.emit('error', event);
-    });
-  }
 
   // ── HLS error recovery ──
 
@@ -1561,542 +430,11 @@ export class Html5VideoBackend
    * so its own offline screen rises from the evidence that arrives first.
    */
   get isRecoveringFromOutage(): boolean {
-    return this._outage.isRecovering;
-  }
-
-  /**
-   * Escalate a fatal HLS error to a player-level error event.
-   *
-   * @param details - `HlsErrorData.details` string from hls.js
-   * @param message - Human-readable summary for the error payload
-   */
-  private _escalateHlsError(
-    details: string,
-    message: string,
-    why: Pick<BackendEventPayload['stream:error'], 'status' | 'reason' | 'part' | 'rawCodec'>,
-    place?: StoppedPlace,
-  ): void {
-    const failure = {
-      details,
-      fatal: true,
-      ...why,
-    };
-
-    this._session.hadError = true;
-    this._session.state = 'error';
-    this.emit('stream:error', failure);
-    const error = hlsFatalError(failure);
-
-    // A refusal while the source opens has no one to stop; its load() tells it.
-    if (!this._session.isOpen && this._session.isScreenRefused) {
-      this._session.stoppedWhileLoading = error;
-    }
-
-    this._stop(error, place);
-
-    // Construct a synthetic error event so the `error` channel stays
-    // typed as `Event` (BackendEventPayload contract). Consumers that
-    // want the typed PlayerError should listen on `stream:error`.
-    const syntheticError = new ErrorEvent('error', { message });
-
-    (syntheticError as ErrorEvent & { hlsDetails?: string }).hlsDetails = details;
-    this.emit('error', syntheticError as unknown as Event /* BackendEventPayload['error'] requires Event; ErrorEvent extends Event but emitter overloads narrow to Event */);
-  }
-
-  /**
-   * Subscribe to `Hls.Events.ERROR` on the current `this.hls` instance.
-   * Must be called after every HLS instance creation (including the CEA
-   * fallback reload) because hls.js event listeners are per-instance.
-   *
-   * Decision tree per hls.js error semantics:
-   * - Non-fatal → emit `stream:error` with `fatal: false`, no escalation.
-   * - Fatal NETWORK → ride the outage out on `SOURCE_OUTAGE_BACKOFF_MS`,
-   *   for as many rungs as the failure earns. If exhausted, escalate.
-   * - Fatal MEDIA → call `hls.recoverMediaError()`. If a second media
-   *   error fires within 5 s, escalate.
-   * - Fatal MUX / other → open again, one time per place. If that fails, escalate.
-   *
-   * @param Hls   - The hls.js constructor (carries static `Events` + `ErrorTypes`)
-   * @param url   - The manifest URL, needed for MUX destroy-reload.
-   */
-  private _attachHlsErrorHandler(Hls: HlsConstructor, url: string): void {
-    if (!this.hls) return;
-
-    const on = this._activeEvents(this.hls);
-
-    on(Hls.Events.ERROR, (_event, data: HlsErrorData) => {
-      if (this._recovery.takes(data)) return;
-
-      if (!data.fatal) {
-        // hls.js resets the MediaSource by itself for this one, and does not play on.
-        if (data.details === 'mediaSourceRequiresReset') {
-          this._restart.expect(this._restart.placeOf(this.element.currentTime));
-        }
-
-        if (data.details === 'bufferIncompatibleCodecsError') {
-          // Keep the engine details for diagnostics only.
-          const raw = data.error?.message ?? '';
-          const codecMatch = /codecs=([^,;"]+(?:,[^,;"]+)*)/i.exec(raw);
-          const rawCodec = codecMatch?.[1] ?? raw;
-          const humanLabel = rawCodec
-            ? humanCodec(rawCodec)
-            : 'unknown codec';
-
-          this.emit('stream:error', {
-            details: 'media/codec-not-supported',
-            fatal: false,
-            reason: 'container_codec_pair_unsupported',
-            message: `${data.details} (${humanLabel})`,
-            rawCodec,
-          });
-
-          return;
-        }
-
-        this.emit('stream:error', {
-          details: data.details,
-          fatal: false,
-        });
-
-        return;
-      }
-
-      if (data.type === Hls.ErrorTypes['NETWORK_ERROR']) {
-        this._outage.rideOut(data);
-      } else if (data.type === Hls.ErrorTypes['MEDIA_ERROR']) {
-        this._onMediaError(data.details, data.sourceBufferName);
-      } else {
-        this._reopen(url, data.details, data.type === Hls.ErrorTypes['KEY_SYSTEM_ERROR']
-          ? 'source_protected'
-          : 'source_corrupt');
-      }
-    });
-
-    on(Hls.Events.MEDIA_ATTACHED, () =>
-      this._restartAfterReset());
-
-    on(Hls.Events.MANIFEST_LOADED, (_event, data: HlsManifestData) => {
-      this._session.parsedLevels = data?.levels ?? [];
-    });
-
-    // Reset net-retry counter on any successful fragment load — the stream
-    // is healthy again, so prior retry attempts shouldn't count toward the cap.
-    on(Hls.Events.FRAG_LOADED, (_event, data: FragLoadedData) => {
-      if (data?.frag?.url && data.frag.stats?.loading) {
-        const { start, end } = data.frag.stats.loading;
-
-        const piece = {
-          url: data.frag.url,
-          durationMs: end - start,
-        };
-
-        if (this._session.state === 'loading') {
-          this._session.openingPieces.push(piece);
-        } else {
-          this.emit('stream:fragment-loaded', piece);
-        }
-      }
-
-      this._recovery.loaded();
-      this._outage.clearRecovering();
-      this._outage.resetRetries();
-
-      if (this._outage.isEscalated) {
-        this._outage.isEscalated = false;
-        this._session.isStopped = false;
-        this._session.hadError = false;
-        this._session.state = 'ready';
-
-        // The switch that was open gave up with the network, and nothing else ends it.
-        if (this._session.switching) {
-          this._finishSwitch(this._session.switching);
-        }
-      }
-    });
-  }
-
-  private _viewerState(): LevelSwitch {
-    return {
-      seconds: this.element.currentTime,
-      isPlaying: !this.element.paused || this._restart.isPlayWanted,
-      audioTrack: this.hls?.audioTrack ?? -1,
-      subtitleTrack: this.hls?.subtitleTrack ?? -1,
-    };
-  }
-
-  private readonly _sampler = new PlaybackSampler({
-    element: () => this.element,
-    source: () => this._watchedSource(),
-    onResult: (result) => this._onMeasured(result),
-  });
-
-  private _watchedSource(): WatchedSource | undefined {
-    if (!this._session.isOpen || this._session.isStopped || this._session.switching || this._outage.isRecovering)
-      return undefined;
-
-    const { index, videoCodec, soundCodecs } = this._playingVariant();
-    const version = this._versionAt(this.currentLevel());
-
-    return {
-      id: String(index),
-      namesPicture: videoCodec !== undefined || version?.video !== undefined,
-      namesSound: soundCodecs.length > 0 || Boolean(version?.sound.length),
-    };
-  }
-
-  /** The level that plays. A plain file, or Safari's own player, is a playlist of one. */
-  private _playingVariant(): AnsweredVariant {
-    const level = this._report.judgedLevels()[this.currentLevel()];
-    const { videoWidth: width, videoHeight: height } = this.element;
-
-    return level ?? unansweredVariant({
-      width,
-      height,
-    });
-  }
-
-  private _onMeasured(result: MeasuredResult): void {
-    switch (result.reason) {
-      case 'measured_smooth':
-        if (!this._report.tellMeasured(result)) {
-          this._variants.remember(this._playingVariant(), result);
-        }
-
-        return;
-      case 'measured_dropped_frames':
-        this._report.tellMeasured(result);
-        this._playLighter(result);
-
-        return;
-      case 'measured_no_sound':
-        // A silent picture is better than an error, so nothing stops here.
-        if (!this._report.tellMeasured(result)) {
-          this._failSource(result);
-        }
-
-        return;
-      default:
-        this._onFailedSource(result);
-    }
-  }
-
-  private _onFailedSource(failure: SourceFailure): void {
-    const reason = this._failSource(failure);
-
-    if (!reason) return;
-
-    this._stop(new MediaFormatError({
-      code: 'core:media/decode-fatal-all',
-      scope: {
-        kind: 'backend',
-        id: 'html5',
-      },
-      message: 'No version of this source plays here.',
-      reason,
-    }), failure.isFromStart === undefined
-      ? {}
-      : { isFromStart: failure.isFromStart });
-  }
-
-  /** Lets automatic quality choose again. A level the viewer picked stays. */
-  private _playLighter(result: MeasuredResult): void {
-    if (!this.hls || this.hls.autoLevelEnabled === false) return;
-
-    this._variants.remember(this._playingVariant(), result);
-    void this._levelLimits.prepare(this.hls);
-  }
-
-  /** Refuses the source that plays and goes on in the next. Gives the reason when it cannot. */
-  private _failSource(
-    failure: SourceFailure,
-    state = this._viewerState(),
-  ): ReasonCode | undefined {
-    // With an offer the player knows the next source, and refuses this one itself.
-    if (this._session.offered)
-      return failure.reason;
-
-    const url = this._session.currentUrl;
-    const playing = this._playingVariant();
-    const { hasNext, ...refusal } =
-      this._variants.fail(playing, this.hls?.levels ?? [], {
-        isFromStart: !this._session.hasPlayed,
-        ...failure,
-      });
-    const { verdict } = refusal;
-
-    this.emit('source:refused', {
-      id: String(playing.index),
-      ...refusal,
-      atSeconds: failure.atSeconds,
-    });
-
-    if (!url || !hasNext)
-      return verdict.reason;
-
-    this._quality.forgetPick();
-    this._sourceEvents.failed(playing.index, verdict);
-    this._session.mediaRecoveryStartMs = 0;
-
-    this._openAgain(url, {
-      ...state,
-      seconds: failure.atSeconds,
-    }).catch((cause: unknown) => this._stop(cause));
-
-    return undefined;
-  }
-
-  /** Opens the same source at the same second, with the tracks and the play state it had. */
-  private async _openAgain(url: string, next: LevelSwitch): Promise<void> {
-    this._restart.drop();
-    this._session.switching = next;
-    await this._open(url, { startTime: next.seconds });
-    this._finishSwitch(next);
+    return this._parts.outage.isRecovering;
   }
 
   stopSource(cause: PlayerError): void {
-    if (this._session.state === 'loading') {
-      this._session.stoppedWhileLoading = cause;
-    }
-
-    this._stop(cause);
-  }
-
-  /** The source ends here: the player hears it once, whatever fails after it. */
-  private _stop(
-    cause: unknown,
-    {
-      atSeconds = this.currentTime(),
-      level = this.currentLevel(),
-      wasPlaying,
-      isFromStart = !this._session.hasPlayed,
-    }: StoppedPlace = {},
-  ): void {
-    if (!this._session.isOpen || this._session.isStopped) return;
-
-    const id = this._versionAt(level)?.id;
-
-    this._session.isStopped = true;
-    this._recovery.reset();
-
-    this.emit('source:stopped', {
-      cause,
-      atSeconds,
-      isFromStart,
-      ...(id === undefined
-        ? {}
-        : { id }),
-      ...(wasPlaying === undefined
-        ? {}
-        : { wasPlaying }),
-    });
-  }
-
-  private _onMediaError(details: string, buffer?: string): void {
-    const isSecond = this._session.mediaRecoveryStartMs > 0 &&
-      Date.now() - this._session.mediaRecoveryStartMs < REPEATED_ERROR_MS;
-    const isPairRefused = details === 'bufferIncompatibleCodecsError';
-
-    if (details === 'manifestIncompatibleCodecsError' && this.hls) {
-      void this._refusePlaylist(this.hls);
-
-      return;
-    }
-
-    const place = this._restart.placeOf(this.element.currentTime);
-
-    if (!isPairRefused && this._skipBrokenPicture(details, place)) return;
-
-    if (isPairRefused || isSecond) {
-      const state = (isSecond && this._session.beforeRecovery) || this._viewerState();
-      const atSeconds = this.element.currentTime || state.seconds;
-      // Only the buffer that refused the data, or the browser's own words, name a part.
-      const part = isPairRefused || buffer === 'audiovideo'
-        ? undefined
-        : damagedPartOf(buffer ?? this.element.error?.message ?? '');
-      const reason = this._failSource({
-        reason: isPairRefused
-          ? 'container_codec_pair_unsupported'
-          : 'measured_decode_error',
-        atSeconds,
-        ...(part
-          ? { part }
-          : {}),
-      }, state);
-
-      if (reason) {
-        this._escalateHlsError(details, `HLS media error unrecoverable: ${details}`, {
-          reason,
-          ...(part
-            ? { part }
-            : {}),
-        }, { atSeconds });
-      }
-
-      return;
-    }
-
-    this._session.beforeRecovery = this._viewerState();
-    this._restart.expect(place);
-    this._recoverMedia(details);
-  }
-
-  /** `true` when the picture that failed again is left out, as no other version can stand in. */
-  private _skipBrokenPicture(details: string, place: number): boolean {
-    const isOnlyVersion = !this._session.offered && (this.hls?.levels.length ?? 0) <= 1;
-
-    if (!isOnlyVersion || !this._restart.isSamePlace(place))
-      return false;
-
-    const skipTo = this.hls?.levels[0]?.details?.fragments?.find(({ start }) => start > place)?.start ??
-      this.hls?.liveSyncPosition;
-
-    if (!skipTo || skipTo <= place)
-      return false;
-
-    this._restart.expectPast(place, skipTo);
-    this._recoverMedia(details);
-
-    return true;
-  }
-
-  private _restartAfterReset(): void {
-    const restart = this._restart.take();
-
-    if (!restart) return;
-
-    if (restart.skipTo !== undefined) {
-      this.hls?.startLoad(restart.skipTo);
-      this.element.currentTime = restart.skipTo;
-    }
-
-    if (restart.isPlayWanted) {
-      void this.play();
-    }
-  }
-
-  private _recoverMedia(details: string): void {
-    this._session.mediaRecoveryStartMs = Date.now();
-
-    this.emit('stream:recovering', {
-      details,
-      attempt: 1,
-      maxAttempts: 1,
-    });
-
-    try { this.hls?.recoverMediaError?.(); } catch { this._escalateHlsError(details, `HLS recoverMediaError threw: ${details}`, { reason: 'measured_decode_error' }); }
-  }
-
-  /** hls.js drops every level it has no decoder for, so the levels it read are asked about. */
-  private async _refusePlaylist(hls: HlsInstance): Promise<void> {
-    await this._variants.ask(this._session.parsedLevels);
-
-    if (this.hls !== hls) return;
-
-    const levels = this._variants.answered(this._session.parsedLevels);
-
-    if (!this._session.offered) {
-      refusedLevels(levels).forEach((refused) => {
-        this.emit('source:refused', refused);
-      });
-    }
-
-    const missing = levels.some(({ videoCodec }) => videoCodec)
-      ? 'video_codec_missing'
-      : 'sound_codec_missing';
-
-    const first = levels[0];
-    const reason = explanationOf(first?.answer.verdicts ?? {})?.verdict.reason ?? missing;
-    const rawCodec = reason.startsWith('sound_')
-      ? first?.soundCodecs.join(',')
-      : first?.videoCodec;
-
-    this._escalateHlsError('core:media/codec-unsupported', 'No level has a codec that plays here.', {
-      reason,
-      ...(rawCodec
-        ? { rawCodec }
-        : {}),
-    });
-  }
-
-  /** Opens the source again where broken data stopped it, one time per place. */
-  private _reopen(url: string, details: string, usual: ReasonCode): void {
-    const reason = explanationOf(this._playingVariant().answer.verdicts)?.verdict.reason ?? usual;
-    const next = { ...(this._session.switching ?? this._viewerState()) };
-    const isSamePlace = this._session.reopenedAt !== undefined &&
-      Math.abs(next.seconds - this._session.reopenedAt) < REPEATED_ERROR_MS / 1000;
-
-    if (isSamePlace) {
-      this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
-
-      return;
-    }
-
-    this.emit('stream:recovering', {
-      details,
-      attempt: 1,
-      maxAttempts: 1,
-    });
-
-    this._destroyHls();
-    this._session.reopenedAt = next.seconds;
-
-    this._openAgain(url, next).catch(() => {
-      this._escalateHlsError(details, `HLS fatal after destroy-reload: ${details}`, { reason });
-    });
-  }
-
-  /** The viewer moves in a source that was ended: it is watched and can end again. */
-  private _takeUpAgain(): boolean {
-    if (!this._session.isEndedByRecovery)
-      return false;
-
-    this._session.isEndedByRecovery = false;
-    this._session.isStopped = false;
-    this._session.hadError = false;
-    this._session.state = 'ready';
-    this._recovery.loaded();
-    this.hls?.startLoad();
-
-    return true;
-  }
-
-  private _openAtViewer(): void {
-    const url = this._session.currentUrl;
-
-    if (!url) return;
-
-    const next = { ...(this._session.switching ?? this._viewerState()) };
-
-    this._destroyHls();
-
-    this._openAgain(url, next).catch(() => {
-      this._escalateHlsError('fragParsingError', 'The source did not open again.', { reason: 'engine_failed' });
-    });
-  }
-
-  private _finishSwitch(next: LevelSwitch): void {
-    // A newer load or another failed level took over.
-    if (this._session.switching !== next) return;
-
-    this._session.switching = undefined;
-
-    if (!this.isLive() && this.element.currentTime !== next.seconds) {
-      this.element.currentTime = next.seconds;
-    }
-
-    if (next.audioTrack >= 0) {
-      this.setAudioTrack(next.audioTrack);
-    }
-
-    if (next.subtitleTrack === null || next.subtitleTrack >= 0) {
-      this.setSubtitleTrack(next.subtitleTrack);
-    }
-
-    this.playbackRate(this._liveEdge.viewerRate());
-
-    if (next.isPlaying) {
-      void this.play();
-    }
+    this._parts.source.stopSource(cause);
   }
 
   // ── Display- and pane-aware ABR helpers ──
@@ -2106,108 +444,10 @@ export class Html5VideoBackend
    * Pushed once by `NMVideoPlayer` right after construction — see `IVideoBackend`.
    */
   setHdrOnSdrFallback(fallback: HdrOnSdrFallback): void {
-    this._levelLimits.setHdrOnSdrFallback(fallback);
+    this._parts.levelLimits.setHdrOnSdrFallback(fallback);
   }
 
   setDisplayRangeProbe(probe: DisplayRangeProbe): void {
-    this._displayRange.setDisplayRangeProbe(probe);
-  }
-
-  /** Called by the matchMedia listener when the display's HDR capability changes. */
-  private _onDisplayHdrChange(displayNowHdr: boolean): void {
-    this._levelLimits.applyAbrConstraints(displayNowHdr);
-  }
-
-  /**
-   * Subscribe to HLS level-change signals on the current `this.hls` instance
-   * and forward them as the backend's `level-switched` event. Must be called
-   * after every HLS instance creation alongside `_attachHlsErrorHandler`.
-   *
-   * Listens to two HLS events for robustness:
-   *  - `LEVEL_SWITCHED` — the "official" level change. Fires reliably for
-   *    the initial pick and explicit setQuality() calls, but can go silent
-   *    for ABR-driven sub-switches that happen at fragment boundaries.
-   *  - `FRAG_CHANGED`   — every fragment swap. Carries `frag.level`, so when
-   *    a fragment lands on a different level than the previous one, that's
-   *    effectively a level switch. Catches the cases LEVEL_SWITCHED misses.
-   *
-   * Both paths dedupe through `lastLevel` so consumers never see two
-   * `level-switched` emissions for the same actual level.
-   */
-  private _attachHlsLevelSwitchedHandler(Hls: HlsConstructor): void {
-    if (!this.hls) return;
-
-    const on = this._activeEvents(this.hls);
-    let lastLevel = -1;
-
-    const emitIfChanged = (level: number): void => {
-      if (level < 0 || level === lastLevel) return;
-
-      lastLevel = level;
-      this._quality.forgetFailedPick();
-      this.emit('level-switched', { level });
-      this._report.emitPlayingSource(level);
-    };
-
-    on(Hls.Events.LEVEL_SWITCHING, (_event, data: HlsLevelData) => {
-      const levels = this.hls?.levels ?? [];
-
-      this._sourceEvents.loading(this._report.judgedLevels(), levels, data.level, this._report.levelMeasure());
-    });
-
-    on(Hls.Events.LEVEL_SWITCHED, (_event, data: HlsLevelData) => {
-      emitIfChanged(data.level);
-    });
-
-    on(Hls.Events.FRAG_CHANGED, (_event, data: HlsFragmentData) => {
-      this._recovery.entered(data?.frag ?? {});
-      const level = data?.frag?.level;
-
-      if (typeof level === 'number') {
-        emitIfChanged(level);
-      }
-    });
-  }
-
-  private waitForLoadedMetadata(): Promise<void> {
-    if (this.element.readyState >= 1 /* HAVE_METADATA */)
-      return Promise.resolve();
-
-    return new Promise<void>((resolve, reject) => {
-      let onLoad: () => void;
-      let onElementError: () => void;
-      let onStreamError: (data?: BackendEventPayload['stream:error']) => void;
-
-      const cleanup = (): void => {
-        this.element.removeEventListener('loadedmetadata', onLoad);
-        this.element.removeEventListener('error', onElementError);
-        this.off('stream:error', onStreamError);
-      };
-
-      onLoad = (): void => { cleanup(); resolve(); };
-
-      onElementError = (): void => {
-        cleanup();
-        reject(this.element.error ?? new Error('media element error'));
-      };
-
-      // HLS.js fatal errors (e.g. MANIFEST_INCOMPATIBLE_CODECS, network
-      // exhaustion) are emitted on the backend's EventEmitter — they never
-      // reach the DOM element's `error` event because they originate in the
-      // HLS.js pipeline before any media element interaction. Without this
-      // listener the waitForLoadedMetadata promise would hang indefinitely,
-      // leaving load() suspended and the error invisible to the consumer.
-      onStreamError = (data?: BackendEventPayload['stream:error']): void => {
-        if (data?.fatal) {
-          cleanup();
-
-          reject(hlsFatalError(data));
-        }
-      };
-
-      this.element.addEventListener('loadedmetadata', onLoad, { once: true });
-      this.element.addEventListener('error', onElementError, { once: true });
-      this.on('stream:error', onStreamError);
-    });
+    this._parts.displayRange.setDisplayRangeProbe(probe);
   }
 }

@@ -60,4 +60,29 @@ export class SourceSession {
   switching: LevelSwitch | undefined;
   /** Recovery empties the element, so what the viewer had is read before it. */
   beforeRecovery: LevelSwitch | undefined;
+  /** The element's error on a plain file, told only once the file is given up. */
+  decodeEvent: Event | undefined;
+
+  /** What the source does on `element`. */
+  stateOn(element: HTMLVideoElement): BackendState {
+    if (this.hadError)
+      return 'error';
+
+    if (!this.currentUrl)
+      return 'idle';
+
+    if (this.state === 'loading')
+      return 'loading';
+
+    if (!element.paused && !element.ended)
+      return 'playing';
+
+    if (element.paused && element.readyState >= 2 && !this.ended)
+      return 'paused';
+
+    if (element.readyState >= 1)
+      return 'ready';
+
+    return this.state;
+  }
 }

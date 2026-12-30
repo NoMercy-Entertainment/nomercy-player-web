@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { AnsweredVariant, MeasuredResult } from '@nomercy-entertainment/nomercy-player-core';
+import type { AnsweredVariant, MeasuredResult, SourceVersion } from '@nomercy-entertainment/nomercy-player-core';
 import type { HlsSourceEvents, LevelMeasure } from './hls-source-events';
 import type { HlsLevelChoice, HlsVariants } from './hls-variants';
 import type { BackendEventPayload } from './IVideoBackend';
@@ -37,6 +37,10 @@ export class SourceReport {
     return hls
       ? this._options.variants().judged(hls, this._options.hdr(), this._options.bandwidth())
       : [];
+  }
+
+  versionAt(level: number): SourceVersion | undefined {
+    return this._options.offered()?.versionOf(this._options.hls()?.levels[level]);
   }
 
   levelMeasure(): LevelMeasure {

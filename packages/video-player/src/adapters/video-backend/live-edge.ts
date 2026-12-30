@@ -8,15 +8,19 @@
 
 import type { LiveSyncOptions } from '@nomercy-entertainment/nomercy-player-core';
 import type { HlsInstance } from './hls-instance';
+import type { BackendEventPayload } from './IVideoBackend';
+import type { SourceSession } from './source-session';
 
 const DEFAULT_MAX_CATCH_UP_RATE = 1.05;
 
 export interface LiveEdgeOptions {
   element: () => HTMLVideoElement;
   hls: () => HlsInstance | undefined;
+  session: SourceSession;
   isLive: () => boolean;
   /** Sets the viewer's speed again through the backend, so the element and hls.js agree. */
   reapplyRate: (rate: number) => void;
+  tellLive: (change: BackendEventPayload['live']) => void;
 }
 
 /** Live catch-up and the viewer's speed: hls.js may move the element's rate while live. */
@@ -46,6 +50,15 @@ export class LiveEdge {
     }
   }
 
+  setLive(live: boolean): void {
+    const { session } = this._options;
+
+    if (live === session.live) return;
+
+    session.live = live;
+    this._options.tellLive({ live });
+  }
+
   maxCatchUpRate(): number {
     return this._liveSync.maxCatchUpRate ?? DEFAULT_MAX_CATCH_UP_RATE;
   }
@@ -64,6 +77,32 @@ export class LiveEdge {
         ? this.maxCatchUpRate()
         : 1;
     }
+  }
+
+  /** Where a seek lands: not past the live point, and not past the last picture while paused. */
+  seekTarget(seconds: number): number {
+    const element = this._options.element();
+
+    if (this._options.isLive()) {
+      const ranges = element.seekable;
+
+      if (ranges.length && seconds >= ranges.end(ranges.length - 1)) {
+        const edge = ranges.end(ranges.length - 1);
+        const sync = this._options.hls()?.liveSyncPosition;
+
+        seconds = typeof sync === 'number' && sync >= ranges.start(0)
+          ? Math.min(sync, edge)
+          : edge;
+      }
+    }
+
+    if (this.finalPictureEnd && element.paused && seconds >= this.finalPictureEnd) {
+      const millisecond = 0.001;
+
+      seconds = Math.max(0, this.finalPictureEnd - millisecond);
+    }
+
+    return seconds;
   }
 
   alignFirstRange(stream: HlsInstance): void {
