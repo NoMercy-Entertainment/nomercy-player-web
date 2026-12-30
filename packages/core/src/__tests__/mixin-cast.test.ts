@@ -264,6 +264,27 @@ describe('transferTo("cast")', () => {
     expect(stateEvents[stateEvents.length - 1]).toBe(CastState.CONNECTED);
   });
 
+  // casting/device-gone
+  it('leaves the player without a session when the picker finds no receiver', async () => {
+    const context = {
+      getCastState: () => 'NO_DEVICES_AVAILABLE',
+      getCurrentSession: () => null,
+      requestSession: () => Promise.reject(new Error('receiver_unavailable')),
+      setOptions: vi.fn(),
+    };
+
+    vi.stubGlobal('cast', { framework: { CastContext: { getInstance: () => context } } });
+
+    const player = setupPlayer({ cast: { autoLoad: false } });
+
+    try {
+      await expect(player.transferTo('cast')).rejects.toThrow('receiver_unavailable');
+      expect(player.castState()).toBe(CastState.AVAILABLE);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('rolls back to AVAILABLE when requestSession throws', async () => {
     const requestSession = vi.fn().mockRejectedValue(new Error('user cancelled'));
     const setOptions = vi.fn();
@@ -333,6 +354,36 @@ describe('transferTo("airplay")', () => {
 
     expect(stateEvents).toContain(CastState.CONNECTING);
     expect(pickerSpy).toHaveBeenCalledOnce();
+  });
+
+  // casting/route-active
+  it('reopens the route picker while the video is playing wirelessly', async () => {
+    const player = setupPlayer();
+    const video = document.createElement('video');
+    let open = false;
+
+    Object.defineProperty(window, 'WebKitPlaybackTargetAvailabilityEvent', {
+      configurable: true,
+      value: Event,
+    });
+
+    player.videoElement = Object.assign(video, {
+      webkitCurrentPlaybackTargetIsWireless: false,
+      webkitShowPlaybackTargetPicker() {
+        open = true;
+      },
+    });
+
+    await player.transferTo('airplay');
+    expect(open).toBe(true);
+
+    open = false;
+    Object.assign(video, { webkitCurrentPlaybackTargetIsWireless: true });
+    video.dispatchEvent(new Event('webkitcurrentplaybacktargetiswirelesschanged'));
+    await player.transferTo('airplay');
+
+    expect(open).toBe(true);
+    expect(player.castState()).toBe(CastState.CONNECTING);
   });
 
   it('sets CONNECTING even when no videoElement is present', async () => {

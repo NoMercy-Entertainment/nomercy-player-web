@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { NMVideoPlayer } from '../../index';
 import { desktopUiPlugin, DesktopUiPlugin } from '../../plugins/desktop-ui';
+import { fluentIcons, svgFromIcon } from '../../plugins/desktop-ui/data/icons';
 import { renderQualityPane, renderSpeedPane, renderSubsPane, renderSubtitleSettingsPane } from '../../plugins/desktop-ui/helpers/menus';
 
 type ResizeCallback = (entries: Array<{ contentRect: { width: number } }>) => void;
@@ -83,6 +84,61 @@ describe('renderSpeedPane (direct call)', () => {
   beforeEach(() => resetAndMount());
   afterEach(() => cleanup());
 
+  // sound/speed-round
+  it('keeps floating point noise out of the speed label', async () => {
+    const player = await makePlayer();
+
+    await player.playbackRate(1.1 + 0.2 + 0.1);
+
+    expect(document.querySelector('#speed')?.getAttribute('aria-label')).toMatch(/\(1\.4×\)$/);
+  });
+
+  // sound/volume-icon
+  it('shows low, medium and high speaker icons as the level rises', async () => {
+    const player = await makePlayer();
+    const icon = document.querySelector('#volume .btn-icon');
+    const expected = document.createElement('span');
+
+    await player.unmute();
+
+    for (const [level, shape] of [
+      [29, fluentIcons.volumeLow],
+      [30, fluentIcons.volumeMedium],
+      [60, fluentIcons.volumeMedium],
+      [61, fluentIcons.volumeHigh],
+    ] as const) {
+      await player.volume(level);
+      expected.innerHTML = svgFromIcon(shape);
+      expect(icon?.innerHTML).toBe(expected.innerHTML);
+    }
+  });
+
+  // sound/hide-volume sound/locked-volume
+  it('lets a fixed output mute without opening a working volume slider', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    await player.addPlugin(desktopUiPlugin, {
+      buttons: { volume: false, mute: true },
+      volumeSlider: 'vertical',
+    }).ready();
+
+    await player.unmute();
+
+    const button = document.querySelector<HTMLButtonElement>('#volume');
+
+    expect(button?.hidden).toBe(false);
+    button?.click();
+
+    const popup = document.querySelector('.volume-slider-vertical-open');
+    const horizontal = document.querySelector<HTMLInputElement>('#volume-slider');
+    const vertical = popup?.querySelector<HTMLInputElement>('input');
+
+    popup?.querySelector<HTMLButtonElement>('.vol-popup-mute')?.click();
+    await vi.waitFor(() => expect(player.volumeState()).toBe('muted'));
+    expect(horizontal?.hidden || horizontal?.disabled || !horizontal).toBe(true);
+    expect(vertical?.hidden || vertical?.disabled || !vertical).toBe(true);
+  });
+
   it('builds speed choice rows for each rate', async () => {
     const player = new NMVideoPlayer('test').setup({});
 
@@ -105,10 +161,11 @@ describe('renderSpeedPane (direct call)', () => {
     expect(buttons.length).toBe(rates.length);
   });
 
-  it('marks current rate as active', async () => {
+  async function selectedSpeeds(rate: number): Promise<string[]> {
     const player = new NMVideoPlayer('test').setup({});
 
     await player.ready();
+    await player.playbackRate(rate);
 
     const pane = document.createElement('div');
     const scroll = document.createElement('div');
@@ -116,16 +173,22 @@ describe('renderSpeedPane (direct call)', () => {
     scroll.className = 'speed-scroll-container';
     pane.appendChild(scroll);
 
-    Object.assign(player, {
-      playbackRates: () => [0.5, 1, 1.5],
-      playbackRate: () => 1.5,
-    });
+    renderSpeedPane(pane, player, NOOP_LISTEN, () => {});
 
-    renderSpeedPane(pane, player as unknown as NMVideoPlayer, NOOP_LISTEN, () => {});
+    const active = scroll.querySelectorAll('button.is-active .menu-button-text');
 
-    const active = scroll.querySelector('button.is-active, button[aria-checked="true"]');
+    return Array.from(active, (label) =>
+      label.textContent ?? '');
+  }
 
-    expect(active).not.toBeNull();
+  // sound/speed-menu
+  it('marks only the current speed in the menu', async () => {
+    expect(await selectedSpeeds(1.5)).toEqual(['1.5×']);
+  });
+
+  // sound/speed-extra
+  it('shows a selected row even for a speed between presets', async () => {
+    expect(await selectedSpeeds(1.4)).toEqual(['1.4×']);
   });
 
   it('calls onPick and sets playbackRate when a speed row is clicked', async () => {

@@ -582,6 +582,81 @@ describe('a change of the device while an offer plays', () => {
     await wait(1000);
   }
 
+  const surround = {
+    ...version('surround', 'H264'),
+    sound: [{ codec: 'Aac', channels: 6 }],
+  } as const satisfies SourceVersion;
+
+  function setOutput(channels: number): void {
+    Object.defineProperty(navigator, 'mediaCapabilities', {
+      configurable: true,
+      value: {
+        decodingInfo: async ({ audio }: MediaDecodingConfiguration) => ({
+          supported: Number(audio?.channels ?? 0) <= channels,
+          smooth: true,
+          powerEfficient: true,
+        }),
+      },
+    });
+  }
+
+  // sound/stereo-fallback
+  it('chooses stereo AAC when six channels cannot play', async () => {
+    setOutput(2);
+    await open([surround, H264]);
+
+    expect(element.src).toBe(H264.url);
+    expect(told).toContain('chosen h264');
+  });
+
+  // sound/route-fallback
+  it('continues at the same second in stereo when surround stops working', async () => {
+    setOutput(6);
+    await open([surround, H264]);
+    await player.play();
+    expect(element.src).toBe(surround.url);
+
+    vi.useFakeTimers();
+    seconds = 27;
+    setOutput(2);
+    tell();
+    await wait(1000);
+
+    expect([element.src, seconds, player.playState(), failures]).toEqual([
+      H264.url,
+      27,
+      'playing',
+      [],
+    ]);
+  });
+
+  // sound/hotplug
+  it('checks audio support again on both Bluetooth and HDMI changes', async () => {
+    // A file with incomplete channel metadata ranks below a known playable file.
+    const fallback = {
+      ...H264,
+      sound: [{ codec: 'Aac', unknown: ['channels'] }],
+    } as const satisfies SourceVersion;
+
+    setOutput(6);
+    await open([surround, fallback]);
+    await player.play();
+    expect(element.src).toBe(surround.url);
+    vi.useFakeTimers();
+
+    setOutput(2);
+    tell();
+    await wait(1000);
+    expect(element.src).toBe(H264.url);
+
+    setOutput(6);
+    tell();
+    await wait(30_000);
+    expect(element.src).toBe(surround.url);
+    expect(told).toContain('switched h264 surround');
+    expect(player.playState()).toBe('playing');
+  });
+
   async function openBoth(): Promise<void> {
     await open([HEVC, H264]);
     vi.useFakeTimers();
