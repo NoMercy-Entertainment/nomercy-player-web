@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { AuthHeaderProvider, IStreamSource } from '@nomercy-entertainment/nomercy-player-core';
-import type { HlsConstructor, HlsInstance } from './html5';
+import type { HlsConstructor, HlsInstance } from './hls-instance';
 import { createAuthorizationXhrSetup } from '@nomercy-entertainment/nomercy-player-core';
 import { StandbyDecoder } from './standby-decoder';
 

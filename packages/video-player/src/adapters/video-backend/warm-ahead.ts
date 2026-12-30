@@ -7,9 +7,9 @@
 // -----------------------------------------------------------------------------
 
 import type { AuthHeaderProvider } from '@nomercy-entertainment/nomercy-player-core';
+import type { HlsInstance } from './hls-instance';
 import type { PrefetchFragment } from './hls-seek-prefetch';
 import type { WarmEntries } from './hls-warm-cache';
-import type { HlsInstance } from './html5';
 import { isHls } from '@nomercy-entertainment/nomercy-player-core';
 import { SeekPrefetch } from './hls-seek-prefetch';
 import { HlsWarmCache } from './hls-warm-cache';

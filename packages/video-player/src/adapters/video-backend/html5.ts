@@ -12,7 +12,6 @@ import type {
   DisplayRangeProbe,
   FaultRecoveryOptions,
   HdrOnSdrFallback,
-  HlsReadPiece,
   HostState,
   IStreamSource,
   LiveSyncOptions,
@@ -26,26 +25,28 @@ import type {
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type {
-  AbrController,
-  Events,
   FragBufferedData,
   FragLoadedData,
   FragParsedData,
   LevelLoadedData,
 } from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
-import type { HlsSubtitleTrack } from './caption-tracks';
-import type { HlsLevel, HlsLevelChoice } from './hls-variants';
-import type { HlsLoaderConstructor } from './hls-warm-cache';
+import type {
+  HlsConstructor,
+  HlsErrorData,
+  HlsFragmentData,
+  HlsInstance,
+  HlsLevelData,
+  HlsManifestData,
+} from './hls-instance';
+import type { HlsLevel } from './hls-variants';
 import type {
   BackendEventPayload,
   BackendState,
   IVideoBackend,
   StreamResolver,
 } from './IVideoBackend';
-import type { NetworkFailure } from './outage-recovery';
 import type { WatchedSource } from './playback-sampler';
-import type { HlsAudioTrack } from './sound-tracks';
 import {
   appendAuthTokenParam,
   BANDWIDTH_SHARE_TO_STAY,
@@ -54,7 +55,6 @@ import {
   DecodeRestart,
   destroyHlsInstance,
   explanationOf,
-  hlsErrorCode,
   HlsFaultRecovery,
   isHls,
   MediaElementBackend,
@@ -62,7 +62,6 @@ import {
   PlainFileFault,
   playsNativeHls,
   resetMediaElement,
-  StreamError,
   supportsNativeHls,
   untilAborted,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -90,6 +89,7 @@ import { SoundGraph } from './sound-graph';
 import { AudioTracks } from './sound-tracks';
 import { SourceReport } from './source-report';
 import { StandbySwap } from './standby-swap';
+import { hlsFatalError, humanCodec } from './stream-failure';
 import { WarmAhead } from './warm-ahead';
 
 const DEFAULT_LIVE_TARGET_LATENCY = 6;
@@ -135,114 +135,6 @@ interface LevelSwitch {
   audioTrack: number;
   /** `null` when the viewer turned them off during the switch, -1 when hls.js shows none. */
   subtitleTrack: number | null;
-}
-
-export interface HlsConstructor {
-  new(config?: Record<string, unknown>): HlsInstance;
-  isSupported?(): boolean;
-  DefaultConfig?: { loader?: HlsLoaderConstructor; abrController?: typeof AbrController };
-  Events: { BUFFER_FLUSHING: Events.BUFFER_FLUSHING } & Record<
-    'ERROR' | 'FRAG_LOADED' | 'FRAG_BUFFERED' | 'LEVEL_SWITCHING' | 'LEVEL_SWITCHED' | 'FRAG_CHANGED' | 'MANIFEST_PARSED' | 'BUFFER_APPENDED' |
-    'MANIFEST_LOADED' | 'LEVEL_LOADED' | 'AUDIO_TRACKS_UPDATED' | 'AUDIO_TRACK_SWITCHED' | 'MEDIA_ATTACHED' | 'FRAG_PARSED',
-    string
-  >;
-  ErrorTypes: Record<string, string>;
-}
-
-export interface HlsInstance extends HlsLevelChoice {
-  /** The live config; hls.js reads these on every use, so a change takes effect at once. */
-  config: {
-    maxBufferLength?: number;
-    maxLiveSyncPlaybackRate?: number;
-    autoStartLoad?: boolean;
-    startPosition?: number;
-  };
-  audioTracks: HlsAudioTrack[];
-  subtitleTracks: HlsSubtitleTrack[];
-  audioTrack: number;
-  subtitleTrack: number;
-  currentLevel: number;
-  /** Level the first fragment is fetched from; write it before `startLoad`. */
-  startLevel: number;
-  removeLevel(index: number): void;
-
-  on(event: string, fn: (event: string, data: any) => void): void;
-  attachMedia(el: HTMLVideoElement): void;
-  loadSource(url: string): void;
-  detachMedia(): void;
-  destroy(): void;
-  startLoad(startPosition?: number): void;
-  pauseBuffering?(): void;
-  resumeBuffering?(): void;
-  stopLoad(): void;
-  recoverMediaError(): void;
-  /** Where a live stream plays in step; `null` for a stream that is not live. */
-  liveSyncPosition?: number | null;
-}
-
-const CODEC_LABELS: Array<[RegExp, string]> = [
-  [/avc1|h264/i, 'H.264'],
-  [/hvc1|hev1|h265/i, 'H.265 (HEVC)'],
-  [/av01/i, 'AV1'],
-  [/vp09|vp9/i, 'VP9'],
-  [/vp8/i, 'VP8'],
-  [/mp4a\.40/i, 'AAC'],
-  [/mp4a\.6b/i, 'MP3'],
-  [/ac-3|ec-3/i, 'Dolby Audio'],
-  [/opus/i, 'Opus'],
-  [/flac/i, 'FLAC'],
-];
-
-function humanCodec(raw: string): string {
-  const parts = raw.split(',').map((segment) => segment.trim());
-  const labels = parts.map((part) => {
-    for (const [re, label] of CODEC_LABELS) {
-      if (re.test(part))
-        return label;
-    }
-
-    return part;
-  });
-  const unique = Array.from(new Set(labels));
-
-  return unique.join(' + ');
-}
-
-function hlsFatalError(failure: BackendEventPayload['stream:error']): StreamError {
-  const {
-    details,
-    status,
-    reason,
-    part,
-    rawCodec,
-  } = failure;
-  const context = {
-    ...(status === undefined
-      ? {}
-      : { httpStatus: status }),
-    ...(rawCodec
-      ? { codec: humanCodec(rawCodec) }
-      : {}),
-  };
-
-  return new StreamError({
-    code: hlsErrorCode(details, reason, status),
-    ...(part === undefined
-      ? {}
-      : { part }),
-    severity: 'error',
-    scope: {
-      kind: 'stream',
-      id: 'hls',
-    },
-    message: `HLS fatal: ${details}`,
-    ...(Object.keys(context).length
-      ? { context }
-      : {}),
-    ...(reason === undefined
-      ? {}
-      : { reason }),
-  });
 }
 
 /**
@@ -1769,14 +1661,7 @@ export class Html5VideoBackend
 
     const on = this._activeEvents(this.hls);
 
-    on(Hls.Events.ERROR, (_event, data: {
-      fatal: boolean;
-      type: string;
-      details: string;
-      error?: Error;
-      /** The buffer that refused the data. */
-      sourceBufferName?: string;
-    } & NetworkFailure) => {
+    on(Hls.Events.ERROR, (_event, data: HlsErrorData) => {
       if (this._recovery.takes(data)) return;
 
       if (!data.fatal) {
@@ -1827,7 +1712,7 @@ export class Html5VideoBackend
     on(Hls.Events.MEDIA_ATTACHED, () =>
       this._restartAfterReset());
 
-    on(Hls.Events.MANIFEST_LOADED, (_event, data: { levels?: HlsLevel[] }) => {
+    on(Hls.Events.MANIFEST_LOADED, (_event, data: HlsManifestData) => {
       this._parsedLevels = data?.levels ?? [];
     });
 
@@ -2315,17 +2200,17 @@ export class Html5VideoBackend
       this._report.emitPlayingSource(level);
     };
 
-    on(Hls.Events.LEVEL_SWITCHING, (_event, data: { level: number }) => {
+    on(Hls.Events.LEVEL_SWITCHING, (_event, data: HlsLevelData) => {
       const levels = this.hls?.levels ?? [];
 
       this._sourceEvents.loading(this._report.judgedLevels(), levels, data.level, this._report.levelMeasure());
     });
 
-    on(Hls.Events.LEVEL_SWITCHED, (_event, data: { level: number }) => {
+    on(Hls.Events.LEVEL_SWITCHED, (_event, data: HlsLevelData) => {
       emitIfChanged(data.level);
     });
 
-    on(Hls.Events.FRAG_CHANGED, (_event, data: { frag?: HlsReadPiece & { level?: number } }) => {
+    on(Hls.Events.FRAG_CHANGED, (_event, data: HlsFragmentData) => {
       this._recovery.entered(data?.frag ?? {});
       const level = data?.frag?.level;
 

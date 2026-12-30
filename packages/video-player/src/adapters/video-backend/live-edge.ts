@@ -7,7 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { LiveSyncOptions } from '@nomercy-entertainment/nomercy-player-core';
-import type { HlsInstance } from './html5';
+import type { HlsInstance } from './hls-instance';
 
 const DEFAULT_MAX_CATCH_UP_RATE = 1.05;
 
