@@ -199,7 +199,7 @@ export async function attemptOnce<T>(ctx: AttemptCtx<T>, attempt: number): Promi
 
   if (response.status === 401) {
     // A redirect can end elsewhere; a stranger's 401 says nothing about our token.
-    const isOurs = mayCarryToken(ctx.auth, response.url || ctx.url, ctx.baseUrl);
+    const isOurs = mayCarryToken(ctx.auth, response.url || request.url, ctx.baseUrl);
 
     if (isOurs && ctx.refreshesUsed < ctx.maxRefreshes) {
       ctx.refreshesUsed += 1;
@@ -254,5 +254,5 @@ export async function attemptOnce<T>(ctx: AttemptCtx<T>, attempt: number): Promi
     };
   }
 
-  return decodeBody<T>(response, ctx);
+  return decodeBody<T>(response, ctx, request);
 }

@@ -7,6 +7,7 @@
 // -----------------------------------------------------------------------------
 
 import type { RecoveryLimits } from './recovery-limits';
+import { isHls } from '@nomercy-entertainment/nomercy-player-core';
 
 const TICK_MS = 1_000;
 /** Bytes younger than this still count as coming in. */
@@ -64,6 +65,8 @@ export class StallWatch {
     // Error pages also send progress events. They must not extend the outage deadline.
     request.addEventListener('progress', (event) => {
       if (!this._open.has(request)) return;
+
+      if ('responseURL' in request && isHls(String(request.responseURL))) return;
 
       if ('status' in request && Number(request.status) >= 400) return;
 
@@ -177,6 +180,9 @@ export class StallWatch {
 
     if (this._host.isLoading())
       return true;
+
+    if (element.duration > 0 && element.currentTime > element.duration + END_SECONDS)
+      return !element.paused && !element.ended;
 
     // An element that still waits for data has not reached its end.
     const waiting = element.readyState !== undefined && element.readyState < 3;

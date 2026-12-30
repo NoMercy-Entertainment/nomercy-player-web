@@ -77,6 +77,7 @@ export interface HlsFaultHost {
   isLoading: () => boolean;
   /** `true` while the playlist has no end mark yet. */
   isGrowing?: () => boolean;
+  lowerLevel?: (level: number) => void;
   escalate: (code: string, reason: ReasonCode, message: string) => void;
   /** Stops the picture at a gap, so that a later `play` is seen again. */
   hold: () => void;
@@ -105,6 +106,7 @@ export class HlsFaultRecovery {
   private _gapTimer: ReturnType<typeof setInterval> | undefined;
   /** Kept over `reset`: opening again resets, and one piece gets one new open. */
   private readonly _reopenedFor = new Set<string>();
+  private _generation = 0;
   /** When each piece that is still being made was missed first. */
   private readonly _awaited = new Map<string, number>();
   private _awaitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -165,6 +167,7 @@ export class HlsFaultRecovery {
   }
 
   reset(): void {
+    this._generation++;
     this._watch.reset();
     this._missing.clear();
     this._jumps.clear();
@@ -181,6 +184,7 @@ export class HlsFaultRecovery {
   /** Another source: what was known about the pieces of the last one is gone. */
   forget(): void {
     this.reset();
+    this._reopenedFor.clear();
     clearInterval(this._gapTimer);
     this._gapTimer = undefined;
     this._gap = undefined;
@@ -282,8 +286,17 @@ export class HlsFaultRecovery {
     const alreadyPlayed = end <= this._host.element().currentTime;
     const alreadyBuffered = this._isBuffered((start + end) / 2);
 
-    if (alreadyPlayed || alreadyBuffered || this._reopenedFor.has(piece))
+    if (alreadyPlayed || alreadyBuffered)
       return false;
+
+    if (this._reopenedFor.has(piece)) {
+      if (!this._host.lowerLevel || !frag?.level)
+        return false;
+
+      this._host.lowerLevel(frag.level);
+
+      return true;
+    }
 
     this._reopenedFor.add(piece);
     this._host.openAgain();
@@ -414,13 +427,14 @@ export class HlsFaultRecovery {
   }
 
   private async _giveUpPlaylist(details: string, status: number): Promise<void> {
+    const generation = this._generation;
     const url = this._host.url();
     const reason = status === 0
       ? await reasonOfLostPlaylist(url, status, this._options.fetch ?? globalThis.fetch)
       : reasonOfStatus(status);
 
     // Another source may be loading by now.
-    if (this._host.url() === url) {
+    if (generation === this._generation && this._host.url() === url) {
       this._end(details, reason, `The playlist did not load: ${details}`);
     }
   }

@@ -11,6 +11,7 @@ import type {
   AuthHeaderProvider,
   BackendLoaderState,
   BackendState,
+  BaseEventMap,
   DisplayRangeProbe,
   ErrorPart,
   HdrOnSdrFallback,
@@ -54,6 +55,7 @@ export type StreamResolver = (url: string, contentType?: string) => IStreamSourc
  * to the minimal contract) accepts this map directly.
  */
 export interface BackendEventPayload extends MinimalBackendEventPayload {
+  'stream:fragment-loaded': BaseEventMap['stream:fragment-loaded'];
   loadstart: Event;
   loadedmetadata: {
     url: string;

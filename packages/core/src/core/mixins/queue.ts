@@ -159,7 +159,7 @@ function _wireQueue(self: Internals): void {
     // rather than letting the incoming item inherit them — a listener reading
     // `time()` inside this very `item` handler otherwise gets the previous
     // item's end position and attributes it to the new one.
-    if (self._mountedItemId !== undefined && data.item?.id !== self._mountedItemId) {
+    if (data.item?.id !== self._mountedItemId) {
       self._internalCurrentTime = 0;
       self._internalDuration = 0;
     }

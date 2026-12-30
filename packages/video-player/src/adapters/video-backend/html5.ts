@@ -23,7 +23,12 @@ import type {
   VariantPane,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
-import type { AbrController, Events } from 'hls.js';
+import type {
+  AbrController,
+  Events,
+  FragLoadedData,
+  LevelLoadedData,
+} from 'hls.js';
 import type { HtmlPreloadMode } from '../../types';
 import type { HlsReadPiece } from './hls-fault-recovery';
 import type { PrefetchFragment } from './hls-seek-prefetch';
@@ -94,6 +99,7 @@ const WARM_MAX_BYTES = 24 * 1024 * 1024;
 const DEFAULT_LIVE_TARGET_LATENCY = 6;
 const DEFAULT_MAX_CATCH_UP_RATE = 1.05;
 const DEFAULT_LIVE_FORWARD_BUFFER = 12;
+const FROZEN_REFRESHES = 3;
 /** How far ahead the standby decoder buffers: enough for the first frame and a little play. */
 const STANDBY_BUFFER_SECONDS = 12;
 /** A standby this close to the seek target already shows it. */
@@ -280,6 +286,9 @@ export class Html5VideoBackend
   private hls: HlsInstance | undefined;
   private currentUrl: string | undefined;
   private _state: BackendState = 'idle';
+  private static readonly _owners = new WeakMap<HTMLVideoElement, Html5VideoBackend>();
+  private _liveStart = 0;
+  private readonly _openingPieces: BackendEventPayload['stream:fragment-loaded'][] = [];
   private _hadError = false;
   private _ended = false;
   /** This source has been on screen, so what fails now was not wrong from its start. */
@@ -457,6 +466,15 @@ export class Html5VideoBackend
 
   /** Opens `url`; while a switch runs it is the same source, without the level that stopped. */
   private async _open(url: string, opts?: BackendLoadOptions): Promise<void> {
+    const previous = Html5VideoBackend._owners.get(this.element);
+
+    if (previous && previous !== this) {
+      previous.unload();
+    }
+
+    Html5VideoBackend._owners.set(this.element, this);
+    this._liveStart = 0;
+    this._openingPieces.length = 0;
     this.currentUrl = url;
     this._hadError = false;
     this._networkErrorEscalated = false;
@@ -622,13 +640,13 @@ export class Html5VideoBackend
       this.hlsInstance = hlsInstance;
       this._hlsCtor = Hls;
       this._wireHls(Hls, hlsInstance, warmed?.levelUrl);
+      this._attachHlsErrorHandler(Hls, url);
+      this._attachHlsLevelSwitchedHandler(Hls);
 
       performance.mark('nm:backend:loadSource');
       hlsInstance.loadSource(url);
       performance.mark('nm:backend:attachMedia');
       hlsInstance.attachMedia(this.element);
-      this._attachHlsErrorHandler(Hls, url);
-      this._attachHlsLevelSwitchedHandler(Hls);
     } else {
       this.element.src = appendAuthTokenParam(url, headerValue);
 
@@ -667,6 +685,13 @@ export class Html5VideoBackend
       duration: this.element.duration,
     });
 
+    // The player announces the manifest at metadata, after the first pieces arrived.
+    for (const piece of this._openingPieces.splice(0)) {
+      if (signal.aborted) return;
+
+      this.emit('stream:fragment-loaded', piece);
+    }
+
     // A paused title that opened at a saved place has no later tick to tell it.
     if (this._timeWhileLoading) {
       this.emit('timeupdate', this._timeWhileLoading);
@@ -704,9 +729,11 @@ export class Html5VideoBackend
 
     this._lastLevels = undefined;
     this._lastBandwidth = this._bandwidth();
-    destroyHlsInstance(this.hls);
+    const outgoing = this.hls;
+
     this.hls = undefined;
     this.hlsInstance = undefined;
+    destroyHlsInstance(outgoing);
   }
 
   /** Measured on this connection, by this hls.js instance or the one before it. */
@@ -800,23 +827,32 @@ export class Html5VideoBackend
     return this._offered?.versionOf(this.hls?.levels[level]);
   }
 
-  /** Listen to the hls.js events that feed the backend's own events. Runs for the playing instance, never the standby. */
+  private _activeEvents(stream: HlsInstance): HlsInstance['on'] {
+    return (event, handle) => stream.on(event, (name, data) => {
+      if (this.hls === stream) {
+        handle(name, data);
+      }
+    });
+  }
+
   private _wireHls(Hls: HlsConstructor, hlsInstance: HlsInstance, warmedLevelUrl: string | undefined): void {
-    hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+    const on = this._activeEvents(hlsInstance);
+
+    on(Hls.Events.MANIFEST_PARSED, () => {
       performance.mark('nm:backend:manifest-parsed');
       this._emitAudioTracks();
       void this._startOnBestVariant(hlsInstance, warmedLevelUrl);
     });
 
     // hls.js fills its audio list after the manifest parse, then fires this.
-    hlsInstance.on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
+    on(Hls.Events.BUFFER_APPENDED, (_event, data) => {
       if (data?.type === 'audiovideo') {
         drainCaptionCache(hlsInstance);
       }
     });
 
     // hls.js adds its bandwidth sample on this event, before this listener runs.
-    hlsInstance.on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
+    on(Hls.Events.FRAG_BUFFERED, (_event, data) => {
       if (data?.frag?.type === 'main') {
         this._recovery.placed(data.frag);
       }
@@ -824,23 +860,31 @@ export class Html5VideoBackend
       this._variants.moveUp(hlsInstance, this._screen());
     });
 
-    hlsInstance.on(Hls.Events.LEVEL_LOADED, (_event, data) => {
+    on(Hls.Events.LEVEL_LOADED, (_event, data: LevelLoadedData) => {
       this._recovery.listed(data?.details?.fragments ?? []);
       const live = Boolean(data?.details?.live);
 
       this._setLive(live);
 
       if (live) {
+        this._liveStart = data.details.fragments?.[0]?.start ?? this._liveStart;
+        const frozen = data.details.misses >= FROZEN_REFRESHES &&
+          data.level === hlsInstance.currentLevel;
+
+        if (frozen && hlsInstance.levels.length > 1) {
+          moveToLevel(hlsInstance, (data.level + 1) % hlsInstance.levels.length);
+        }
+
         hlsInstance.config.maxBufferLength = this._liveSync.forwardBuffer ?? DEFAULT_LIVE_FORWARD_BUFFER;
       }
     });
 
-    hlsInstance.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+    on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
       this._emitAudioTracks();
     });
 
     // The payload id is manifest-wide; `audioTrack` is the index setAudioTrack takes.
-    hlsInstance.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
+    on(Hls.Events.AUDIO_TRACK_SWITCHED, () => {
       this.emit('audio-track-switched', { index: hlsInstance.audioTrack });
     });
   }
@@ -876,6 +920,11 @@ export class Html5VideoBackend
     url: () => this.currentUrl ?? '',
     isLoading: () => this._state === 'loading',
     isGrowing: () => this.isLive(),
+    lowerLevel: (level) => {
+      if (this.hls) {
+        moveToLevel(this.hls, level - 1);
+      }
+    },
     openAgain: () => this._openAtViewer(),
     escalate: (code, reason, message) => {
       this.hls?.stopLoad();
@@ -963,6 +1012,10 @@ export class Html5VideoBackend
 
   setLiveSync(options: LiveSyncOptions): void {
     this._liveSync = options;
+
+    if (this.hls) {
+      this.playbackRate(this._viewerRate);
+    }
   }
 
   private _preferHlsJs = false;
@@ -1160,6 +1213,8 @@ export class Html5VideoBackend
     if (seconds === undefined)
       return this._switch?.seconds ?? super.currentTime();
 
+    this._restart.drop();
+
     if (this._switch) {
       this._switch.seconds = seconds;
 
@@ -1207,9 +1262,11 @@ export class Html5VideoBackend
     this._destroyHls();
 
     resetMediaElement(old);
+    Html5VideoBackend._owners.delete(old);
     old.remove();
 
     this.element = next;
+    Html5VideoBackend._owners.set(next, this);
     this.hls = handOver.hls;
     this.hlsInstance = handOver.hls;
     this.wireElementEvents();
@@ -1238,6 +1295,9 @@ export class Html5VideoBackend
 
   unload(): void {
     this.abortLoad();
+    this._openingPieces.length = 0;
+    this._switch = undefined;
+    this._restart.forget();
     this._recovery.forget();
     this._standby?.dispose();
     this._seekPrefetch.clear();
@@ -1251,9 +1311,20 @@ export class Html5VideoBackend
     // again via `setSubtitleTrack`.
     this.detachActiveTextTrack();
 
+    const hadStream = Boolean(this.hls);
+
     this._destroyHls();
     this._destroyCustomSource();
-    resetMediaElement(this.element);
+
+    if (Html5VideoBackend._owners.get(this.element) === this) {
+      Html5VideoBackend._owners.delete(this.element);
+
+      // HLS detach already calls load(). A second load cancels the queued clock reset.
+      if (!hadStream || this.element.hasAttribute('src')) {
+        resetMediaElement(this.element);
+      }
+    }
+
     this.currentUrl = undefined;
     this.emitEmptySubtitleCue();
     this.emit('waiting');
@@ -1274,7 +1345,9 @@ export class Html5VideoBackend
     this.unload();
     this.detachDomBridges(this.element);
 
-    if (this.ownsElement && this.element.parentNode) {
+    const mayRemove = this.ownsElement && !Html5VideoBackend._owners.has(this.element);
+
+    if (mayRemove && this.element.parentNode) {
       this.element.parentNode.removeChild(this.element);
     }
   }
@@ -1408,12 +1481,20 @@ export class Html5VideoBackend
   }
 
   override play(): Promise<void> {
+    if (this._live && this.element.currentTime < this._liveStart) {
+      this.element.currentTime = this.hls?.liveSyncPosition ?? this._liveStart;
+    }
+
     if (!this._switch)
       return super.play();
 
     this._switch.isPlaying = true;
 
     return Promise.resolve();
+  }
+
+  override hasSource(): boolean {
+    return super.hasSource() || (this.isLive() && this.element.seekable.length > 0);
   }
 
   override pause(): void {
@@ -1558,8 +1639,22 @@ export class Html5VideoBackend
 
     const handler = (): void => this.emitActiveCues(target);
 
+    const clearExpired = () => {
+      const time = this.element.currentTime;
+      const cues = Array.from(target.activeCues ?? []);
+
+      if (!cues.some((cue) => cue.startTime <= time && time < cue.endTime)) {
+        this.emitEmptySubtitleCue();
+      }
+    };
+
     target.addEventListener('cuechange', handler);
-    this.cueChangeHandler = (): void => target.removeEventListener('cuechange', handler);
+    this.element.addEventListener('seeking', clearExpired);
+
+    this.cueChangeHandler = () => {
+      target.removeEventListener('cuechange', handler);
+      this.element.removeEventListener('seeking', clearExpired);
+    };
 
     // Paint the cues that are already active at this moment (cuechange
     // won't fire again until the next boundary).
@@ -1947,8 +2042,20 @@ export class Html5VideoBackend
     track('ratechange', (event) =>
       this.emit('ratechange', event));
 
-    track('resize', (event) =>
-      this.emit('resize', event));
+    let size: { width: number; height: number } | undefined;
+
+    track('resize', (event) => {
+      const { videoWidth: width, videoHeight: height } = this.element;
+
+      if (size && size.width === width && size.height === height) return;
+
+      size = {
+        width,
+        height,
+      };
+
+      this.emit('resize', event);
+    });
 
     track('encrypted', (event) => {
       this._plainFault.encrypted();
@@ -2261,7 +2368,9 @@ export class Html5VideoBackend
   private _attachHlsErrorHandler(Hls: HlsConstructor, url: string): void {
     if (!this.hls) return;
 
-    this.hls.on(Hls.Events.ERROR, (_e: unknown, data: {
+    const on = this._activeEvents(this.hls);
+
+    on(Hls.Events.ERROR, (_event, data: {
       fatal: boolean;
       type: string;
       details: string;
@@ -2316,16 +2425,31 @@ export class Html5VideoBackend
       }
     });
 
-    this.hls.on(Hls.Events.MEDIA_ATTACHED, () =>
+    on(Hls.Events.MEDIA_ATTACHED, () =>
       this._restartAfterReset());
 
-    this.hls.on(Hls.Events.MANIFEST_LOADED, (_event, data: { levels?: HlsLevel[] }) => {
+    on(Hls.Events.MANIFEST_LOADED, (_event, data: { levels?: HlsLevel[] }) => {
       this._parsedLevels = data?.levels ?? [];
     });
 
     // Reset net-retry counter on any successful fragment load — the stream
     // is healthy again, so prior retry attempts shouldn't count toward the cap.
-    this.hls.on(Hls.Events.FRAG_LOADED, () => {
+    on(Hls.Events.FRAG_LOADED, (_event, data: FragLoadedData) => {
+      if (data?.frag?.url && data.frag.stats?.loading) {
+        const { start, end } = data.frag.stats.loading;
+
+        const piece = {
+          url: data.frag.url,
+          durationMs: end - start,
+        };
+
+        if (this._state === 'loading') {
+          this._openingPieces.push(piece);
+        } else {
+          this.emit('stream:fragment-loaded', piece);
+        }
+      }
+
       this._recovery.loaded();
       this._recoveringFromOutage = false;
 
@@ -2743,7 +2867,7 @@ export class Html5VideoBackend
 
     this._switch = undefined;
 
-    if (this.element.currentTime !== next.seconds) {
+    if (!this.isLive() && this.element.currentTime !== next.seconds) {
       this.element.currentTime = next.seconds;
     }
 
@@ -3075,6 +3199,7 @@ export class Html5VideoBackend
   private _attachHlsLevelSwitchedHandler(Hls: HlsConstructor): void {
     if (!this.hls) return;
 
+    const on = this._activeEvents(this.hls);
     let lastLevel = -1;
 
     const emitIfChanged = (level: number): void => {
@@ -3086,17 +3211,17 @@ export class Html5VideoBackend
       this._emitPlayingSource(level);
     };
 
-    this.hls.on(Hls.Events.LEVEL_SWITCHING, (_e: unknown, data: { level: number }) => {
+    on(Hls.Events.LEVEL_SWITCHING, (_event, data: { level: number }) => {
       const levels = this.hls?.levels ?? [];
 
       this._sourceEvents.loading(this._judgedLevels(), levels, data.level, this._levelMeasure());
     });
 
-    this.hls.on(Hls.Events.LEVEL_SWITCHED, (_e: unknown, data: { level: number }) => {
+    on(Hls.Events.LEVEL_SWITCHED, (_event, data: { level: number }) => {
       emitIfChanged(data.level);
     });
 
-    this.hls.on(Hls.Events.FRAG_CHANGED, (_e: unknown, data: { frag?: HlsReadPiece & { level?: number } }) => {
+    on(Hls.Events.FRAG_CHANGED, (_event, data: { frag?: HlsReadPiece & { level?: number } }) => {
       this._recovery.entered(data?.frag ?? {});
       const level = data?.frag?.level;
 

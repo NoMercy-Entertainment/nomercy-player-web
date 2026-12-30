@@ -27,7 +27,12 @@ import { hlsFactory } from '../../adapters/stream/hls';
 import { nativeFactory } from '../../adapters/stream/native';
 import { getLazyTranslationLoader } from '../../adapters/translator/loaders/translations-glob';
 import { DefaultTranslator } from '../../adapters/translator/translator';
-import { makePlayerErrorEvent, stateError, StateError } from '../../errors';
+import {
+  makePlayerErrorEvent,
+  PlayerError,
+  stateError,
+  StateError,
+} from '../../errors';
 import { failureType } from '../../errors/failure-type';
 import { enTranslations } from '../../i18n/en';
 import { kitTranslations } from '../../kit-translations';
@@ -844,8 +849,8 @@ function _wireStalls(self: Internals): void {
     ['waiting', () => self.emit('backend:waiting')],
     ['stalled', () => self.emit('backend:stalled', { time: self._internalCurrentTime })],
     ['backend:waiting', begin],
-    ['backend:loaded', back],
-    ['canplay', back],
+    ['backend:loaded', end],
+    ['beforeLoad', ask],
     ['playing', back],
     ['play', end],
     ['pause', end],
@@ -1190,12 +1195,13 @@ function _runSetupPipeline(self: Internals): void {
         // `url` field — causing load() to throw 'missing-url'.
         const alreadySeeded = (self.queue() as ReadonlyArray<BasePlaylistItem>).length > 0;
 
-        if (!alreadySeeded) {
-          self.queue(playlist);
-        }
+        await _runStage(self, 'playlistReady', 'playlistResolveError', () => {
+          if (!alreadySeeded) {
+            self.queue(playlist);
+          }
 
-        applyPendingSelection(self);
-        self.emit('playlistReady', { length: playlist.length });
+          applyPendingSelection(self);
+        }, { length: playlist.length });
       } else {
         self.emit('playlistReady', { length: 0 });
       }
@@ -1467,7 +1473,7 @@ async function _runStage(
     // Wrap non-PlayerError throws (e.g. plain Error from a stage callback)
     // so listeners always receive a PlayerErrorEvent.error of the right
     // shape (code, severity, scope, etc.).
-    const error = raw instanceof StateError
+    const error = raw instanceof PlayerError
       ? raw
       : new StateError({
           code: `core:lifecycle/${stage}-failed`,

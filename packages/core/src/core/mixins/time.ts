@@ -55,9 +55,26 @@ export function isSeekValue(value: number | undefined): value is number {
 }
 
 /** Clamp a valid seek to the timeline. */
-export function seekTarget(self: Internals, seconds: number): number {
+export function seekTarget(self: Internals, seconds: number): number | undefined {
   const length = self._internalDuration;
-  const ends = Number.isFinite(length) && length > 0 && !self._resolveBackend()?.isLive?.();
+  const backend = self._resolveBackend();
+
+  if (backend?.isLive?.()) {
+    const ranges = backend.seekable?.();
+
+    if (!ranges?.length)
+      return Math.max(0, seconds);
+
+    const start = ranges.start(0);
+    const end = ranges.end(ranges.length - 1);
+
+    if (start === end && seconds < end)
+      return undefined;
+
+    return Math.max(start, Math.min(end, seconds));
+  }
+
+  const ends = Number.isFinite(length) && length > 0;
 
   return Math.max(0, ends
     ? Math.min(seconds, length)
@@ -75,7 +92,11 @@ export function dispatchSeek(
 
   self._assertReady();
 
-  return offerSeek(self, seekTarget(self, targetTime), opts);
+  const target = seekTarget(self, targetTime);
+
+  return target === undefined
+    ? Promise.resolve(false)
+    : offerSeek(self, target, opts);
 }
 
 async function offerSeek(self: Internals, time: number, opts: ActionOptions): Promise<boolean> {
@@ -99,6 +120,9 @@ async function offerSeek(self: Internals, time: number, opts: ActionOptions): Pr
     return false;
 
   const finalTime = seekTarget(self, result.data.time);
+
+  if (finalTime === undefined)
+    return false;
 
   self._seekingTransition(() => {
     self._internalCurrentTime = finalTime;

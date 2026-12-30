@@ -724,12 +724,18 @@ export const domMethods = {
       this.player.volume?.(volume);
     });
 
-    this.listen(this.remainingTimeEl, 'click', () => {
+    const selectTime = async () => {
       if (this._isLive()) {
         const win = this._liveWindow();
 
-        if (win) {
-          void this.player.time?.(win.end);
+        if (!win) return;
+
+        if (this.player.time() !== win.end) {
+          await this.player.time(win.end);
+        }
+
+        if (this.player.videoElement?.paused) {
+          await this.player.play();
         }
 
         return;
@@ -738,7 +744,9 @@ export const domMethods = {
       this._showRemaining = !this._showRemaining;
       void Promise.resolve(this.storage.setJSON('showRemaining', this._showRemaining));
       this.applyTime(this.player.time?.() ?? 0);
-    });
+    };
+
+    this.listen(this.remainingTimeEl, 'click', selectTime);
 
     this.wireSliderBar();
 
