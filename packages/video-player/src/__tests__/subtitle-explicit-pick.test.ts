@@ -133,12 +133,14 @@ describe('nMVideoPlayer subtitle memory', () => {
 
     Object.assign(player, {
       subtitles: () => [track('e', 'eng', 'sign'), ...episode.slice(0, 4)],
-      // The real setter emits the same event for any caller.
-      subtitle: (idx?: number | null) => {
+      subtitle: (idx?: number | null, origin: 'automatic' | 'manual' = 'manual') => {
         if (idx === undefined)
           return null;
 
-        (player as any).emit('subtitle', { track: idx });
+        player.emit('subtitle', {
+          track: idx,
+          origin,
+        });
       },
     });
 

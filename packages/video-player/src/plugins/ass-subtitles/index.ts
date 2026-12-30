@@ -7,6 +7,8 @@ import {
 	RendererError,
 } from '@nomercy-entertainment/nomercy-libass';
 import { Plugin } from '@nomercy-entertainment/nomercy-player-core';
+import { AssetCache } from './assetCache';
+import { FrameBudget } from './frameBudget';
 import { engineOptions } from './options';
 import { rendererFetch } from './rendererFetch';
 import { SubtitleSession } from './session';
@@ -15,6 +17,8 @@ import { fontFiles, windowsUrl, withBase } from './track';
 import { WholeFileFallback } from './windowedTrack';
 
 export type { AssSubtitlesOptions, AssSubtitlesOptions as SubtitleOptions } from './options';
+
+const FPS_KEY = 'targetFps';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {
@@ -28,6 +32,10 @@ export class AssSubtitlesPlugin
 	static override readonly description = 'ASS and SSA subtitle overlay';
 
 	private stopped = false;
+	private cache?: AssetCache;
+	private authChanged = false;
+	private budget?: FrameBudget;
+	private fps: number | undefined;
 	// The errors of a refusal already told, and the size of the last whole file.
 	private readonly refused = new WeakSet<Error>();
 	private lastRead: { url: string; bytes: number } | undefined;
@@ -59,6 +67,7 @@ export class AssSubtitlesPlugin
 		whole: this.whole,
 		view: () => this.player,
 		create: () => this.create(),
+		budget: () => this.budget,
 		resolve: async (url) => (await this.resolveUrl(url, 'subtitle')).ext ?? undefined,
 		files: () => this.files(),
 		baseUrl: () => this.player.baseUrl(),
@@ -114,7 +123,56 @@ export class AssSubtitlesPlugin
 			: Promise.resolve();
 	}
 
-	override use(): void {
+	cachedFonts(): readonly string[] {
+		return this.cache?.fonts() ?? [];
+	}
+
+	async clearCachedFonts(): Promise<void> {
+		await this.cache?.clearFonts();
+	}
+
+	targetFps(): number | undefined;
+	targetFps(value: number | null): Promise<void>;
+	targetFps(value?: number | null): number | undefined | Promise<void> {
+		if (value === undefined)
+			return this.fps;
+
+		if (value !== null && (!Number.isFinite(value) || value <= 0))
+			return Promise.reject(new RangeError(FPS_KEY));
+
+		this.fps = value ?? undefined;
+		this.session.engine?.setTargetFps(this.budget?.limit(this.fps));
+
+		return this.saveFps(value);
+	}
+
+	private async saveFps(value: number | null) {
+		try {
+			await this.storage.set(FPS_KEY, String(value ?? 0));
+		} catch (cause) {
+			this.report({ code: 'core:plugin/state-uninitialized', cause });
+		}
+	}
+
+	override async use(): Promise<void> {
+		this.fps = this.opts.engine?.targetFps;
+
+		try {
+			const saved = await this.storage.get(FPS_KEY);
+
+			if (saved === '0') {
+				this.fps = undefined;
+			} else if (Number.isFinite(Number(saved)) && Number(saved) > 0) {
+				this.fps = Number(saved);
+			}
+		} catch (cause) {
+			this.report({ code: 'core:plugin/state-uninitialized', cause });
+		}
+
+		if (this.stopped) return;
+
+		this.followAccount();
+		this.followRate();
 		this.followSelection();
 		this.followSurface();
 
@@ -125,6 +183,47 @@ export class AssSubtitlesPlugin
 		}
 
 		this.lifecycle.addCleanup(() => this.dispose());
+	}
+
+	private followRate(): void {
+		let configured = this.opts.engine?.targetFps;
+
+		this.on('plugin:opts:changed', ({ id }) => {
+			if (id !== this.id || configured === this.opts.engine?.targetFps) return;
+
+			configured = this.opts.engine?.targetFps;
+			this.fps = configured;
+			this.session.engine?.setTargetFps(this.budget?.limit(this.fps));
+		});
+	}
+
+	private followAccount(): void {
+		let account = this.opts.cacheAccount;
+
+		const reset = () => {
+			const active = this.session.active;
+
+			this.session.reset();
+			delete this.cache;
+			delete this.budget;
+
+			if (active) {
+				this.follow(active);
+			}
+		};
+
+		this.on('auth:refreshed', () => {
+			this.authChanged = true;
+			reset();
+		});
+
+		this.on('plugin:opts:changed', ({ id }) => {
+			if (id !== this.id || account === this.opts.cacheAccount) return;
+
+			account = this.opts.cacheAccount;
+			this.authChanged = false;
+			reset();
+		});
 	}
 
 	private followSelection(): void {
@@ -138,6 +237,16 @@ export class AssSubtitlesPlugin
 
 			if (current !== scope) {
 				this.session.reset();
+				delete this.budget;
+				const previous = this.cache;
+
+				if (previous && this.opts.fontRetentionMs !== undefined) {
+					this.cache = this.newCache();
+					this.cache.retainFonts(previous);
+				} else {
+					delete this.cache;
+				}
+
 				scope = current;
 			}
 
@@ -227,9 +336,22 @@ export class AssSubtitlesPlugin
 		});
 	}
 
+	private newCache() {
+		return new AssetCache(this.opts, this.player.auth() !== undefined, this.authChanged);
+	}
+
 	private create(): Promise<TrackRenderer> {
+		this.cache ??= this.newCache();
+
+		this.budget = new FrameBudget(this.cache, this.opts.aheadRendering === true, () =>
+			this.fps);
+
+		const { targetFps: _configured, ...options } = engineOptions(this.opts);
+
 		return createLibassEngine({
-			...engineOptions(this.opts),
+			...options,
+			...(this.fps !== undefined && { targetFps: this.fps }),
+			storage: this.cache,
 			fetch: rendererFetch({
 				resolve: async (path, kind) => (await this.resolveUrl(path, kind)).href,
 				read: (href, signal) => this.fetch<ArrayBuffer>(href, {
@@ -271,6 +393,8 @@ export class AssSubtitlesPlugin
 		if (this.stopped) return;
 
 		this.stopped = true;
+		delete this.cache;
+		delete this.budget;
 		this.session.dispose();
 	}
 }

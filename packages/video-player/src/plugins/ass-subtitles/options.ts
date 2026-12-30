@@ -4,8 +4,14 @@ const DEFAULT_FONT_DOWNLOADS = 2;
 
 /** Options for the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesOptions {
-	/** Renderer options. The plugin supplies `fetch` and prepares no masks ahead. */
+	/** Renderer options. The plugin supplies authenticated fetch and frame timing. */
 	engine?: Omit<LibassEngineOptions, 'fetch' | 'aheadRendering'>;
+	/** Account key for a shared store. Signed-in sessions otherwise use private keys. */
+	cacheAccount?: string;
+	/** Maximum age of an unused font in milliseconds. By default it lasts for the item. */
+	fontRetentionMs?: number;
+	/** Let the worker prepare positioned motion on an isolated renderer. Default off. */
+	aheadRendering?: boolean;
 	/** Renderer script for self-hosting. Wins over `engine.workerUrl`. */
 	workerUrl?: string;
 	/** Font files for every item, next to the fonts the item itself lists. */
@@ -38,6 +44,7 @@ export function engineOptions(options: AssSubtitlesOptions) {
 
 	return {
 		...engine,
+		...(options.aheadRendering !== undefined && { aheadRendering: options.aheadRendering }),
 		...(fallbackFont
 			? { fallbackFonts: [{ url: fallbackFont }] }
 			: {}),

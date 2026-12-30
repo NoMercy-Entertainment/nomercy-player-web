@@ -482,7 +482,7 @@ async function _startSidecarSubtitle(
     emitChange();
   });
 
-  tracker.attach(self);
+  tracker.attach(self, self.time?.());
 }
 
 /** Re-point `_currentSubtitleIdx` at `activeId` after the `subtitles()` list was rebuilt. */
@@ -1220,7 +1220,8 @@ export const mediaTracksMethods = {
    * `{ track: idx | null }`. Returns a `Promise<void>` so callers can await
    * the full cancellable cycle.
    */
-  subtitle(this: Internals, idx?: number | null): CurrentSubtitleSelection | null | Promise<void> {
+  subtitle(this: Internals, idx?: number | null, origin: 'manual' | 'automatic' = 'manual'):
+    CurrentSubtitleSelection | null | Promise<void> {
     if (idx === undefined) {
       const storedIdx = this._currentSubtitleIdx;
 
@@ -1261,7 +1262,10 @@ export const mediaTracksMethods = {
         (this._sidecarSubtitle !== undefined || this._sidecarAbort?.signal.aborted === false);
 
       if (isStillOn) {
-        this.emit('subtitle', { track: targetIdx });
+        this.emit('subtitle', {
+          track: targetIdx,
+          origin,
+        });
 
         return;
       }
@@ -1278,7 +1282,11 @@ export const mediaTracksMethods = {
       if (targetIdx === null || targetIdx < 0) {
         this._currentSubtitleIdx = null;
         backend?.setSubtitleTrack?.(null);
-        this.emit('subtitle', { track: null });
+
+        this.emit('subtitle', {
+          track: null,
+          origin,
+        });
 
         this.emit('subtitleCue', {
           cues: [],
@@ -1309,7 +1317,10 @@ export const mediaTracksMethods = {
           ? rawIdx
           : targetIdx);
 
-        this.emit('subtitle', { track: targetIdx });
+        this.emit('subtitle', {
+          track: targetIdx,
+          origin,
+        });
 
         return;
       }
@@ -1322,7 +1333,10 @@ export const mediaTracksMethods = {
       backend?.setSubtitleTrack?.(null);
       const sidecar = _resolveSidecarSubtitle(this, targetIdx - dedupedBackend.length);
 
-      this.emit('subtitle', { track: targetIdx });
+      this.emit('subtitle', {
+        track: targetIdx,
+        origin,
+      });
 
       // ASS and SSA use the renderer's authenticated fetch. Sending them to
       // the plain-text cue tracker as well duplicates downloads on selection.
@@ -1515,7 +1529,8 @@ export const mediaTracksMethods = {
    * `{ id: idx }`. Returns a `Promise<void>` so callers can await the full
    * cancellable cycle.
    */
-  audioTrack(this: Internals, idx?: number): CurrentAudioTrackSelection | null | Promise<void> {
+  audioTrack(this: Internals, idx?: number, origin: 'manual' | 'automatic' = 'manual'):
+    CurrentAudioTrackSelection | null | Promise<void> {
     if (idx === undefined) {
       // Asking for the list would build the engine, and before that nothing plays.
       if (this._hasBackend?.() === false)
@@ -1563,7 +1578,10 @@ export const mediaTracksMethods = {
       const backend = this._peekBackendTyped<_BackendWithAudioTrack>();
 
       if (typeof backend?.setAudioTrack !== 'function') {
-        this.emit('audioTrack', { id: targetIdx });
+        this.emit('audioTrack', {
+          id: targetIdx,
+          origin,
+        });
 
         return;
       }
@@ -1578,7 +1596,10 @@ export const mediaTracksMethods = {
       // A switch the backend never applied is not announced (as on KMP).
       if (applied && !await applied) return;
 
-      this.emit('audioTrack', { id: targetIdx });
+      this.emit('audioTrack', {
+        id: targetIdx,
+        origin,
+      });
     })();
   },
 

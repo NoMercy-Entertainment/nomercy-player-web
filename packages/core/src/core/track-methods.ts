@@ -20,7 +20,7 @@ export interface TrackMethods {
   /** The selected audio track; with a track, select it. */
   audioTrack: {
     (): CurrentAudioTrackSelection | null;
-    (idx: number): Promise<void>;
+    (idx: number, origin?: 'manual' | 'automatic'): Promise<void>;
   };
   /** Who chose the audio track; with an index, select that track. */
   audioTrackMode: {

@@ -806,17 +806,6 @@ function writeSubtitleStyle(player: IVideoPlayer, patch: Partial<SubtitleStyle>)
   player.subtitleStyle?.(patch);
 }
 
-function writeSubtitleStyleKey<K extends keyof SubtitleStyle>(
-  player: IVideoPlayer,
-  key: K,
-  value: SubtitleStyle[K],
-): void {
-  const patch: Partial<SubtitleStyle> = {};
-
-  patch[key] = value;
-  writeSubtitleStyle(player, patch);
-}
-
 /**
  * Format a subtitle-style value for display in the settings menu:
  *   - fontFamily / edgeStyle  → human-readable `name` from `fontFamilies` / `edgeStyles`
@@ -849,6 +838,50 @@ function toTitleCase(text: string): string {
   return text.length === 0
     ? text
     : text[0]!.toUpperCase() + text.slice(1);
+}
+
+// Keep the optional renderer out of the standalone UI declaration graph.
+interface SubtitleRate {
+  targetFps(): number | undefined;
+  targetFps(value: number | null): Promise<void>;
+}
+
+function appendSubtitleRate(scroll: HTMLElement, player: IVideoPlayer, listen: MenuListen) {
+  const renderer = player.getPluginById?.<SubtitleRate>('ass-subtitles');
+
+  if (!renderer) return;
+
+  const row = document.createElement('label');
+  const slider = document.createElement('input');
+  const output = document.createElement('output');
+  const automatic = player.t('plugin.desktop-ui.menu.auto');
+  const title = player.t('plugin.desktop-ui.menu.subtitles');
+  const rate = renderer.targetFps();
+
+  row.className = 'language-button';
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = String(Math.max(60, rate ?? 0));
+  slider.value = String(rate ?? 0);
+  slider.setAttribute('aria-label', `${title} FPS`);
+
+  const display = () => {
+    output.value = slider.valueAsNumber
+      ? `${slider.value} FPS`
+      : automatic;
+
+    slider.setAttribute('aria-valuetext', output.value);
+  };
+
+  display();
+
+  listen(slider, 'input', () => {
+    display();
+    void renderer.targetFps(slider.valueAsNumber || null);
+  });
+
+  row.append(`${title} FPS`, slider, output);
+  scroll.append(row);
 }
 
 export function renderSubtitleSettingsPane(
@@ -909,6 +942,8 @@ export function renderSubtitleSettingsPane(
       }
     });
   }
+
+  appendSubtitleRate(scroll, player, listen);
 }
 
 /**
@@ -965,14 +1000,7 @@ function renderSubtitlePropertyPane(
     listen(btn, 'click', (event: Event) => {
       event.stopPropagation();
 
-      // Each action calls the player API, updates local fallback state,
-      // and repaints the picker so the checkmark moves.
-      try { action.action?.(); } catch { /* tolerate */ }
-
-      if (property) {
-        writeSubtitleStyleKey(player, property, action.value as SubtitleStyle[typeof property]);
-      }
-
+      action.action();
       renderSubtitlePropertyPane(pane, player, listen, onPick, label, property);
     });
   }

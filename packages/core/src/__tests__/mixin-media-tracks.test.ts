@@ -204,7 +204,7 @@ describe('styled subtitle handoff', () => {
     player.on('subtitle', seen);
     await player.subtitle(0);
     expect(fetch).not.toHaveBeenCalled();
-    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: 0 });
+    expect(seen).toHaveBeenCalledExactlyOnceWith({ track: 0, origin: 'manual' });
     await player.dispose();
   });
 
@@ -1261,7 +1261,7 @@ describe('audioTrack(idx) — a backend that reports the applied switch', () => 
     (player as unknown as Applying)._audioTrackApplied(1);
     await pending;
 
-    expect(events).toEqual([{ id: 1 }]);
+    expect(events).toEqual([{ id: 1, origin: 'manual' }]);
   });
 
   it('a switch the backend never reports does not fire audioTrack, and the setter still resolves', async () => {
@@ -1287,7 +1287,7 @@ describe('audioTrack(idx) — a backend that reports the applied switch', () => 
     (player as unknown as Applying)._audioTrackApplied(0);
     await Promise.all([first, second]);
 
-    expect(events).toEqual([{ id: 0 }]);
+    expect(events).toEqual([{ id: 0, origin: 'manual' }]);
   });
 
   it('a report for another track than the pending pick does not fire audioTrack', async () => {

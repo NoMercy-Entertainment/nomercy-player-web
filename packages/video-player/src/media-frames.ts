@@ -54,8 +54,10 @@ export class MediaFrames {
 			this.request();
 		}
 
-		if (this.video.paused || typeof this.video.requestVideoFrameCallback !== 'function')
-			return this.refresh();
+		const sample = this.video.paused || typeof this.video.requestVideoFrameCallback !== 'function';
+
+		if (sample && this.seconds !== this.video.currentTime)
+			return this.submit(this.video.currentTime);
 	}
 
 	refresh(): Promise<void> | undefined {

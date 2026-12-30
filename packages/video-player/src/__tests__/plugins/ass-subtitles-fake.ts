@@ -47,11 +47,17 @@ async function readWhole(track: Libass.TrackInput, fetch: Libass.LibassEngineOpt
 /** Every track that was opened, and the line numbers it holds. */
 export const loads: { kind: string }[] = [];
 export const renders = { count: 0 };
+export const settings: Libass.LibassEngineOptions[] = [];
+export const pictures = { painted: 0 };
+export const limits: Array<number | undefined> = [];
 const lines = new Set<number>();
 
 export const tracked = () => [...lines].sort((left, right) => left - right);
 
 export function resetFake() {
+	settings.length = 0;
+	pictures.painted = 0;
+	limits.length = 0;
 	loads.length = 0;
 	renders.count = 0;
 	lines.clear();
@@ -106,7 +112,10 @@ export function fakeLibass(api: typeof Libass) {
 			}
 
 			clear = () => {};
-			paint = () => {};
+			paint = () => {
+				pictures.painted++;
+			};
+
 			setSurface = () => {};
 
 			dispose = () => {
@@ -114,6 +123,10 @@ export function fakeLibass(api: typeof Libass) {
 			};
 		},
 		async createLibassEngine(options?: Libass.LibassEngineOptions) {
+			if (options) {
+				settings.push(options);
+			}
+
 			fetch = options?.fetch;
 			await step('create');
 			open.renderers++;
@@ -136,6 +149,9 @@ export function fakeLibass(api: typeof Libass) {
 				async dropEventsBefore() {},
 				async clearEvents() {
 					lines.clear();
+				},
+				setTargetFps(value?: number) {
+					limits.push(value);
 				},
 				async render() {
 					renders.count++;

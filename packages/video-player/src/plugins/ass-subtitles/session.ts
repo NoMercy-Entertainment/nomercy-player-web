@@ -1,4 +1,5 @@
 import type { TrackRenderer } from '@nomercy-entertainment/nomercy-libass';
+import type { FrameBudget } from './frameBudget';
 import type { PictureClock } from './playback';
 import type { View } from './surface';
 import type { WholeFileFallback } from './windowedTrack';
@@ -16,6 +17,7 @@ interface Hooks {
 	whole: WholeFileFallback;
 	view(): View;
 	create(): Promise<TrackRenderer>;
+	budget(): FrameBudget | undefined;
 	resolve(url: string): Promise<string | undefined>;
 	files(): string[];
 	baseUrl(): string | undefined;
@@ -240,13 +242,14 @@ export class SubtitleSession {
 		this.feed = undefined;
 	}
 
-	private clock(): PictureClock | undefined {
+	private clock() {
 		const feed = this.feed;
 
-		return feed && {
-			tick: (positionMs) => void feed.time(positionMs),
-			seek: (positionMs) => void feed.seek(positionMs),
-		};
+		return {
+			budget: this.hooks.budget(),
+			tick: (positionMs) => void feed?.time(positionMs),
+			seek: (positionMs) => void feed?.seek(positionMs),
+		} as const satisfies PictureClock;
 	}
 
 	private async start(engine: TrackRenderer, url: string, signal: AbortSignal): Promise<void> {

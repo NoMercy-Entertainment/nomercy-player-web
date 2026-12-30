@@ -561,7 +561,7 @@ export interface IVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   subtitles(): KitSubtitleTrack[];
 
   subtitle(): CurrentSubtitleSelection | null;
-  subtitle(idx: number | null): Promise<void>;
+  subtitle(idx: number | null, origin?: 'manual' | 'automatic'): Promise<void>;
 
   subtitleStyle(): SubtitleStyle;
   subtitleStyle(patch: Partial<SubtitleStyle>): void;
@@ -599,7 +599,7 @@ export interface IVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   audioTracks(): KitAudioTrack[];
 
   audioTrack(): CurrentAudioTrackSelection | null;
-  audioTrack(idx: number): Promise<void>;
+  audioTrack(idx: number, origin?: 'manual' | 'automatic'): Promise<void>;
 
   audioTrackMode(): AudioTrackState;
   audioTrackMode(idx: number): void;

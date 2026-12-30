@@ -10,6 +10,8 @@ export interface View {
 }
 
 export class SubtitleSurface {
+	private geometry?: string;
+	private video?: HTMLVideoElement;
 	private query?: MediaQueryList;
 	private readonly playback: SubtitlePlayback;
 
@@ -43,6 +45,8 @@ export class SubtitleSurface {
 		const video = this.player.videoElement;
 
 		if (!video || !rect) {
+			delete this.geometry;
+			delete this.video;
 			this.playback.detach();
 
 			return;
@@ -64,6 +68,12 @@ export class SubtitleSurface {
 			},
 		};
 
+		const geometry = JSON.stringify(surface);
+
+		if (this.video === video && this.geometry === geometry) return;
+
+		this.video = video;
+		this.geometry = geometry;
 		this.engine.setSurface(surface);
 		this.overlay.setSurface(surface);
 
@@ -72,6 +82,7 @@ export class SubtitleSurface {
 
 	/** Draws the picture again, which a paused video does not do by itself. */
 	redraw(): void {
+		delete this.geometry;
 		void this.update(this.player.videoRect());
 	}
 

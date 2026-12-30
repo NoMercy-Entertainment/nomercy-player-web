@@ -365,7 +365,11 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   /** The look of the subtitles changed. */
   subtitleStyle: SubtitleStyle;
   /** `itemChange` is set when a new item started, so nobody picked this track. */
-  subtitle: { track: number | null; itemChange?: true };
+  subtitle: {
+    track: number | null;
+    itemChange?: true;
+    origin?: 'manual' | 'automatic';
+  };
   /**
    * Fires before `subtitle(idx)` changes the active subtitle track.
    * `data.track` mirrors the setter argument — `null` (or negative) disables
@@ -382,7 +386,7 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
    */
   subtitles: { tracks: ReadonlyArray<SubtitleTrack> };
   /** The active audio track changed. */
-  audioTrack: { id: number | null };
+  audioTrack: { id: number | null; origin?: 'manual' | 'automatic' };
   /** Fires before `audioTrack(idx)` changes the active audio track. */
   beforeAudioTrack: BeforeEvent<{ id: number }>;
   /** A listener refused the change of audio track. */

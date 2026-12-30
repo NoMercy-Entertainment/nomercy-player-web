@@ -232,6 +232,70 @@ describe('player bridge', () => {
 		};
 	}
 
+	it.each([
+		{ text: '{\\move(50,20,90,20)}[phone]', times: [1080] },
+		{ text: 'Still line', times: [] },
+	])('SUBS-27 only prepares moving signs in advance: $text', async ({ text, times }) => {
+		const source = '[Events]\nDialogue: 0,0:00:00.00,0:00:03.00,Default,,0,0,0,,' + text;
+
+		network.mockResolvedValueOnce(new Response(source));
+		plugin.options({ aheadRendering: true });
+		const { notify, state, lastTime } = await pausedPlayer(true);
+
+		state.paused = false;
+		notify(0, 1.04);
+		await vi.waitFor(() => expect(lastTime()).toBe(1040));
+		await vi.waitFor(() => expect(painted).toHaveBeenCalledTimes(2));
+		notify(1, 1.04);
+		const prepared = commands.filter((command) => command.kind === 'prepare');
+
+		expect(loads()[0]?.text).toBe(source);
+		expect(commands.filter((command) => command.kind === 'render')).toHaveLength(2);
+		expect(prepared.map((command) => command.time)).toEqual(times);
+		expect(commands.filter((command) => command.time === 1040)).toHaveLength(1);
+	});
+
+	it('SUBS-26 reduces work after a missed deadline and restores the viewer rate', async () => {
+		const { notify, state } = await pausedPlayer(true);
+		const renderer = plugin.renderer();
+
+		if (!renderer)
+			throw new Error('Missing renderer');
+
+		await plugin.targetFps(50);
+		const rates = vi.spyOn(renderer, 'setTargetFps');
+		let now = 0;
+
+		vi.spyOn(window.performance, 'now').mockImplementation(() => now);
+		beforePaint.mockImplementationOnce(async () => {
+			now += 41;
+		});
+
+		state.paused = false;
+
+		for (let i = 0; i < 10; i++) {
+			notify(i, 1 + (i + 1) / 25);
+			await vi.waitFor(() => expect(painted).toHaveBeenCalledTimes(i + 2));
+		}
+
+		expect(rates.mock.calls).toEqual([[30], [50]]);
+		await plugin.targetFps(null);
+	});
+
+	it('SUBS-31 keeps the chosen cadence while still redrawing on a cue boundary', async () => {
+		const { notify, state, lastTime } = await pausedPlayer(true);
+
+		state.paused = false;
+		await plugin.targetFps(10);
+		notify(0, 1.96);
+		await vi.waitFor(() => expect(lastTime()).toBe(1960));
+		notify(1, 1.98);
+		notify(2, 2);
+		await vi.waitFor(() => expect(lastTime()).toBe(2000));
+		expect(commands.map((command) => command.time)).not.toContain(1980);
+		await plugin.targetFps(null);
+	});
+
 	it('updates paused masks on videoRect without polling layout', async () => {
 		const { callbacks } = await pausedPlayer(true);
 		const reads = vi.mocked(player.videoRect).mock.calls.length;

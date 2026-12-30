@@ -138,8 +138,22 @@ Every option of `AssSubtitlesPlugin` is optional.
 | `workerUrl` | The renderer script, when you host it yourself. |
 | `fallbackFont` | One fallback font URL. |
 | `fontFetchConcurrency` | How many fonts download at once. |
+| `aheadRendering` | Set to `true` to prepare positioned signs during normal playback. Off by default. A frame rate limit or resource pressure pauses preparation. |
+| `cacheAccount` | A stable, non-secret account ID for an app-provided store. Signed-in sessions otherwise use private keys. Change the ID when switching accounts. |
+| `fontRetentionMs` | Keep fonts across items for this many milliseconds after download. Active fonts stay usable until released. By default the memory cache lasts for the item. |
 | `engine` | Renderer options: `storage`, `targetFps`, `governor`, `fallbackFonts`, `fontTiming` and `workerUrl`. The three short names above win over their `engine` form. |
 | `legacyWorkerUrl`, `lazyFileLoading`, `debug` | Ignored. They keep older setups compiling. |
+
+Use `player.getPlugin(AssSubtitlesPlugin)` to read `cachedFonts()` or await
+`clearCachedFonts()` to clear the listed fonts. The list includes face names
+from cached files. An unused URL in `fonts` does not add a name. The default
+store uses memory. An app that supplies a persistent store owns eviction of
+entries outside the current cache.
+
+The subtitle settings slider saves the chosen rate in player storage.
+Use `targetFps()` to read it, `await targetFps(30)` to set it or
+`await targetFps(null)` for automatic timing. A saved choice takes priority
+over the initial `engine.targetFps`. A later change through `options()` applies live.
 
 `renderer()?.setFontScale(1.5)` changes the text size. It holds across track switches within an item. A new item starts a new renderer, so set it again on `renderer:ready`.
 
