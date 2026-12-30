@@ -1,6 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "e2e/**/*.ts"],
   "compilerOptions": {
     "rootDir": "..",
     "paths": {
@@ -8,5 +7,6 @@
     },
     "types": ["vitest/globals", "node"],
     "noEmit": true
-  }
+  },
+  "include": ["src/**/*.ts", "e2e/**/*.ts"]
 }

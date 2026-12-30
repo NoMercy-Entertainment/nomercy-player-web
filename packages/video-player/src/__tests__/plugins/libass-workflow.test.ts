@@ -267,6 +267,7 @@ describe('player bridge', () => {
 		let now = 0;
 
 		vi.spyOn(window.performance, 'now').mockImplementation(() => now);
+
 		beforePaint.mockImplementationOnce(async () => {
 			now += 41;
 		});

@@ -222,6 +222,7 @@ async function playback(page: Page, touch: boolean): Promise<void> {
   const server = await createServer({
     root: fileURLToPath(new URL('../../', import.meta.url)),
     configFile: false,
+    resolve: { tsconfigPaths: true },
     optimizeDeps: { entries: ['cast-receiver/src/receiver.ts', 'core/src/plugins/cast-sender/index.ts'] },
     server: {
       host: '127.0.0.1',

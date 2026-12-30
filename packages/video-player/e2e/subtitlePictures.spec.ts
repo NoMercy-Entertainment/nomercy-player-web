@@ -90,13 +90,16 @@ test('SUBS-15 sizes the line to the picture inside a wider container', async ({ 
 
 async function darkness(page: Page, selector = '.subtitle-text') {
   const image = selector === styled
-    ? await page.screenshot({ clip: {
-        x: 810,
-        y: 465,
-        width: 300,
-        height: 150,
-      } })
+    ? await page.screenshot({
+        clip: {
+          x: 810,
+          y: 465,
+          width: 300,
+          height: 150,
+        },
+      })
     : await page.locator(selector).screenshot();
+
   return page.evaluate(async (data) => {
     const response = await fetch(`data:image/png;base64,${data}`);
     const bitmap = await createImageBitmap(await response.blob());
@@ -210,6 +213,7 @@ function exerciseSetting(row: number) {
   const total = buttons().length;
   const styles = new Set<string>();
   let changes = 0;
+
   const count = () => {
     changes++;
   };
@@ -237,8 +241,13 @@ for (const width of [390, 1280, 1920]) {
       ? 844
       : width * 9 / 16;
 
-    await page.setViewportSize({ width, height });
+    await page.setViewportSize({
+      width,
+      height,
+    });
+
     await captions(page, true);
+
     await page.evaluate((width) => {
       window.player.container.style.width = `${width}px`;
       window.player.container.style.height = `${width * 9 / 16}px`;
@@ -505,10 +514,19 @@ test('SUBS-26 no missed frame or false waiting before the bracket', async ({ pag
 
   await startStyled(page);
   await visit(page, 'one', true);
-  const { rows, waits, refreshMs, peakMs } = await page.evaluate(shot);
+  const {
+    rows,
+    waits,
+    refreshMs,
+    peakMs,
+  } = await page.evaluate(shot);
 
   await test.info().attach('Subtitle timing', {
-    body: JSON.stringify({ peakMs, refreshMs, rows }),
+    body: JSON.stringify({
+      peakMs,
+      refreshMs,
+      rows,
+    }),
     contentType: 'application/json',
   });
 

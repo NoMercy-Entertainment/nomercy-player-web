@@ -37,6 +37,7 @@ export class AssetCache implements RendererStorage {
 		this.scope = account || (authenticated || changed
 			? privateScope()
 			: undefined);
+
 		this.lifetime = options.fontRetentionMs;
 		this.capacity = options.engine?.governor?.maxFontBytes ?? DEFAULT_ASSET_CACHE_BYTES;
 		this.limit = this.capacity;

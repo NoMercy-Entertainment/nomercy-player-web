@@ -22,7 +22,8 @@
   "scripts": {
     "build": "run -T vite build",
     "typecheck": "run -T tsc --noEmit",
-    "test": "run -T vitest run"
+    "test": "run -T vitest run",
+    "test:e2e": "run -T playwright test"
   },
   "publishConfig": {
     "access": "public"
