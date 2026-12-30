@@ -410,6 +410,21 @@ describe('cast receiver', () => {
     expect(root.dataset['screen']).toBe('off');
   });
 
+  // seek/jitter
+  it('the TV bar ignores clock jitter across a second but follows a backward jump', () => {
+    const mock = mockCast();
+    const fill = () => root.querySelector<HTMLElement>('[data-part="fill"]')?.style.width;
+
+    startReceiver(mock.cast, root, { screen: true });
+    mock.load(track);
+    mock.time(10.12);
+    expect(fill()).toBe('5.1%');
+    mock.time(9.98);
+    expect.soft(fill()).toBe('5.1%');
+    mock.time(8);
+    expect(fill()).toBe('4%');
+  });
+
   it('redraws the progress at most once per second', () => {
     const mock = mockCast();
     const fill = () => root.querySelector<HTMLElement>('[data-part="fill"]')!;
