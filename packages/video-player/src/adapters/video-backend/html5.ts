@@ -23,7 +23,6 @@ import type {
   SourceFailure,
   SourceVersion,
   SubtitleTrack,
-  VariantPane,
   VideoCodec,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type {
@@ -50,7 +49,6 @@ import type { NetworkFailure } from './outage-recovery';
 import type { WatchedSource } from './playback-sampler';
 import type { HlsAudioTrack } from './sound-tracks';
 import {
-  abrCeiling,
   appendAuthTokenParam,
   BANDWIDTH_SHARE_TO_STAY,
   createAuthorizationXhrSetup,
@@ -58,18 +56,15 @@ import {
   DecodeRestart,
   destroyHlsInstance,
   explanationOf,
-  hdrDecision,
   hlsErrorCode,
   HlsFaultRecovery,
   isHls,
   MediaElementBackend,
   MediaFormatError,
-  mediaFormatError,
   panePixels,
   PlainFileFault,
   playsNativeHls,
   resetMediaElement,
-  sizeAbrCeiling,
   StreamError,
   supportsNativeHls,
   untilAborted,
@@ -85,11 +80,11 @@ import {
   measuredBandwidth,
   moveToLevel,
   openingPosition,
-  otherRangePeer,
   toQualityLevel,
   unansweredVariant,
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
+import { LevelLimits } from './level-limits';
 import { OfferedVersions } from './offered-versions';
 import { OutageRecovery } from './outage-recovery';
 import { PaneWatch } from './pane-watch';
@@ -335,46 +330,28 @@ export class Html5VideoBackend
 
   private readonly _paneWatch = new PaneWatch({
     element: () => this.element,
-    onReapply: () => this._applyAbrConstraints(this._displayRange.hdr),
+    onReapply: () => this._levelLimits.applyAbrConstraints(this._displayRange.hdr),
   });
 
   // ── HDR-aware ABR state ──
-  /**
-   * Dynamic-range constraint strategy for HLS.js ABR.
-   *
-   * On manifests that carry both SDR and HDR (PQ/HLG) level variants —
-   * e.g. Cosmos Laundromat (7 resolution tiers × SDR + HDR = 14 levels) —
-   * HLS.js ABR is oblivious to display capability and can freely pick a PQ
-   * variant on an SDR display (colours look washed out). This block wires
-   * three responses:
-   *
-   *   1. Constraint on load  — after MANIFEST_PARSED, if the display is SDR
-   *      the highest-SDR-level index is stored in `autoLevelCapping` so ABR
-   *      never selects above it. For interleaved manifests (HDR index < SDR
-   *      index at the same resolution) `nextLevel` force-switches away from
-   *      any currently-playing HDR variant to its SDR peer.
-   *
-   *   2. Live display flip   — matchMedia `change` listener (wired in the
-   *      constructor, torn down in dispose). On SDR→HDR: lift the cap and
-   *      optionally prefer a PQ peer at the same resolution. On HDR→SDR:
-   *      cap + force-switch the playing level if it is a PQ variant.
-   *
-   *   3. Audio continuity    — switching levels via `nextLevel` is seamless
-   *      when the new level shares the same audio group ID, which HLS.js
-   *      ensures for well-formed manifests (same resolution tier). No extra
-   *      audio continuity guard is needed here.
-   */
-  /**
-   * Per-level SDR/HDR classification. Populated after each MANIFEST_PARSED.
-   * Index matches `hls.levels[i]`. `true` = HDR (PQ or HLG), `false` = SDR.
-   */
-  private _levelIsHdr: boolean[] = [];
-  /**
-   * Consumer policy for an all-HDR item on an SDR display, pushed in by
-   * `NMVideoPlayer` via `setHdrOnSdrFallback`. `undefined` until then —
-   * `hdrDecision`'s own default (`'play'`) applies at read time.
-   */
-  private _hdrOnSdrFallback: HdrOnSdrFallback | undefined;
+  private readonly _levelLimits = new LevelLimits({
+    element: () => this.element,
+    hls: () => this.hls,
+    stopLoad: () => this.hls?.stopLoad(),
+    variants: () => this._variants,
+    probeCodecCapabilities: () => this._probeCodecCapabilities(),
+    displayHdr: () => this._displayRange.hdr,
+    recordDisplayHdr: (displayHdr) => this._displayRange.record(displayHdr),
+    markScreenRefused: () => {
+      this._isScreenRefused = true;
+    },
+    bandwidth: () => this._bandwidth(),
+    qualityLevels: () => this.qualityLevels(),
+    playingLevel: () => this.currentLevel(),
+    emitLevels: () => this._emitLevels(),
+    escalate: (details, message, why) => this._escalateHlsError(details, message, why),
+  });
+
   constructor(container: HTMLElement) {
     const existing = [...container.querySelectorAll('video')]
       .find((video) => !Html5VideoBackend._created.has(video));
@@ -768,7 +745,7 @@ export class Html5VideoBackend
     }
 
     this._offered?.match(hls.levels);
-    await this._prepareLevels(hls);
+    await this._levelLimits.prepare(hls);
 
     // A source that the screen refuses loads nothing.
     if (this.hls !== hls || this._isScreenRefused) return;
@@ -830,7 +807,7 @@ export class Html5VideoBackend
 
     if (this.hls) {
       this._dropRefusedPick(this.hls);
-      void this._prepareLevels(this.hls);
+      void this._levelLimits.prepare(this.hls);
     }
   }
 
@@ -887,7 +864,7 @@ export class Html5VideoBackend
         this._recovery.placed(data.frag);
       }
 
-      this._variants.moveUp(hlsInstance, this._screen());
+      this._variants.moveUp(hlsInstance, this._levelLimits.screen());
     });
 
     on(Hls.Events.LEVEL_LOADED, (_event, data: LevelLoadedData) => {
@@ -1061,12 +1038,8 @@ export class Html5VideoBackend
     this._variants.setStartBitrateLimit(bitsPerSecond);
   }
 
-  private _codecOrder: Pick<VariantPane, 'codecOrder'> = {};
-
   setVideoCodecOrder(codecOrder: ReadonlyArray<VideoCodec> | undefined): void {
-    this._codecOrder = codecOrder
-      ? { codecOrder }
-      : {};
+    this._levelLimits.setVideoCodecOrder(codecOrder);
   }
 
   private _stopHostWatch: (() => void) | undefined;
@@ -1077,7 +1050,7 @@ export class Html5VideoBackend
 
     this._stopHostWatch = host.onChange(() => {
       if (this.hls) {
-        void this._prepareLevels(this.hls);
+        void this._levelLimits.prepare(this.hls);
       }
     });
   }
@@ -1337,7 +1310,7 @@ export class Html5VideoBackend
     this._attachHlsErrorHandler(Hls, this.currentUrl ?? '');
     this._attachHlsLevelSwitchedHandler(Hls);
     this._holdPick(handOver.hls);
-    void this._prepareLevels(handOver.hls);
+    void this._levelLimits.prepare(handOver.hls);
     this._audioTracks.announce();
     this.emit('elementswap', { element: next });
 
@@ -2172,7 +2145,7 @@ export class Html5VideoBackend
     if (!this.hls || this.hls.autoLevelEnabled === false) return;
 
     this._variants.remember(this._playingVariant(), result);
-    void this._prepareLevels(this.hls);
+    void this._levelLimits.prepare(this.hls);
   }
 
   /** Refuses the source that plays and goes on in the next. Gives the reason when it cannot. */
@@ -2468,19 +2441,6 @@ export class Html5VideoBackend
     }
   }
 
-  /**
-   * Ask the device about every level of `hls`, then point its automatic choice at
-   * the best ones and emit `levels`. Runs per hls.js instance, and when the device changes.
-   */
-  private async _prepareLevels(hls: HlsInstance): Promise<void> {
-    this._classifyHdrLevels();
-    await this._probeCodecCapabilities();
-
-    if (this.hls === hls) {
-      this._applyAbrConstraints(this._displayRange.hdr);
-    }
-  }
-
   private _lastLevels: string | undefined;
 
   private _emitLevels(): void {
@@ -2500,179 +2460,16 @@ export class Html5VideoBackend
    * Pushed once by `NMVideoPlayer` right after construction — see `IVideoBackend`.
    */
   setHdrOnSdrFallback(fallback: HdrOnSdrFallback): void {
-    this._hdrOnSdrFallback = fallback;
+    this._levelLimits.setHdrOnSdrFallback(fallback);
   }
 
   setDisplayRangeProbe(probe: DisplayRangeProbe): void {
     this._displayRange.setDisplayRangeProbe(probe);
   }
 
-  /**
-   * Build `_levelIsHdr[]` from the current HLS level list.
-   * A level is HDR when its VIDEO-RANGE attribute is `PQ` or `HLG`.
-   */
-  private _classifyHdrLevels(): void {
-    if (!this.hls?.levels?.length) {
-      this._levelIsHdr = [];
-
-      return;
-    }
-
-    this._levelIsHdr = this.hls.levels.map((level) => {
-      const videoRange = (level.attrs?.['VIDEO-RANGE'] ?? '').toUpperCase();
-
-      return videoRange === 'PQ' || videoRange === 'HLG';
-    });
-  }
-
-  /**
-   * Constrain HLS.js ABR to what this display and this pane can show. `HlsVariants`
-   * does it when the browser answers; the rest here is for one that cannot.
-   *
-   * The pane ceiling applies on every branch, including the ones with no
-   * dynamic-range cap to make: an SDR item in a 740px player is the ordinary
-   * case, and it is the one that was pulling a 4K rendition.
-   *
-   * `as-is` (HDR display, or an ordinary SDR item with no HDR rungs to cap):
-   *   - `autoLevelCapping` falls back to the pane ceiling, or `-1` when the
-   *     pane is unmeasured or already as large as the ladder's best rung. If
-   *     the current level is SDR and an HDR peer exists at the same
-   *     resolution, prefer it via `nextLevel` (soft switch — the next fragment
-   *     boundary picks it up, no stutter). The peer shares the current level's
-   *     resolution, so it cannot violate the pane ceiling. A no-op on the
-   *     SDR-only case: there is no HDR peer to find.
-   *
-   * `cap-to` (SDR display, an SDR rung exists):
-   *   - Caps `autoLevelCapping` to the more restrictive of the dynamic-range
-   *     rung and the pane rung, by raw manifest index. For interleaved
-   *     manifests (HDR index < SDR index at the same resolution) the cap alone
-   *     is insufficient — `nextLevel` also forces off any currently-playing
-   *     HDR variant to its SDR peer.
-   *
-   * `tone-map` — never returned here; see `backendCanToneMap` below.
-   *
-   * `play-unconverted` — no SDR rung, no converter, consumer opted in: the
-   *   dynamic range goes unconstrained on purpose, the pane ceiling still
-   *   holds, no error.
-   *
-   * `refuse` — no SDR rung, no converter, consumer opted out: escalated
-   *   through the same fatal-error channel HLS stream errors use.
-   *
-   * Announces changed levels so overlay plugins can update their menus.
-   */
-  private _applyAbrConstraints(displayHdr: boolean): void {
-    this._displayRange.record(displayHdr);
-
-    if (!this.hls || this._levelIsHdr.length === 0) return;
-
-    const levels = this.qualityLevels();
-    const pane = panePixels(this.element);
-    const sizeCeiling = sizeAbrCeiling(levels, pane.widthPx, pane.heightPx);
-    const sizeCapIndex = sizeCeiling === null
-      ? -1
-      : sizeCeiling.index;
-
-    // Neither hls.js nor any shipping <video> implementation performs an
-    // HDR→SDR tone-map during decode — a platform fact, not unfinished work.
-    const backendCanToneMap = false;
-    const decision = hdrDecision(levels, displayHdr, backendCanToneMap, this._hdrOnSdrFallback ?? 'play');
-
-    if (decision.kind !== 'refuse' &&
-      this._variants.steer(this.hls, this._screen(), this._bandwidth())) {
-      this._emitLevels();
-
-      return;
-    }
-
-    switch (decision.kind) {
-      case 'as-is': {
-        this.hls.autoLevelCapping = sizeCapIndex;
-
-        const playingIdx = this.currentLevel();
-
-        const playingHeight = this.hls.levels[playingIdx]?.height ?? 0;
-        const isTooLarge = playingHeight > (sizeCeiling?.height ?? Infinity);
-        const hdrPeerIdx = this._levelIsHdr[playingIdx] || isTooLarge
-          ? undefined
-          : this._openRangePeer(playingIdx);
-
-        if (hdrPeerIdx !== undefined) {
-          // hls.js holds its own choice under the cap, and a peer of the same height sorts above it.
-          if (sizeCapIndex >= 0) {
-            this.hls.autoLevelCapping = Math.max(sizeCapIndex, hdrPeerIdx);
-          }
-
-          moveToLevel(this.hls, hdrPeerIdx);
-        }
-
-        break;
-      }
-
-      case 'cap-to': {
-        const ceiling = abrCeiling(decision.level, sizeCeiling) ?? decision.level;
-
-        this.hls.autoLevelCapping = ceiling.index;
-
-        const playingIdx = this.currentLevel();
-
-        if (this._levelIsHdr[playingIdx]) {
-          moveToLevel(
-            this.hls,
-            this._openRangePeer(playingIdx) ?? ceiling.index,
-          );
-        }
-
-        break;
-      }
-
-      case 'tone-map': {
-        // Unreachable while `backendCanToneMap` is false above — handled
-        // explicitly so a backend that DOES gain a converter can't fall
-        // through this switch unnoticed.
-        break;
-      }
-
-      case 'play-unconverted': {
-        this.hls.autoLevelCapping = sizeCapIndex;
-        break;
-      }
-
-      case 'refuse': {
-        const err = mediaFormatError(
-          'video:media/hdr-unplayable',
-          'Every rendition in this manifest is HDR and the active display cannot render HDR.',
-        );
-
-        this._isScreenRefused = true;
-        this.hls.stopLoad();
-        this._escalateHlsError(err.code, err.message, { reason: 'screen_no_hdr' });
-        break;
-      }
-    }
-
-    // Re-emit the level list so overlay plugins can update their menus
-    // to show or hide HDR variants without waiting for the next user action.
-    this._emitLevels();
-  }
-
-  private _openRangePeer(playing: number): number | undefined {
-    const levels = this.hls?.levels ?? [];
-
-    return otherRangePeer(levels, playing, (index) =>
-      !this._variants.isRefused(levels[index]));
-  }
-
-  private _screen(): VariantPane {
-    return {
-      ...panePixels(this.element),
-      ...this._codecOrder,
-      hdr: this._displayRange.hdr,
-    };
-  }
-
   /** Called by the matchMedia listener when the display's HDR capability changes. */
   private _onDisplayHdrChange(displayNowHdr: boolean): void {
-    this._applyAbrConstraints(displayNowHdr);
+    this._levelLimits.applyAbrConstraints(displayNowHdr);
   }
 
   /**
