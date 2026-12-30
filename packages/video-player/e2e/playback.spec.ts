@@ -193,7 +193,7 @@ test.describe('Playback controls (no source)', () => {
     expect(landed).toBe(0);
   });
 
-  test('rewind() does not throw', async ({ page }) => {
+  test('rewind() past the start tells the start as its target', async ({ page }) => {
     const target = await page.evaluate(async () => {
       const p = (window as any).player;
       let target: number | undefined;
@@ -204,7 +204,7 @@ test.describe('Playback controls (no source)', () => {
       return target;
     });
 
-    expect(target).toBe(-5);
+    expect(target).toBe(0);
   });
 
   test('forward() does not throw', async ({ page }) => {
