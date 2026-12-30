@@ -92,6 +92,18 @@ describe('Html5VideoBackend standby decoder', () => {
     return standby;
   }
 
+  it('routes the standby before and after a switch and promotion', async () => {
+    backend.setStandbyDecoder(true);
+    await backend.setSinkId('headphones');
+    const standby = await preroll(100);
+
+    expect(standby.sinkId).toBe('headphones');
+    await backend.setSinkId('speakers');
+    expect(standby.sinkId).toBe('speakers');
+    backend.currentTime(100);
+    expect(backend.getSinkId()).toBe('speakers');
+  });
+
   it('does nothing until the standby decoder is switched on', async () => {
     await backend.prerollAt(100);
 

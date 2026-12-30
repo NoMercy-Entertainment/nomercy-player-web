@@ -39,6 +39,7 @@ import { adoptReplacements } from '../replaceable';
 import { validSeekStep } from '../seekStep';
 import { PlayState } from '../state';
 import { wireActivityTracking } from './activity';
+import { watchAudioOutputs } from './audio-output';
 import { elapsedMs } from './metrics';
 import { preloadStrategyMethods } from './preload-strategy-mixin';
 import { applyPendingSelection } from './queue';
@@ -144,6 +145,7 @@ export const lifecycleMethods = {
 
     _wireVisibilityPolicy(this);
     _wireNetworkPolicy(this);
+    watchAudioOutputs(this);
     _wireWakeLockPolicy(this);
     _wireMetrics(this);
     _wirePlaybackSync(this);
@@ -258,6 +260,7 @@ export const lifecycleMethods = {
     this._transitionPhase('disposing');
 
     this._disposeAllPlugins();
+    this._removeSinkListener?.();
     void this._offered?.leave();
 
     for (const cleanup of this._policyCleanup) {

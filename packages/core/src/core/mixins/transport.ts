@@ -382,7 +382,15 @@ export const transportMethods = {
     }
 
     try {
-      await this._resolveBackend()?.play?.();
+      const backend = this._resolveBackend();
+
+      if (this._audioOutputReady) {
+        await this._audioOutputReady;
+
+        if (this._holds !== holds || this._loadEpoch !== loadEpoch) return;
+      }
+
+      await backend?.play?.();
     } catch (cause) {
       // Interrupting a pending media play rejects it. Other refusals still reach the caller.
       const held = this._holds !== holds;

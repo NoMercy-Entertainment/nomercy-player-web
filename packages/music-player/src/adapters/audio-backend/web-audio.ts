@@ -609,6 +609,14 @@ export class WebAudioBackend
         }
       })();
     }), signal);
+
+    if (!signal.aborted) {
+      await this.routeSecondary(el);
+    }
+  }
+
+  protected override secondaryElement(): HTMLAudioElement | undefined {
+    return this._secondaryEl;
   }
 
   /**

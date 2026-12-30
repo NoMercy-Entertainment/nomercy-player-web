@@ -77,7 +77,7 @@ export class DeviceWatch {
 
   start(host: HostState): void {
     this.stop();
-    this._stopListening = listenToDevice(host, this._onChange);
+    this._stopListening = listenToDevice(host, this.changed);
   }
 
   stop(): void {
@@ -90,7 +90,7 @@ export class DeviceWatch {
     this._turn += 1;
   }
 
-  private readonly _onChange = (): void => {
+  readonly changed = (): void => {
     this._turn += 1;
     clearTimeout(this._quiet);
     this._quiet = setTimeout(this._answer, DEVICE_QUIET_MS);

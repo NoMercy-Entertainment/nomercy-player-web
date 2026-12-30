@@ -481,6 +481,14 @@ export class AudioElementBackend
         el.load();
       }
     }), signal);
+
+    if (!signal.aborted) {
+      await this.routeSecondary(el);
+    }
+  }
+
+  protected override secondaryElement(): HTMLAudioElement | undefined {
+    return this._secondary;
   }
 
   /** Pause + remove the secondary element and clear the reference. Idempotent. */

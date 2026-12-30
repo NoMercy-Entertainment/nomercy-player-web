@@ -21,6 +21,7 @@ export interface StandbyDecoderOptions<H extends StandbyHls> {
   /** The hls.js event name that carries a fatal or non-fatal error. */
   errorEvent: string;
   createElement(): HTMLVideoElement;
+  route?(element: HTMLVideoElement): Promise<void>;
   createHls(startPosition: number): H;
 }
 
@@ -43,6 +44,10 @@ export class StandbyDecoder<H extends StandbyHls> {
 
   constructor(private readonly _options: StandbyDecoderOptions<H>) {}
 
+  get element(): HTMLVideoElement | undefined {
+    return this._element;
+  }
+
   /** Resolves once the first frame at `at` is decoded, or when the standby gave up. */
   async prepare(url: string, at: number): Promise<void> {
     if (this._url === url && Math.abs(this._target - at) <= STANDBY_TOLERANCE_SECONDS && this._element) {
@@ -58,6 +63,20 @@ export class StandbyDecoder<H extends StandbyHls> {
     this._hls = hls;
     this._url = url;
     this._target = at;
+
+    try {
+      if (this._options.route) {
+        await this._options.route(element);
+      }
+    } catch (cause) {
+      if (this._element === element) {
+        this.dispose();
+      }
+
+      throw cause;
+    }
+
+    if (this._element !== element) return;
 
     const decoded = new Promise<void>((resolve) => {
       this._abandon = resolve;
