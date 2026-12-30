@@ -185,6 +185,10 @@ export interface BaseEventMap<I extends BasePlaylistItem = BasePlaylistItem> {
   beforeLanguage: BeforeEvent<{ lang: string }>;
   /** A listener refused the change of language. */
   languagePrevented: { reason: PreventedReason; cause?: unknown };
+  /** A device change refreshed the list of available sound outputs. */
+  'audioOutputs:changed': { outputs: MediaDeviceInfo[] };
+  /** The active sound output changed. A null deviceId means the system default. */
+  'audioOutput:changed': { deviceId: string | null };
   /** The volume changed. */
   volume: { level: number };
   /**

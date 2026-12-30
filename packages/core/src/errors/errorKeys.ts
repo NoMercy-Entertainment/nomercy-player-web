@@ -71,6 +71,11 @@ export const errorKeys = {
   'video:subtitles/windows-failed': 'core.subtitles.unavailable',
   'core:policy/setSinkIdUnsupported': 'core.policy.outputPickUnavailable',
   'core:policy/audioOutputPickerUnsupported': 'core.policy.outputPickUnavailable',
+  'core:policy/audioOutputBlocked': 'core.policy.audioOutputBlocked',
+  'core:policy/audioOutputPermissionDenied': 'core.policy.audioOutputPermissionDenied',
+  'core:policy/audioOutputGone': 'core.policy.audioOutputGone',
+  'core:policy/audioOutputFailed': 'core.policy.audioOutputFailed',
+  'core:policy/audioOutputTimeout': 'core.policy.audioOutputTimeout',
   'plugin:lyrics/fetch-failed': 'core.lyrics.unavailable',
   'plugin:lyrics/no-parser': 'core.lyrics.unavailable',
   // The native player also reads this table.

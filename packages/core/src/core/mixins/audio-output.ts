@@ -16,17 +16,14 @@ import {
   waitForOutput,
 } from '../audioRouting';
 
-declare module '../../types/event-map' {
-  interface BaseEventMap {
-    'audioOutputs:changed': { outputs: MediaDeviceInfo[] };
-    'audioOutput:changed': { deviceId: string | null };
-  }
-}
-
 export interface AudioOutputState {
+  /** Last output announced to listeners, or null for the system default. */
   _currentAudioOutputId: string | null;
+  /** Settles after queued switches and restores, even if a request fails. */
   _audioOutputReady?: Promise<void>;
+  /** Choice to restore when playback starts. An empty string selects the system default. */
   _selectedOutput?: string;
+  /** Detaches the current audio context’s output listener. */
   _removeSinkListener?: () => void;
 }
 
@@ -58,6 +55,7 @@ async function listOutputs(this: Internals): Promise<MediaDeviceInfo[]> {
   }
 }
 
+/** On output loss, audioOutputLoss decides whether to pause before using the system default. */
 export function watchAudioOutputs(player: Internals): void {
   const devices = globalThis.navigator?.mediaDevices;
 
@@ -98,8 +96,10 @@ export function watchAudioOutputs(player: Internals): void {
 }
 
 export const audioOutputMethods = {
+  /** List outputs visible with current permissions, or an empty list if unsupported. */
   audioOutputs: listOutputs,
 
+  /** Pick a device or return null on cancel or denial. Denial also emits a typed warning. */
   async selectAudioOutput(this: Internals): Promise<MediaDeviceInfo | null> {
     const devices: Picker | undefined = globalThis.navigator?.mediaDevices;
 
@@ -132,6 +132,7 @@ export const audioOutputMethods = {
     }
   },
 
+  /** Read or set the output ID, even before playback. Refusals reject with BrowserPolicyError. */
   async audioOutput(this: Internals, deviceId?: string): Promise<string | null | void> {
     if (deviceId === undefined) {
       await this._audioOutputReady;
