@@ -46,6 +46,7 @@ import type {
   IVideoBackend,
   StreamResolver,
 } from './IVideoBackend';
+import type { NetworkFailure } from './outage-recovery';
 import type { WatchedSource } from './playback-sampler';
 import type { HlsAudioTrack } from './sound-tracks';
 import {
@@ -55,7 +56,6 @@ import {
   createAuthorizationXhrSetup,
   damagedPartOf,
   DecodeRestart,
-  definiteFailureCode,
   destroyHlsInstance,
   explanationOf,
   hdrDecision,
@@ -68,11 +68,8 @@ import {
   panePixels,
   PlainFileFault,
   playsNativeHls,
-  reasonOfStatus,
   resetMediaElement,
   sizeAbrCeiling,
-  SOURCE_OUTAGE_BACKOFF_MS,
-  sourceOutageRetryLimit,
   StreamError,
   supportsNativeHls,
   untilAborted,
@@ -94,6 +91,7 @@ import {
 } from './hls-variants';
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
+import { OutageRecovery } from './outage-recovery';
 import { PaneWatch } from './pane-watch';
 import { PlaybackSampler } from './playback-sampler';
 import { SoundGraph } from './sound-graph';
@@ -139,19 +137,6 @@ interface StoppedPlace {
   level?: number;
   wasPlaying?: boolean;
   isFromStart?: boolean;
-}
-
-interface NetworkFailure {
-  details: string;
-  response?: { code?: number };
-  /** The level of the playlist that did not come. */
-  level?: number;
-  frag?: {
-    level?: number;
-    type?: string;
-    sn?: number | string;
-    gap?: boolean;
-  };
 }
 
 /** What the viewer had when a level stopped; the next one starts with it. */
@@ -310,33 +295,18 @@ export class Html5VideoBackend
    * Retry count for the current fatal network-error sequence. Reset on
    *  successful playback resume.
    */
-  private _netRetryCount = 0;
   /**
    * Timestamp (ms) when the first media-error recovery was attempted.
    *  Used to detect a second media error within the 5-second escalation window.
    */
   private _mediaRecoveryStartMs = 0;
-  /** Timer handle for exponential back-off retries. Cleared on unload/dispose. */
-  private _retryTimer: ReturnType<typeof setTimeout> | undefined;
-  /**
-   * Whether this outage already failed below the HTTP layer, which is what
-   * tells a restarting server's 404 apart from a video that is genuinely gone.
-   */
-  private _sawConnectionFailure = false;
-  /** The ladder was spent and the error escalated; a later fragment load clears it. */
-  private _networkErrorEscalated = false;
-  /**
-   * True while the ladder is riding out a source the server stopped serving.
-   *
-   * The backend is the first thing a consumer has that learns the origin is
-   * gone: it asks for bytes constantly, while a realtime socket through the
-   * same tunnel can stay up long after the server behind it died. An app
-   * watches this to raise its own server-offline screen on the player's
-   * evidence rather than waiting for a socket that may never drop.
-   */
-  private _recoveringFromOutage = false;
-  /** Retries the moment the device has a route again, rather than waiting out a rung. */
-  private _onlineHandler: (() => void) | undefined;
+  /** Owns the network-outage ladder: its retries, its escalation and its `online` watch. */
+  private readonly _outage = new OutageRecovery({
+    hls: () => this.hls,
+    isLoading: () => this._state === 'loading',
+    escalate: (details, message, why, place) => this._escalateHlsError(details, message, why, place),
+    tell: (change) => this.emit('stream:recovering', change),
+  });
 
   // ── Web Audio graph ──────────────────────────────────────────────────────
   private readonly _sound = new SoundGraph({ element: () => this.element });
@@ -481,7 +451,7 @@ export class Html5VideoBackend
     this._openingPieces.length = 0;
     this.currentUrl = url;
     this._hadError = false;
-    this._networkErrorEscalated = false;
+    this._outage.isEscalated = false;
     this._ended = false;
     this._state = 'loading';
     this._timeWhileLoading = undefined;
@@ -997,7 +967,7 @@ export class Html5VideoBackend
     hold: () => this.element.pause(),
     warn: (error) => this.emit('warning', { error }),
     retrying: (details, attempt, maxAttempts) => {
-      this._recoveringFromOutage = true;
+      this._outage.markRecovering();
 
       this.emit('stream:recovering', {
         details,
@@ -1395,7 +1365,8 @@ export class Html5VideoBackend
     this._ended = false;
     this._isOpen = false;
     this._sampler.stop();
-    this._resetRecoveryState();
+    this._mediaRecoveryStartMs = 0;
+    this._outage.reset();
     // Drop any active subtitle textTrack listener — the new source
     // will repopulate `textTracks` and consumers will pick a track
     // again via `setSubtitleTrack`.
@@ -1424,10 +1395,7 @@ export class Html5VideoBackend
     this._warmCache.cancel();
     this._stopHostWatch?.();
 
-    if (this._retryTimer !== undefined) {
-      clearTimeout(this._retryTimer);
-      this._retryTimer = undefined;
-    }
+    this._outage.cancelRetry();
 
     this._displayRange.teardown();
     this._paneWatch.teardown();
@@ -1918,148 +1886,13 @@ export class Html5VideoBackend
 
   // ── HLS error recovery ──
 
-  /** Reset all recovery counters. Call on successful playback resume or unload. */
-  private _resetRecoveryState(): void {
-    if (this._retryTimer !== undefined) {
-      clearTimeout(this._retryTimer);
-      this._retryTimer = undefined;
-    }
-
-    this._netRetryCount = 0;
-    this._mediaRecoveryStartMs = 0;
-    this._sawConnectionFailure = false;
-    this._networkErrorEscalated = false;
-    this._recoveringFromOutage = false;
-
-    if (this._onlineHandler !== undefined) {
-      globalThis.removeEventListener?.('online', this._onlineHandler);
-      this._onlineHandler = undefined;
-    }
-  }
-
   /**
    * True while the ladder is riding out a source the server stopped serving —
    * see `_recoveringFromOutage`. A consumer probes server reachability on this
    * so its own offline screen rises from the evidence that arrives first.
    */
   get isRecoveringFromOutage(): boolean {
-    return this._recoveringFromOutage;
-  }
-
-  /**
-   * A server that went away is an outage to ride out, not a dead file.
-   *
-   * Escalating after three tries over seven seconds is what made a host
-   * restart read to a viewer as a broken film: the ladder was spent before
-   * the server had finished booting. The budget now matches how long a real
-   * restart takes, and how many rungs a failure earns depends on what it was
-   * — an origin-down status or a refused connection gets all of them, a cold
-   * 4xx gets five, because a URL that is genuinely gone answers the same way
-   * every time and a viewer should be told so rather than shown a spinner.
-   */
-  private _rideOutNetworkError(data: NetworkFailure): void {
-    const httpStatus = data.response?.code ?? 0;
-    // A picked level can fail before it is on screen. A sound piece has no level of its own.
-    const level = data.level ?? (data.frag?.type === 'main'
-      ? data.frag.level
-      : undefined);
-    const place = level === undefined
-      ? {}
-      : { level };
-
-    if (httpStatus === 0) {
-      this._sawConnectionFailure = true;
-    }
-
-    const limit = sourceOutageRetryLimit(httpStatus, this._sawConnectionFailure);
-
-    // The server answered that this item has no media. Waiting cannot change
-    // that, and a consumer can act on it — offer the next item — but only if
-    // it is told which failure this was, so it gets its own code rather than
-    // the generic network one every outage ends with.
-    const definiteCode = this._sawConnectionFailure
-      ? undefined
-      : definiteFailureCode(httpStatus, this._state === 'loading');
-
-    if (definiteCode) {
-      this._recoveringFromOutage = false;
-
-      this._escalateHlsError(definiteCode, `HTTP ${httpStatus}: ${data.details}`, {
-        status: httpStatus,
-        reason: reasonOfStatus(httpStatus),
-      }, place);
-
-      return;
-    }
-
-    if (this._netRetryCount >= limit) {
-      // The ladder is spent, but a device that gets a route back later
-      // still deserves its session rather than a dead error overlay.
-      this._watchForConnectivityReturn();
-      this._recoveringFromOutage = false;
-      this._networkErrorEscalated = true;
-
-      this._escalateHlsError(data.details, `HLS network error after ${limit} retries: ${data.details}`, {
-        reason: reasonOfStatus(httpStatus),
-      }, place);
-
-      return;
-    }
-
-    // An outage on THIS device's side is not evidence that the server is
-    // gone, so it must not spend the budget — a two-minute Wi-Fi drop would
-    // burn the whole ladder without a single attempt ever having a route to
-    // try. Hold at the current rung and let the `online` event take over.
-    const deviceOffline = globalThis.navigator?.onLine === false;
-    const attempt = this._netRetryCount;
-
-    if (!deviceOffline) {
-      this._netRetryCount = attempt + 1;
-    }
-
-    this._watchForConnectivityReturn();
-
-    this._recoveringFromOutage = true;
-
-    this.emit('stream:recovering', {
-      details: data.details,
-      attempt: attempt + 1,
-      maxAttempts: limit,
-    });
-
-    this._retryTimer = setTimeout(() => {
-      this._retryTimer = undefined;
-
-      if (!this.hls) return;
-
-      try { this.hls.startLoad(); } catch { this._escalateHlsError(data.details, `HLS startLoad failed: ${data.details}`, { reason: 'engine_failed' }); }
-    }, SOURCE_OUTAGE_BACKOFF_MS[attempt]);
-  }
-
-  /**
-   * Retries the moment the device has a route again, so an outage longer than
-   * the ladder still ends in playback. Without it a Wi-Fi drop that outlasts
-   * the budget leaves the session unrecoverable until the viewer reloads.
-   */
-  private _watchForConnectivityReturn(): void {
-    if (this._onlineHandler !== undefined) return;
-
-    this._onlineHandler = () => {
-      // A fresh outage deserves the whole ladder: the attempts spent
-      // waiting for the network to come back say nothing about whether
-      // the server answers now.
-      this._netRetryCount = 0;
-      this._sawConnectionFailure = false;
-
-      if (this._retryTimer !== undefined) {
-        clearTimeout(this._retryTimer);
-        this._retryTimer = undefined;
-      }
-
-      try { this.hls?.startLoad(); } catch { /* the ladder's next failure reports it; a throw here is not the viewer's problem */ }
-    };
-
-    globalThis.addEventListener?.('online', this._onlineHandler);
+    return this._outage.isRecovering;
   }
 
   /**
@@ -2167,7 +2000,7 @@ export class Html5VideoBackend
       }
 
       if (data.type === Hls.ErrorTypes['NETWORK_ERROR']) {
-        this._rideOutNetworkError(data);
+        this._outage.rideOut(data);
       } else if (data.type === Hls.ErrorTypes['MEDIA_ERROR']) {
         this._onMediaError(data.details, data.sourceBufferName);
       } else {
@@ -2203,14 +2036,11 @@ export class Html5VideoBackend
       }
 
       this._recovery.loaded();
-      this._recoveringFromOutage = false;
+      this._outage.clearRecovering();
+      this._outage.resetRetries();
 
-      if (this._netRetryCount > 0) {
-        this._netRetryCount = 0;
-      }
-
-      if (this._networkErrorEscalated) {
-        this._networkErrorEscalated = false;
+      if (this._outage.isEscalated) {
+        this._outage.isEscalated = false;
         this._isStopped = false;
         this._hadError = false;
         this._state = 'ready';
@@ -2253,7 +2083,7 @@ export class Html5VideoBackend
   });
 
   private _watchedSource(): WatchedSource | undefined {
-    if (!this._isOpen || this._isStopped || this._switch || this._recoveringFromOutage)
+    if (!this._isOpen || this._isStopped || this._switch || this._outage.isRecovering)
       return undefined;
 
     const { index, videoCodec, soundCodecs } = this._playingVariant();
