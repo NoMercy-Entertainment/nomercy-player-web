@@ -633,6 +633,22 @@ describe('DrmPlugin — MediaKeys binding and license exchange', () => {
     expect(setMediaKeys).toHaveBeenCalledTimes(1);
   });
 
+  it('reports the encrypted initialization bytes and type unchanged', async () => {
+    const { player, video } = await setupEme();
+
+    await loadDrmItem(player);
+    const received: Array<{ initDataType: string; bytes: Uint8Array }> = [];
+
+    player.on('stream:encrypted', ({ initDataType, initData }) => {
+      received.push({ initDataType, bytes: new Uint8Array(initData) });
+    });
+
+    const initData = new Uint8Array([5, 4, 3]).buffer;
+
+    video.dispatchEvent(Object.assign(new Event('encrypted'), { initDataType: 'cenc', initData }));
+    expect(received).toEqual([{ initDataType: 'cenc', bytes: new Uint8Array(initData) }]);
+  });
+
   it('answers an encrypted event with a license request and updates the session', async () => {
     const { player, video, session, keys, fetchLicense } = await setupEme();
 

@@ -532,7 +532,14 @@ describe('a browser gives each reason only to the source it is true for', () => 
 });
 
 describe('a device that is too warm refuses large pictures only', () => {
-  async function reasonAt(width: number, loadSizeLimit?: number): Promise<unknown> {
+  it('reports the mix rate difference for a rate in hertz', async () => {
+    expect(await reasonFor('sound_output', {
+      sound: { codec: 'Aac', sampleRateHz: 44_100 },
+      output: STEREO_OUTPUT,
+    })).toBe('output_resampled');
+  });
+
+  async function reasonAt(width: number, loadSizeLimit?: number, videoCodec?: string): Promise<unknown> {
     openBrowser({});
     const { verdicts } = await new SourceJudge({
       needsChip: false,
@@ -541,6 +548,9 @@ describe('a device that is too warm refuses large pictures only', () => {
         : {}),
       restrictions: () => [{
         reason: 'device_hot',
+        ...(videoCodec
+          ? { videoCodec }
+          : {}),
         property: 'heat',
         source: null,
         device: null,
@@ -558,6 +568,10 @@ describe('a device that is too warm refuses large pictures only', () => {
 
     return verdicts.video_decoder;
   }
+
+  it('applies a picture limit only to the named codec', async () => {
+    expect(await reasonAt(1920, 1280, 'other')).toMatchObject({ reason: 'system_says_smooth' });
+  });
 
   it('above 1920 when nobody sets a limit', async () => {
     expect(await reasonAt(1920)).toMatchObject({ reason: 'system_says_smooth' });

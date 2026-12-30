@@ -9,6 +9,7 @@
 import type { BasePlaylistItem, LoadOptions } from '../../types';
 import type { SourceMeasured, SourcePlace } from '../offered-item';
 import type { Internals } from '../state';
+import type { BackendLoadHints } from './player-state';
 import type { ItemWithTracks } from './sidecar-util';
 import {
   makePlayerErrorEvent,
@@ -111,6 +112,42 @@ function restorePlayState(self: Internals, prior: PlayState): void {
   }
 }
 
+function loadOffset(options?: LoadOptions): number | undefined {
+  if (options?.startFresh)
+    return 0;
+
+  if (options?.startAt !== undefined)
+    return options.startAt;
+
+  return options?.startPositionMs === undefined
+    ? undefined
+    : options.startPositionMs / 1000;
+}
+
+function loadHints(startTime?: number, options?: LoadOptions): BackendLoadHints | undefined {
+  const hints: BackendLoadHints = {};
+
+  if (startTime !== undefined) {
+    hints.startTime = startTime;
+  }
+
+  if (options?.sources?.length) {
+    hints.versions = options.sources;
+  }
+
+  if (options?.headers) {
+    hints.headers = options.headers;
+  }
+
+  if (options?.preferredAudioLanguage) {
+    hints.preferredAudioLanguage = options.preferredAudioLanguage;
+  }
+
+  return Object.keys(hints).length
+    ? hints
+    : undefined;
+}
+
 export const loadingMethods = {
   /**
    * Load a single playlist item into the player. Dispatches `beforeLoad`
@@ -163,7 +200,9 @@ export const loadingMethods = {
     delete this._togglePause;
     this._openLoads = (this._openLoads ?? 0) + 1;
 
+    const holds = this._holds;
     const opening = loadingMethods._loadNow.call(this, item, opts);
+    let playAfterLoad = false;
 
     this._openLoad = opening;
 
@@ -175,7 +214,11 @@ export const loadingMethods = {
         }
       });
 
-      await opening;
+      if (opts?.autoplay && opts.slot !== 'next') {
+        playAfterLoad = await waitForPlayback(this, opening);
+      } else {
+        await opening;
+      }
 
       if (this._refusedLoadEpoch === this._loadEpoch && this._playOnOpen === opening) {
         setPlayPending(this, false);
@@ -193,6 +236,12 @@ export const loadingMethods = {
         delete this._openLoad;
       }
     }
+
+    if (!playAfterLoad || this._holds !== holds) return;
+
+    if (this._refusedLoadEpoch === this._loadEpoch || this._disposeAsked) return;
+
+    await this.play(opts);
   },
 
   async _loadNow<T extends BasePlaylistItem>(
@@ -214,6 +263,7 @@ export const loadingMethods = {
     this._loadEpoch = epoch;
     const isLatest = (): boolean => this._loadEpoch === epoch;
 
+    const offset = loadOffset(opts);
     const beforeResult = await this._dispatchBefore<{
       item: T;
       source?: string;
@@ -225,8 +275,8 @@ export const loadingMethods = {
         ...(opts?.source !== undefined
           ? { source: opts.source }
           : {}),
-        ...(opts?.startAt !== undefined
-          ? { startAt: opts.startAt }
+        ...(offset !== undefined
+          ? { startAt: offset }
           : {}),
       },
     );
@@ -367,9 +417,7 @@ export const loadingMethods = {
 
       const offered = takeOffer(this, item2);
 
-      await (offered?.open(startAt) ?? backend.load(url, startAt !== undefined
-        ? { startTime: startAt }
-        : undefined));
+      await (offered?.open(startAt) ?? backend.load(url, loadHints(startAt, opts)));
 
       performance.mark('nm:kit:backend.load:end');
 

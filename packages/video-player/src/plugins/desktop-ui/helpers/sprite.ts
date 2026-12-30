@@ -26,6 +26,8 @@ export interface SpriteSet {
  * src can't carry an `Authorization` header.
  */
 export interface SpriteFetchers {
+  text?: (url: string) => Promise<string | null>;
+  bytes?: (url: string) => Promise<Uint8Array | null>;
   /** Fetch the VTT body. Return `null` on failure. */
   fetchText?: (url: string) => Promise<string | null>;
   /**
@@ -59,11 +61,21 @@ function preloadImage(url: string): Promise<void> {
 }
 
 /** Load + parse a sprite VTT, then preload its sprite image. */
+async function imageUrl(url: string, fetchers?: SpriteFetchers): Promise<string | null> {
+  if (fetchers?.fetchImageUrl)
+    return fetchers.fetchImageUrl(url);
+
+  const bytes = await fetchers?.bytes?.(url);
+
+  return bytes
+    ? URL.createObjectURL(new Blob([new Uint8Array(bytes)]))
+    : null;
+}
+
 export async function loadSpriteSet(vttUrl: string, fetchers?: SpriteFetchers): Promise<SpriteSet | null> {
   try {
-    const text = fetchers?.fetchText
-      ? await fetchers.fetchText(vttUrl)
-      : await defaultFetchText(vttUrl);
+    const read = fetchers?.fetchText ?? fetchers?.text ?? defaultFetchText;
+    const text = await read(vttUrl);
 
     if (!text)
       return null;
@@ -74,9 +86,7 @@ export async function loadSpriteSet(vttUrl: string, fetchers?: SpriteFetchers): 
       return null;
 
     const rawUrl = cues[0]!.url;
-    const resolvedUrl = fetchers?.fetchImageUrl
-      ? await fetchers.fetchImageUrl(rawUrl)
-      : null;
+    const resolvedUrl = await imageUrl(rawUrl, fetchers);
     const spriteUrl = resolvedUrl ?? rawUrl;
 
     await preloadImage(spriteUrl);
@@ -100,7 +110,7 @@ export function lookupCue(set: SpriteSet, time: number): SpriteCue | null {
 
   const found = set.cues.find((spriteCue) => time >= spriteCue.start && time < spriteCue.end);
 
-  return found ?? set.cues.at(-1) ?? null;
+  return found ?? set.cues[set.cues.length - 1] ?? null;
 }
 
 // ── Slider-pop paint helpers ───────────────────────────────────────────────────

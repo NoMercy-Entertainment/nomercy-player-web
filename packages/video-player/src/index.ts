@@ -8,6 +8,7 @@
 
 import type {
   AudioTrack,
+  AuthConfig,
   BasePlaylistItem,
   Chapter,
   ComposedPlayerMethods,
@@ -17,11 +18,13 @@ import type {
   IPlayer,
   IStreamSource,
   TimeState as KitTimeState,
+  SpriteCue,
   SubtitleCueChange,
   SubtitleTrack,
 } from '@nomercy-entertainment/nomercy-player-core';
 import type { IChapterSource } from './adapters/chapter-source/IChapterSource';
 import type { ISubtitleStyleStore } from './adapters/subtitle-style-store/ISubtitleStyleStore';
+import type { IThumbnailSource } from './adapters/thumbnail-source/IThumbnailSource';
 import type {
   BackendEvent,
   BackendEventPayload,
@@ -42,6 +45,7 @@ import type {
   VideoRect,
 } from './types';
 import {
+  authFetch,
   bridgeBackendPlayState,
   browserPlaybackHost,
   BrowserPolicyError,
@@ -53,12 +57,14 @@ import {
   makePlayerErrorEvent,
   normalizeLanguage,
   NotImplementedError,
+  parseSpriteVtt,
   playerCoreMethods,
   playsNativeHls,
   SourceJudge,
   stateError,
   wrapBackend,
 } from '@nomercy-entertainment/nomercy-player-core';
+import { cueFromFrame } from './adapters/thumbnail-source/vtt-sprite';
 import { Html5VideoBackend } from './adapters/video-backend/html5';
 import { FrameCounter } from './player/frameCounter';
 import { readItemImage } from './player/itemImage';
@@ -74,7 +80,9 @@ import {
   SUBTITLES_OFF,
   TrackLanguageMemory,
 } from './player/track-language-memory';
+import { lookupCue, resolveSpriteUrl } from './plugins/desktop-ui/helpers/sprite';
 import { titleTokenTranslations } from './plugins/desktop-ui/i18n/token-bundle';
+import { VideoPreferencesPlugin } from './plugins/video-preferences';
 import {
   AudioTrackState,
   FullscreenState,
@@ -107,10 +115,12 @@ export type {
 } from './adapters/video-backend/IVideoBackend';
 
 export { VideoPreloadStrategy } from './player/preload';
+export { VideoPreferencesPlugin };
 // Plugins re-exported from the main barrel for ergonomic imports.
 export { KeyHandlerPlugin } from './plugins/key-handler';
-
 export { V1VideoCompatPlugin } from './plugins/v1-compat';
+
+export type { VideoPreferencesOptions } from './plugins/video-preferences';
 
 export type {
   AudioTrackRef,
@@ -163,6 +173,7 @@ export type {
 } from '@nomercy-entertainment/nomercy-player-core';
 
 const _instances: Map<string, NMVideoPlayer<BasePlaylistItem>> = new Map();
+const PREVIEW_TIMEOUT_MS = 5000;
 
 /**
  * Match a target language tag against a list of candidate tags.
@@ -281,6 +292,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
   declare _chapterLoader: ((item: BasePlaylistItem) => Promise<Chapter[]>) | undefined;
   /** @internal */
   declare _chapterSource: IChapterSource | undefined;
+  private declare _rawAuth: () => AuthConfig | undefined;
+  private previewRequest: AbortController | undefined;
+  private previewSource: IThumbnailSource | undefined;
+  private previewLookup: ((seconds: number) => SpriteCue | null) | undefined;
 
   constructor(id?: string | number) {
     super();
@@ -311,6 +326,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
       this._applyPosterForRaw(readItemImage(item));
       this._nextItemWarmup.onItemChange(item?.id);
+      this.prepareThumbnails(item);
 
       if (this._backend) {
         this._recordFrames(this._frameCounter.restart(this._backend.mediaElement()));
@@ -547,7 +563,9 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   /** `-1` for off; `undefined` when nothing is wanted, or this list does not have it. */
   private _defaultSubtitle(): number | undefined {
-    const remembered = this.languageMemory.subtitleChoice();
+    const remembered = this.getPlugin(VideoPreferencesPlugin)?.opts?.restoreSubtitle === false
+      ? undefined
+      : this.languageMemory.subtitleChoice();
     const wanted: SubtitleChoice | undefined = remembered ??
       (this.options?.defaultSubtitleLanguage
         ? { language: this.options.defaultSubtitleLanguage }
@@ -590,9 +608,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     // A pick is remembered once it is applied; until then it goes before every default.
     if (pendingPick && !pendingPick.language) return;
 
-    const audioLang = pendingPick?.language ??
-      this.languageMemory.audioLanguage() ??
-      this.options?.defaultAudioLanguage;
+    const remembered = this.getPlugin(VideoPreferencesPlugin)?.opts?.restoreAudio === false
+      ? undefined
+      : this.languageMemory.audioLanguage();
+    const audioLang = pendingPick?.language ?? remembered ?? this.options?.defaultAudioLanguage;
     const selectedIdx = this.audioTrackMode() === AudioTrackState.MANUAL
       ? this.audioTrack()?.index ?? null
       : null;
@@ -858,6 +877,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
           : 'paused';
       },
       onPlay: () => { this.emit('play', undefined); },
+      onEncrypted: (payload) => { this.emit('stream:encrypted', payload); },
       onPlaying: () => { this._onPlaying(); },
       onBuffering: (event) => { this.emit(event, undefined); },
       onPause: () => { this.emit('pause', undefined); },
@@ -905,6 +925,12 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       this._checkItemEndingSoon(currentTime, duration);
 
       this._recordFrames(this._frameCounter.read(instance.mediaElement()));
+    });
+
+    on('stream:level-considered', (data) => {
+      if (data) {
+        this.emit('stream:level-considered', data);
+      }
     });
 
     on('stream:fragment-loaded', (data) => {
@@ -972,7 +998,16 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     on('level-switched', (data) => {
       if (!data) return;
 
+      const level = instance.qualityLevels({ includeUnsupported: true }).find((entry) => entry.index === data.level);
+
       this.emit('level-switched', data);
+
+      if (level) {
+        this.emit('stream:level-switched', {
+          level: data.level,
+          label: level.label,
+        });
+      }
     });
 
     on('quality:failed', () =>
@@ -1446,6 +1481,82 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     return normalizeVideoPlaylistItem(item);
   }
 
+  thumbnailAt(timeSeconds: number): SpriteCue | null {
+    const desktop = this.getPluginById<Pick<IVideoPlayer, 'thumbnailAt'>>('desktop-ui');
+
+    return desktop?.thumbnailAt?.(timeSeconds) ?? this.previewLookup?.(timeSeconds) ?? null;
+  }
+
+  /** @internal */
+  clearThumbnails(): void {
+    this.previewRequest?.abort();
+    this.previewSource?.unload();
+    this.previewLookup = undefined;
+    this.previewSource = undefined;
+    this.previewRequest = undefined;
+  }
+
+  private prepareThumbnails(item?: VideoPlaylistItem): void {
+    this.clearThumbnails();
+
+    if (!item || this.getPluginById('desktop-ui')) return;
+
+    const source = this.options?.thumbnailSource?.();
+    const url = resolveSpriteUrl(item);
+
+    if (!source && !url) return;
+
+    this.previewSource = source;
+    this.previewRequest = new AbortController();
+    const { signal } = this.previewRequest;
+
+    void this.loadThumbnails(item, signal, source, url).catch(() => {
+      if (!signal.aborted) {
+        this.options?.logger?.warn?.('Thumbnail source could not be loaded');
+      }
+    });
+  }
+
+  private async loadThumbnails(item: VideoPlaylistItem, signal: AbortSignal, source?: IThumbnailSource, url?: string): Promise<void> {
+    if (source) {
+      if (await source.load(item) && !signal.aborted) {
+        this.previewLookup = (time) => cueFromFrame(source.lookup(time));
+      }
+
+      return;
+    }
+
+    if (!url) return;
+
+    const spriteUrl = (await this.resolveUrl(url, 'image')).href;
+    const auth = this._rawAuth();
+    const { fetch, baseUrl } = this.options;
+    const text = await authFetch<string>({
+      url: spriteUrl,
+      signal,
+      ...(auth
+        ? { auth }
+        : {}),
+      ...(fetch
+        ? { fetch }
+        : {}),
+      ...(baseUrl
+        ? { baseUrl }
+        : {}),
+      responseType: 'text',
+      timeoutMs: this.options.chapterFetchTimeoutMs ?? PREVIEW_TIMEOUT_MS,
+    });
+
+    if (signal.aborted) return;
+
+    const cues = parseSpriteVtt(text, spriteUrl);
+
+    this.previewLookup = (time) => lookupCue({
+      cues,
+      spriteUrl,
+    }, time);
+  }
+
   /** Rejects with `core:media-tracks/no-active-item` when no item is loaded. */
   async replaceSidecarTracks(input: SidecarTracksInput): Promise<void> {
     const item = this.item();
@@ -1454,6 +1565,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
       throw stateError('core:media-tracks/no-active-item', 'replaceSidecarTracks() called with no active item.');
 
     if (await this._swapSidecarTracks(withSidecarTracks(item, input))) {
+      this.prepareThumbnails(this.item() ?? undefined);
       this.emit('previews', { url: this.item()?.previewSpriteUrl });
     }
   }
@@ -1521,6 +1633,7 @@ composeMixins(NMVideoPlayer.prototype, ...playerCoreMethods);
 
     this._nextItemWarmup.dispose();
     this._chapterSource?.unload();
+    this.clearThumbnails();
     this._disposeBackend();
   };
 }
@@ -1581,7 +1694,9 @@ function keepSubtitleStyle(player: NMVideoPlayer<VideoPlaylistItem>, store: ISub
 
   void player.ready()
     .then(async () => {
-      const stored = await store.load();
+      const stored = player.getPlugin(VideoPreferencesPlugin)?.opts?.restoreSubtitleStyle === false
+        ? undefined
+        : await store.load();
 
       if (stored && player.phase() !== 'disposed') {
         player.subtitleStyle(stored);

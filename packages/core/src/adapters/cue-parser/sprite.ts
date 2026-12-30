@@ -16,6 +16,8 @@ export interface SpriteCue {
   y: number;
   w: number;
   h: number;
+  width?: number;
+  height?: number;
 }
 
 export function parseSpriteVtt(text: string, baseUrl: string): SpriteCue[] {
@@ -29,5 +31,7 @@ export function parseSpriteVtt(text: string, baseUrl: string): SpriteCue[] {
     y: cue.payload.y,
     w: cue.payload.w,
     h: cue.payload.h,
+    width: cue.payload.w,
+    height: cue.payload.h,
   }));
 }

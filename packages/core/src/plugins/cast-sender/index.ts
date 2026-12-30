@@ -17,7 +17,7 @@ import type {
   WithCurrentItem,
 } from '../../types';
 import type { MediaSessionMetadata } from '../media-session';
-import type { CastChoiceMedia, CastChoicesHost } from './choices';
+import type { CastChoiceMedia, CastChoicesHost, CastReceiverSettings } from './choices';
 import type { CastSubtitleTracks } from './sidecar';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import {
@@ -75,6 +75,7 @@ export { DEFAULT_CAST_RECEIVER_APP_ID } from '../../core/mixins/cast';
  * can wire `cast:*` events before the SDK loads.
  */
 
+export type { CastReceiverSettings } from './choices';
 export { CastError, CastErrorCodes } from './errors';
 
 /** The custom message namespace of the library's cast receiver (`@nomercy-entertainment/nomercy-cast-receiver`). */
@@ -137,6 +138,7 @@ export type CastRemoteChange = 'time' | 'paused' | 'ended';
 
 /** One cast session, seen from the player; a subclass that routes playback drives the receiver through it. */
 export interface CastRemoteSession {
+  observeSettings?: (listener: (settings: CastReceiverSettings) => void) => () => void;
   currentTime: () => number;
   duration: () => number;
   isPaused: () => boolean;
@@ -273,21 +275,51 @@ interface CastFrameworkGlobal {
  */
 /** Mutable subset of the Cast SDK `MediaInfo` the sender populates. */
 export interface CastMediaInfo extends Record<string, unknown> {
+  contentId?: string;
+  contentType?: string;
+  extras?: Record<string, unknown>;
   metadata?: unknown;
   streamType?: string;
 }
 
 /** Base Cast SDK `MediaMetadata` fields the sender writes; subclasses extend it. */
 export interface CastMediaMetadata extends Record<string, unknown> {
+  extras?: Record<string, unknown>;
   title?: string;
 }
 
 export interface ChromeCastMediaCtors {
+  mediaInfo?(contentId: string, contentType: string): CastMediaInfo;
+  loadRequest?(info: CastMediaInfo): Record<string, unknown>;
+  genericMediaMetadata?(): CastMediaMetadata;
+  streamType?(type: 'BUFFERED' | 'LIVE'): string;
   MediaInfo: new (contentId: string, contentType: string) => CastMediaInfo;
   LoadRequest: new (mediaInfo: unknown) => Record<string, unknown>;
   GenericMediaMetadata: new () => CastMediaMetadata;
   StreamType: { BUFFERED: string; LIVE: string };
   [k: string]: unknown;
+}
+
+function withExtras<Value extends Record<string, unknown>>(value: Value, known: string[]): Value {
+  // The receiver expects extra fields at the top level, never a second copy in the payload.
+  return Object.defineProperty(value, 'extras', {
+    get: () => Object.fromEntries(Object.entries(value).filter(([key]) => !known.includes(key))),
+  });
+}
+
+function mediaConstructors(media: ChromeCastMediaCtors): ChromeCastMediaCtors {
+  return {
+    ...media,
+    mediaInfo: (id, type) => withExtras(new media.MediaInfo(id, type), [
+      'contentId',
+      'contentType',
+      'metadata',
+      'streamType',
+    ]),
+    loadRequest: (info) => new media.LoadRequest(info),
+    genericMediaMetadata: () => withExtras(new media.GenericMediaMetadata(), ['title']),
+    streamType: (type) => media.StreamType[type],
+  };
 }
 
 interface ChromeCastGlobal {
@@ -362,7 +394,26 @@ export class CastSenderPlugin<
   private lastTime: number = 0;
   private lastPaused: boolean = true;
   private contextListeners: Array<{ event: string; handler: CastContextEventHandler }> = [];
+  private readonly settingsListeners = new Set<(settings: CastReceiverSettings) => void>();
+
+  observeSettings(listener: (settings: CastReceiverSettings) => void): () => void {
+    this.settingsListeners.add(listener);
+
+    return () => this.settingsListeners.delete(listener);
+  }
+
+  private readonly reportSettings = (): void => {
+    const remote = this.remotePlayer;
+
+    if (!remote || !this.settingsListeners.size) return;
+
+    const settings = this.choices.settings(remote.volumeLevel, remote.isMuted);
+
+    this.settingsListeners.forEach((listener) => listener(settings));
+  };
+
   private readonly choices: CastChoices = new CastChoices({
+    settingsChanged: this.reportSettings,
     // Generic mixin surface not visible on IPlayer — narrowed to the calls the choices make.
     player: () => this.player as unknown as ReturnType<CastChoicesHost['player']>,
     media: () =>
@@ -492,6 +543,8 @@ export class CastSenderPlugin<
    * Cast session. Safe to call multiple times.
    */
   override dispose(): void {
+    this.settingsListeners.clear();
+
     if (this.routed) {
       this.routed = false;
       this.detachRemote({ resume: false });
@@ -812,7 +865,11 @@ export class CastSenderPlugin<
       ? globalThis
       : emptyFallback) as { chrome?: ChromeCastGlobal };
 
-    return chromeGlobal.chrome?.cast?.media ?? null;
+    const media = chromeGlobal.chrome?.cast?.media;
+
+    return media
+      ? mediaConstructors(media)
+      : null;
   }
 
   /** Load the SDK once (Chromium only), set the receiver app and follow device and session state. */
@@ -1050,6 +1107,7 @@ export class CastSenderPlugin<
       return null;
 
     return {
+      observeSettings: (listener) => this.observeSettings(listener),
       currentTime: () => remote.currentTime ?? 0,
       duration: () => remote.duration ?? 0,
       isPaused: () => remote.isPaused,
@@ -1193,10 +1251,12 @@ export class CastSenderPlugin<
 
       subscribe(ev.VOLUME_LEVEL_CHANGED, () => {
         this.mirrorVolume(remote.volumeLevel);
+        this.reportSettings();
       });
 
       subscribe(ev.IS_MUTED_CHANGED, () => {
         this.mirrorMute(remote.isMuted);
+        this.reportSettings();
       });
 
       const playing = (): boolean => remote.isConnected && remote.isMediaLoaded !== false;

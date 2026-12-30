@@ -91,6 +91,18 @@ export function preferredDecoding(): DeviceCapabilities['preferred'] {
 // Mixin: device capabilities — `isTv`, `isMobile`, `isDesktop`, `device`.
 // ──────────────────────────────────────────────────────────────────────────
 
+function formFactor(device: DetectedDevice): NonNullable<DeviceCapabilities['formFactor']> {
+  if (device.isTv)
+    return 'tv';
+
+  if (device.isDesktop)
+    return 'desktop';
+
+  return /iPad|Tablet|Android(?!.*Mobile)/iu.test(navigator.userAgent)
+    ? 'tablet'
+    : 'phone';
+}
+
 export const deviceMethods = {
   /**
    * Whether the current environment appears to be a Smart TV or set-top
@@ -138,6 +150,7 @@ export const deviceMethods = {
     const fullscreenSupported = platform.fullscreen?.isSupported() ?? false;
     const pipSupported = platform.pip?.isSupported() ?? false;
     const webLocksSupported = typeof navigator !== 'undefined' && 'locks' in navigator;
+    const hdrDisplay = detectDisplayHdr(this.options?.displayRangeProbe);
 
     return {
       isTv: detected.isTv,
@@ -148,7 +161,16 @@ export const deviceMethods = {
       webLocksSupported,
       autoplayAllowed: 'unknown',
       preferred: preferredDecoding(),
-      hdrDisplay: detectDisplayHdr(this.options?.displayRangeProbe),
+      hdrDisplay,
+      hasHdrDisplay: hdrDisplay,
+      prefersFocusNavigation: detected.isTv,
+      formFactor: formFactor(detected),
+      ...(typeof navigator === 'undefined'
+        ? {}
+        : { hasTouch: navigator.maxTouchPoints > 0 }),
+      ...(typeof matchMedia === 'function'
+        ? { hasPointer: matchMedia('(any-pointer: fine)').matches }
+        : {}),
     };
   },
 } as const;

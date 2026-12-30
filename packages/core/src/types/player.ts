@@ -25,7 +25,7 @@ import type { AuthConfig, CastTarget } from './config';
 import type { DeviceCapabilities } from './device';
 import type { BaseEventMap } from './events';
 import type { PlayerExperimental } from './experimental';
-import type { PlaybackMetrics } from './metrics';
+import type { PlaybackSnapshot } from './metrics';
 import type { AriaLiveLevel, TimeState } from './playback';
 import type { BasePlaylistItem } from './playlist';
 import type { PluginCtorWithId } from './plugin';
@@ -148,6 +148,11 @@ export interface ActionOptions {
  * starts.
  */
 export interface LoadOptions extends ActionOptions {
+  startPositionMs?: number;
+  startFresh?: boolean;
+  headers?: Readonly<Record<string, string>>;
+  preferredAudioLanguage?: string;
+  sources?: ReadonlyArray<SourceVersion>;
   /**
    * Target slot. `'current'` (default) loads the item into the active
    * position and interrupts playback. `'next'` preloads without interrupting
@@ -640,7 +645,7 @@ export interface IPlayer<E extends BaseEventMap<any> = BaseEventMap>
    * Use the event for continuous monitoring; call `metrics()` for a one-shot
    * snapshot (e.g. on `ended` for session telemetry).
    */
-  metrics(): PlaybackMetrics;
+  metrics(): PlaybackSnapshot;
 
   // ── Lifecycle ──
 

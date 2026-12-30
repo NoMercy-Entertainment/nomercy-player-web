@@ -8,9 +8,11 @@
 
 import type {
   AnsweredVariant,
+  BaseEventMap,
   JudgedVerdicts,
   MeasuredResult,
   QualityLevel,
+  ReasonCode,
   SourceFailure,
   SourceRefused,
   SourceVersion,
@@ -168,8 +170,17 @@ function transferFunctionOf(level: HlsLevel): TransferFunction {
   }
 }
 
+function levelCodecs(level: HlsLevel): string[] {
+  return (level.attrs?.CODECS ?? '').split(',').map((codec) => codec.trim());
+}
+
 export function toQualityLevel(level: HlsLevel, index: number): QualityLevel {
+  const codec = levelCodecs(level).find((entry) => VIDEO_CODEC.test(entry));
+
   return {
+    ...(codec
+      ? { codec }
+      : {}),
     bitrate: level.bitrate ?? 0,
     ...(typeof level.height === 'number'
       ? { height: level.height }
@@ -188,11 +199,12 @@ export function toQualityLevel(level: HlsLevel, index: number): QualityLevel {
 }
 
 function toVideoVariant(level: HlsLevel, index: number): VideoVariant {
-  const codecs = (level.attrs?.CODECS ?? '').split(',').map((codec) => codec.trim());
-  const videoCodec = codecs.find((codec) => VIDEO_CODEC.test(codec));
+  const codecs = levelCodecs(level);
+  const quality = toQualityLevel(level, index);
+  const videoCodec = quality.codec;
 
   return {
-    ...toQualityLevel(level, index),
+    ...quality,
     ...(videoCodec
       ? { videoCodec }
       : {}),
@@ -407,6 +419,16 @@ export class HlsVariants {
 
       this._answers.set(level, answer);
     }));
+  }
+
+  refusal(level: HlsLevel): ReasonCode | undefined {
+    const verdicts = this._answers.get(level)?.verdicts;
+
+    if (!verdicts || !isUnplayable(verdicts))
+      return undefined;
+
+    return [verdicts.container, verdicts.video_decoder, verdicts.screen]
+      .find((verdict) => verdict?.answer === 'no')?.reason;
   }
 
   /** The one list: automatic quality, the quality list and a pick all read this. */
@@ -696,6 +718,7 @@ export function createFamilyAbrController(
   variants: HlsVariants,
   flushing: Events.BUFFER_FLUSHING,
   active: (instance: HlsLevelChoice) => boolean,
+  considered: (decision: BaseEventMap['stream:level-considered']) => void,
 ): typeof AbrController {
   return class FamilyAbrController extends Base {
     private bufferedLevel: number | undefined;
@@ -749,14 +772,34 @@ export function createFamilyAbrController(
           ? level
           : variants.allowedLevel(level, this.hls.levels, this.hls.bandwidthEstimate);
 
-        if (this.justUpgraded && this.bufferedLevel !== undefined && allowed > this.bufferedLevel)
-          return this.bufferedLevel;
-
-        return allowed;
+        return this._decide(level, allowed);
       } finally {
         config.abrBandWidthUpFactor = original;
         config.abrBandWidthFactor = stay;
       }
+    }
+
+    private _decide(candidate: number, allowed: number): number {
+      const hold = this.justUpgraded && this.bufferedLevel !== undefined && allowed > this.bufferedLevel;
+      const decided = hold
+        ? this.bufferedLevel ?? allowed
+        : allowed;
+      const level = this.hls.levels[candidate];
+
+      if (candidate === decided || !level || !active(this.hls))
+        return decided;
+
+      const reason = hold
+        ? 'buffered-level'
+        : variants.refusal(level) ?? 'codec-family';
+
+      considered({
+        candidate,
+        decided,
+        reason,
+      });
+
+      return decided;
     }
 
     override set nextAutoLevel(level: number) {

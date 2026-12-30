@@ -41,6 +41,7 @@ import type { HtmlPreloadMode } from '../../types';
 export type StreamResolver = (url: string, contentType?: string) => IStreamSource | undefined;
 
 export interface BackendEventPayload extends MediaBackendEvents {
+  'stream:level-considered': BaseEventMap['stream:level-considered'];
   'stream:fragment-loaded': BaseEventMap['stream:fragment-loaded'];
   loadedmetadata: {
     url: string;
@@ -181,6 +182,8 @@ export interface IVideoBackend extends IMediaBackend<BackendEventPayload> {
   load(url: string, opts?: {
     preload?: HtmlPreloadMode;
     startTime?: number;
+    headers?: Readonly<Record<string, string>>;
+    preferredAudioLanguage?: string;
     /** The versions of an offer in `url`, the chosen one first; empty for a target. The player then tells the `source:` events. */
     versions?: ReadonlyArray<SourceVersion>;
   }): Promise<void>;

@@ -82,6 +82,10 @@ export { NotImplementedError } from '@nomercy-entertainment/nomercy-player-core'
 
 const _instances = new Map<string, NMMusicPlayer<MusicPlaylistItem>>();
 
+function incomingPositionMs(options?: CrossfadeOptions): number | undefined {
+  return options?.startAtMs ?? options?.startAt;
+}
+
 /**
  * Narrow view of the composed kit internals accessed by `_wireBackend`.
  * These fields are written onto the instance by playerCoreMethods via
@@ -332,6 +336,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
       // A browser pauses an element right before it ends; the incoming track of the fade plays on.
       pauseGuard: () => !(this._isTransitioning && this._outgoingTrackIsOver()),
       onPlay: () => { this.emit('play', undefined); },
+      onEncrypted: (payload) => { this.emit('stream:encrypted', payload); },
       onPlayEvent: () => {
         if (internals._phase === 'starting') {
           internals._transitionPhase('playing');
@@ -600,7 +605,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
         durationSeconds: targetDurationMs / 1000,
       });
 
-      await this._fillSecondary(url, generation, opts?.startAt);
+      await this._fillSecondary(url, generation, incomingPositionMs(opts));
 
       if (generation !== this._crossfadeGeneration) return;
 
@@ -650,7 +655,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     const generation = ++this._crossfadeGeneration;
 
     this._fadeIsAutomatic = false;
-    await this._fillSecondary(url, generation, opts.startAt);
+    await this._fillSecondary(url, generation, incomingPositionMs(opts));
 
     if (generation !== this._crossfadeGeneration) return;
 
@@ -699,7 +704,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     }
   }
 
-  private async _fillSecondary(url: string, generation: number, startAt?: number): Promise<void> {
+  private async _fillSecondary(url: string, generation: number, startAtMs?: number): Promise<void> {
     const backend = this.backend();
     const resolvedUrl = (await this.resolveUrl(url, 'media')).href;
 
@@ -709,7 +714,7 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
 
     if (generation !== this._crossfadeGeneration) return;
 
-    await backend.primeSecondary(startAt);
+    await backend.primeSecondary(startAtMs);
   }
 
   /** `load(item, { slot: 'next' })`: the item waits, silent and paused, until a normal load names it. */

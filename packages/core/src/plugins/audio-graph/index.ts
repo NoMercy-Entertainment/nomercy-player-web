@@ -13,6 +13,7 @@ import { BrowserPolicyError, PluginError } from '../../errors';
 
 /** Options for {@link AudioGraphPlugin}. */
 export interface AudioGraphOptions {
+  eqEnabled?: boolean;
   /**
    * Latency hint passed to `new AudioContext({ latencyHint })`.
    * Use `'playback'` (default) for music/video — the browser optimises buffer
@@ -259,6 +260,15 @@ export class AudioGraphPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
    */
   override dispose(): void {
     this.tearDownGraph();
+  }
+
+  eqEnabled(): boolean;
+  eqEnabled(enabled: boolean): void;
+  eqEnabled(enabled?: boolean): boolean | void {
+    if (enabled === undefined)
+      return this.opts?.eqEnabled !== false;
+
+    this.options({ eqEnabled: enabled });
   }
 
   /**

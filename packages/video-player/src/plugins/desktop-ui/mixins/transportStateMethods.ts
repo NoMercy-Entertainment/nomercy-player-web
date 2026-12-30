@@ -122,7 +122,9 @@ export const transportStateMethods = {
       ? 100
       : Math.min(100, Math.max(0, pct));
 
-    this.remainingTimeEl.classList.toggle('behind-live', Boolean(win) && win!.end - seconds > LIVE_EDGE_SLACK_SECONDS);
+    const slack = this.player.options?.liveBehindSeconds ?? LIVE_EDGE_SLACK_SECONDS;
+
+    this.remainingTimeEl.classList.toggle('behind-live', !!win && win.end - seconds > slack);
 
     if (!this.isScrubbing) {
       this.sliderRefs.sliderProgress.style.width = `${pct}%`;
@@ -291,7 +293,8 @@ export const transportStateMethods = {
     this.setDisabled(this.forwardBtn, dur > 0 && currentTime >= dur - 0.25);
 
     const chapters = this.player.chapters();
-    const hasPrevChap = chapters.some((chapter) => chapter.start < currentTime - CHAPTER_RESTART_SECONDS);
+    const restart = this.player.options?.chapterRestartSeconds ?? CHAPTER_RESTART_SECONDS;
+    const hasPrevChap = chapters.some((chapter) => chapter.start < currentTime - restart);
     const hasNextChap = chapters.some((chapter) => chapter.start > currentTime + 1);
 
     this.setDisabled(this.chapBackBtn, !hasPrevChap);

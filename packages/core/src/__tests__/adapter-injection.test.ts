@@ -26,6 +26,7 @@ import {
   playerCoreMethods,
   Plugin,
 } from '../index';
+import { DrmPlugin } from '../plugins/drm';
 import { makeFakeLogger } from './helpers/fake-logger';
 import { makeFakePlatform } from './helpers/fake-platform';
 import { makeFakePreloadStrategy } from './helpers/fake-preload-strategy';
@@ -498,10 +499,41 @@ describe('adapter-injection', () => {
     expect(player.t(TextPlugin, 'bye')).toBe('Oant sjen');
   });
 
-  it('retryPolicy injection — a failed playlist request is retried', async () => {
+  it('signs the transformed license request before reading the reply', async () => {
+    const sent: string[] = [];
+    const player = buildPlayer({
+      fetch: async (input: RequestInfo | URL, options?: RequestInit) => {
+        const request = new Request(input, options);
+
+        sent.push(request.headers.get('x-challenge') ?? '');
+
+        return new Response(new Uint8Array([8]));
+      },
+    });
+
+    player.addPlugin(DrmPlugin, {
+      scheme: 'example',
+      licenseUrl: 'https://example.com/license',
+      transformLicenseRequest: () => new Uint8Array([7]).buffer,
+      signRequest: async (request: Request) => {
+        request.headers.set('x-challenge', String(new Uint8Array(await request.clone().arrayBuffer())[0]));
+
+        return request;
+      },
+      transformLicenseResponse: (bytes: ArrayBuffer) => new Uint8Array([...new Uint8Array(bytes), 9]).buffer,
+    });
+
+    await player.ready();
+    const plugin: DrmPlugin = player.getPlugin(DrmPlugin);
+
+    expect(new Uint8Array(await plugin.fetchLicense(new ArrayBuffer(1)))).toEqual(new Uint8Array([8, 9]));
+    expect(sent).toEqual(['7']);
+  });
+
+  it.each(['playlist', 'playlistUrl'])('retryPolicy retries a failed %s request', async (option) => {
     const fetch = failingTwice();
     const player = buildPlayer({
-      playlist: 'https://media.test/list.json',
+      [option]: 'https://media.test/list.json',
       fetch,
       retryPolicy: { '5xx': { attempts: 2, baseMs: 0 } },
     });

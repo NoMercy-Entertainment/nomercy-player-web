@@ -194,6 +194,16 @@ describe('DesktopUiPlugin — live', () => {
     expect(timeSlot()).toBe(enBundle['plugin.desktop-ui.time.live']);
   });
 
+  it('uses the configured distance behind live in seconds', () => {
+    vi.spyOn(player, 'seekable').mockReturnValue(windowOf(100, 200));
+    backend.goLive(true);
+    Object.assign(player, { options: { liveBehindSeconds: 2 } });
+    player.emit('duration', { duration: 6 });
+    player.emit('time', { ...player.timeData(), time: 197 });
+
+    expect(document.querySelector('.remaining-time')?.classList.contains('behind-live')).toBe(true);
+  });
+
   it('marks the label as behind the edge once the viewer falls back', () => {
     vi.spyOn(player, 'seekable').mockReturnValue(windowOf(100, 200));
     backend.goLive(true);

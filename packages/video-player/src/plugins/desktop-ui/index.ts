@@ -89,7 +89,7 @@
  * segments with chapter dividers automatically.
  */
 
-import type { Translations } from '@nomercy-entertainment/nomercy-player-core';
+import type { SpriteCue, Translations } from '@nomercy-entertainment/nomercy-player-core';
 import type { IVideoPlayer, VideoPlaylistItem } from '@nomercy-entertainment/nomercy-video-player';
 
 import type { IThumbnailSource } from '../../adapters/thumbnail-source/IThumbnailSource';
@@ -109,6 +109,7 @@ import type { TopBarRefs } from './helpers/topBar';
 
 import { composeMixins, Plugin, translationsFromGlob } from '@nomercy-entertainment/nomercy-player-core';
 
+import { cueFromFrame } from '../../adapters/thumbnail-source/vtt-sprite';
 import { setActivity } from './helpers/activity';
 import {
   makeResponsiveState,
@@ -116,6 +117,7 @@ import {
   wireOrientation,
   wireResponsive,
 } from './helpers/responsive';
+import { lookupCue } from './helpers/sprite';
 import { activityMethods } from './mixins/activityMethods';
 import { chapterMethods } from './mixins/chapterMethods';
 import { domMethods } from './mixins/domMethods';
@@ -223,6 +225,10 @@ export interface LayoutBreakpointPayload {
 }
 
 export interface DesktopUiOptions {
+  formFactor?: 'phone' | 'tablet' | 'desktop' | 'tv';
+  kind?: 'full' | 'trailer';
+  /** Control labels, keyed by action. Unspecified labels use the current language. */
+  strings?: Readonly<Record<string, string>>;
   hideTitle?: boolean;
   disableClickToPause?: boolean;
   inactivityMs?: number;
@@ -382,6 +388,16 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
   private declare thumbnailSource: IThumbnailSource | undefined;
   private declare thumbnailsReady: boolean;
 
+  thumbnailAt(seconds: number): SpriteCue | null {
+    if (this.thumbnailSource) {
+      return this.thumbnailsReady
+        ? cueFromFrame(this.thumbnailSource.lookup(seconds))
+        : null;
+    }
+
+    return this.spriteSet && lookupCue(this.spriteSet, seconds);
+  }
+
   private declare isMouseDown: boolean;
   private declare isScrubbing: boolean;
   private restoreScrubAudio: (() => void) | undefined;
@@ -478,7 +494,45 @@ export class DesktopUiPlugin extends Plugin<IVideoPlayer<VideoPlaylistItem>, Des
 
   // ── Lifecycle overrides — these call super so they CANNOT be mixins ──────
 
+  protected override t(key: string, vars?: Record<string, string>): string {
+    const translated = super.t(key, vars);
+    const strings = this.opts?.strings;
+
+    if (!strings || !key.startsWith('tooltip.'))
+      return translated;
+
+    const action = key.slice('tooltip.'.length);
+
+    if (action === 'play' || action === 'mute') {
+      const [first, second] = translated.split(' / ');
+      const opposite = action === 'play'
+        ? 'pause'
+        : 'unmute';
+
+      if (first && second)
+        return `${strings[action] ?? first} / ${strings[opposite] ?? second}`;
+    }
+
+    return strings[action]?.replace(/\{(\w+)\}/g, (token: string, name: string) =>
+      vars?.[name] ?? token) ?? translated;
+  }
+
   override use(): void {
+    if (this.opts?.kind === 'trailer') {
+      this.opts = {
+        ...this.opts,
+        buttons: {
+          previous: false,
+          next: false,
+          chapterPrev: false,
+          chapterNext: false,
+          settings: false,
+          subtitles: true,
+          ...this.opts.buttons,
+        },
+      };
+    }
+
     // This plugin runs its own activity state machine (menu-open and hover
     // pinning, scrub state) — take over as the sole `activity` emitter so
     // the player's built-in tracker never fights it, and hand ownership

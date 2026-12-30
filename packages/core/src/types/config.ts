@@ -124,6 +124,11 @@ export interface AuthConfig {
  * field. Configure DRM through the plugin directly.
  */
 export interface DrmConfig {
+  scheme?: string;
+  signRequest?: AuthConfig['signRequest'];
+  transformLicenseRequest?: (challenge: ArrayBuffer) => ArrayBuffer | Promise<ArrayBuffer>;
+  transformLicenseResponse?: (response: ArrayBuffer) => ArrayBuffer | Promise<ArrayBuffer>;
+  hdcpRequired?: 'type-0' | 'type-1' | 'none';
   /** EME key system string (e.g. `'com.widevine.alpha'`, `'com.apple.fps'`). */
   keySystem: string;
   /** License server URL. The kit's fetch pipeline (including auth headers) is used. */
@@ -212,6 +217,12 @@ export interface CastConfig {
  * adds `libass`).
  */
 export interface BasePlayerConfig extends PlaybackSettings {
+  volumeStep?: number;
+  chapterRestartSeconds?: number;
+  playlistUrl?: string;
+  messageMs?: number;
+  /** Visibility period for a host-rendered chapter skip prompt, in milliseconds. */
+  skipPromptMs?: number;
   recoveryLimits?: Partial<RecoveryLimits>;
 
   /** Logger verbosity. Controls output from the player and all registered plugins. */

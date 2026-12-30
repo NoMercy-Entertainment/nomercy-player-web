@@ -18,10 +18,31 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  BufferBudget,
   composeMixins,
   playerCoreMethods,
 } from '../index';
 import { MockPlayerBase } from './helpers/mock-player-base';
+
+it('calculates the TV buffer windows in milliseconds from a supplied memory budget', () => {
+  expect(BufferBudget.forMemory(512, true)).toEqual({
+    minBufferMs: 24400,
+    maxBufferMs: 109800,
+    bufferForPlaybackMs: 2440,
+    bufferForPlaybackAfterRebufferMs: 7320,
+    backBufferMs: 3411,
+    retainBackBufferFromKeyframe: true,
+    targetBufferBytes: 63963136,
+    isTvDevice: true,
+  });
+
+  expect(BufferBudget.forMemory(512, false, true)).toMatchObject({
+    targetBufferBytes: 33554432,
+    backBufferMs: 1789,
+    bufferForPlaybackMs: 3200,
+    bufferForPlaybackAfterRebufferMs: 8000,
+  });
+});
 
 class MockPlayer extends MockPlayerBase {
   declare setup: (config: any) => this;
@@ -107,5 +128,12 @@ describe('deviceMethods (slice 03)', () => {
 
     expect(typeof caps.hdrDisplay).toBe('boolean');
     expect(caps.hdrDisplay).toBe(false);
+
+    expect(caps).toMatchObject({
+      formFactor: 'desktop',
+      hasHdrDisplay: caps.hdrDisplay,
+      prefersFocusNavigation: false,
+      hasTouch: false,
+    });
   });
 });

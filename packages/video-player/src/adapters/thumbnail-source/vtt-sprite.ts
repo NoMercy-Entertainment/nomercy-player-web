@@ -6,12 +6,45 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { BasePlaylistItem } from '@nomercy-entertainment/nomercy-player-core';
+import type { BasePlaylistItem, SpriteCue } from '@nomercy-entertainment/nomercy-player-core';
 
 import type { SpriteFetchers, SpriteSet } from '../../plugins/desktop-ui/helpers/sprite';
 import type { IThumbnailSource, ThumbnailFrame } from './IThumbnailSource';
 
 import { loadSpriteSet, lookupCue } from '../../plugins/desktop-ui/helpers/sprite';
+
+export function cueFromFrame(frame: ThumbnailFrame | null): SpriteCue | null {
+  if (!frame)
+    return null;
+
+  const {
+    spriteUrl: url,
+    x,
+    y,
+    w: width,
+    h: height,
+    start,
+    end,
+  } = frame;
+
+  return {
+    url,
+    start,
+    end,
+    x,
+    y,
+    w: width,
+    h: height,
+    width,
+    height,
+  };
+}
+
+function releaseSheet(set: SpriteSet | null): void {
+  if (set?.spriteUrl.startsWith('blob:') && set.spriteUrl !== set.cues[0]?.url) {
+    URL.revokeObjectURL(set.spriteUrl);
+  }
+}
 
 /**
  * Default thumbnail source. Fetches a WebVTT sprite manifest from
@@ -27,6 +60,7 @@ import { loadSpriteSet, lookupCue } from '../../plugins/desktop-ui/helpers/sprit
  */
 export class VttSpriteThumbnailSource implements IThumbnailSource {
   private _cache: SpriteSet | null = null;
+  private generation = 0;
   private _fetchers: SpriteFetchers | undefined;
 
   /** Call with `fetchers` when the sprite server needs auth; without them the VTT is fetched with no token. */
@@ -35,8 +69,8 @@ export class VttSpriteThumbnailSource implements IThumbnailSource {
   }
 
   async load(item: BasePlaylistItem): Promise<boolean> {
-    this._cache = null;
-
+    this.unload();
+    const generation = this.generation;
     const spriteUrl = this._resolveSpriteUrl(item);
 
     if (!spriteUrl)
@@ -46,6 +80,12 @@ export class VttSpriteThumbnailSource implements IThumbnailSource {
 
     if (!spriteSet)
       return false;
+
+    if (generation !== this.generation) {
+      releaseSheet(spriteSet);
+
+      return false;
+    }
 
     this._cache = spriteSet;
 
@@ -62,7 +102,9 @@ export class VttSpriteThumbnailSource implements IThumbnailSource {
       return null;
 
     return {
-      spriteUrl: cue.url,
+      spriteUrl: cue.url === this._cache.cues[0]?.url
+        ? this._cache.spriteUrl
+        : cue.url,
       x: cue.x,
       y: cue.y,
       w: cue.w,
@@ -73,6 +115,8 @@ export class VttSpriteThumbnailSource implements IThumbnailSource {
   }
 
   unload(): void {
+    this.generation++;
+    releaseSheet(this._cache);
     this._cache = null;
   }
 

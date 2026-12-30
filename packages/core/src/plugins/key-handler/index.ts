@@ -46,6 +46,7 @@ export interface KeyHandlerOptions<P> {
    * - `HTMLElement` — listens on the supplied element directly.
    */
   scope?: 'document' | 'container' | HTMLElement;
+  listenerScope?: 'window' | 'container';
 
   /**
    * Extra bindings merged on top of the default group bindings. Each key is a
@@ -70,6 +71,7 @@ export interface KeyHandlerOptions<P> {
    * shortcuts during modals, chat overlays, or other UI states.
    */
   when?: (keyboardEvent: KeyboardEvent) => boolean;
+  whenAllowed?: KeyHandlerOptions<P>['when'];
 
   /**
    * Minimum milliseconds between consecutive fires of the same (or any) key.
@@ -299,7 +301,7 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
    * container. Returns a no-op `EventTarget` in non-DOM environments.
    */
   scope(): EventTarget {
-    const opt = this.opts?.scope;
+    const opt = this.opts?.scope ?? this.opts?.listenerScope;
 
     if (opt instanceof EventTarget)
       return opt;
@@ -481,7 +483,7 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
     // Meta combos belong to the browser or OS; bindings have no meta modifier.
     if (ev.metaKey) return;
 
-    const when = this.opts?.when;
+    const when = this.opts?.when ?? this.opts?.whenAllowed;
 
     if (typeof when === 'function' && !when(ev)) return;
 

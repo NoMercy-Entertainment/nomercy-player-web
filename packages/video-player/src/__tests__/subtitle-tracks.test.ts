@@ -5,7 +5,7 @@ import { FakeCastSender, FakeMediaSession } from '@nomercy-entertainment/test-su
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { StorageBackedSubtitleStyleStore } from '../adapters/subtitle-style-store';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
-import { NMVideoPlayer } from '../index';
+import { NMVideoPlayer, VideoPreferencesPlugin } from '../index';
 import { AssSubtitlesPlugin } from '../plugins/ass-subtitles';
 import { CastSenderPlugin } from '../plugins/cast-sender';
 import { renderSubsPane } from '../plugins/desktop-ui/helpers/menus';
@@ -211,6 +211,30 @@ it('matches a TV sign selection even when English tracks are reversed', async ()
 });
 
 // subtitles/account-default-language-reaches-player
+it.each([true, false])('applies saved audio and subtitle independently when restoreAudio is %s', async (restoreAudio) => {
+  storage.set('nmplayer-language-audio', 'nld');
+  storage.set(preference, 'eng');
+  backend.audioTracks.mockReturnValue([other, full]);
+  backend.subtitleTracks.mockReturnValue([full, other]);
+
+  backend.setAudioTrack.mockImplementation((index: number) => {
+    backend.fire('audio-track-switched', { index });
+  });
+
+  await start({ defaultAudioLanguage: 'eng', defaultSubtitleLanguage: 'nld' });
+  await player.addPlugin(VideoPreferencesPlugin, { restoreAudio, restoreSubtitle: !restoreAudio }).ready();
+  await play();
+
+  const language = restoreAudio
+    ? 'nld'
+    : 'eng';
+
+  await vi.waitFor(() => {
+    expect(player.audioTrack()?.track.language).toBe(language);
+    expect(player.subtitle()?.track.language).toBe(language);
+  });
+});
+
 it('starts with the requested audio and subtitle languages independently', async () => {
   backend.audioTracks.mockReturnValue([other, full]);
   backend.subtitleTracks.mockReturnValue([full, other]);

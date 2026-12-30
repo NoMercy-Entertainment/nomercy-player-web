@@ -90,7 +90,12 @@ export type RequireSpec =
  */
 export type PluginSpec =
   | PluginCtorWithId |
-  { plugin: PluginCtorWithId; opts?: unknown };
+  WithOptions;
+
+export interface WithOptions {
+  plugin: PluginCtorWithId;
+  opts?: unknown;
+}
 
 /**
  * Declarative advisory — `static advisories` on a Plugin class. Lets plugins

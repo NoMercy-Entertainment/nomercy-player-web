@@ -14,7 +14,7 @@ import { causes, isOutOfMemory } from './tooLarge';
 import { fontFiles, windowsUrl, withBase } from './track';
 import { WholeFileFallback } from './windowedTrack';
 
-export type { AssSubtitlesOptions } from './options';
+export type { AssSubtitlesOptions, AssSubtitlesOptions as SubtitleOptions } from './options';
 
 /** Events emitted by the {@link AssSubtitlesPlugin}. */
 export interface AssSubtitlesEvents {

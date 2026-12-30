@@ -251,6 +251,16 @@ it('a seek back lets a failed fade retry at the next boundary', async () => {
 });
 
 // sound-queue/queue-next-pick-drawn-again
+it('prepareNext primes one silent next song and keeps the current cursor', async () => {
+  const { player, prepared } = start();
+
+  player.addPlugin(AutoAdvancePlugin, { prepareNext: true });
+  await player.ready();
+  player.emit('itemEndingSoon', { item: first, remaining: 5 });
+  await vi.waitFor(() => expect(prepared).toEqual([second.url]));
+  expect(player.item()?.id).toBe(first.id);
+});
+
 it('smart shuffle advances to the song it prepared', async () => {
   const { player, prepared } = start();
   const picks = [2, 1];

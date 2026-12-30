@@ -177,7 +177,7 @@ export const volumeMethods = {
    * `volume()` — still dispatches `beforeVolume`. Fire-and-forget for the
    * same reason as `toggleMute()`.
    */
-  volumeUp(this: Internals, step: number = VOLUME_STEP): void {
+  volumeUp(this: Internals, step: number = this.options?.volumeStep ?? VOLUME_STEP): void {
     void this.volume(this._internalVolume + step);
   },
   /**
@@ -185,7 +185,7 @@ export const volumeMethods = {
    * `volume()` — still dispatches `beforeVolume`. Fire-and-forget for the
    * same reason as `toggleMute()`.
    */
-  volumeDown(this: Internals, step: number = VOLUME_STEP): void {
+  volumeDown(this: Internals, step: number = this.options?.volumeStep ?? VOLUME_STEP): void {
     void this.volume(this._internalVolume - step);
   },
 } as const;

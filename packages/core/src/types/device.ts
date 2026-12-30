@@ -13,6 +13,11 @@
  * can make a single call to branch on the runtime environment.
  */
 export interface DeviceCapabilities {
+  formFactor?: 'tv' | 'phone' | 'tablet' | 'desktop';
+  hasPointer?: boolean;
+  hasTouch?: boolean;
+  hasHdrDisplay?: boolean;
+  prefersFocusNavigation?: boolean;
   /** `true` when the browser is running on an Android TV / smart TV user-agent. */
   isTv: boolean;
   /** `true` when the browser is running on a phone or tablet. */

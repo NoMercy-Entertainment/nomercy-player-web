@@ -262,6 +262,30 @@ describe('TouchZonesPlugin', () => {
       expect(activity.mock.calls).toEqual([[{ active: false }]]);
     });
 
+    it('honors explicit volume zones and both indicator timers', async () => {
+      const player = setup();
+
+      await player.addPlugin(touchZonesPlugin, {
+        volumeZones: true,
+        doubleTapThresholdMs: 80,
+        runWindowMs: 120,
+        hideDelayMs: 20,
+      }).ready();
+
+      vi.spyOn(player, 'rewind').mockResolvedValue(undefined);
+      const box = findZoneBox(player.container, '1', '2');
+
+      if (!box)
+        throw new Error('Seek zone missing');
+
+      await clickTwice(box, 139);
+      const visible = '.nm-seek-indicator--visible';
+
+      expect(player.container.querySelector(visible)).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(player.container.querySelector(visible)).toBeNull();
+    });
+
     it('centers the mobile seek indicator vertically on the player', async () => {
       vi.spyOn(navigator, 'maxTouchPoints', 'get').mockReturnValue(1);
       const player = setup();
@@ -415,6 +439,29 @@ describe('TouchZonesPlugin', () => {
   // ── doubleTapThreshold option ─────────────────────────────────────────────
 
   describe('doubleTapThreshold option', () => {
+    it.each([
+      { doubleTapThresholdMs: 30 },
+      { doubleTapThreshold: 30 },
+      { doubleTapWindowMs: 30 },
+    ])('separates taps outside the configured window %o', async (options) => {
+      const player = setup();
+
+      await player.addPlugin(touchZonesPlugin, options).ready();
+      const box = findZoneBox(player.container, '1', '2');
+
+      if (!box)
+        throw new Error('Seek zone missing');
+
+      player.emit('activity', { active: true });
+      const changes: boolean[] = [];
+
+      player.on('activity', ({ active }) =>
+        changes.push(active));
+
+      await clickTwice(box, 80);
+      expect(changes).toEqual([false]);
+    });
+
     it('uses doubleTapThreshold as the timing window', async () => {
       const player = setup();
 

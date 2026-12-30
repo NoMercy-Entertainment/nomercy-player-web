@@ -241,6 +241,34 @@ describe('CastSenderPlugin — deep behavioral coverage', () => {
 
   // ── connect() ─────────────────────────────────────────────────────────────
 
+  it('creates media and metadata with the same receiver fields under either constructor name', () => {
+    class Sender extends CastSenderPlugin {
+      media() {
+        return this.chromeCastMedia();
+      }
+    }
+
+    buildFakeSdk();
+    const media = new Sender().media();
+    const info = media?.mediaInfo?.('clip', 'video/mp4');
+    const metadata = media?.genericMediaMetadata?.();
+
+    if (!media?.streamType || !info || !metadata)
+      throw new Error('Missing media constructors');
+
+    metadata['subtitle'] = 'Episode';
+    info.metadata = metadata;
+    info['customData'] = { language: 'de' };
+    info.streamType = media.streamType('LIVE');
+
+    expect(info).toMatchObject(new media.MediaInfo('clip', 'video/mp4'));
+    expect(info.streamType).toBe(media.StreamType.LIVE);
+    expect(info.extras).toEqual({ customData: { language: 'de' } });
+    expect(metadata.extras).toEqual({ subtitle: 'Episode' });
+    expect(media.loadRequest?.(info)).toEqual(new media.LoadRequest(info));
+    expect(Object.keys(info)).not.toContain('extras');
+  });
+
   describe('connect()', () => {
     it('resolves on success, emits cast:connected with deviceName, and isConnected() becomes true', async () => {
       buildFakeSdk();

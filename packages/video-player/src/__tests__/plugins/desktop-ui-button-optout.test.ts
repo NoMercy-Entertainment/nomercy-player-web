@@ -54,6 +54,24 @@ describe('DesktopUiPlugin — partial buttons map opt-out', () => {
     delete (globalThis as unknown as Record<string, unknown>)['ResizeObserver'];
   });
 
+  it('uses the trailer controls, phone layout and supplied play label', async () => {
+    const player = new NMVideoPlayer('test').setup({});
+
+    player.addPlugin(desktopUiPlugin, {
+      formFactor: 'phone',
+      kind: 'trailer',
+      strings: { play: 'Start preview', pause: 'Hold preview' },
+    });
+
+    await player.ready();
+
+    const container = player.container;
+
+    expect(container.hasAttribute('data-no-hover')).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('#settings')?.hidden).toBe(true);
+    expect(container.querySelector('#playback')?.getAttribute('aria-label')).toBe('Start preview');
+  });
+
   it('keys absent from a present buttons map stay hidden', async () => {
     const player = new NMVideoPlayer('test').setup({});
 

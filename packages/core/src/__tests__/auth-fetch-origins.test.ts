@@ -39,6 +39,23 @@ const OWN = 'https://server.example.test';
 const API = 'https://api.example.test';
 const FOREIGN = 'https://files.example.invalid';
 
+it('sends bodyBytes unchanged through the request transport', async () => {
+  const bytes = new Uint8Array([0, 255, 13, 128]);
+  const reply = await authFetch<ArrayBuffer>({
+    url: OWN,
+    signal: new AbortController().signal,
+    method: 'POST',
+    bodyBytes: bytes,
+    responseType: 'arrayBuffer',
+    fetch: async (url, options) => new Response(await new Request(url, options).arrayBuffer()),
+  });
+
+  if (!(reply instanceof ArrayBuffer))
+    throw new TypeError('Expected binary response');
+
+  expect(new Uint8Array(reply)).toEqual(bytes);
+});
+
 interface Sent {
   url: string;
   authorization: string | null;

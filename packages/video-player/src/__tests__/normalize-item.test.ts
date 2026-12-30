@@ -21,12 +21,13 @@ import { describe, expect, it } from 'vitest';
 import { normalizeVideoPlaylistItem } from '../player/normalize-item';
 import { pickStartItem } from '../player/start-selection';
 
+const watchDate = '2026-06-10T12:00:00Z';
 const SERVER_ROW = {
   id: 4237712,
   title: 'Maomao',
   file: '/01HQ/show/episode/video.m3u8',
   duration: '24:14',
-  progress: { time: 600, date: '2026-06-10T12:00:00Z' },
+  progress: { time: 600, date: watchDate },
   chapters: [
     {
       id: 0,
@@ -62,6 +63,83 @@ const SERVER_ROW = {
 } as unknown as VideoPlaylistItem;
 
 describe('normalizeVideoPlaylistItem()', () => {
+  it.each([
+    { playlist_type: 'series', video_type: 'episode' },
+    { playlistType: 'series', videoType: 'episode' },
+  ])('publishes the same discriminators for %o', (fields) => {
+    const item = normalizeVideoPlaylistItem({ ...SERVER_ROW, ...fields });
+
+    expect(item).toMatchObject({
+      playlistType: 'series',
+      playlist_type: 'series',
+      videoType: 'episode',
+      video_type: 'episode',
+    });
+
+    item.videoType = 'movie';
+    item.playlist_type = 'movies';
+    expect(item.video_type).toBe('movie');
+    expect(item.playlistType).toBe('movies');
+  });
+
+  it('reads second-based chapter starts alongside wire milliseconds', () => {
+    const source = {
+      id: 'chapters',
+      durationSeconds: 37,
+      chapters: [
+        {
+          startTime: 0,
+          title: 'Opening',
+          imageUrl: '/start.jpg',
+        },
+        { startTime: 14.5, title: 'Bridge' },
+      ],
+    };
+    const chapters = normalizeVideoPlaylistItem(source).chapters;
+
+    expect(chapters?.[0]).toMatchObject({
+      start: 0,
+      startTime: 0,
+      end: 14.5,
+      imageUrl: '/start.jpg',
+    });
+
+    expect(chapters?.[1]).toMatchObject({
+      start: 14.5,
+      startTime: 14.5,
+      end: 37,
+    });
+
+    expect(normalizeVideoPlaylistItem(SERVER_ROW).chapters?.[1]?.startTime).toBe(90.006);
+  });
+
+  it('keeps the original watch date and the same instant in epoch milliseconds', () => {
+    const { progress } = normalizeVideoPlaylistItem(SERVER_ROW);
+
+    expect(progress?.date).toBe(watchDate);
+    expect(progress?.timestampMs).toBe(progress?.timestamp);
+    expect(progress?.timestampMs).toBe(Date.parse(watchDate));
+  });
+
+  it('maps the chapter file, font files and duration without losing the file identity', () => {
+    const source = {
+      id: 'clip',
+      videoFileId: 'file',
+      durationSeconds: 30.25,
+      chapterFile: '/scene.vtt',
+      fontUrls: ['/type.ttf'],
+      fontManifestUrl: '/fonts.json',
+    };
+    const item = normalizeVideoPlaylistItem(source);
+
+    expect(item).toMatchObject({
+      videoFileId: 'file',
+      duration: 30.25,
+      tracks: [{ kind: 'chapters', file: '/scene.vtt' }],
+      fonts: [{ file: '/fonts.json' }, { file: '/type.ttf' }],
+    });
+  });
+
   it('normalizes the full server wire format', () => {
     const item = normalizeVideoPlaylistItem(SERVER_ROW);
 
@@ -132,6 +210,16 @@ describe('normalizeVideoPlaylistItem()', () => {
 
     expect(normalizeVideoPlaylistItem(normalizeVideoPlaylistItem(SERVER_ROW)))
       .toEqual(normalizeVideoPlaylistItem(SERVER_ROW));
+  });
+
+  it('withSidecarTracks replaces only sidecars without retaining old file aliases', () => {
+    const item = normalizeVideoPlaylistItem(SERVER_ROW);
+    const swapped = item.withSidecarTracks?.({ chapterFile: '/new.vtt' });
+
+    expect(swapped?.chapterFile).toBe('/new.vtt');
+    expect(swapped?.fontManifestUrl).toBeUndefined();
+    expect(swapped?.id).toBe(item.id);
+    expect(item.fontManifestUrl).toBe('/fonts.json');
   });
 
   it('tolerates minimal items', () => {
@@ -215,6 +303,7 @@ describe('pickStartItem()', () => {
       item(3),
     ];
 
+    expect(pickStartItem(items).resumeSeconds).toBe(120);
     expect(pickStartItem(items)).toEqual({ index: 1, resumeTime: 120 });
   });
 

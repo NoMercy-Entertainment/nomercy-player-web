@@ -18,6 +18,8 @@
 export type EqBandFrequency = number | 'Pre';
 
 export interface EqBand {
+  gainDb?: number;
+  bandwidth?: number;
   frequency: EqBandFrequency;
   gain: number;
   q?: number;
@@ -31,6 +33,7 @@ export interface EqBand {
  * resetting the rest of the chain.
  */
 export interface EqPreset {
+  bands?: EqBand[];
   name: string;
   values: EqBand[];
 }

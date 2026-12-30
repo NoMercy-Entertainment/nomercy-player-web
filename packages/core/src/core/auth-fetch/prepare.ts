@@ -257,7 +257,7 @@ export async function prepareAttempt<T>(opts: AuthFetchOptions<T>): Promise<Atte
     lastError: undefined,
     refreshesUsed: 0,
     method: opts.method,
-    body: opts.body,
+    body: opts.body ?? opts.bodyBytes,
     headers: opts.headers,
   };
 }

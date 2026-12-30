@@ -52,6 +52,8 @@ export interface AuthFetchBase {
   scope?: 'plugin' | 'player' | 'silent';
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
   body?: BodyInit;
+  /** Binary request body when no body is supplied. */
+  bodyBytes?: ArrayBuffer | Uint8Array<ArrayBuffer>;
   /**
    * Per-request headers, merged on top of `auth.headers` (per-request wins on
    * collision). The `Authorization` header is still set from `auth.bearerToken`

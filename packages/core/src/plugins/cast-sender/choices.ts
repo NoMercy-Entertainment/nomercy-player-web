@@ -25,6 +25,8 @@ const RATE_ANSWER_MS = 5000;
 interface TvTrack {
   trackId: number;
   type: string;
+  trackContentId?: string;
+  trackContentType?: string;
   language?: null | string;
   name?: null | string;
 }
@@ -38,6 +40,49 @@ export interface CastChoiceMedia {
   editTracksInfo?: (request: unknown, done: () => void, failed: (error: unknown) => void) => void;
   addUpdateListener?: (listener: (alive: boolean) => void) => void;
   removeUpdateListener?: (listener: (alive: boolean) => void) => void;
+}
+
+interface ReceiverTrack {
+  id: number;
+  type: string;
+  language?: string;
+  name?: string;
+  url?: string;
+  contentType?: string;
+}
+
+export interface CastReceiverSettings {
+  /** Receiver volume from zero to one. */
+  volume: number;
+  muted: boolean;
+  playbackRate?: number;
+  tracks?: ReceiverTrack[];
+  activeTrackIds: number[];
+}
+
+function receiverTrack(track: TvTrack): ReceiverTrack {
+  const result: ReceiverTrack = {
+    id: track.trackId,
+    type: track.type,
+  };
+
+  if (track.name != null) {
+    result.name = track.name;
+  }
+
+  if (track.language != null) {
+    result.language = track.language;
+  }
+
+  if (track.trackContentId !== undefined) {
+    result.url = track.trackContentId;
+  }
+
+  if (track.trackContentType !== undefined) {
+    result.contentType = track.trackContentType;
+  }
+
+  return result;
 }
 
 interface LocalTrack {
@@ -66,6 +111,7 @@ interface ChoicePlayer {
 
 export interface CastChoicesHost {
   player: () => ChoicePlayer;
+  settingsChanged?: () => void;
   media: () => CastChoiceMedia | null;
   editRequest: (trackIds: number[]) => unknown;
   send: (namespace: string, message: unknown) => Promise<unknown> | void;
@@ -202,7 +248,28 @@ export class CastChoices {
       : found;
   }
 
+  settings(volume: number, muted: boolean): CastReceiverSettings {
+    const media = this.watched;
+    const tracks = media?.media?.tracks;
+    const settings: CastReceiverSettings = {
+      volume,
+      muted,
+      activeTrackIds: media?.activeTrackIds?.slice() ?? [],
+    };
+
+    if (tracks) {
+      settings.tracks = tracks.map(receiverTrack);
+    }
+
+    if (media?.playbackRate !== undefined) {
+      settings.playbackRate = media.playbackRate;
+    }
+
+    return settings;
+  }
+
   private readonly read = (): void => {
+    this.host.settingsChanged?.();
     this.take('subtitle', this.tvChoice('subtitle'));
     this.take('audio', this.tvChoice('audio'));
     // A paused television may report 0, which is no speed anyone picked.

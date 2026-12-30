@@ -45,7 +45,7 @@ import { validSeekStep } from '../seekStep';
 import { PlayState } from '../state';
 import { wireActivityTracking } from './activity';
 import { watchAudioOutputs } from './audio-output';
-import { elapsedMs } from './metrics';
+import { elapsedMs, metricsMethods } from './metrics';
 import { preloadStrategyMethods } from './preload-strategy-mixin';
 import { applyPendingSelection } from './queue';
 import { ensureStreamRegistry } from './stream-registration';
@@ -395,6 +395,10 @@ function _guardSetup(self: Internals): void {
 /** Snapshot the config onto `self.options`. */
 function _normalizeOptions(self: Internals, config: BasePlayerConfig): void {
   self.options = { ...config };
+
+  if (config.playlist === undefined && config.playlistUrl !== undefined) {
+    self.options.playlist = config.playlistUrl;
+  }
 
   if (!validSeekStep(config.seekStep)) {
     delete self.options.seekStep;
@@ -797,8 +801,7 @@ function _wireMetrics(self: Internals): void {
 
   if (interval > 0) {
     self._metricsTimer = setInterval(() => {
-      self._metrics.sessionDurationMs = elapsedMs(self._metricsStartedAt);
-      self.emit('playback:metrics', self._metrics);
+      self.emit('playback:metrics', metricsMethods.metrics.call(self));
     }, interval);
 
     self._policyCleanup.push(() => {
@@ -831,6 +834,7 @@ function _wireStalls(self: Internals): void {
     if (since === 0) return;
 
     total += elapsedMs(since);
+    self._metrics.bufferingSeconds = total / 1000;
     since = 0;
 
     if (session > 0) {

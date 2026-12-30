@@ -33,13 +33,21 @@
  * publish their own numeric counters under a namespaced key.
  */
 export interface PlaybackMetrics {
+  ttfbMs?: number | null;
+  ttffMs?: number;
+  joinTimeMs?: number;
+  startupSeconds?: number;
+  bufferingSeconds?: number;
+  bufferingEvents?: number;
+  totalFrames?: number | null;
+  bitrate?: number | null;
   /**
-   * Time-to-first-byte: ms from `load()` to the first network response byte.
+   * Deprecated. Use ttfbMs for time to first byte.
    * `null` — no backend currently reports this; reserved for a future
    * HLS/DASH segment-timing probe.
    */
   ttfb: number | null;
-  /** Time-to-first-frame: ms from `play()` to the `firstFrame` event. */
+  /** Deprecated. Use ttffMs for time to first frame. */
   ttff: number;
   /** Ratio of stalled time to total playback time (0–1). */
   rebufferRatio: number;
@@ -61,10 +69,15 @@ export interface PlaybackMetrics {
    * `null` until the first wait outside startup and seeking.
    */
   decoderStalls: number | null;
-  /** ms from page load to the first `play()` call (session join latency). */
+  /** Deprecated. Use joinTimeMs for setup to first frame. */
   joinTime: number;
   /** Total active playback time in this session (ms). */
   sessionDurationMs: number;
   /** Extension slot — plugins add namespaced numeric counters here. */
   [customMetric: string]: number | null;
 }
+
+/** Keep the flat numeric counters accessible to existing consumers. */
+export type PlaybackSnapshot = PlaybackMetrics & {
+  readonly custom?: Readonly<Record<string, number>>;
+};

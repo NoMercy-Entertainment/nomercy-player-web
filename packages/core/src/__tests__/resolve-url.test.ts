@@ -25,10 +25,33 @@
 
 import type { IUrlResolver, ResolvedUrl } from '../types';
 import { describe, expect, it } from 'vitest';
+import { parseSpriteVtt } from '../adapters/cue-parser/sprite';
 import { buildResolvedUrl } from '../core/resolved-url';
 import { StubPlayer } from '../testing/stub-player';
 
+it('returns both pixel dimensions of a sprite', () => {
+  const [cue] = parseSpriteVtt('WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nimage.jpg#xywh=4,8,90,60\n', 'https://example.com/grid.vtt');
+
+  expect(cue).toMatchObject({
+    width: 90,
+    height: 60,
+    w: 90,
+    h: 60,
+  });
+});
+
 describe('buildResolvedUrl', () => {
+  it.each(['clip.vtt', 'https://example.com/clip.vtt'])('shares the parsed parts of %s', (path) => {
+    const url = buildResolvedUrl(path, `${path}?lang=en#part`);
+
+    expect(url).toMatchObject({
+      path: url.pathname,
+      extension: 'vtt',
+      query: '?lang=en',
+      fragment: '#part',
+    });
+  });
+
   it('parses an absolute http URL with extension', () => {
     const resolvedUrl = buildResolvedUrl('https://cdn.example.com/sub.ass', 'https://cdn.example.com/sub.ass');
 

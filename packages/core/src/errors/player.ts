@@ -8,7 +8,7 @@
 
 import type { ErrorPart, ReasonCode } from '../adapters/quality/verdicts';
 import type { ErrorScope } from './code';
-import type { PlayerErrorEvent } from './error-event';
+import type { PlayerErrorEvent as ErrorEventContract } from './error-event';
 import type { Severity } from './severity';
 import { partOfReason, reasonOfError } from './reason';
 import { redacted, redactedText } from './redaction';
@@ -115,7 +115,16 @@ export class StateError extends PlayerError {
   override readonly name = 'StateError';
 }
 
-export type { PlayerErrorEvent };
+export interface PlayerErrorEvent extends ErrorEventContract {
+  code?: string;
+  message?: string;
+  reason?: PlayerError['reason'];
+  context?: PlayerError['context'];
+  suggestion?: string;
+  /** Deprecated. Use timestampMs. */
+  timestamp: number;
+  timestampMs?: number;
+}
 
 /**
  * Build a `PlayerErrorEvent` payload around an existing `PlayerError`.
@@ -143,6 +152,18 @@ export function makePlayerErrorEvent(
     severity,
     scope,
     timestamp,
+    timestampMs: timestamp,
+    code: error.code,
+    message: error.message,
+    ...(error.reason !== undefined
+      ? { reason: error.reason }
+      : {}),
+    ...(error.context !== undefined
+      ? { context: error.context }
+      : {}),
+    ...(error.suggestion !== undefined
+      ? { suggestion: error.suggestion }
+      : {}),
     where: scope,
     ...(typeof traceId === 'string'
       ? { traceId }

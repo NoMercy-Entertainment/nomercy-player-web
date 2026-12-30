@@ -6,7 +6,7 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { AriaLiveLevel, PlaybackMetrics } from '../../types';
+import type { AriaLiveLevel, PlaybackMetrics, PlaybackSnapshot } from '../../types';
 
 import type { Internals } from '../state';
 import { elementsFor } from '../../adapters/element-factory/dom';
@@ -20,6 +20,7 @@ import { elementsFor } from '../../adapters/element-factory/dom';
 export interface MetricsState {
   /** Live mutable metrics map. Snapshotted via `metrics()`, written via `recordMetric()`. */
   _metrics: PlaybackMetrics;
+  _customMetricNames?: Set<string>;
   _announcement?: HTMLElement;
 }
 
@@ -32,6 +33,27 @@ export function elapsedMs(start: number): number {
   return Math.max(0, Date.now() - start);
 }
 
+const noBuffering = 0;
+const counterNames = new Map([
+  ['ttfbMs', 'ttfb'],
+  ['ttffMs', 'ttff'],
+  ['joinTimeMs', 'joinTime'],
+]);
+
+function customCounters(player: Internals): Record<string, number> {
+  const values = new Map<string, number>();
+
+  player._customMetricNames?.forEach((name) => {
+    const value = player._metrics[name];
+
+    if (typeof value === 'number') {
+      values.set(name, value);
+    }
+  });
+
+  return Object.fromEntries(values);
+}
+
 export const metricsMethods = {
   /**
    * Snapshot of current playback metrics. Spreads the running counters tracked
@@ -39,17 +61,46 @@ export const metricsMethods = {
    * live `sessionDurationMs` derived from when the current item started. The
    * same shape is emitted periodically as `playback:metrics`.
    */
-  metrics(this: Internals): PlaybackMetrics {
-    return {
+  metrics(this: Internals): PlaybackSnapshot {
+    const {
+      ttfb,
+      ttff,
+      joinTime,
+      decoderStalls,
+      presentedFrames,
+      droppedFrames,
+      avgBitrate,
+    } = this._metrics;
+
+    const snapshot: PlaybackMetrics = {
       ...this._metrics,
+      ttfbMs: ttfb,
+      ttffMs: ttff,
+      joinTimeMs: joinTime,
+      startupSeconds: ttff / 1000,
+      bufferingSeconds: this._metrics.bufferingSeconds ?? noBuffering,
+      bufferingEvents: decoderStalls ?? noBuffering,
+      bitrate: avgBitrate,
+      totalFrames: presentedFrames === null || droppedFrames === null
+        ? null
+        : presentedFrames + droppedFrames,
       sessionDurationMs: this._metricsStartedAt
         ? elapsedMs(this._metricsStartedAt)
         : 0,
     };
+
+    return Object.assign(snapshot, { custom: customCounters(this) });
   },
   /** Write a single named counter into the live metrics store. Backends call this to update their instrumented values; consumers may also use it for custom counters. */
   recordMetric(this: Internals, name: string, value: number): void {
-    this._metrics[name] = value;
+    const counter = counterNames.get(name) ?? name;
+
+    if (!Object.prototype.hasOwnProperty.call(this._metrics, counter)) {
+      this._customMetricNames ??= new Set();
+      this._customMetricNames.add(counter);
+    }
+
+    this._metrics[counter] = value;
   },
   /**
    * Distributed-clock timestamp source. Returns `options.clockSource()` if

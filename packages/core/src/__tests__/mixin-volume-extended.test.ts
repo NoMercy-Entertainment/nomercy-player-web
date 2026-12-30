@@ -217,6 +217,20 @@ describe('volumeMethods — extended (VOL-E)', () => {
     expect(muteEvents.some((event) => event.muted === false)).toBe(true);
   });
 
+  it('uses the configured volume step unless the caller supplies one', async () => {
+    const player = makePlayer('volume-step');
+
+    player.setup({ volumeStep: 12 });
+    await player.ready();
+    await player.volume(50);
+    player.volumeUp();
+    await flush();
+    expect(player.volume()).toBe(62);
+    player.volumeDown(2);
+    await flush();
+    expect(player.volume()).toBe(60);
+  });
+
   it('VOL-E12: volumeUp(10) raises volume by 10', async () => {
     const player = makePlayer('vol-12a');
 

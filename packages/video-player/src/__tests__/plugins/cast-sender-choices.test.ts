@@ -413,6 +413,36 @@ describe('cast-behavior 19: the existing calls work on the television', () => {
 });
 
 describe('cast-behavior 18: the television sets the volume', () => {
+  it('observes receiver settings in receiver units until unsubscribed', async () => {
+    const { player, tv } = await casting();
+    const plugin = player.getPlugin(CastSenderPlugin);
+
+    if (!plugin)
+      throw new Error('Missing cast sender');
+
+    const settings: unknown[] = [];
+    const stop = plugin.observeSettings((snapshot) => settings.push(snapshot));
+
+    sdk.report('volumeLevelChanged', { volumeLevel: 0.4 });
+    sdk.report('isMutedChanged', { isMuted: true });
+    tv.report({ playbackRate: 1.5, activeTrackIds: [11, 22] });
+
+    expect(settings[settings.length - 1]).toMatchObject({
+      volume: 0.4,
+      muted: true,
+      activeTrackIds: [11, 22],
+      playbackRate: 1.5,
+      tracks: TV_TRACKS.map(({ trackId, ...track }) => ({ id: trackId, ...track })),
+    });
+
+    stop();
+    const count = settings.length;
+
+    sdk.report('isMutedChanged', { isMuted: false });
+    expect(settings).toHaveLength(count);
+    await player.dispose();
+  });
+
   it('cast-behavior 18: a volume or mute change there shows as the normal events and is not sent back', async () => {
     const { player } = await casting();
     const seen: unknown[] = [];

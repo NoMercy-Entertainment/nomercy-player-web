@@ -6,28 +6,21 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
-import type { BaseEventMap, BasePlaylistItem, IPlayer } from '../../types';
+import type {
+  BaseEventMap,
+  BasePlaylistItem,
+  DrmConfig,
+  IPlayer,
+} from '../../types';
 import { Plugin } from '../../core/plugin';
 import { DrmError } from '../../errors';
 import { ProtectedOutput } from './protected-output';
 
 /** Options for the {@link DrmPlugin}. */
-export interface DrmOptions {
-  /** EME key system identifier — `'com.widevine.alpha' | 'com.apple.fps' | 'com.microsoft.playready'` etc. */
-  keySystem: string;
-  /** License server URL. */
-  licenseUrl: string;
-  /** Service certificate for FairPlay (optional for Widevine/PlayReady). */
-  certificate?: ArrayBuffer | string;
-  /** Optional request signer for license calls (HMAC etc.). */
-  customSignRequest?: (request: Request) => Request | Promise<Request>;
-  /** Optional license request body transformer. */
-  transformLicenseRequest?: (challenge: ArrayBuffer) => ArrayBuffer | Promise<ArrayBuffer>;
-  /** Optional license response body transformer. */
-  transformLicenseResponse?: (response: ArrayBuffer) => ArrayBuffer | Promise<ArrayBuffer>;
-  /** Output protection requirements. */
-  hdcpRequired?: 'type-0' | 'type-1' | 'none';
-}
+export type DrmOptions = DrmConfig | (Omit<DrmConfig, 'keySystem'> & {
+  scheme: string;
+  keySystem?: string;
+});
 
 /** Events emitted by the {@link DrmPlugin}. */
 export interface DrmEvents {
@@ -81,7 +74,7 @@ export class DrmPlugin<Item extends BasePlaylistItem = BasePlaylistItem>
 
     const system = 'keySystem' in drm && typeof drm.keySystem === 'string'
       ? drm.keySystem
-      : this.opts?.keySystem;
+      : this.opts?.keySystem ?? this.opts?.scheme;
 
     void this.tryHandshake(system);
   };
@@ -117,12 +110,14 @@ export class DrmPlugin<Item extends BasePlaylistItem = BasePlaylistItem>
     // When customSignRequest is provided, build a Request, run it through
     // the signer, and forward the signer's URL + headers to the kit fetch
     // helper. License servers expect POST with the challenge as the body.
-    if (this.opts?.customSignRequest && typeof Request !== 'undefined') {
+    const sign = this.opts?.customSignRequest ?? this.opts?.signRequest;
+
+    if (sign && typeof Request !== 'undefined') {
       const req = new Request(url, {
         method: 'POST',
         body: transformedChallenge,
       });
-      const signed = await this.opts.customSignRequest(req);
+      const signed = await sign(req);
       const signedHeaders: Record<string, string> = {};
 
       signed.headers.forEach((value, name) => { signedHeaders[name] = value; });

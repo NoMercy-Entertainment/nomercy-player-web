@@ -56,6 +56,10 @@ export type UrlCategory = typeof URL_CATEGORY[keyof typeof URL_CATEGORY] | (stri
  *  - `toString()` — returns `href`, so template strings work transparently.
  */
 export interface ResolvedUrl {
+  readonly path?: string;
+  readonly extension?: string;
+  readonly query?: string;
+  readonly fragment?: string;
   readonly raw: string;
   readonly href: string;
   readonly scheme: string;

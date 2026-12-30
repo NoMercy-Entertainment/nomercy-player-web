@@ -24,7 +24,7 @@ export type { DeviceCapabilities } from './device';
 export type { BaseEventMap, BeforeEvent } from './events';
 export type { PlayerExperimental } from './experimental';
 export type { LogLevel, LogSink } from './log';
-export type { PlaybackMetrics } from './metrics';
+export type { PlaybackMetrics, PlaybackSnapshot } from './metrics';
 export type { AriaLiveLevel, TimeState } from './playback';
 
 export type {
@@ -46,6 +46,7 @@ export type {
   PluginCtorWithId,
   PluginSpec,
   RequireSpec,
+  WithOptions,
 } from './plugin';
 
 export {

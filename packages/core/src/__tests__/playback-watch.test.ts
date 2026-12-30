@@ -84,6 +84,13 @@ describe('PlaybackWatch', () => {
     expect(reasonsDuring(60, () => ({}))).toEqual([]);
   });
 
+  it.each([
+    { sample: { hasPicture: false }, reason: 'measured_black_picture' },
+    { sample: { soundBuffers: 0 }, reason: 'measured_no_sound' },
+  ])('detects $reason without byte or frame counters', ({ sample, reason }) => {
+    expect(reasonsOf(5, (second) => ({ ...uncounted(second), ...sample }))).toEqual([`${reason} at 5`]);
+  });
+
   it('sees sound without one frame of picture', () => {
     const [first] = reasonsDuring(6, () => ({
       frames: {

@@ -84,6 +84,13 @@ function filmWith(video: VideoFacts): SourceVersion {
 }
 
 describe('MeasuredMemory', () => {
+  it.each([{ profile: 'High' }, { level: '4.1' }, { isInterlaced: true }])('keeps different decoder facts separate for %o', async (facts) => {
+    const memory = new MeasuredMemory();
+
+    await failTwice(memory, STOPPED);
+    expect(memory.find({ ...FRESH, video: { ...PICTURE, ...facts } })).toEqual({});
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });

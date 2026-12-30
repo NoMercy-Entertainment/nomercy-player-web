@@ -19,6 +19,7 @@ const NO_FADE = 0;
 
 /** Options for {@link AutoAdvancePlugin}. */
 export interface AutoAdvanceOptions {
+  prepareNext?: boolean;
   /** Master toggle. Default `true`. */
   enabled?: boolean;
   /** On `itemEndingSoon`, peek + load the next item into the next slot. Default `false`. */
@@ -188,7 +189,7 @@ export class AutoAdvancePlugin extends Plugin<NMMusicPlayer, AutoAdvanceOptions>
       } catch (err) {
         this.logger.warn('crossfadeTo failed', err);
       }
-    } else if (this.opts?.preloadNextOnEnding === true) {
+    } else if (this.opts?.preloadNextOnEnding || this.opts?.prepareNext) {
       await this.prepare(next);
     }
 

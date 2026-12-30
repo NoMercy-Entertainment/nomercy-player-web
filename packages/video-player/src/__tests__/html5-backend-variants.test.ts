@@ -847,7 +847,20 @@ describe('Html5VideoBackend keeps hls.js inside the best family', () => {
     refused = ['av01'];
     const hls = await start(EVERY_CODEC);
 
-    expect(nextLevelAfter(hls, 0)).toBe(EVERY_CODEC.indexOf('hevc-360'));
+    const decisions: unknown[] = [];
+
+    backend.on('stream:level-considered', (decision) =>
+      decisions.push(decision));
+
+    const decided = EVERY_CODEC.indexOf('hevc-360');
+
+    expect(nextLevelAfter(hls, 0)).toBe(decided);
+
+    expect(decisions).toEqual([{
+      candidate: 0,
+      decided,
+      reason: 'video_codec_missing',
+    }]);
   });
 
   it('lets hls.js leave a family whose levels fail to load', async () => {
@@ -980,6 +993,11 @@ describe('Html5VideoBackend tells which level plays, which is refused and why it
     await start(['av1-360', 'h264-360', 'av1-1080', 'h264-1080']);
     screenIsHdr = true;
     flipScreen();
+
+    const levels = backend.qualityLevels({ includeUnsupported: true });
+
+    expect(levels[0]?.refusal).toBe('video_codec_missing');
+    expect(levels[1]?.refusal).toBeUndefined();
 
     expect(refusals.map(({ id, part, verdict }) => [id, part, verdict.reason])).toEqual([
       ['0', 'video_decoder', 'video_codec_missing'],

@@ -170,6 +170,67 @@ describe('EqualizerPlugin — deep behavioral coverage', () => {
     document.body.innerHTML = '';
   });
 
+  it('removes the equalizer from the live chain without losing the curve', () => {
+    const { plugin, player, graph } = wireEqPlugin();
+    const connected = new Set(graph.insertEffect.mock.calls.map(([node]) => node));
+
+    graph.removeEffect.mockImplementation((node: AudioNode) => connected.delete(node));
+    graph.insertEffect.mockImplementation((node: AudioNode) => connected.add(node));
+    plugin.band(1000, 3);
+
+    player.emit('plugin:opts:changed', { id: 'audio-graph', opts: { eqEnabled: false } });
+    expect(connected.size).toBe(0);
+    player.emit('plugin:opts:changed', { id: 'audio-graph', opts: { eqEnabled: true } });
+    expect(connected.size).toBe(DEFAULT_BANDS.length);
+    expect(plugin.band(1000)).toBe(3);
+  });
+
+  it('converts the preamp offset to and from decibels', () => {
+    const { plugin } = wireEqPlugin();
+
+    plugin.band({ frequency: 'Pre', gainDb: 20 * Math.log10(0.5) });
+    expect(plugin.preGain()).toBeCloseTo(-0.5);
+    expect(plugin.preGainDb()).toBeCloseTo(-6.0206);
+
+    plugin.preGainDb(20 * Math.log10(2));
+    expect(plugin.preGain()).toBeCloseTo(1);
+    expect(plugin.bands()[0]?.gainDb).toBeCloseTo(6.0206);
+  });
+
+  it('reports the gain in decibels and bandwidth in octaves', () => {
+    const { plugin } = wireEqPlugin();
+
+    plugin.band({
+      frequency: 1000,
+      gainDb: 6,
+      bandwidth: 1,
+    });
+
+    const band = plugin.bands().find((entry) => entry.frequency === 1000);
+
+    expect(band).toMatchObject({ gainDb: 6, gain: 6 });
+    expect(band?.bandwidth).toBeCloseTo(1);
+    expect(plugin.q(1000)).toBeCloseTo(Math.SQRT2);
+  });
+
+  it('applies a preset by band from the custom catalog', () => {
+    const { plugin } = wireEqPlugin();
+
+    plugin.addCustomPreset({ name: 'Speech', bands: [{ frequency: 1000, gainDb: 3 }] });
+    plugin.preset('Speech');
+    expect(plugin.band(1000)).toBe(3);
+  });
+
+  it('applies a preset by band and returns both lists', () => {
+    const { plugin } = wireEqPlugin();
+
+    plugin.preset({ name: 'Voice', bands: [{ frequency: 1000, gainDb: 3 }] });
+    expect(plugin.band(1000)).toBe(3);
+    const [preset] = plugin.presets();
+
+    expect(preset?.bands).toEqual(preset?.values);
+  });
+
   it('band() on a frequency that is not there changes nothing and reports a warning', () => {
     const { plugin } = wireEqPlugin({ preset: 'Rock' });
     const report = vi.spyOn(plugin as unknown as { report: (payload: { code: string }) => void }, 'report');

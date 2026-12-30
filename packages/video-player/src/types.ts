@@ -24,6 +24,7 @@ import type {
   PlayState,
   QualityLevel,
   SidecarSubtitleInput,
+  SpriteCue,
   SubtitleStyle,
   VolumeState,
 } from '@nomercy-entertainment/nomercy-player-core';
@@ -60,7 +61,9 @@ export interface FontTrackRef {
  * under the thumbnail without requiring the player to maintain watch history.
  */
 export interface WatchProgress {
-  /** Unix epoch milliseconds of the last watch session. Consumer formats for display. */
+  date?: string;
+  timestampMs?: number;
+  /** Deprecated. Use timestampMs for the last watch session. */
   timestamp: number;
   /** 0–100 percent watched (0 = unwatched, 100 = fully watched). */
   percentage: number;
@@ -69,6 +72,14 @@ export interface WatchProgress {
 }
 
 export interface VideoPlaylistItem extends BasePlaylistItem {
+  playlistType?: string;
+  videoType?: string;
+  videoFileId?: string;
+  durationSeconds?: number;
+  chapterFile?: string;
+  fontManifestUrl?: string;
+  fontUrls?: string[];
+  withSidecarTracks?: (tracks: SidecarTracksInput) => VideoPlaylistItem;
   title?: string;
   url?: string;
   /**
@@ -134,7 +145,7 @@ export interface VideoPlaylistItem extends BasePlaylistItem {
 /** What belongs to one file of a film, in the fields of an item or as the server's `tracks`. */
 export type SidecarTracksInput = Pick<
   VideoPlaylistItem,
-  'subtitles' | 'chapters' | 'previewSpriteUrl' | 'fonts'
+  'subtitles' | 'chapters' | 'previewSpriteUrl' | 'fonts' | 'chapterFile' | 'fontUrls' | 'fontManifestUrl'
 > & {
   tracks?: LegacyTrackEntry[];
 };
@@ -380,6 +391,7 @@ export type VideoBackendFactory = (
 ) => IVideoBackend;
 
 export interface VideoPlayerConfig<T extends BasePlaylistItem = VideoPlaylistItem> extends BasePlayerConfig {
+  liveBehindSeconds?: number;
   muted?: boolean;
   autoPlay?: boolean;
   stretching?: Stretching;
@@ -478,6 +490,8 @@ export interface IVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
    * conditional-type inference for interface types).
    */
   readonly __eventMap__: VideoEventMap<T>;
+
+  thumbnailAt(timeSeconds: number): SpriteCue | null;
 
   // ── Video element ──
 

@@ -57,6 +57,8 @@ interface _BackendWithSetAudioTrack { setAudioTrack?: (idx: number) => void }
  * which downloads and decodes the start of the stream just to discard it.
  */
 export interface BackendLoadHints {
+  headers?: Readonly<Record<string, string>>;
+  preferredAudioLanguage?: string;
   startTime?: number;
   /** The versions of an offer that may play from this url, the chosen one first; empty for a target. */
   versions?: ReadonlyArray<SourceVersion>;

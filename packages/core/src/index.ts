@@ -29,6 +29,7 @@ export {
 } from './adapters/cue-parser/vtt';
 
 export type {
+  VttCueSettings,
   VTTSpritePayload,
   VTTSubtitlePayload,
 } from './adapters/cue-parser/vtt';
@@ -315,7 +316,7 @@ export type {
   NetworkTranslationLoaderOptions,
 } from './adapters/translator/loaders/translation-loader';
 
-export { translationsFromGlob } from './adapters/translator/loaders/translations-glob';
+export { getLazyTranslationLoader, translationsFromGlob } from './adapters/translator/loaders/translations-glob';
 export type { GlobModule } from './adapters/translator/loaders/translations-glob';
 
 // Translator (i18n engine — swap for i18next / FormatJS / custom)
@@ -370,21 +371,26 @@ export { computeBackoff } from './core/auth-fetch/attempt';
 
 export { retryConfigFor } from './core/auth-fetch/policy';
 
+// "en", "eng" and "ger"/"deu" forms of one language compare equal after this.
+export { BufferBudget } from './core/bufferBudget';
+
+export type { BufferConfig } from './core/bufferBudget';
+
 // Malformed-chapter safety net — gap-fills a Chapter[] against a known duration
 export { CHAPTER_GAP_EPSILON_SECONDS, fillChapterGaps } from './core/chapters/fill-gaps';
 
 export type { ChapterGapFillResult } from './core/chapters/fill-gaps';
-
 export { CHAPTER_GRACE_SECONDS } from './core/chapters/grace';
 
 // Mixin + factory
 export { composeMixins } from './core/compose';
-export { mergeConfig } from './core/config-merge';
 
+export { mergeConfig } from './core/config-merge';
 // Cues
 export { createCueList, createMutableCueList } from './core/cues/cue';
 
 export type { Cue, CueList, MutableCueList } from './core/cues/cue';
+
 export { CueTracker } from './core/cues/tracker';
 
 export type { CueTrackerOptions } from './core/cues/tracker';
@@ -406,8 +412,7 @@ export {
   formatSeconds,
 } from './core/format';
 
-// "en", "eng" and "ger"/"deu" forms of one language compare equal after this.
-export { DEFAULT_SUBTITLE_STYLE } from './core/mixins/media-tracks';
+export { chapterTimes, DEFAULT_SUBTITLE_STYLE } from './core/mixins/media-tracks';
 export { normalizeLanguage } from './core/mixins/sidecar-util';
 
 export { CROSSFADE_SECONDS, SKIP_SECONDS } from './core/playback-methods';
@@ -512,6 +517,7 @@ export {
 export type {
   CastMediaInfo,
   CastMediaMetadata,
+  CastReceiverSettings,
   CastRemoteChange,
   CastRemoteSession,
   CastSenderEvents,
@@ -589,11 +595,13 @@ export type {
   LogLevel,
   LogSink,
   PlaybackMetrics,
+  PlaybackSnapshot,
   PlayerConstructorId,
   PlayerExperimental,
   PlayerPhase,
   PluginAdvisory,
   PluginCtorWithId,
+  PluginSpec,
   PreventedReason,
   QualityLevel,
   RequireSpec,
@@ -609,6 +617,7 @@ export type {
   UrlCategory,
   UrlResolverContext,
   WithCurrentItem,
+  WithOptions,
 } from './types';
 
 export {
