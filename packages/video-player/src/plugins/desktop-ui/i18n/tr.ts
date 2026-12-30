@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'CANLI',
+  'plugin.desktop-ui.menu.lock': 'Kilitle',
+  'plugin.desktop-ui.menu.unlock': 'Kilidi aç',
+  'plugin.desktop-ui.menu.skipCredits': 'Jeneriği atla',
+  'plugin.desktop-ui.menu.nextEpisode': 'Sonraki bölüm',
   'plugin.desktop-ui.tooltip.play': 'Oynat / Duraklat',
   'plugin.desktop-ui.tooltip.previous': 'Önceki',
   'plugin.desktop-ui.tooltip.next': 'Sonraki',

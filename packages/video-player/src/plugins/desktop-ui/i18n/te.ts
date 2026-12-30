@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'లైవ్',
+  'plugin.desktop-ui.menu.lock': 'లాక్ చేయండి',
+  'plugin.desktop-ui.menu.unlock': 'అన్‌లాక్ చేయండి',
+  'plugin.desktop-ui.menu.skipCredits': 'ముగింపు క్రెడిట్‌లను దాటవేయండి',
+  'plugin.desktop-ui.menu.nextEpisode': 'తదుపరి ఎపిసోడ్',
   'plugin.desktop-ui.tooltip.play': 'ప్లే / పాజ్',
   'plugin.desktop-ui.tooltip.previous': 'మునుపటి',
   'plugin.desktop-ui.tooltip.next': 'తదుపరి',

@@ -1,8 +1,10 @@
+import type { Credits, EndingLabels } from '@video/endingActions';
 import type { BurnInOptions } from './burnIn';
 import type { FeedEntry } from './feed';
 import type { AudioChoice, ReceiverProgress, ReceiverTrack } from './handoff';
 import type { CastMedia, NowPlaying } from './media';
 import type { CastCredentials } from './protocol';
+import { mountEndingActions } from '@video/endingActions';
 import { BurnInGuard } from './burnIn';
 import { dominantColor } from './color';
 import { activeEntry, parseFeedMessage } from './feed';
@@ -69,6 +71,9 @@ export interface ReceiverOptions {
   progress?: ReceiverProgress;
   /** Authorize and activate a sender's server after sign-in, before playback. */
   selectServer?: (serverId: string) => boolean;
+  /** The sender or host supplies the interval and available actions for this item. */
+  credits?: (media: CastMedia) => Credits | undefined;
+  endingLabels?: EndingLabels;
   /** Start with the now-playing view on. Default `true` on a device with a display (a TV runs the receiver in front anyway); `false` starts dark. */
   screen?: boolean;
   /** Burn-in guard while the view is lit; `false` turns it off. */
@@ -186,6 +191,9 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
   const capabilities = context.getDeviceCapabilities();
   const hasDisplay = capabilities?.[framework.system.DeviceCapabilities.DISPLAY_SUPPORTED] !== false;
   const player = root.querySelector<HTMLElement>('cast-media-player');
+  const updateEnding = hasDisplay && options.credits
+    ? mountEndingActions(root, true, options.endingLabels)
+    : undefined;
   const view = new NowPlayingView(root);
   const guard = options.burnIn === false
     ? null
@@ -304,6 +312,7 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
 
   const begin = (media: CastMedia | null, seconds: number): void => {
     uncover?.();
+    updateEnding?.(0);
     pendingAudio = undefined;
     preview?.remove();
     preview = undefined;
@@ -337,7 +346,8 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     try {
       const server = request.customData?.server_id;
 
-      if (server !== undefined && !(typeof server === 'string' && options.selectServer?.(server))) {
+      // An app that has no choice of servers plays the load as sent.
+      if (server !== undefined && options.selectServer && !(typeof server === 'string' && options.selectServer(server))) {
         reportError('server-refused');
 
         return null;
@@ -523,6 +533,10 @@ export function startReceiver(cast: CastLike, root: HTMLElement, options: Receiv
     if (preview && Math.abs(clock - preview.value) < 1) {
       preview.remove();
       preview = undefined;
+    }
+
+    if (mediaKind(current) === 'video') {
+      updateEnding?.(clock, options.credits?.(current));
     }
 
     const index = activeEntry(feed, clock);

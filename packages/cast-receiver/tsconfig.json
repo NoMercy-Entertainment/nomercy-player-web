@@ -1,6 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts", "e2e/**/*.ts"],
   "compilerOptions": {
+    "rootDir": "..",
+    "paths": {
+      "@video/endingActions": ["../video-player/src/plugins/desktop-ui/endingActions.ts"]
+    },
     "types": ["vitest/globals", "node"],
     "noEmit": true
   }

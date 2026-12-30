@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LIVE',
+  'plugin.desktop-ui.menu.lock': 'I-lock',
+  'plugin.desktop-ui.menu.unlock': 'I-unlock',
+  'plugin.desktop-ui.menu.skipCredits': 'Laktawan ang mga kredito',
+  'plugin.desktop-ui.menu.nextEpisode': 'Susunod na episode',
   'plugin.desktop-ui.tooltip.play': 'I-play / I-pause',
   'plugin.desktop-ui.tooltip.previous': 'Nakaraan',
   'plugin.desktop-ui.tooltip.next': 'Susunod',

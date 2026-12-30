@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'TIEŠRAIDE',
+  'plugin.desktop-ui.menu.lock': 'Bloķēt',
+  'plugin.desktop-ui.menu.unlock': 'Atbloķēt',
+  'plugin.desktop-ui.menu.skipCredits': 'Izlaist titrus',
+  'plugin.desktop-ui.menu.nextEpisode': 'Nākamā sērija',
   'plugin.desktop-ui.tooltip.play': 'Atskaņot / Pauze',
   'plugin.desktop-ui.tooltip.previous': 'Iepriekšējais',
   'plugin.desktop-ui.tooltip.next': 'Nākamais',

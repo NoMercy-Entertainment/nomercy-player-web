@@ -42,6 +42,7 @@ import {
 
 /** Mutable menu-control state threaded through every helper. */
 export interface MenuControlState {
+  opener?: HTMLButtonElement;
   menuOpen: boolean;
   currentSubMenu: SubMenuId | null;
   activeSubtitleIdx: number | null;
@@ -139,6 +140,19 @@ export function collapseAllTriggers(refs: MenuControlRefs): void {
 
 // ── Open / close ───────────────────────────────────────────────────────────────
 
+function visibleRows(scope: HTMLElement): HTMLButtonElement[] {
+  const rows = scope.querySelectorAll<HTMLButtonElement>('button:not([hidden]):not([disabled])');
+
+  return [...rows].filter((button) => button.offsetParent !== null);
+}
+
+function focusFirstChoice(scope: HTMLElement): void {
+  const choices = visibleRows(scope).filter((button) => !button.closest('.menu-header'));
+  const first = choices.find((button) => button.classList.contains('is-active')) ?? choices[0];
+
+  first?.focus({ preventScroll: true });
+}
+
 /** Open the main (top-level) settings menu. */
 export function openMainMenu(
   state: MenuControlState,
@@ -148,11 +162,13 @@ export function openMainMenu(
 ): void {
   collapseAllTriggers(refs);
   setMenuTriggerExpanded(null, true, refs);
+  state.opener = refs.settingsBtn;
 
   state.menuOpen = true;
   activityState.menuOpen = true;
   state.currentSubMenu = null;
   menus.frame.classList.add('open');
+  menus.frame.classList.remove('playlist-open');
   menus.content.classList.remove('sub-menu-open');
 
   for (const pane of Object.values(menus.panes)) {
@@ -160,6 +176,8 @@ export function openMainMenu(
   }
 
   try { menus.frameDialog.show?.(); } catch { /* not supported */ }
+
+  focusFirstChoice(menus.main);
 }
 
 /** Open a specific sub-menu pane by id and repaint it immediately. */
@@ -175,12 +193,7 @@ export function openSubMenu(
   opts: MenuRenderOpts | undefined,
   bumpActivity: () => void,
 ): void {
-  // A trigger toggles. Pressing the button that opened a pane closes it.
-  //
-  // Without this the only way out of a menu is to click elsewhere, because each
-  // trigger stops propagation and so never reaches the outside-click handler
-  // that would have closed it. The trigger is the first place anybody presses,
-  // being the control they just used.
+  // Triggers stop propagation, so a second press must close the pane here.
   if (state.menuOpen && state.currentSubMenu === id) {
     closeAllMenusFn();
 
@@ -190,10 +203,15 @@ export function openSubMenu(
   collapseAllTriggers(refs);
   setMenuTriggerExpanded(id, true, refs);
 
+  if (!state.menuOpen || !menus.frame.contains(document.activeElement)) {
+    state.opener = menuTriggerBtn(id, refs) ?? refs.settingsBtn;
+  }
+
   state.menuOpen = true;
   activityState.menuOpen = true;
   state.currentSubMenu = id;
   menus.frame.classList.add('open');
+  menus.frame.classList.toggle('playlist-open', id === 'playlist');
   menus.content.classList.add('sub-menu-open');
 
   for (const [k, pane] of Object.entries(menus.panes)) {
@@ -203,6 +221,8 @@ export function openSubMenu(
   repaintPane(id, state, menus, player, listen, closeAllMenusFn, opts);
 
   try { menus.frameDialog.show?.(); } catch { /* not supported */ }
+
+  focusFirstChoice(menus.panes[id]);
 
   // On opening only, so a repaint leaves the viewer's scrolling alone. After show(),
   // which moves focus and can scroll the list back.
@@ -236,7 +256,7 @@ export function closeAllMenus(
   state.menuOpen = false;
   activityState.menuOpen = false;
   state.currentSubMenu = null;
-  menus.frame.classList.remove('open');
+  menus.frame.classList.remove('open', 'playlist-open');
   menus.content.classList.remove('sub-menu-open');
 
   for (const pane of Object.values(menus.panes)) {
@@ -244,6 +264,12 @@ export function closeAllMenus(
   }
 
   try { menus.frameDialog.close?.(); } catch { /* already closed */ }
+
+  if (state.opener && !state.opener.hidden) {
+    state.opener.focus({ preventScroll: true });
+  }
+
+  delete state.opener;
 
   bumpActivity();
 }
@@ -261,20 +287,21 @@ export function wireMenuKeyboardNav(
   listen: MenuListen,
 ): void {
   listen(menus.frame, 'keydown', (event: Event) => {
-    const key = (event as KeyboardEvent).key;
+    if (!(event instanceof KeyboardEvent)) return;
+
+    const key = event.key;
 
     if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
 
     const scope = (state.currentSubMenu && menus.panes[state.currentSubMenu]) || menus.frame;
-    const rows = [...scope.querySelectorAll<HTMLButtonElement>('button:not([hidden]):not([disabled])')]
-      .filter((button) => button.offsetParent !== null);
+    const rows = visibleRows(scope);
 
     if (rows.length === 0) return;
 
     event.preventDefault();
     event.stopPropagation();
 
-    const activeIdx = rows.indexOf(document.activeElement as HTMLButtonElement);
+    const activeIdx = rows.findIndex((button) => button === document.activeElement);
     const nextIdx = key === 'ArrowDown'
       ? (activeIdx + 1) % rows.length
       : (activeIdx - 1 + rows.length) % rows.length;

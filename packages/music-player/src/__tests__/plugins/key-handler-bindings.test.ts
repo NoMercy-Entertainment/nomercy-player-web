@@ -62,6 +62,36 @@ async function makePlayerWithKeys(): Promise<NMMusicPlayer> {
 }
 
 describe('music KeyHandlerPlugin bindings', () => {
+  it('N271 consumes page keys only while visualizer cycling is bound', async () => {
+    const steps: number[] = [];
+    const player = await makePlayerWithKeys();
+
+    player.removePluginById('key-handler');
+
+    await player.addPlugin(KeyHandlerPlugin, {
+      cycleVisualizer: (step: number) => steps.push(step),
+    }).ready();
+
+    function pageKey(key: string, repeat = false): boolean {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        repeat,
+        cancelable: true,
+      });
+
+      document.dispatchEvent(event);
+
+      return event.defaultPrevented;
+    }
+
+    expect(pageKey('PageUp')).toBe(true);
+    expect(pageKey('PageUp', true)).toBe(true);
+    expect(pageKey('PageDown')).toBe(true);
+    expect(steps).toEqual([-1, 1]);
+    player.removePluginById('key-handler');
+    expect(pageKey('PageDown')).toBe(false);
+  });
+
   beforeEach(() => {
     (NMMusicPlayer as unknown as { _resetRegistry: () => void })._resetRegistry();
   });

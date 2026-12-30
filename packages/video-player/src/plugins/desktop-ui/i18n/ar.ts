@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'مباشر',
+  'plugin.desktop-ui.menu.lock': 'قفل',
+  'plugin.desktop-ui.menu.unlock': 'إلغاء القفل',
+  'plugin.desktop-ui.menu.skipCredits': 'تخطي شارة النهاية',
+  'plugin.desktop-ui.menu.nextEpisode': 'الحلقة التالية',
   'plugin.desktop-ui.tooltip.play': 'تشغيل / إيقاف مؤقت',
   'plugin.desktop-ui.tooltip.previous': 'السابق',
   'plugin.desktop-ui.tooltip.next': 'التالي',

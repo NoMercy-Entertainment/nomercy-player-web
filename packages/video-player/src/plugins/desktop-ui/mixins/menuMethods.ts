@@ -39,10 +39,14 @@ import {
 
 export const menuMethods = {
   openMainMenu(this: DesktopUiInternals): void {
+    if (this.opts?.kind === 'share') return;
+
     openMainMenuFn(this._menuControlState, this._activityState, this.menus, this._menuControlRefs);
   },
 
   openSubMenu(this: DesktopUiInternals, id: SubMenuId): void {
+    if (this.opts?.kind === 'share') return;
+
     openSubMenuFn(
       id,
       this._menuControlState,

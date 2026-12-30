@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LIVE',
+  'plugin.desktop-ui.menu.lock': 'Tì pa',
+  'plugin.desktop-ui.menu.unlock': 'Ṣí sílẹ̀',
+  'plugin.desktop-ui.menu.skipCredits': 'Fò àwọn orúkọ ìparí',
+  'plugin.desktop-ui.menu.nextEpisode': 'Ìṣẹ̀lẹ̀ tó kàn',
   'plugin.desktop-ui.tooltip.play': 'Ṣiṣẹ́ / Dúró',
   'plugin.desktop-ui.tooltip.previous': 'Tó ṣáájú',
   'plugin.desktop-ui.tooltip.next': 'Tó kàn',

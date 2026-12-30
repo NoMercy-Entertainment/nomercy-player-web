@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'สด',
+  'plugin.desktop-ui.menu.lock': 'ล็อก',
+  'plugin.desktop-ui.menu.unlock': 'ปลดล็อก',
+  'plugin.desktop-ui.menu.skipCredits': 'ข้ามเครดิตท้ายเรื่อง',
+  'plugin.desktop-ui.menu.nextEpisode': 'ตอนถัดไป',
   'plugin.desktop-ui.tooltip.play': 'เล่น / หยุดชั่วคราว',
   'plugin.desktop-ui.tooltip.previous': 'ก่อนหน้า',
   'plugin.desktop-ui.tooltip.next': 'ถัดไป',

@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'MOJA KWA MOJA',
+  'plugin.desktop-ui.menu.lock': 'Funga',
+  'plugin.desktop-ui.menu.unlock': 'Fungua',
+  'plugin.desktop-ui.menu.skipCredits': 'Ruka majina ya mwisho',
+  'plugin.desktop-ui.menu.nextEpisode': 'Kipindi kinachofuata',
   'plugin.desktop-ui.tooltip.play': 'Cheza / Simamisha',
   'plugin.desktop-ui.tooltip.previous': 'Iliyopita',
   'plugin.desktop-ui.tooltip.next': 'Ifuatayo',

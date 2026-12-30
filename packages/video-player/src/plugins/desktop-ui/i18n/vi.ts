@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'TRỰC TIẾP',
+  'plugin.desktop-ui.menu.lock': 'Khóa',
+  'plugin.desktop-ui.menu.unlock': 'Mở khóa',
+  'plugin.desktop-ui.menu.skipCredits': 'Bỏ qua danh đề cuối',
+  'plugin.desktop-ui.menu.nextEpisode': 'Tập tiếp theo',
   'plugin.desktop-ui.tooltip.play': 'Phát / Tạm dừng',
   'plugin.desktop-ui.tooltip.previous': 'Trước',
   'plugin.desktop-ui.tooltip.next': 'Tiếp theo',

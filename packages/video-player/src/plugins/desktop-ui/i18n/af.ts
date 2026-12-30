@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LEWE',
+  'plugin.desktop-ui.menu.lock': 'Sluit',
+  'plugin.desktop-ui.menu.unlock': 'Ontsluit',
+  'plugin.desktop-ui.menu.skipCredits': 'Slaan eindtitels oor',
+  'plugin.desktop-ui.menu.nextEpisode': 'Volgende episode',
   'plugin.desktop-ui.tooltip.play': 'Speel / Onderbreek',
   'plugin.desktop-ui.tooltip.previous': 'Vorige',
   'plugin.desktop-ui.tooltip.next': 'Volgende',

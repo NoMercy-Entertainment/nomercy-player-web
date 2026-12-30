@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'തത്സമയം',
+  'plugin.desktop-ui.menu.lock': 'ലോക്ക് ചെയ്യുക',
+  'plugin.desktop-ui.menu.unlock': 'അൺലോക്ക് ചെയ്യുക',
+  'plugin.desktop-ui.menu.skipCredits': 'അവസാന ക്രെഡിറ്റുകൾ ഒഴിവാക്കുക',
+  'plugin.desktop-ui.menu.nextEpisode': 'അടുത്ത എപ്പിസോഡ്',
   'plugin.desktop-ui.tooltip.play': 'പ്ലേ / താൽക്കാലികമായി നിർത്തുക',
   'plugin.desktop-ui.tooltip.previous': 'മുമ്പത്തെ',
   'plugin.desktop-ui.tooltip.next': 'അടുത്തത്',

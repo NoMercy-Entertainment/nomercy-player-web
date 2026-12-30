@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ШУУД',
+  'plugin.desktop-ui.menu.lock': 'Түгжих',
+  'plugin.desktop-ui.menu.unlock': 'Түгжээ тайлах',
+  'plugin.desktop-ui.menu.skipCredits': 'Төгсгөлийн бичгийг алгасах',
+  'plugin.desktop-ui.menu.nextEpisode': 'Дараагийн анги',
   'plugin.desktop-ui.tooltip.play': 'Тоглуулах / Түр зогсоох',
   'plugin.desktop-ui.tooltip.previous': 'Өмнөх',
   'plugin.desktop-ui.tooltip.next': 'Дараах',

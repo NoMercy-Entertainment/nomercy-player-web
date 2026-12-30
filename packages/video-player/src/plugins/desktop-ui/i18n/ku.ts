@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ZINDÎ',
+  'plugin.desktop-ui.menu.lock': 'Kilît bike',
+  'plugin.desktop-ui.menu.unlock': 'Kilîtê veke',
+  'plugin.desktop-ui.menu.skipCredits': 'Dawînavan derbas bike',
+  'plugin.desktop-ui.menu.nextEpisode': 'Beşa din',
   'plugin.desktop-ui.tooltip.play': 'Lêde / Raweste',
   'plugin.desktop-ui.tooltip.previous': 'Berê',
   'plugin.desktop-ui.tooltip.next': 'Pêş',

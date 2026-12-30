@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ΖΩΝΤΑΝΑ',
+  'plugin.desktop-ui.menu.lock': 'Κλείδωμα',
+  'plugin.desktop-ui.menu.unlock': 'Ξεκλείδωμα',
+  'plugin.desktop-ui.menu.skipCredits': 'Παράλειψη τίτλων τέλους',
+  'plugin.desktop-ui.menu.nextEpisode': 'Επόμενο επεισόδιο',
   'plugin.desktop-ui.tooltip.play': 'Αναπαραγωγή / Παύση',
   'plugin.desktop-ui.tooltip.previous': 'Προηγούμενο',
   'plugin.desktop-ui.tooltip.next': 'Επόμενο',

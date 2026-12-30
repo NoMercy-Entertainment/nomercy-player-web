@@ -50,8 +50,8 @@ completion, before the receiver starts playback.
 
 For a custom receiver, set `serverId` on the sender and supply the receiver's
 `selectServer(id)` callback. Check the ID against the signed-in viewer's authorized
-servers. Return true only after activation. A named server without an accepting callback
-refuses the load. Keep the optional `progress.read()` and `progress.write(place)` adapter
+servers. Return true only after activation. When the callback
+returns false, the load is refused. Without the callback, the load plays as sent. Keep the optional `progress.read()` and `progress.write(place)` adapter
 scoped to the viewer, server and series. The place holds a zero-based `index` and
 `seconds`. Set `resume: true` on the sender to restore the saved place on initial handoff.
 Call `receiver.dispose()` on unmount.

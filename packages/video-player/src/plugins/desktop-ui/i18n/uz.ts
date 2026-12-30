@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'JONLI',
+  'plugin.desktop-ui.menu.lock': 'Qulflash',
+  'plugin.desktop-ui.menu.unlock': 'Qulfni ochish',
+  'plugin.desktop-ui.menu.skipCredits': 'Yakuniy titrlarni o‘tkazish',
+  'plugin.desktop-ui.menu.nextEpisode': 'Keyingi qism',
   'plugin.desktop-ui.tooltip.play': 'Ijro / Toʻxtatish',
   'plugin.desktop-ui.tooltip.previous': 'Oldingi',
   'plugin.desktop-ui.tooltip.next': 'Keyingi',

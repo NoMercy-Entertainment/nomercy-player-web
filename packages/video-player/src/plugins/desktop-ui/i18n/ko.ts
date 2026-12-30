@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': '실시간',
+  'plugin.desktop-ui.menu.lock': '잠금',
+  'plugin.desktop-ui.menu.unlock': '잠금 해제',
+  'plugin.desktop-ui.menu.skipCredits': '엔딩 크레딧 건너뛰기',
+  'plugin.desktop-ui.menu.nextEpisode': '다음 에피소드',
   'plugin.desktop-ui.tooltip.play': '재생 / 일시정지',
   'plugin.desktop-ui.tooltip.previous': '이전',
   'plugin.desktop-ui.tooltip.next': '다음',

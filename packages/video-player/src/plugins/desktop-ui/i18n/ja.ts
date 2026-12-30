@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'ライブ',
+  'plugin.desktop-ui.menu.lock': 'ロック',
+  'plugin.desktop-ui.menu.unlock': 'ロック解除',
+  'plugin.desktop-ui.menu.skipCredits': 'エンドロールをスキップ',
+  'plugin.desktop-ui.menu.nextEpisode': '次のエピソード',
   'plugin.desktop-ui.tooltip.play': '再生 / 一時停止',
   'plugin.desktop-ui.tooltip.previous': '前へ',
   'plugin.desktop-ui.tooltip.next': '次へ',

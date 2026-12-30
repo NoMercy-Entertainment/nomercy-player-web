@@ -382,6 +382,19 @@ describe('cast receiver', () => {
     expect(refused).toBeNull();
   });
 
+  it('plays a load that names a server when the app has no choice of servers', async () => {
+    const mock = mockCast();
+
+    startReceiver(mock.cast, root);
+
+    const request = {
+      media: track,
+      customData: { server_id: 'allowed' },
+    };
+
+    expect(await mock.request(request)).toBe(request);
+  });
+
   it('N133 N474 selects language, variant and format before autoplay on a reordered TV', async () => {
     const mock = mockCast();
     const audio = {
@@ -505,6 +518,50 @@ describe('cast receiver', () => {
     startReceiver(mock.cast, root, { screen: true });
 
     expect(mock.commands()).toBe(4096 | 8192);
+  });
+
+  it('N290 routes remote focus inside the credits and releases it on a new load', () => {
+    const mock = mockCast();
+    const actions: string[] = [];
+
+    document.body.append(root);
+
+    startReceiver(mock.cast, root, {
+      credits: () => ({
+        start: 10,
+        end: 20,
+        skip: (end: number) => actions.push(String(end)),
+        next: () => actions.push('next'),
+      }),
+    });
+
+    mock.load({ contentType: 'video/mp4' });
+    mock.time(12);
+
+    const skip = root.querySelector<HTMLButtonElement>('#skip-credits');
+    const next = root.querySelector<HTMLButtonElement>('#next-episode');
+
+    expect(skip?.hidden).toBe(false);
+    expect(document.activeElement).toBe(skip);
+
+    const right = new KeyboardEvent('keydown', {
+      bubbles: true,
+      cancelable: true,
+      key: 'ArrowRight',
+    });
+
+    skip?.dispatchEvent(right);
+    expect(right.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(next);
+    next?.click();
+    mock.time(5);
+    expect(skip?.hidden).toBe(true);
+    mock.time(13);
+    skip?.click();
+    expect(actions).toEqual(['next', '20']);
+    mock.load(track);
+    expect(next?.hidden).toBe(true);
+    root.remove();
   });
 
   it('renders title, artist, cover and progress after a LOAD of an audio item', () => {

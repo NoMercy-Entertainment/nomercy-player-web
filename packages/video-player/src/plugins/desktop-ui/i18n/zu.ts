@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'LIVE',
+  'plugin.desktop-ui.menu.lock': 'Khiya',
+  'plugin.desktop-ui.menu.unlock': 'Vula',
+  'plugin.desktop-ui.menu.skipCredits': 'Yeqa amagama okugcina',
+  'plugin.desktop-ui.menu.nextEpisode': 'Isiqephu esilandelayo',
   'plugin.desktop-ui.tooltip.play': 'Dlala / Misa',
   'plugin.desktop-ui.tooltip.previous': 'Okwedlule',
   'plugin.desktop-ui.tooltip.next': 'Okulandelayo',

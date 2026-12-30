@@ -10,6 +10,10 @@ import type { DesktopUiTranslationKey } from './en';
 
 export default {
   'plugin.desktop-ui.time.live': 'நேரலை',
+  'plugin.desktop-ui.menu.lock': 'பூட்டு',
+  'plugin.desktop-ui.menu.unlock': 'திற',
+  'plugin.desktop-ui.menu.skipCredits': 'இறுதிப் பெயர்களைத் தவிர்',
+  'plugin.desktop-ui.menu.nextEpisode': 'அடுத்த அத்தியாயம்',
   'plugin.desktop-ui.tooltip.play': 'இயக்கு / இடைநிறுத்து',
   'plugin.desktop-ui.tooltip.previous': 'முந்தைய',
   'plugin.desktop-ui.tooltip.next': 'அடுத்து',

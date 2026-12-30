@@ -36,6 +36,9 @@ function resolveKeyName(ev: KeyboardEvent): string {
 
 /** Options for {@link KeyHandlerPlugin}. */
 export interface KeyHandlerOptions<P> {
+  /** Page Up selects the previous visualizer and Page Down selects the next. */
+  cycleVisualizer?: (step: -1 | 1) => void;
+
   /**
    * Where the `keydown` event listener is attached.
    *
@@ -326,6 +329,15 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
    */
   protected applyOptions(): void {
     const opts = this.opts ?? {};
+    const cycle = opts.cycleVisualizer;
+
+    if (cycle) {
+      this.bind('PageUp', (_player, event) =>
+        this.cyclePage(event, cycle, -1));
+
+      this.bind('PageDown', (_player, event) =>
+        this.cyclePage(event, cycle, 1));
+    }
 
     if (opts.extend === false) {
       this._bindings.clear();
@@ -456,6 +468,14 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
     this.addDefaults();
   }
 
+  private cyclePage(event: KeyboardEvent, cycle: (step: -1 | 1) => void, step: -1 | 1): void {
+    event.preventDefault();
+
+    if (!event.repeat) {
+      cycle(step);
+    }
+  }
+
   private normalizeCombo(combo: string): string {
     const { key, mods } = this.parseCombo(combo);
 
@@ -490,7 +510,9 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
     const cooldown = this.opts?.cooldownMs ?? 300;
     const now = Date.now();
 
-    if (cooldown > 0 && now - this.lastFireAt < cooldown) return;
+    const cycling = this.opts?.cycleVisualizer && (key === 'PageUp' || key === 'PageDown');
+
+    if (!cycling && cooldown > 0 && now - this.lastFireAt < cooldown) return;
 
     const canonical = this.canonicalKey(key, {
       alt: ev.altKey,
@@ -501,7 +523,10 @@ export class KeyHandlerPlugin<P extends IPlayer<BaseEventMap> = IPlayer> extends
 
     if (!handler) return;
 
-    this.lastFireAt = now;
+    if (!cycling) {
+      this.lastFireAt = now;
+    }
+
     handler(ev);
   };
 

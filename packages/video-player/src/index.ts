@@ -1867,6 +1867,11 @@ function keepSubtitleStyle(player: NMVideoPlayer<VideoPlaylistItem>, store: ISub
 
     const result = kitSetup.call(this, enrichedConfig);
 
+    // Controls need a mounted video on first use. Custom backends own their surface.
+    if (!enrichedConfig.backendFactory && this.container) {
+      this.backend();
+    }
+
     if (enrichedConfig.subtitleStyleStore) {
       keepSubtitleStyle(this, enrichedConfig.subtitleStyleStore);
     }
