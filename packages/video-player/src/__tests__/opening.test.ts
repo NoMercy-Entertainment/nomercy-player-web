@@ -1,15 +1,33 @@
 import {
   earlyCases,
   earlyOpening,
+  endings,
   firstFrames,
   mount,
   openingCases,
+  playThroughEnd,
   runOpening,
   starts,
 } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { NMVideoPlayer } from '../index';
+
+it.each(endings)('%s', async (_name, scenario, expected) => {
+  const container = mount('video');
+  const player = new NMVideoPlayer(container.id);
+
+  player.setup({});
+  const result = await playThroughEnd({
+    player,
+    element: () => player.videoElement,
+    append: (title) => player.queueAppend(title),
+    pickOnEnd: (pick) => player.once('ended', pick),
+    onNext: (record) => player.on('next', record),
+  }, scenario);
+
+  expect(result).toEqual(expected);
+});
 
 afterEach(() => {
   document.body.replaceChildren();

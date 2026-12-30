@@ -1,5 +1,11 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
+## [Unreleased]
+
+### Fixed
+
+- A title picked as another one ends is no longer skipped by the automatic next.
+
 ## [2.17.0] — 2026-12-30
 
 ### Breaking

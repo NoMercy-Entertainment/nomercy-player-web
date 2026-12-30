@@ -522,6 +522,10 @@ export const transportMethods = {
    */
   async next(this: Internals, opts: LoadOptions = {}): Promise<void> {
     this._assertReady();
+    const automatic = opts.source === 'auto-advance';
+    const endedItem = automatic
+      ? this._queueList.current()
+      : undefined;
     const result = await this._dispatchBefore<LoadOptions>('beforeNext', { ...opts });
 
     if (result.prevented) {
@@ -532,6 +536,9 @@ export const transportMethods = {
 
       return;
     }
+
+    // An ended listener may have picked another title while beforeNext was pending.
+    if (automatic && this._queueList.current() !== endedItem) return;
 
     const repeatMode = this._repeatState;
 

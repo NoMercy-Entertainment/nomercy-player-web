@@ -422,6 +422,79 @@ function wantsPlay(moment: Moment, autoplay: boolean, presses: number) {
 	}
 }
 
+interface EndScreen extends Pick<Screen, 'element' | 'append'> {
+	player: Pick<Playable<Title>, 'ready' | 'item' | 'playState' | 'dispose'>;
+	pickOnEnd: (pick: () => void) => void;
+	onNext: (record: () => void) => void;
+}
+
+const pickedTitle = earlyTitle('a');
+const endingTitle = earlyTitle('b');
+const nextTitle = {
+	id: 'c',
+	title: 'C',
+	url: 'https://media.example.com/c.mp4',
+};
+
+function playback(title: Title, advances: number) {
+	return {
+		item: title.id,
+		load: title.url,
+		state: 'playing',
+		advances,
+	};
+}
+
+export const endings = [
+	['a pick at the end wins', 'pick', playback(pickedTitle, 0)],
+	['the picked title advances when it ends', 'end picked', playback(endingTitle, 1)],
+	['a normal end advances', 'normal', playback(nextTitle, 1)],
+] as const;
+
+async function endTitle(engine: FakeEngine) {
+	engine.tell({ engine: 'ended' });
+	await setImmediate();
+}
+
+export async function playThroughEnd(screen: EndScreen, scenario: typeof endings[number][1]) {
+	const { player } = screen;
+	const engine = fakeEngine(screen.element, false);
+	let advances = 0;
+
+	try {
+		await player.ready();
+		screen.append(pickedTitle);
+		screen.append(endingTitle);
+		screen.append(nextTitle);
+		player.item(endingTitle.id);
+		await vi.waitUntil(() => player.playState() === 'playing');
+
+		screen.onNext(() => {
+			advances++;
+		});
+
+		if (scenario !== 'normal') {
+			screen.pickOnEnd(() => player.item(pickedTitle.id));
+		}
+
+		await endTitle(engine);
+
+		if (scenario === 'end picked') {
+			await endTitle(engine);
+		}
+
+		return {
+			item: player.item()?.id,
+			load: engine.opened.at(-1),
+			state: player.playState(),
+			advances,
+		};
+	} finally {
+		await player.dispose();
+		engine.remove();
+	}
+}
+
 function earlyTitle(id: string) {
 	const title = items.find((item) => item.id === id);
 

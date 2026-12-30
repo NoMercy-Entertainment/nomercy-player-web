@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A title picked as another one ends is no longer skipped by the automatic next.
+
 ## [2.13.0] — 2026-12-30
 
 ### Breaking

@@ -1,9 +1,11 @@
 import {
   earlyCases,
   earlyOpening,
+  endings,
   firstFrames,
   mount,
   openingCases,
+  playThroughEnd,
   runOpening,
   starts,
 } from '@nomercy-entertainment/test-support/scenarios/player';
@@ -11,6 +13,24 @@ import { MockAudioContext } from '@nomercy-entertainment/test-support/web-audio'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NMMusicPlayer } from '../index';
+import { autoAdvancePlugin } from '../plugins/auto-advance';
+
+it.each(endings)('%s', async (_name, scenario, expected) => {
+  const container = mount('music');
+  const player = new NMMusicPlayer(container.id);
+
+  player.setup({});
+  player.addPlugin(autoAdvancePlugin);
+  const result = await playThroughEnd({
+    player,
+    element: () => player.backend().mediaElement(),
+    append: (title) => player.queueAppend({ ...title, name: title.title }),
+    pickOnEnd: (pick) => player.once('ended', pick),
+    onNext: (record) => player.on('next', record),
+  }, scenario);
+
+  expect(result).toEqual(expected);
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();

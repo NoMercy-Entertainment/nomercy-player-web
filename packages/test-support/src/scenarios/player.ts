@@ -11,8 +11,10 @@ export { fakeEngine } from './engine';
 export {
 	earlyCases,
 	earlyOpening,
+	endings,
 	firstFrames,
 	openingCases,
+	playThroughEnd,
 	runOpening,
 	skipTargets,
 	starts,
