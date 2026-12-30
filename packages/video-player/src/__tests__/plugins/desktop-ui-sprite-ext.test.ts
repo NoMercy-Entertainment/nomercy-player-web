@@ -24,6 +24,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { VttSpriteThumbnailSource } from '../../adapters/thumbnail-source/vtt-sprite';
 import { loadSpriteSet, lookupCue, parseSpriteVtt } from '../../plugins/desktop-ui/helpers/sprite';
 
 // ── Image mock — preloadImage calls new Image(); jsdom never fires onload ─────
@@ -192,6 +193,83 @@ describe('loadSpriteSet', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  const movie = {
+    id: 'movie',
+    url: 'https://example.com/movie.mp4',
+    previewSpriteUrl: BASE_URL,
+  };
+
+  function previews(text = VTT_BASIC) {
+    const source = new VttSpriteThumbnailSource();
+    const images: string[] = [];
+
+    vi.stubGlobal('Image', class extends MockImage {
+      override set src(url: string) {
+        images.push(url);
+        super.src = url;
+      }
+    });
+
+    source.useFetchers({
+      fetchText: async (url) =>
+        url === BASE_URL
+          ? text
+          : null,
+    });
+
+    return { source, images };
+  }
+
+  // seek/preview-origin
+  it('the first tile on the next sheet keeps its origin and size', async () => {
+    const sheet = VTT_BASIC.replace('sprite.webp#xywh=320,0', 'next.webp#xywh=0,0');
+    const { source } = previews(sheet);
+
+    await source.load(movie);
+    expect(source.lookup(9)?.x).toBe(160);
+
+    expect(source.lookup(100)).toMatchObject({
+      spriteUrl: 'https://cdn.example.com/thumbs/next.webp',
+      x: 0,
+      y: 0,
+      w: 160,
+      h: 90,
+    });
+  });
+
+  // seek/preview-recovery
+  it('a new source shows previews after the previous manifest failed', async () => {
+    const { source } = previews();
+
+    const broken = { ...movie, previewSpriteUrl: 'https://example.com/missing.vtt' };
+
+    expect(await source.load(broken)).toBe(false);
+    expect(source.lookup(5)).toBeNull();
+    await source.load(movie);
+    expect(source.lookup(5)).toMatchObject({ x: 160, w: 160 });
+  });
+
+  // seek/preview-reuse
+  it('crossing a tile boundary reuses the downloaded sheet', async () => {
+    const { source, images } = previews();
+
+    await source.load(movie);
+    expect(source.lookup(4)?.x).toBe(0);
+    expect(source.lookup(5)?.x).toBe(160);
+    expect(images).toEqual(['https://cdn.example.com/thumbs/sprite.webp']);
+  });
+
+  // seek/preview-bounds
+  it('scrubbing the first tiles does not fetch a distant sheet', async () => {
+    const sheet = VTT_BASIC.replace('sprite.webp#xywh=320', 'far.webp#xywh=0');
+    const { source, images } = previews(sheet);
+
+    await source.load(movie);
+    expect(source.lookup(5)?.x).toBe(160);
+    expect(images).toEqual(['https://cdn.example.com/thumbs/sprite.webp']);
+    expect(source.lookup(100)?.spriteUrl).toContain('far.webp');
   });
 
   it('returns null when fetchText returns null', async () => {

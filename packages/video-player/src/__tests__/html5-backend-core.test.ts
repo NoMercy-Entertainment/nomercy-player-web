@@ -1265,6 +1265,24 @@ describe('setSubtitleTrack()', () => {
       expect(change.cues[0]!.line).toBe(0);
     });
 
+    // seek/subtitle-reset
+    it('seeking beyond a subtitle clears it while the next segment loads', () => {
+      const cue = {
+        ...row(1, 'Opening'),
+        startTime: 0,
+        endTime: 3,
+      };
+      const events = selectTrack('subtitles', [cue]);
+      const video = backend.mediaElement();
+
+      expect(events.at(-1)).toMatchObject({ cues: [{ text: 'Opening' }] });
+      backend.currentTime(20);
+      video.dispatchEvent(new Event('seeking'));
+      video.dispatchEvent(new Event('waiting'));
+      expect(video.currentTime).toBe(20);
+      expect(events.at(-1)).toMatchObject({ cues: [] });
+    });
+
     it('emits no cue when a caption track has no active row', () => {
       const events = selectTrack('captions', []);
 

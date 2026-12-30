@@ -2,7 +2,7 @@ import type { IRealtimeChannel } from '@nomercy-entertainment/nomercy-player-cor
 import { parseVttSubtitles, PlayerError } from '@nomercy-entertainment/nomercy-player-core';
 import FakeHls from '@nomercy-entertainment/test-support/hls.js';
 import { mount } from '@nomercy-entertainment/test-support/scenarios/player';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { Html5VideoBackend } from '../adapters/video-backend/html5';
 import { SOURCE_OUTAGE_BACKOFF_MS } from '../adapters/video-backend/source-outage';
 import { NMVideoPlayer } from '../index';
@@ -396,8 +396,73 @@ async function streaming(withMediaSession = false) {
   if (!stream)
     throw new Error('Missing HLS source');
 
-  return { ...rig, stream };
+  return {
+    ...rig,
+    stream,
+    streams,
+  };
 }
+
+async function recoverableStream() {
+  const events = FakeHls.Events;
+
+  FakeHls.Events = {
+    ...events,
+    MEDIA_ATTACHED: 'hlsMediaAttached',
+    LEVEL_LOADED: 'hlsLevelLoaded',
+  };
+
+  onTestFinished(() => {
+    FakeHls.Events = events;
+  });
+
+  return streaming();
+}
+
+// seek/override-gap
+it('a manual seek cancels a pending jump over a broken picture', async () => {
+  const { player, video, stream } = await recoverableStream();
+  const failure = {
+    fatal: true,
+    type: 'mediaError',
+    details: 'bufferAppendError',
+  };
+
+  stream.levels = [{ details: { fragments: [{ start: 8 }, { start: 12 }] } }];
+  video.currentTime = 9;
+  stream.fire('hlsError', failure);
+  stream.fire('hlsMediaAttached');
+  stream.fire('hlsError', failure);
+  await player.time(45);
+  expect(video.currentTime).toBe(45);
+  stream.fire('hlsMediaAttached');
+  expect(video.currentTime).toBe(45);
+});
+
+// seek/live-recovery
+it('reopening a live stream keeps the fresh live position', async () => {
+  const { backend, stream, streams, video } = await recoverableStream();
+  const live = { details: { live: true } };
+
+  stream.fire('hlsLevelLoaded', live);
+  expect(backend.isLive()).toBe(true);
+  video.currentTime = 12;
+  vi.spyOn(video, 'readyState', 'get').mockReturnValue(0);
+
+  stream.fire('hlsError', {
+    fatal: true,
+    type: 'muxError',
+    details: 'fragParsingError',
+  });
+
+  await vi.waitUntil(() => streams.length === 2);
+  streams[1]?.fire('hlsLevelLoaded', live);
+  video.currentTime = 85;
+  vi.spyOn(video, 'readyState', 'get').mockReturnValue(1);
+  video.dispatchEvent(new Event('loadedmetadata'));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(video.currentTime).toBe(85);
+});
 
 function interrupt(stream: FakeHls, status: number) {
   stream.fire('hlsError', {
