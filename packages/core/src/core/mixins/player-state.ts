@@ -34,6 +34,7 @@ export interface PlayerPhaseState {
    * guard checks (e.g. `_assertReady`) and container-class updates.
    */
   _phase: PlayerPhase;
+  _firstFrameEmitted?: boolean;
 }
 
 // ──────────────────────────────────────────────────────────────────────────
@@ -97,6 +98,32 @@ function _isBackendShape(value: unknown): value is BackendShape {
 // ──────────────────────────────────────────────────────────────────────────
 
 export const playerStateMethods = {
+  _emitFirstFrame(this: Internals): void {
+    if (this._firstFrameEmitted) return;
+
+    this._firstFrameEmitted = true;
+    performance.mark('nm:player:firstFrame');
+    this.emit('firstFrame', undefined);
+  },
+
+  /** A title that opens paused shows its picture now. One that will play tells it after `play`. */
+  _onCanPlay(this: Internals): void {
+    const willPlay = this._playOnOpen || this._starting || this._phase === 'starting';
+
+    if (!willPlay) {
+      this._emitFirstFrame();
+    }
+  },
+
+  _onPlaying(this: Internals): void {
+    if (this._phase === 'starting') {
+      this._transitionPhase('playing');
+    }
+
+    this._emitFirstFrame();
+    this.emit('playing', undefined);
+  },
+
   /** The item played out: not playing any more, and no `pause` is told for it. */
   _endItem(this: Internals): void {
     this._transitionPhase('ended');

@@ -242,18 +242,16 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   }
 
   private _rewireBackend(next: IAudioBackend): void {
-    const firstFrameEmitted = this._firstFrameEmitted;
-
     for (const unwire of this._backendUnwire) {
       unwire();
     }
 
     this._backend = next;
     this._wireBackend(next);
-    this._firstFrameEmitted = firstFrameEmitted;
   }
 
-  private _firstFrameEmitted = false;
+  private declare _onCanPlay: () => void;
+  private declare _onPlaying: () => void;
 
   private _makeTimeupdateHandler(instance: IAudioBackend): () => void {
     return () => {
@@ -320,22 +318,9 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
     const internals = this as unknown as WireInternals; // accesses private phase fields not on the public type
 
     instance.on('canplay', () => {
-      if (this._firstFrameEmitted) return;
-
-      this._firstFrameEmitted = true;
-
-      if (internals._phase === 'starting') {
-        internals._transitionPhase('playing');
-      }
-
-      this.emit('firstFrame', undefined);
+      this._onCanPlay();
     });
 
-    // `onPlayEvent` covers the phase transition 'starting' → 'playing' on
-    // every raw `play` event, even when `_playState` was already `PLAYING`
-    // — needed for the "load → wait → play" pattern where `canplay`
-    // already fired during load (setting `_firstFrameEmitted = true`) and
-    // won't re-fire on `instance.play()`.
     bridgeBackendPlayState<BackendEventPayload>(instance, {
       isPlaying: () => internals._playState === PlayState.PLAYING,
       setPlaying: (playing) => {
@@ -351,16 +336,14 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
           internals._transitionPhase('playing');
         }
       },
-      onPlaying: () => { this.emit('playing', undefined); },
+      onPlaying: () => { this._onPlaying(); },
       onBuffering: (event) => { this.emit(event, undefined); },
       onPause: () => { this.emit('pause', undefined); },
       hidden: {
         config: this.options,
         warn: (event) => { this.emit('warning', event); },
       },
-      onReset: () => {
-        this._firstFrameEmitted = false;
-      },
+      onReset: () => {},
     });
 
     instance.on('ended', () => {
@@ -375,8 +358,6 @@ export class NMMusicPlayer<T extends MusicPlaylistItem = MusicPlaylistItem>
   }
 
   private _wireBackend(instance: IAudioBackend): void {
-    this._firstFrameEmitted = false;
-
     // Authenticated media servers need the Authorization header on every
     // hls.js manifest/segment request. The provider reads the auth config
     // lazily so getter-style tokens (Vue refs, stores) stay live.

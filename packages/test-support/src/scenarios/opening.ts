@@ -271,6 +271,113 @@ function heldState(action: Action) {
 		: 'stopped';
 }
 
+interface FramePlayer extends Transport {
+	next: () => Promise<void>;
+	phase: () => string;
+	metrics: () => { ttff: number };
+}
+
+interface FrameScreen extends Pick<Screen, 'element' | 'append'> {
+	player: FramePlayer;
+	listen: (name: 'beforePlay' | 'play' | 'firstFrame' | 'playing' | 'mediaReady',
+		record: () => void) => void;
+}
+
+export const starts = ['play', 'item', 'paused'] as const;
+
+function recordFrames(screen: FrameScreen, advance: () => void) {
+	const events: string[] = [];
+	const { player, listen } = screen;
+
+	listen('beforePlay', () =>
+		events.push('beforePlay'));
+
+	listen('play', () => {
+		events.push(player.phase());
+		advance();
+	});
+
+	listen('firstFrame', () =>
+		events.push('firstFrame'));
+
+	listen('playing', () =>
+		events.push(player.phase()));
+
+	return events;
+}
+
+async function begin(screen: FrameScreen, start: typeof starts[number]) {
+	const { player } = screen;
+	let ready = false;
+
+	screen.listen('mediaReady', () => {
+		ready = true;
+	});
+
+	if (start !== 'play') {
+		player.item(0, { autoplay: start === 'item' });
+		await vi.waitUntil(() => ready);
+	}
+
+	if (start !== 'item') {
+		await player.play();
+	}
+}
+
+export async function firstFrames(
+	screen: FrameScreen,
+	start: typeof starts[number],
+	stream = false,
+) {
+	const { player } = screen;
+	const engine = fakeEngine(screen.element, false);
+	const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
+	const elapsed = 37;
+	const played = ['beforePlay', 'starting', 'firstFrame', 'playing'];
+	const resume = ['beforePlay', 'starting', 'playing'];
+	const isPaused = start === 'paused';
+
+	// A title that opens paused shows its picture before anyone presses play, so no start time is measured.
+	const first = isPaused
+		? merge(['firstFrame'], resume)
+		: played;
+
+	try {
+		await player.ready();
+		const events = recordFrames(screen, () =>
+			clock.mockReturnValue(1000 + elapsed));
+
+		screen.append(earlyTitle(stream
+			? 'stream'
+			: 'a'));
+
+		screen.append(earlyTitle('b'));
+		await begin(screen, start);
+		await vi.waitUntil(() => player.playState() === 'playing');
+		await setImmediate();
+		const measured = player.metrics().ttff;
+
+		await player.pause();
+		await player.play();
+		await player.next();
+		await setImmediate();
+
+		return {
+			observed: { events, elapsed: measured },
+			expected: {
+				events: merge(first, resume, played),
+				elapsed: isPaused
+					? 0
+					: elapsed,
+			},
+		};
+	} finally {
+		clock.mockRestore();
+		await player.dispose();
+		engine.remove();
+	}
+}
+
 const moments = [
 	'beforeSetup', 'setup', 'playlistReady', 'ready', 'empty', 'before item',
 	'beforePlay', 'beforePause', 'beforeLoad', 'source', 'mediaReady', 'replacement',

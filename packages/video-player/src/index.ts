@@ -235,7 +235,8 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   // Kit-managed state fields — set by initPlayerCoreState, declared here
   // so class methods can access them without casts.
-  private declare _phase: string;
+  private declare _onCanPlay: () => void;
+  private declare _onPlaying: () => void;
   private declare _sourceJudge: SourceJudge;
   private declare _hostState: HostState | undefined;
   private declare _offered: { viewer?: unknown; isRequested?: boolean } | undefined;
@@ -769,7 +770,6 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
     this._applyObjectFit(this._aspectRatio);
     this._backendUnwire = [];
-    this._firstFrameEmitted = false;
     this._wireBackend(instance);
 
     return instance;
@@ -777,7 +777,6 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
 
   /** Undo calls for the listeners `_wireBackend` put on the active backend. */
   private _backendUnwire: Array<() => void> = [];
-  private _firstFrameEmitted = false;
   private readonly _frameCounter = new FrameCounter();
 
   private _recordFrames(count: FrameCount | null): void {
@@ -826,23 +825,7 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
     });
 
     on('canplay', () => {
-      if (this._firstFrameEmitted) return;
-
-      this._firstFrameEmitted = true;
-      performance.mark('nm:player:firstFrame');
-
-      if (this._phase === 'starting') {
-        const from = this._phase;
-
-        this._phase = 'playing';
-
-        this.emit('phase', {
-          from,
-          to: 'playing',
-        });
-      }
-
-      this.emit('firstFrame', undefined);
+      this._onCanPlay();
     });
 
     on('ended', () => {
@@ -869,10 +852,10 @@ export class NMVideoPlayer<T extends VideoPlaylistItem = VideoPlaylistItem>
           : 'paused';
       },
       onPlay: () => { this.emit('play', undefined); },
-      onPlaying: () => { this.emit('playing', undefined); },
+      onPlaying: () => { this._onPlaying(); },
       onBuffering: (event) => { this.emit(event, undefined); },
       onPause: () => { this.emit('pause', undefined); },
-      onReset: () => { this._firstFrameEmitted = false; },
+      onReset: () => {},
       pauseGuard: () => !instance.mediaElement().ended,
       resetEvents: ['loadstart', 'emptied'],
       hidden: {

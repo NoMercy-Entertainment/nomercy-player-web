@@ -1,9 +1,11 @@
 import {
   earlyCases,
   earlyOpening,
+  firstFrames,
   mount,
   openingCases,
   runOpening,
+  starts,
 } from '@nomercy-entertainment/test-support/scenarios/player';
 import { MockAudioContext } from '@nomercy-entertainment/test-support/web-audio';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +18,22 @@ afterEach(() => {
 });
 
 describe.each(['audio-element', 'webaudio'] as const)('%s', (backend) => {
+  it.each(starts)('first frame for %s, resume and next', async (start) => {
+    vi.stubGlobal('AudioContext', MockAudioContext);
+    const container = mount('music');
+    const player = new NMMusicPlayer(container.id);
+
+    player.setup({ backend });
+    const result = await firstFrames({
+      player,
+      listen: (name, record) => player.on(name, record),
+      element: () => player.backend().mediaElement(),
+      append: (title) => player.queueAppend({ ...title, name: title.title }),
+    }, start);
+
+    expect(result.observed).toEqual(result.expected);
+  });
+
   it.each(earlyCases)('%s autoplay=%s presses=%s', async (moment, autoplay, presses) => {
     vi.stubGlobal('AudioContext', MockAudioContext);
     const container = mount('music');

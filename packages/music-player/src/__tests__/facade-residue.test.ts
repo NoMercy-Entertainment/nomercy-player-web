@@ -13,7 +13,7 @@
  *  - `backendFactory` config injection (kind forwarding, factory result wins)
  *  - duration fallback to `item.duration` when the backend reports NaN / 0
  *  - the timeupdate bridge (full TimeState payload + itemEndingSoon latch)
- *  - canplay dedupe (one `firstFrame` per load)
+ *  - one `firstFrame` per load when playback starts
  *  - backend `ended` → player `ended` + phase transition
  *  - `beforeDispose` preventDefault keeps the backend + registry entry alive
  *  - crossfadeTo listener-swap re-validation and failure cleanup
@@ -302,21 +302,36 @@ describe('NMMusicPlayer facade residue', () => {
     });
   });
 
-  // ── canplay dedupe + ended bridge ─────────────────────────────────────────
-
   describe('play-state bridges', () => {
-    it('emits firstFrame once even when canplay fires repeatedly', async () => {
+    it('emits firstFrame once for a title that opens paused, even when canplay fires repeatedly', async () => {
       const { player, harness } = await makePlayer();
 
       let firstFrameCount = 0;
 
-      player.on('firstFrame' as any, () => { firstFrameCount++; });
+      player.on('firstFrame', () => { firstFrameCount++; });
 
       harness.fire('canplay');
       harness.fire('canplay');
       harness.fire('canplay');
 
       expect(firstFrameCount).toBe(1);
+    });
+
+    it('emits firstFrame once after play for a title that opens to play', async () => {
+      const { player, harness } = await makePlayer();
+      const told: string[] = [];
+
+      player.on('play', () => { told.push('play'); });
+      player.on('firstFrame', () => { told.push('firstFrame'); });
+
+      player.queue([track('a')]);
+      await player.play();
+      harness.fire('canplay');
+      harness.fire('playing');
+      harness.fire('canplay');
+      harness.fire('playing');
+
+      expect(told).toEqual(['play', 'firstFrame']);
     });
 
     it('sends playing each time sound really renders, not on the play request', async () => {

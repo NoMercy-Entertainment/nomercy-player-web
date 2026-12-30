@@ -179,10 +179,9 @@ describe('_wireBackend regression', () => {
   // ── Phase 'starting' → 'playing' ────────────────────────────────────────
 
   describe('phase transitions to "playing" from backend play event', () => {
-    it('transitions "starting" → "playing" when DOM play fires after _firstFrameEmitted is true', async () => {
+    it('transitions "starting" → "playing" when DOM play fires after canplay', async () => {
       const { player, audioEl } = await makeReadyPlayer('wire-backend-test');
 
-      // Simulate canplay during load — sets _firstFrameEmitted = true.
       audioEl.dispatchEvent(new Event('canplay'));
 
       // Stub element.play() so it resolves without browser-side playback.
@@ -205,7 +204,6 @@ describe('_wireBackend regression', () => {
     it('transitions to "playing" even when canplay does NOT re-fire after play()', async () => {
       const { player, audioEl } = await makeReadyPlayer('wire-backend-test');
 
-      // Simulate a load that already fired canplay — _firstFrameEmitted = true.
       audioEl.dispatchEvent(new Event('canplay'));
 
       Object.defineProperty(audioEl, 'play', {

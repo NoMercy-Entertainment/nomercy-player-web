@@ -315,6 +315,7 @@ export const loadingMethods = {
     const priorPlayState = this._playState;
 
     this._playState = PlayState.LOADING;
+    this._firstFrameEmitted = false;
 
     // Skip the loading phase flash when the player has never shown content
     // (idle/setup). setup() ends with _transitionPhase('ready'), giving a

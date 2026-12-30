@@ -1,9 +1,11 @@
 import {
   earlyCases,
   earlyOpening,
+  firstFrames,
   mount,
   openingCases,
   runOpening,
+  starts,
 } from '@nomercy-entertainment/test-support/scenarios/player';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -14,6 +16,21 @@ afterEach(() => {
 });
 
 describe.each(['native', 'hls.js'] as const)('%s', (backend) => {
+  it.each(starts)('first frame for %s, resume and next', async (start) => {
+    const container = mount('video');
+    const player = new NMVideoPlayer(container.id);
+
+    player.setup({});
+    const result = await firstFrames({
+      player,
+      listen: (name, record) => player.on(name, record),
+      element: () => player.videoElement,
+      append: (title) => player.queueAppend(title),
+    }, start, backend === 'hls.js');
+
+    expect(result.observed).toEqual(result.expected);
+  });
+
   it.each(earlyCases)('%s autoplay=%s presses=%s', async (moment, autoplay, presses) => {
     const container = mount('video');
     const player = new NMVideoPlayer(container.id);
