@@ -2,31 +2,35 @@
 
 ## [Unreleased]
 
-- A crossfade you start without a length takes 3 seconds. The published 2.12.11 took 5. Pass a `duration` to set your own.
+## [2.13.0] — 2026-12-30
+
+### Breaking
+
+- For `rewind()` and `forward()`, use `beforeSeek.data.time` directly as the target in seconds. Stop adding it to the current position.
+- If you use `auth.mediaOrigins`, list every extra origin that needs the bearer token for media or player fetches. The origin of `baseUrl` is included automatically.
+
+### Added
+
+- `beforeCrossfade` and `crossfadeStart` now include `durationSeconds`. The existing `duration` stays in milliseconds.
 - Use `player.errorText(error)` for a translated explanation when a track cannot play.
+- Pass a `similarityEngine` to `setup()` to control how `similar()` finds tracks.
+- An item can supply an `offer` of sources. Use `capabilities()` to check the device and `judge(source)` to check a source.
+- If the audio output changes, the player replaces an incompatible source at the current position. A better source waits for the next track.
 
-### Added
+### Changed
 
-- `beforeCrossfade` and `crossfadeStart` carry `durationSeconds`, the same unit as on the native apps. `duration` stays in milliseconds.
-
-### Fixed
-
-- `playState()` is no longer `playing` after the last track ended. No `pause` event comes for it.
-
-## [2.13.0] — 2026-12-29
-
-### Added
-
-- Every subsystem can be replaced at `setup()`: new is `similarityEngine`, which `similar()` asks, besides the fields of the core.
-- An item can have an `offer`, and `capabilities()` and `judge()` work as in the video player.
-- When the sound output changes, a source that no longer plays gives way at the same second. A better one starts with the next song.
+- Crossfades now default to 3 seconds. To keep 5 seconds, set `crossfadeDefaults.duration` to `5` or pass `{ duration: 5 }` to `crossfadeTo()`.
+- `rewind()` and `forward()` default to 10 seconds. Set `seekStep: 5` to keep 5 seconds.
 
 ### Fixed
 
-- `play()` after a new `queue(items)` loads and plays its first item.
-- A next song that cannot be fetched ahead is told: `preloadError` and the warning `core:media/preload-failed`.
-- `waiting` and `stalled` are sent, a crossfade that a person starts wins, and a dropped load is settled.
-- When the browser pauses a hidden page, you get the warning `core:policy/pausedWhileHidden`.
+- After `queue(items)`, `play()` loads and plays the first track.
+- When the last track ends, `playState()` leaves `playing` without a `pause` event.
+- If the next track fails to preload, the player emits `preloadError` and warns with `core:media/preload-failed`.
+- The player emits `waiting` and `stalled` when playback stalls.
+- A manual crossfade takes priority over an automatic one.
+- A canceled load no longer leaves its promise pending.
+- If the browser pauses a hidden page while `pauseWhenHidden` is off, the player warns with `core:policy/pausedWhileHidden`.
 
 ## [2.12.11] — 2026-12-28
 

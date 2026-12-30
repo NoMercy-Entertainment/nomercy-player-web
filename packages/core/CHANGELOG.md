@@ -2,113 +2,114 @@
 
 ## [Unreleased]
 
-- Play and pause presses during startup now follow the last choice without starting the title twice.
-- For rewind and forward, use `beforeSeek.data.time` directly as the target in seconds. Stop adding it to the current time.
-- Removing the current title opens its replacement playing or paused as before, or stops playback if the queue is empty.
-- A refreshed offer skips the file that just failed even when its ID changes.
-- Plain skips use `seekStep` (10 seconds, previously 5 in 2.16.1). Set it in setup or call `player.seekStep(15)` during playback. Read it with `player.seekStep()` or listen for `seekStep` changes. Explicit distances still win.
-- Stop keeps an opening title silent when it finishes loading.
-- Disposing a player cancels pending playback and clears the playing state.
-- Pause keeps a title paused when it finishes opening.
-- Playing again immediately after Stop starts the title once.
-- `SKIP_SECONDS` (10) and `CROSSFADE_SECONDS` (3) are exported.
-- Use `player.errorText(error)` to explain playback problems in the viewer’s language.
-- A refused offer keeps the format name when it is known.
-- Playback messages use device-neutral wording in all 79 languages.
+## [2.17.0] — 2026-12-30
 
-### Security
+### Breaking
 
-- With `auth.mediaOrigins` set, the player's own fetches (subtitles, chapters, previews, playlists, plugin fetches) now send the bearer token only to those origins and the origin of `baseUrl`. Before, the list counted for media requests only, and those now include the origin of `baseUrl` too. A 401 from another origin no longer calls `refreshOnUnauthenticated`. Without `mediaOrigins` nothing changes; we advise setting it. If your subtitles, images or other files come from a second host of yours, list it too. `auth.headers` and per-call headers are unchanged.
-
-### Fixed
-
-- Automatic quality can choose a sharper picture sooner and keep it through a brief slowdown when enough video is ready to play.
-- Ignore invalid seek positions and item start times without moving playback.
-- The default platform handles missing browser globals when used on a server.
-- `audioTrack()` reports the file's default track as soon as the track list is available without recording a viewer choice.
-- Clear the buffering indicator when playback fails or the player is disposed.
-- `play()` while a title is still loading waits for it. Before, a `play()` right after `ready()` could be refused by the browser and leave the player paused. A `pause()` or `stop()` during the wait wins.
-- `backend:waiting` and `backend:stalled` are now emitted, so `rebufferRatio` counts the time the player ran dry. It was always 0. The wait of a new item or a seek does not count.
-- `duration()` no longer stays `Infinity` or `NaN` when the browser learns the length after the title opened. The `duration` event follows the browser, also before play. A custom backend can emit `durationchange`.
-- `previousChapter()` restarts the chapter after 3 seconds in it. The published 2.16.1 used 10. `CHAPTER_RESTART_SECONDS` is exported.
-- A seek past the end of a title whose length is known lands on the end. A live stream is not limited.
-- A load that a `beforeLoad` listener refuses no longer starts playback of the media that was there before.
-- `play()` after a title failed to open opens it again. Before, `playState()` said `playing` while nothing could play.
-- `subtitle()` with the sidecar track that is already on no longer fetches its file again.
-- `item` now comes for the first item of a queue: after setup, a `queue()` that changes the current item tells it in a microtask, and a pick in the same turn is the only one told.
-- `playState()` is no longer `playing` after an item ended. No `pause` event comes for it.
-- A chosen subtitle or description file that does not load gives the warning `subtitle:sidecar-load-failed` with the reason. It stays chosen and the item plays on.
-- A chosen subtitle or description file that is not WebVTT gives the warning `subtitle:sidecar-parse-failed`.
-- A title that gives up while it plays no longer leaves `playState()` at `playing`. The player emits `pause` before `itemFailed`, and `play` again if the line returns and the picture plays on.
-- The queue methods obey `source` and `silent`: `source` is on the queue event, `silent` sends none. The new `queue:mutated` event follows every change.
-
-## [2.17.0] — 2026-12-29
-
-An app that changes nothing keeps playing `url`, as before.
+- For `rewind()` and `forward()`, use `beforeSeek.data.time` as the target in seconds. Stop adding it to the current position.
+- If you set `auth.mediaOrigins`, include every extra origin that needs the bearer token for media, subtitles, chapters, previews, images, playlists or plugin requests. The origin of `baseUrl` is included automatically.
 
 ### Added
 
-- Every subsystem can be replaced at `setup()`: new are `eventBus`, `mediaList`, `cueParserRegistry`, `streamRegistry`, `lifecycleRegistry`, `pluginRegistry`, `elementFactory`, `displayRangeProbe`, `languageMatcher` and `retryPolicy`.
-- `capabilities()` tells what this device plays, and `judge(source)` why one source plays or not. Every answer has a reason.
-- An item can have an `offer` with all its sources. The player takes the best one and goes on with the next when one stops.
-- `sourceRequester` in the setup has a target of an offer made.
-- The events `source:chosen`, `source:refused` and `source:switched` tell what plays and why.
-- `fileId` in an offer names the file of a source, and the source events tell it.
-- `PlayerError` has a `reason`. `reasonTextKey()` gives the text for it. The texts are in the player in all its languages; any other language shows English.
-- When nothing in an offer plays, the error `core:media/nothing-left` names why: the refusal of the server, or else that of the device.
-- `videoCodecOrder` in the setup chooses the order of the video codecs.
-- When the screen, the sound output or the load changes, the player judges the offer again. `deviceMoveIntervalMs` is the least time between two moves to a better source, 30 seconds by default.
-- With a `storage`, the player remembers what this device cannot play, per screen and per sound output. A format is remembered only when two different files fail from the start, and it is asked again after 7 days. A failure in the middle of a file, a cut-off file, a key or the network is never remembered. A file that plays well clears it.
-- `MeasuredMemory` takes `filesToBelieve`, `askAgainAfter` and `restrictions`. A measured result says `isFromStart`, and `OfferSession.played()` hands in what did play.
-- The metric `presentedFrames` counts the frames that were shown.
-- `cast.androidReceiverCompatible` opens the app's own Android TV app when the TV has it.
-- `cast.credentials` gives the receiver the app's sign-in data, at each start, at each load and when the receiver asks. The type is `CastCredentials`.
-- `disconnect({ stopReceiver: false })` of the cast sender leaves the TV playing.
-- `PlayerError.part` names what failed: a part of the device, the line, the server or the player. `partOfReason()` and `ERROR_PARTS` go with it. A refusal of a source names a part only when something proves it.
-- `source:switched` tells every change of version that you did not pick, with `because`. When no cause is known, the reason is `unexplained_error` with what was measured.
-- `playbackReport()` gives one report of the playback for support: the device, what was offered, chosen, refused and switched, the failures and the metrics. `asText()` makes it text. It takes addresses and secrets out of the failures.
-- Playback goes on in the background by default (`pauseWhenHidden` is off). When the browser pauses a hidden page anyway, you get the warning `core:policy/pausedWhileHidden`.
-- A subtitle track can have a `windows` address for subtitles that load in time windows. An item can say it is still being made with `madeWhilePlaying`.
-- A cast takes the subtitle files of the item along. Subtitles, the audio track and the speed can be changed on the TV.
-- Every cast failure has a code and a reason.
-- An error tells `where` it happened and the server's `traceId`. The report also counts how often it came in a row (`count`).
-- When the player knows that the platform said something untrue about a source, the report says so.
-- The warning `core:media/preload-failed` tells that the next item could not be fetched ahead.
+- `setup()` accepts custom `eventBus`, `mediaList`, `cueParserRegistry`, `streamRegistry`, `lifecycleRegistry` and `pluginRegistry` implementations.
+- You can also supply `elementFactory`, `displayRangeProbe`, `languageMatcher` and `retryPolicy` at `setup()`.
+- `capabilities()` describes what the device can play. `judge(source)` explains the decision for each part of a source.
+- An item's optional `offer` lets the player choose the best compatible source and move to the next if it fails. Existing items with `url` still work.
+- Set `videoCodecOrder` to rank video codecs.
+- The player tries sources with unknown codecs or containers.
+- After `server_error` or `source_protected`, the player warns and tries one other source if available.
+- Use `sourceRequester` to prepare a requested version at `startSeconds`. It can return a source or refuse with a fresh offer.
+- A refreshed offer skips the failed file even if its source ID changes.
+- `source:chosen` and `source:switched` include `fileId` when the offer supplies it.
+- `source:refused` explains the refusal and identifies the failed part when known.
+- `source:switched` gives the reason for an automatic switch in `because`. An unknown cause gives `unexplained_error` with the measurements.
+- When the screen, audio output or system load changes, the player checks the offer again. A better version at the same URL needs no reload.
+- `deviceMoveIntervalMs` sets the minimum time between upgrades after device changes. It defaults to 30 seconds.
+- With `storage`, the player remembers unsupported formats per screen and audio output after two different files fail at startup. It retries after 7 days or clears the record on success.
+- Midstream failures, incomplete files, key errors and network errors do not count against a format.
+- Configure `MeasuredMemory` with `filesToBelieve`, `askAgainAfter` and `restrictions`.
+- Measured results include `isFromStart`. Use `OfferSession.played()` to record successful playback.
+- When the player rejects the whole offer, `core:media/nothing-left` gives the server or device reason in `context.because` and the format in `context.codec` when known.
+- If `sourceRequester` never answers and no alternative plays, `context.because` is `system_no_answer`.
+- `PlayerError.reason` explains the failure. `reasonTextKey()` returns its translation key.
+- `PlayerError.part` identifies the affected device component, network, server or player when known. Use `partOfReason()` and `ERROR_PARTS` to interpret it.
+- `player.errorText(error)` explains playback problems in device-neutral terms in 79 languages, with English as the fallback.
+- Error events include `where` and the server's `traceId` when available.
+- `playbackReport()` summarizes the device, offers, choices, refusals, switches, events, failures and metrics. Use `asText()` to copy the report.
+- The report flags differences between device claims and actual playback and counts consecutive failures in `count`.
+- `playPending` tells you whether the opening item will play. While it is `true`, show the pause action.
+- `firstFrame` fires once per load, after `play` when starting playback or as soon as a paused item can play.
+- `presentedFrames` counts displayed frames.
+- `queue:mutated` fires after every queue change, even with `silent: true`.
+- A subtitle track can supply a `windows` URL for loading cues in time ranges.
+- Set `madeWhilePlaying` on an item that is still being generated.
+- If the next item fails to preload, the player warns with `core:media/preload-failed`.
+- If the browser pauses a hidden page while `pauseWhenHidden` is off (the default), the player warns with `core:policy/pausedWhileHidden`.
+- `cast.androidReceiverCompatible` opens your Android TV app when installed.
+- `cast.credentials` supplies `CastCredentials` at session start, on each load and when the receiver requests them.
+- `disconnect({ stopReceiver: false })` leaves the TV playing.
+- Casting sends subtitle files and their `windows` URLs to the TV. You can change subtitles, audio tracks and playback speed during the session.
+- Cast failures include a code and a reason.
 
 ### Changed
 
-- The metric `droppedFrames` counts per item and starts at zero for a new one.
-- `transferTo('cast')` and the cast sender plugin read the same cast config, and the plugin's receiver id holds for both.
+- `rewind()` and `forward()` default to 10 seconds instead of 5. Set `seekStep: 5` to keep the old interval. Explicit distances still win.
+- Read `player.seekStep()`, change it with `player.seekStep(15)` or listen for `seekStep` with `{ seconds }`.
+- `previousChapter()` restarts the current chapter after 3 seconds instead of 10. Until then it goes to the previous chapter if one exists.
+- Core exports `SKIP_SECONDS` (10), `CHAPTER_RESTART_SECONDS` (3) and `CROSSFADE_SECONDS` (3).
+- `droppedFrames` resets to zero for each item.
+- `transferTo('cast')` and the cast sender share the same configuration. The plugin's receiver ID applies to both.
 
 ### Fixed
 
-- A server that answers 429 is told as busy (`server_busy`).
-- A playlist that does not come, or names no pieces, ends with its reason.
-- `play()`, `togglePlayback()` and `restart()` with nothing loaded answer `playPrevented` with the reason `nothing-loaded`.
-- `play()` after a new `queue(items)` loads and plays its first item. It said `playing` and nothing played. An app that loads the item itself keeps working.
-- A load that fails after `play()` no longer says `playing`. You get `pause`.
-- Every load and wait ends when its source is dropped.
-- The picture size for automatic quality follows the box around the video, not the picture in it.
-- When a request to `sourceRequester` gets no answer and nothing else plays, `core:media/nothing-left` names `system_no_answer` as `because`.
-- A better version at the same url that becomes possible after the device changed is taken without a new load.
-- A second tap on cast opens no second device picker.
-- A cast start or a load with no answer ends with an error after 30 seconds.
-- A joined or resumed cast session is followed, not loaded over.
-- A paused player starts the TV paused, and a mute on the TV reaches the player.
-- A passed item never reaches the TV, and a seek during a load is applied after it.
-- A lost cast session hands back the position and the play state.
-- The end of an item on the TV is reported once, also without a routing backend.
-- The cast sender removes its message listener, and the receiver page title names no app.
-- Errors and error events carry no sign-in data any more: not in an address, a request header or a message.
-- A `Cookie`, `Set-Cookie`, `Authorization`, `Proxy-Authorization` or `X-Api-Key` line is hidden to its end, so no later cookie stays readable. Log lines are cleaned too. A cleaned error keeps its class, `code`, `reason` and `part`.
-- A failed load of translations or chapters writes a log line.
-- A television that does not have the track you pick says so, and a refused volume command is told.
-- A failing source gets one more try. A failure names a part of the server or the engine only when something proves it.
-- A codec or container that the player does not know is tried.
-- The cast script is loaded again after a failed try.
-- Chapters from a separate file are written on the queue item.
-- An equalizer band that does not exist is reported, and the position is held while the player waits.
-- A cast keeps where a subtitle file comes in time windows, so the receiver does not load the whole file.
+- After `queue(items)`, `play()` loads and plays the first item. Apps can still load it themselves.
+- After setup, `queue()` emits `item` in a microtask when the current item changes. A selection in the same turn produces only one `item` event for the final choice.
+- Queue events include `source` and respect `silent`.
+- Removing the current item preserves the playing or paused state for its replacement. An empty queue stops playback.
+- With nothing loaded, `play()`, `togglePlayback()` and `restart()` emit `playPrevented` with `nothing-loaded`.
+- `play()` after `ready()` waits for the item to open. The last play or pause request wins without starting twice.
+- `stop()` during startup keeps the item silent. An immediate `play()` starts it once.
+- `dispose()` cancels pending playback and clears the playing state.
+- A canceled `beforeLoad` no longer starts the previous item.
+- Dropping a source settles its pending loads and waits.
+- A failed load after `play()` emits `pause` and clears the playing state. Another `play()` retries the load.
+- A playback failure emits `pause` before `itemFailed` and `play` again if playback recovers.
+- When an item ends, `playState()` leaves `playing` without a `pause` event.
+- A failure or `dispose()` clears the buffering indicator.
+- `backend:waiting` and `backend:stalled` now fire. `rebufferRatio` counts stalls during playback and excludes startup and seeks.
+- `duration()` and `duration` update when the browser learns the length, even before playback. Custom backends can emit `durationchange`.
+- The player ignores invalid seeks and item start times.
+- Seeks stop at the end of a known duration. Live streams remain unrestricted.
+- The position stays steady while the player waits.
+- Automatic quality uses the video container's size and can switch up sooner or hold quality through a brief slowdown with enough buffered video.
+- `audioTrack()` reports the default track as soon as tracks are available without saving a viewer preference.
+- Selecting the active sidecar again with `subtitle()` no longer downloads it twice.
+- A subtitle or description download failure warns with `subtitle:sidecar-load-failed` and the reason. The track stays selected and playback continues.
+- A subtitle or description file without valid WebVTT data warns with `subtitle:sidecar-parse-failed`.
+- Chapters loaded from a separate file appear on the queue item.
+- Failed translation and chapter loads produce log entries.
+- The player reports requests for missing equalizer bands.
+- The default platform tolerates missing browser globals on a server.
+- HTTP 429 reports `server_busy`.
+- Missing and empty playlists fail with a reason.
+- A failed cast script load can be retried.
+- A second cast tap no longer opens another device picker.
+- A cast start or load times out with an error after 30 seconds.
+- Joining or resuming a cast follows the existing session without replacing its media.
+- A paused player starts the TV paused. Muting the TV updates the player.
+- Skipped items no longer reach the TV. Seeks during a cast load apply after it finishes.
+- If the cast session disconnects, local playback recovers the position and play state.
+- The TV reports the end of an item once, even without a routing backend.
+- The sender removes its message listener on cleanup.
+- The receiver page title no longer names an app.
+- The sender reports unavailable TV tracks and rejected volume commands.
+
+### Security
+
+- With `auth.mediaOrigins` set, the same origin list now applies to media requests and player fetches. A 401 elsewhere no longer triggers `refreshOnUnauthenticated`.
+- Without `auth.mediaOrigins`, behavior stays the same. The setting leaves `auth.headers` and per-request headers unchanged.
+- Errors, error events and logs hide sign-in data, including complete `Cookie`, `Set-Cookie`, `Authorization`, `Proxy-Authorization` and `X-Api-Key` lines.
+- Filtered errors keep their class, `code`, `reason` and `part`. Playback reports also remove addresses from failure details.
 
 ## [2.16.1] — 2026-12-27
 

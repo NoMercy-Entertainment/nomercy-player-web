@@ -1,81 +1,79 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
-## [Unreleased]
+## [2.17.0] — 2026-12-30
 
-- Live transcoding waits for the buffer ahead of the start time chosen by `load` or a `beforeLoad` listener.
-- "Previous chapter" goes to the chapter before up to 3 seconds into a chapter, and restarts it later. The published 2.16.4 used 10 seconds for the method and the `shift+p` key, and 1 for the desktop button.
-- Buttons, arrows, double taps and labels follow core’s live `seekStep` (10 seconds, previously 5 for TV arrows in 2.16.4) unless overridden. In `plugin.desktop-ui`, use `{seconds}` in `tooltip.seekBack`, `tooltip.seekForward` and the new `shortcuts.seekBoth` (modifiers) and `shortcuts.seekAhead` (number keys). Drop the old numbered shortcut texts and `shortcuts.seekBackForward`.
-- Desktop controls show the translated cause of a playback problem.
-- A rejected stream names its video or audio format when the playlist identifies it.
+### Breaking
 
-### Changed
-
-- `playSegment()` no longer needs `onEnd`. Without it the segment ends with `'advance'`, as on the native apps.
-
-### Fixed
-
-- An audio track you pick while the title is still opening stays. Before, the player could go back to the file's default track.
-- Mobile seek indicators are centered vertically on the video.
-- When touch zones are enabled, only their grid handles taps on the video surface.
-- Invalid resume and start positions are ignored.
-- The seek bar waits for a timeline before seeking.
-- The seek bar shows newly buffered video while playback is paused.
-- A server outage during playback keeps its network retry window without a decoder error cutting it short.
-- Native live streams with no finite duration show Live and draw seek progress across the available window.
-- The DRM plugin reports an empty license through its key error event before passing it to the browser.
-- Automatic HLS quality can hold the picture through a short slowdown. After a drop it can download part of the buffer again to show a sharper picture sooner. It waits at least 24 seconds between replacements at the same height and skips them on reported metered connections and with Data Saver on.
-- An episode menu that you open before the list has arrived now opens at the season that is playing once the list is there.
-- A picture that stands while nothing more is asked of the server no longer stays silent. After a few seconds you get the warning `core:media/stalled`, and after 45 seconds the source ends with that code and the reason `source_corrupt`. This also holds in the last half second of a title.
-- A stream piece that leaves a hole in the buffer opens the stream once more at your place, so a piece without a keyframe no longer stops the picture. A slow line does not open it again.
-- A title you pick before the player is ready starts at its saved place, unless you give `startAt`.
-- `playState()` is no longer `playing` after a title ended. No `pause` event comes for it.
-- Missing pieces that end a stream no longer cut off the good picture before them. You get the warning when the piece is refused, the picture plays on, and the item fails with `core:stream/media-absent` when the playhead gets to the gap. This also covers a stream whose last piece is missing, which used to stand there in silence.
-- A stream that the player ended can be played and seeked again. It is watched again, and each time the playhead gets to the same gap the item fails the same way, with the picture paused there.
-- The warning and the end for a standing picture also come when the last answer of the server was a 404 or 410. Before, the player waited 140 seconds.
-- A chosen subtitle file that is not WebVTT gives the warning `subtitle:sidecar-parse-failed`.
-- A subtitle file that does not load gives the warning `subtitle:sidecar-load-failed` with the reason. The film plays on and your choice stays.
-
-## [2.17.0] — 2026-12-29
+- For `rewind()` and `forward()`, use `beforeSeek.data.time` directly as the target in seconds. Stop adding it to the current position.
+- If you use `auth.mediaOrigins`, list every extra origin that needs the bearer token for media or player fetches. The origin of `baseUrl` is included automatically.
+- In custom `plugin.desktop-ui` translations, use `{seconds}` in `tooltip.seekBack` and `tooltip.seekForward` for buttons and plain arrows.
+- Replace numbered shortcut labels and `shortcuts.seekBackForward` with `shortcuts.seekBoth` for modifier keys and `shortcuts.seekAhead` for number keys. Both use `{seconds}`.
 
 ### Added
 
-- Every subsystem can be replaced at `setup()`: new are `subtitleRenderer`, `chapterSource`, `thumbnailSource` and `subtitleStyleStore`, besides the fields of the core.
-- Playback starts with the best variant that this device plays, and `startBitrateLimit` keeps that start small while the connection is not measured.
-- An item can have an `offer`: the player takes the best source for this device, and goes on with the next one at the same place when it stops.
-- After a second decode error the player goes on with another version.
-- While the processor is busy, the player takes a lighter version.
-- `replaceSidecarTracks()` replaces the subtitles, chapters, previews and fonts when another file of the same film plays. The event `previews` tells that the preview images changed.
-- The DRM plugin tells when the cable or screen refuses protected video: `core:drm/output-not-protected`.
-- `recoveryLimits` in the setup says how long the player waits and how much it gets over before it ends with a reason.
-- `source:switched` tells every change of level or version that you did not pick, with `because`.
-- A file the player cannot play ends with its reason and the part that failed, within a known time.
-- Styled subtitles can load in time windows: only the header and the lines around the picture. A track says so with `windows`. When that fails you get `video:subtitles/windows-failed`, and the whole file is used up to 10 MiB.
-- `wholeFileLimitBytes`, when you set it, holds for every whole read of a styled subtitle file. A larger one is told as `video:subtitles/too-large` with `url`, `sizeBytes` and `limitBytes`, and so is a file the device has no memory for. The film plays on.
-- During a cast the item's subtitle files go along, and subtitles, the audio track and the speed work on the TV.
+- In addition to core options, `setup()` accepts `subtitleRenderer`, `chapterSource`, `thumbnailSource` and `subtitleStyleStore`.
+- An item's `offer` lets the player choose the best compatible source and switch to another at the same position if it fails.
+- Playback starts with the best supported variant within `startBitrateLimit` until the player measures the connection.
+- The player tries another variant after a second decode error and a lighter one when the processor is busy.
+- When the screen, audio output or system load changes, the player can switch variants in the same playlist without reloading.
+- `source:switched` explains automatic quality and source changes in `because`.
+- The backend event `source:stopped` includes `isFromStart` to indicate whether the source failed before playback began.
+- Set `recoveryLimits` to control timeouts and retry limits. A final error gives the reason and identifies the failed part when known.
+- Desktop controls show translated playback errors. A rejected stream names the audio or video format when the playlist identifies it.
+- `replaceSidecarTracks()` updates subtitles, chapters, previews and fonts when the file changes. The `previews` event reports new preview images.
+- Set `windows` on an ASS or SSA track to load the header and nearby lines. If this fails, `video:subtitles/windows-failed` warns before a whole-file fallback limited to 10 MiB by default.
+- Set `wholeFileLimitBytes` to limit every whole-file subtitle read for ASS and SSA.
+- If the file exceeds the limit or available memory, `video:subtitles/too-large` reports `url` and, when known, `sizeBytes` and `limitBytes`. Playback continues.
+- The DRM plugin reports `core:drm/output-not-protected` when the display or cable cannot show protected video.
+- Casting sends the item's subtitle files to the TV and supports changes to subtitles, audio tracks and playback speed.
+
+### Changed
+
+- Buttons, arrows, double taps and labels follow changes to `seekStep` unless overridden. To keep 5-second TV skips instead of 10, set `arrowSeekSeconds: 5` on the TV key handler.
+- `previousChapter()`, `Shift+P` and the desktop button go back one chapter in the first 3 seconds and restart the current chapter after that. The old thresholds were 10 seconds for the method and key and 1 second for the button.
+- `playSegment()` defaults to `onEnd: 'advance'` when you omit `onEnd`.
+- Fatal HLS errors now use player codes such as `core:auth/forbidden` and `core:media/decode-fatal-all` and identify the failed part when known.
 
 ### Fixed
 
-- A damaged plain file is loaded again a second further on, with a warning. It ends with `measured_decode_error` when that does not help, and no longer jumps to its end as if it played out.
-- A dead line ends with `network_unreachable` after the same time each run. A slow line warns once with `line_too_slow`.
-- A missing piece is tried again and then skipped with a warning. Three in a row end the source.
-- A fatal hls.js error has a code of the player, such as `core:auth/forbidden` or `core:media/decode-fatal-all`, and its part. It carried the word of hls.js.
-- `play()` after a new `queue(items)` loads and plays its first item.
-- With `hdrOnSdr: 'refuse'`, a source that is only HDR loads nothing, and its load tells why.
-- A sign-in that runs out during playback is asked for again before the source ends.
-- A cut-off file ends with `source_corrupt`, and a protected file without keys with `source_protected`.
-- A subtitle that the player chose by itself is no longer saved as the pick of the viewer.
-- Automatic quality and the codec stay when the screen changes.
-- A level that the viewer picked and that does not load gives automatic quality again.
-- A live stream no longer stays paused after a decode error that hls.js recovered from. When the same picture fails again and there is no other version, the player goes past it.
-- The notice about keyboard shortcuts and the `?` list show only while a key handler plugin is active and `disableControls` is off.
-- A version of the offer that becomes possible after the screen, sound output or load changes is taken from the same playlist, without a new load.
-- A missing piece of a source that is still being made is asked for again, not skipped.
-- When the timestamps jump without the playlist saying so, the player goes on instead of holding one picture.
-- When the timestamps jump back without the playlist saying so, the rest of the film stays where the playlist puts it, and a seek there plays.
-- The event `source:stopped` says with `isFromStart` whether the source ever played.
-- A subtitle line that the subtitle engine would refuse is left out.
-- A dropped load is settled, `waiting` and `stalled` are sent, and a v1 seek is never negative.
-- An episode that is cast shows its series name.
+- After `queue(items)`, `play()` loads and plays the first item.
+- An item selected before the player is ready resumes at its saved position unless you pass `startAt`.
+- The player ignores invalid start and resume positions.
+- Live transcoding waits for video to buffer ahead of the start time set by `load()` or `beforeLoad`.
+- An audio track selected during startup stays selected.
+- An automatically selected subtitle no longer overwrites the viewer's preference.
+- A failed subtitle download warns with `subtitle:sidecar-load-failed` and the reason. The track stays selected and playback continues.
+- A sidecar file without valid WebVTT data warns with `subtitle:sidecar-parse-failed`.
+- The player skips individual subtitle lines the renderer would reject.
+- A canceled load no longer leaves its promise pending.
+- The player emits `waiting` and `stalled` when playback stalls.
+- When an item ends, `playState()` leaves `playing` without a `pause` event.
+- The v1 API clamps negative seeks to zero.
+- The seek bar waits for a timeline before seeking and updates buffered ranges while paused.
+- Native live streams with no finite duration show Live and use the available window for seek progress.
+- Mobile seek indicators appear at the vertical center of the video.
+- With touch zones enabled, only the grid handles taps on the video.
+- An open episode menu selects the playing season when the episode list arrives.
+- The shortcut hint and `?` list appear only with an active key handler and `disableControls` off.
+- Cast episodes show the series name.
+- Automatic quality and the codec selection survive screen changes.
+- If a manually selected quality fails to load, the player returns to automatic quality.
+- Automatic HLS quality can hold through a brief slowdown and replace buffered video with a sharper picture after a drop.
+- Replacements at the same height are at least 24 seconds apart. The player skips them on known metered connections and when Data Saver is on.
+- With `hdrOnSdr: 'refuse'`, the player rejects HDR-only sources on SDR displays before loading and explains why.
+- The DRM plugin rejects an empty license with `core:drm/license-empty` and emits `key:error` without passing the license to the browser.
+- A protected file without keys fails with `source_protected`. A truncated file fails with `source_corrupt`.
+- A damaged plain file warns and retries one second ahead by default. Failed recovery ends with `measured_decode_error` instead of a normal end.
+- A live stream resumes after a recoverable decode error. If the same frame fails again without an alternative, the player skips it.
+- A decoder error during a server outage no longer cuts short the network retry window.
+- A lost connection ends with `network_unreachable` after the timeout. A slow connection warns once with `line_too_slow`.
+- If sign-in expires during playback, the player requests renewal before giving up.
+- If the picture freezes with no requests pending, `core:media/stalled` warns after 5 seconds and ends the source with `source_corrupt` after 45 seconds by default. This includes the last half second and stalls after HTTP 404 or 410.
+- A gap in the buffer triggers one reload at the current position. A slow connection alone does not.
+- The player retries a missing HLS segment and can skip it with a warning. A 404 for a segment still being made triggers further retries.
+- By default, three consecutive missing segments or a missing final segment trigger a warning. Playback continues up to the gap, then pauses with `core:stream/media-absent`.
+- You can replay or seek after a stream failure. Reaching the same gap pauses playback and reports the error again.
+- Playback continues across unmarked timestamp jumps. After a backward jump, later seeks still follow the playlist timeline.
 
 ## [2.16.4] — 2026-12-28
 
