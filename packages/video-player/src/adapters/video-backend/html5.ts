@@ -48,6 +48,7 @@ import type {
   SubtitleCueChange,
 } from './IVideoBackend';
 import type { WatchedSource } from './playback-sampler';
+import type { HlsAudioTrack } from './sound-tracks';
 import {
   abrCeiling,
   appendAuthTokenParam,
@@ -95,6 +96,8 @@ import {
 import { createWarmLoader, HlsWarmCache, malformedResolution } from './hls-warm-cache';
 import { OfferedVersions } from './offered-versions';
 import { PlaybackSampler } from './playback-sampler';
+import { SoundGraph } from './sound-graph';
+import { AudioTracks } from './sound-tracks';
 import { StandbyDecoder } from './standby-decoder';
 
 /** Cap on bytes the next-item warmup may hold in memory. */
@@ -109,18 +112,6 @@ const STANDBY_BUFFER_SECONDS = 12;
 const STANDBY_LANDED_SECONDS = 0.1;
 /** A second failure within this time, or this near, means that the recovery did not help. */
 const REPEATED_ERROR_MS = 5_000;
-
-interface HlsAudioTrack {
-  lang?: string;
-  name?: string;
-  default?: boolean;
-  channels?: string;
-  audioCodec?: string;
-  sampleRateHz?: number;
-  bitDepth?: number;
-  characteristics?: string;
-  details?: { fragments?: PrefetchFragment[] };
-}
 
 interface HlsSubtitleTrack {
   name?: string;
@@ -149,28 +140,6 @@ function loadHeaders(xhr: XMLHttpRequest, media: string, address: string, header
   for (const [name, value] of Object.entries(headers)) {
     xhr.setRequestHeader(name, value);
   }
-}
-
-function audioFacts(track: HlsAudioTrack, version?: SourceVersion): Partial<AudioTrack> {
-  const matches = version?.sound.filter((sound) => sound.language === track.lang);
-  const sound = matches?.length === 1
-    ? matches[0]
-    : undefined;
-  const codec = track.audioCodec ?? sound?.codec;
-  const sampleRateHz = track.sampleRateHz ?? sound?.sampleRateHz ?? sound?.sampleRate;
-  const bitDepth = track.bitDepth ?? sound?.bitDepth;
-
-  return {
-    ...(codec
-      ? { codec }
-      : {}),
-    ...(sampleRateHz !== undefined
-      ? { sampleRateHz }
-      : {}),
-    ...(bitDepth !== undefined
-      ? { bitDepth }
-      : {}),
-  };
 }
 
 interface StoppedPlace {
@@ -384,10 +353,16 @@ export class Html5VideoBackend
   private _onlineHandler: (() => void) | undefined;
 
   // ── Web Audio graph ──────────────────────────────────────────────────────
-  private _sourceNode?: MediaElementAudioSourceNode | undefined;
-  private _sourceCtx?: AudioContext | undefined;
-  private _analyserNode?: AnalyserNode | undefined;
-  private _outputGain?: GainNode | undefined;
+  private readonly _sound = new SoundGraph({ element: () => this.element });
+  private readonly _audioTracks = new AudioTracks({
+    element: () => this.element,
+    hls: () => this.hls,
+    context: () => this._sound.sourceContext,
+    version: () => this._versionAt(this.currentLevel()),
+    onSameTrack: (change) => this.emit('audio-track-switched', change),
+    onSwitched: (change) => this.emit('audio-track-switched', change),
+    onTracks: (change) => this.emit('audioTracks', change),
+  });
 
   // ── HDR-aware ABR state ──
   /**
@@ -935,7 +910,7 @@ export class Html5VideoBackend
 
     on(Hls.Events.MANIFEST_PARSED, () => {
       performance.mark('nm:backend:manifest-parsed');
-      this._emitAudioTracks();
+      this._audioTracks.announce();
       void this._startOnBestVariant(hlsInstance, warmedLevelUrl);
     });
 
@@ -994,7 +969,7 @@ export class Html5VideoBackend
     });
 
     on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-      this._emitAudioTracks();
+      this._audioTracks.announce();
     });
 
     // The payload id is manifest-wide; `audioTrack` is the index setAudioTrack takes.
@@ -1296,7 +1271,7 @@ export class Html5VideoBackend
       this._hlsCtor !== undefined &&
       !this._live &&
       !this._customSource &&
-      this._sourceNode === undefined &&
+      this._sound.sourceNode === undefined &&
       !this.element.mediaKeys;
   }
 
@@ -1441,7 +1416,7 @@ export class Html5VideoBackend
     this._attachHlsLevelSwitchedHandler(Hls);
     this._holdPick(handOver.hls);
     void this._prepareLevels(handOver.hls);
-    this._emitAudioTracks();
+    this._audioTracks.announce();
     this.emit('elementswap', { element: next });
 
     // A seek to where the standby already sits would flush the decoded frame and decode again.
@@ -1504,7 +1479,7 @@ export class Html5VideoBackend
 
     this._teardownHdrMatchMedia();
     this._teardownPaneResizeObserver();
-    this._teardownAudioGraph();
+    this._sound.teardown();
     this.unload();
     this.detachDomBridges(this.element);
 
@@ -1513,19 +1488,6 @@ export class Html5VideoBackend
     if (mayRemove && this.element.parentNode) {
       this.element.parentNode.removeChild(this.element);
     }
-  }
-
-  private _teardownAudioGraph(): void {
-    try { this._sourceNode?.disconnect(); } catch { /* defensive */ }
-
-    try { this._analyserNode?.disconnect(); } catch { /* defensive */ }
-
-    try { this._outputGain?.disconnect(); } catch { /* defensive */ }
-
-    this._sourceNode = undefined;
-    this._analyserNode = undefined;
-    this._outputGain = undefined;
-    this._sourceCtx = undefined;
   }
 
   // ── Transport, time, volume — inherited from MediaElementBackend ──
@@ -1585,62 +1547,7 @@ export class Html5VideoBackend
   }
 
   audioTracks(): AudioTrack[] {
-    // HLS-managed sources: hls.audioTracks gives language + name.
-    if (this.hls?.audioTracks?.length) {
-      return this.hls.audioTracks.map((track, index) => {
-        const channels = track.channels && Number.parseInt(track.channels, 10);
-        const maxChannels = this._sourceCtx?.destination.maxChannelCount;
-
-        return {
-          id: `audio-${index}`,
-          ...(typeof track.lang === 'string'
-            ? { language: track.lang }
-            : {}),
-          label: track.name ?? `Track ${index + 1}`,
-          default: track.default === true,
-          ...(channels && { channels }),
-          ...(maxChannels && { maxChannels }),
-          ...audioFacts(track, this._versionAt(this.currentLevel())),
-          ...(track.characteristics && { characteristics: track.characteristics }),
-        };
-      });
-    }
-
-    // Native: HTMLMediaElement.audioTracks. Measured absent in Chrome 152,
-    // Edge 152 and bundled Chromium, so this branch is Safari in practice
-    // and yields [] elsewhere; the HLS path above is what fills the list.
-    const nativeTracks = (this.element as unknown as {
-      audioTracks?: {
-        length: number;
-        [k: number]: {
-          id: string;
-          language: string;
-          label: string;
-          enabled: boolean;
-        };
-      };
-    }).audioTracks;
-
-    if (nativeTracks && nativeTracks.length > 0) {
-      const out: AudioTrack[] = [];
-
-      for (let i = 0; i < nativeTracks.length; i++) {
-        const track = nativeTracks[i]!;
-
-        out.push({
-          id: track.id || `audio-${i}`,
-          ...(track.language
-            ? { language: track.language }
-            : {}),
-          label: track.label || `Track ${i + 1}`,
-          default: track.enabled,
-        });
-      }
-
-      return out;
-    }
-
-    return [];
+    return this._audioTracks.list();
   }
 
   override play(): Promise<void> {
@@ -1678,28 +1585,7 @@ export class Html5VideoBackend
       return;
     }
 
-    if (this.hls && typeof idx === 'number') {
-      // hls.js fires no switch event for the track it already plays.
-      if (this.hls.audioTrack === idx) {
-        this.emit('audio-track-switched', { index: idx });
-
-        return;
-      }
-
-      this.hls.audioTrack = idx;
-
-      return;
-    }
-
-    const nativeTracks = (this.element as unknown as { audioTracks?: { length: number; [k: number]: { enabled: boolean } } } /* non-standard HTMLMediaElement.audioTracks, absent from lib.dom */).audioTracks;
-
-    if (nativeTracks) {
-      for (let i = 0; i < nativeTracks.length; i++) {
-        nativeTracks[i]!.enabled = i === idx;
-      }
-    }
-
-    this.emit('audio-track-switched', { index: idx });
+    this._audioTracks.select(idx);
   }
 
   subtitleTracks(): SubtitleTrack[] {
@@ -2103,9 +1989,7 @@ export class Html5VideoBackend
    * routing and rewires through its effect chain on `use()`.
    */
   outputNode(ctx: AudioContext): AudioNode {
-    this._ensureAudioGraph(ctx);
-
-    return this._outputGain!;
+    return this._sound.outputNode(ctx);
   }
 
   /**
@@ -2114,43 +1998,7 @@ export class Html5VideoBackend
    * volume fader and produce volume-independent spectrum/FFT magnitudes.
    */
   analysisNode(ctx: AudioContext): AudioNode {
-    this._ensureAudioGraph(ctx);
-
-    return this._sourceNode!;
-  }
-
-  /**
-   * Build the minimal Web Audio signal chain lazily:
-   * `MediaElementAudioSourceNode → AnalyserNode → GainNode → destination`.
-   *
-   * Idempotent for the same `ctx`. If called with a different context the old
-   * graph is disconnected and rebuilt (the consumer swapped AudioContext).
-   * The graph mirrors `AudioElementBackend.ensureSourceGraph` so `AudioGraphPlugin`
-   * can treat both backends identically.
-   */
-  private _ensureAudioGraph(ctx: AudioContext): void {
-    if (this._sourceNode && this._sourceCtx === ctx) return;
-
-    if (this._sourceNode && this._sourceCtx !== ctx) {
-      try { this._sourceNode.disconnect(); } catch { /* defensive */ }
-
-      try { this._analyserNode?.disconnect(); } catch { /* defensive */ }
-
-      try { this._outputGain?.disconnect(); } catch { /* defensive */ }
-    }
-
-    this._sourceCtx = ctx;
-    this._sourceNode = ctx.createMediaElementSource(this.element);
-    this._analyserNode = ctx.createAnalyser();
-    this._outputGain = ctx.createGain();
-
-    this._sourceNode.connect(this._analyserNode);
-    this._analyserNode.connect(this._outputGain);
-
-    // Baseline routing: outputGain → destination so audio is audible without
-    // any plugin. AudioGraphPlugin disconnects this and re-routes through its
-    // effect chain when it takes ownership via outputNode(ctx).
-    this._outputGain.connect(ctx.destination);
+    return this._sound.analysisNode(ctx);
   }
 
   // ── Events ──
@@ -3119,14 +2967,6 @@ export class Html5VideoBackend
 
     this._lastLevels = snapshot;
     this.emit('levels', { levels });
-  }
-
-  private _emitAudioTracks(): void {
-    const tracks = this.audioTracks();
-
-    if (tracks.length > 0) {
-      this.emit('audioTracks', { tracks });
-    }
   }
 
   // ── Display- and pane-aware ABR helpers ──
