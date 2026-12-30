@@ -429,6 +429,49 @@ describe('an item with an offer', () => {
     expect(told.at(-1)).toBe('switched target smaller');
   });
 
+  it.each([
+    [true, 1, false],
+    [true, 2, true],
+    [false, 1, true],
+    [false, 2, false],
+  ] as const)('server request autoplay=%s presses=%s', async (autoplay, count, wanted) => {
+    let release = (): void => {};
+    let pending = false;
+    let ready = false;
+
+    making = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    player.on('playPending', (value) => { pending = value; });
+    player.on('mediaReady', () => { ready = true; });
+
+    const offer = {
+      id: 'offer-1',
+      versions: [],
+      targets: [TARGET],
+    };
+
+    player.queue([{ id: 'film', offer }]);
+
+    player.item(0, { autoplay });
+    await vi.waitUntil(() => requests.length === 1);
+    const presses = Array.from({ length: count }, () =>
+      player.togglePlayback());
+
+    release();
+    await Promise.all(presses);
+    await vi.waitUntil(() => ready);
+    expect(pending).toBe(false);
+
+    expect(player.playState()).toBe(wanted
+      ? 'playing'
+      : 'paused');
+
+    expect(element.paused).toBe(!wanted);
+    expect(plays).toBe(Number(wanted));
+  });
+
   it('plays a target that stutters on until the next one is there', async () => {
     let make = (): void => {};
 

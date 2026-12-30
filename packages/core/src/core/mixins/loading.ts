@@ -74,11 +74,24 @@ export function setPlayPending(self: Internals, pending: boolean): void {
 
 /** A plain load opens paused. Remember only loads whose caller will start playback. */
 export function loadForPlayback(self: Internals, item: BasePlaylistItem, opts?: LoadOptions) {
-  const opening = self.load(item, opts);
+  return waitForPlayback(self, self.load(item, opts));
+}
+
+/** A pause requested during loading can still be waiting for a listener. */
+export async function waitForPlayback(self: Internals, opening: Promise<void>) {
+  const epoch = self._loadEpoch;
 
   setPlayPending(self, true);
+  await opening;
 
-  return opening;
+  if (self._loadEpoch !== epoch)
+    return false;
+
+  if (self._togglePause) {
+    await self._togglePause.decision;
+  }
+
+  return self._loadEpoch === epoch;
 }
 
 /** A play() that raced a failed load left PLAYING with nothing to play. */
@@ -143,6 +156,9 @@ export const loadingMethods = {
     item: T,
     opts?: LoadOptions,
   ): Promise<void> {
+    // Transport decisions waiting on a listener belong to the outgoing title.
+    delete this._starting;
+    delete this._togglePause;
     this._openLoads = (this._openLoads ?? 0) + 1;
 
     const opening = loadingMethods._loadNow.call(this, item, opts);
@@ -152,11 +168,21 @@ export const loadingMethods = {
     try {
       setPlayPending(this, false);
       await opening;
+
+      if (this._refusedLoadEpoch === this._loadEpoch && this._playOnOpen === opening) {
+        setPlayPending(this, false);
+      }
+    } catch (cause) {
+      if (this._playOnOpen === opening) {
+        setPlayPending(this, false);
+      }
+
+      throw cause;
     } finally {
       this._openLoads -= 1;
 
-      if (this._playOnOpen === opening) {
-        setPlayPending(this, false);
+      if (this._openLoad === opening) {
+        delete this._openLoad;
       }
     }
   },

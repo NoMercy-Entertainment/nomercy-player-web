@@ -1,6 +1,7 @@
 import type { FakeEngine } from './engine';
 import type { Playable } from './player';
 
+import { setImmediate } from 'node:timers/promises';
 import { merge } from '@nomercy-entertainment/strict-typescript/array';
 import { vi } from 'vitest';
 
@@ -268,4 +269,244 @@ function heldState(action: Action) {
 	return action === 'pause' || action.startsWith('toggle')
 		? 'paused'
 		: 'stopped';
+}
+
+const moments = [
+	'beforeSetup', 'setup', 'playlistReady', 'ready', 'empty', 'before item',
+	'beforePlay', 'beforePause', 'beforeLoad', 'source', 'mediaReady', 'replacement',
+	'after load', 'before play',
+] as const;
+
+type Moment = typeof moments[number];
+type DelayedEvent = 'beforePlay' | 'beforePause' | 'beforeLoad';
+
+export const earlyCases = moments.flatMap((moment) => [true, false].flatMap((autoplay) =>
+	[1, 2].map((presses) => [moment, autoplay, presses] as const)));
+
+interface EarlyScreen extends Screen {
+	stream?: boolean;
+	setup: (titles: Title[], autoplay: boolean) => void;
+	listen: (name: Moment, press: () => void) => void;
+	delay: (name: DelayedEvent, wait: Promise<void>) => void;
+	pending: () => boolean;
+}
+
+function waitsForListener(moment: Moment): moment is DelayedEvent {
+	return moment === 'beforePlay' || moment === 'beforePause' || moment === 'beforeLoad';
+}
+
+function switches(autoplay: boolean, presses: number) {
+	return autoplay !== (presses === 1);
+}
+
+function wantsPlay(moment: Moment, autoplay: boolean, presses: number) {
+	switch (moment) {
+		case 'empty':
+		case 'before item':
+			return autoplay;
+		case 'before play':
+			return true;
+		case 'beforePlay':
+			return switches(true, presses);
+		case 'beforePause':
+			return switches(false, presses);
+		default:
+			return switches(autoplay, presses);
+	}
+}
+
+function earlyTitle(id: string) {
+	const title = items.find((item) => item.id === id);
+
+	if (!title)
+		throw new Error('Missing scenario title');
+
+	return title;
+}
+
+async function startEarly(
+	screen: EarlyScreen,
+	moment: Moment,
+	autoplay: boolean,
+	press: () => void,
+) {
+	const title = earlyTitle(screen.stream
+		? 'stream'
+		: 'a');
+	const setup = ['beforeSetup', 'setup', 'playlistReady', 'ready'].includes(moment);
+
+	if (setup && moment !== 'setup') {
+		screen.listen(moment, press);
+	}
+
+	screen.setup(setup
+		? [title]
+		: [], autoplay);
+
+	if (moment === 'setup') {
+		press();
+	}
+
+	await screen.player.ready();
+
+	if (setup) return;
+
+	if (moment === 'empty') {
+		press();
+		await setImmediate();
+	}
+
+	screen.append(title);
+	selectEarly(screen, moment, autoplay, press);
+}
+
+function selectEarly(screen: EarlyScreen, moment: Moment, autoplay: boolean, press: () => void) {
+	const { player } = screen;
+
+	if (moment === 'before item') {
+		press();
+	}
+
+	if (moment === 'before play') {
+		player.item(0, { autoplay });
+		press();
+		void player.play();
+
+		return;
+	}
+
+	if (moment === 'replacement') {
+		screen.append(earlyTitle('b'));
+		player.item(1, { autoplay: !autoplay });
+	}
+
+	player.item(0, { autoplay });
+}
+
+async function interruptEarly(screen: EarlyScreen, moment: Moment, press: () => void) {
+	const { player, events } = screen;
+
+	if (moment === 'source' || moment === 'replacement') {
+		press();
+	}
+
+	if (moment === 'beforePlay' && !events.includes('beforePlay')) {
+		void player.play();
+	}
+
+	if (moment === 'beforePause') {
+		void player.pause();
+	}
+
+	if (waitsForListener(moment)) {
+		await vi.waitUntil(() => events.includes(moment));
+		press();
+	}
+}
+
+export async function earlyOpening(
+	screen: EarlyScreen,
+	moment: Moment,
+	autoplay: boolean,
+	presses: number,
+) {
+	const engine = fakeEngine(screen.element, true);
+	const calls = vi.spyOn(HTMLMediaElement.prototype, 'play');
+	const commands: Promise<PromiseSettledResult<void>[]>[] = [];
+
+	const press = () => {
+		const batch = Array.from({ length: presses }, () =>
+			screen.player.togglePlayback());
+
+		commands.push(Promise.allSettled(batch));
+	};
+
+	const wanted = wantsPlay(moment, autoplay, presses);
+
+	try {
+		await exercise(screen, engine, { moment, autoplay }, press);
+		const results = await Promise.all(commands);
+
+		return {
+			observed: {
+				state: screen.player.playState(),
+				pending: screen.pending(),
+				paused: screen.element()?.paused,
+				calls: calls.mock.calls.length,
+				presses: results.flat().map((result) => result.status),
+			},
+			expected: outcome(wanted, presses),
+		};
+	} finally {
+		calls.mockRestore();
+		await screen.player.dispose();
+		engine.remove();
+	}
+}
+
+function outcome(wanted: boolean, presses: number) {
+	return {
+		state: wanted
+			? 'playing'
+			: 'paused',
+		pending: false,
+		paused: !wanted,
+		calls: Number(wanted),
+		presses: Array.from({ length: presses }, () => 'fulfilled'),
+	};
+}
+
+function holdListener(screen: EarlyScreen, moment: Moment) {
+	let release = (): void => {};
+
+	if (!waitsForListener(moment))
+		return release;
+
+	const held = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+
+	screen.listen(moment, () =>
+		screen.events.push(moment));
+
+	screen.delay(moment, held);
+
+	return release;
+}
+
+async function exercise(
+	screen: EarlyScreen,
+	engine: FakeEngine,
+	{ moment, autoplay }: { moment: Moment; autoplay: boolean },
+	press: () => void,
+) {
+	const release = holdListener(screen, moment);
+
+	await startEarly(screen, moment, autoplay, press);
+
+	if (moment === 'mediaReady') {
+		screen.listen(moment, press);
+	}
+
+	if (moment === 'after load') {
+		screen.listen('mediaReady', () =>
+			queueMicrotask(() => queueMicrotask(press)));
+	}
+
+	if (moment !== 'beforeLoad') {
+		await vi.waitUntil(() => engine.opened.length > 0);
+	}
+
+	if (moment === 'beforePlay') {
+		engine.tell({ engine: 'ready' });
+		await setImmediate();
+	}
+
+	await interruptEarly(screen, moment, press);
+	await setImmediate();
+	release();
+	await setImmediate();
+	engine.tell({ engine: 'ready' });
+	await vi.waitUntil(() => screen.events.includes('mediaReady'));
+	await setImmediate();
 }

@@ -13,7 +13,12 @@ import { makePlayerErrorEvent, PlayerError } from '../../errors';
 import { reportItemFailed } from '../item-failure';
 import { seekStep } from '../seekStep';
 import { PlayState, RepeatState } from '../state';
-import { callerReportedLoads, loadForPlayback, setPlayPending } from './loading';
+import {
+  callerReportedLoads,
+  loadForPlayback,
+  setPlayPending,
+  waitForPlayback,
+} from './loading';
 import { dispatchSeek, isSeekValue } from './time';
 
 /**
@@ -21,7 +26,9 @@ import { dispatchSeek, isSeekValue } from './time';
  */
 export interface TransportState {
   _playState: PlayState;
-  _togglePause?: Promise<void>;
+  _togglePause?: { decision: Promise<void>; starting: symbol | undefined };
+  _starting?: symbol;
+  _toggleOnReady?: boolean;
 }
 
 function _httpStatusOf(err: unknown): number {
@@ -39,7 +46,7 @@ async function _loadWithAuthRetry(
   self: Internals,
   item: BasePlaylistItem,
   opts: LoadOptions,
-): Promise<void> {
+): Promise<boolean> {
   const maxRefreshes = self._authConfig?.retryAfterRefresh ?? 1;
 
   // A 401 the refresh repairs is no failed start: report only the final error.
@@ -48,9 +55,7 @@ async function _loadWithAuthRetry(
   try {
     for (let refreshes = 0; ; refreshes++) {
       try {
-        await loadForPlayback(self, item, opts);
-
-        return;
+        return await loadForPlayback(self, item, opts);
       } catch (err) {
         if (_httpStatusOf(err) !== 401 || refreshes >= maxRefreshes)
           throw err;
@@ -71,22 +76,16 @@ async function _loadWithAuthRetry(
 // An engine told to play before the open load gave it a source rejects the play.
 async function _sourceOfOpenLoad(
   self: Internals,
+  opening: Promise<void>,
   backend: { hasSource?: () => boolean } | undefined,
 ): Promise<boolean> {
   const holds = self._holds;
-  let failed = false;
+  const current = await waitForPlayback(self, opening).catch(() => false);
 
-  while (self._openLoads && self._holds === holds) {
-    setPlayPending(self, true);
-    failed = false;
-    // The load told the failure with `itemFailed`.
-    await self._openLoad?.catch(() => { failed = true; });
-  }
-
-  if (failed || self._holds !== holds)
+  if (!current || self._holds !== holds)
     return false;
 
-  if (backend?.hasSource?.() !== false)
+  if (self._refusedLoadEpoch !== self._loadEpoch && backend?.hasSource?.() !== false)
     return true;
 
   // A `beforeLoad` listener dropped the load.
@@ -97,28 +96,35 @@ async function _sourceOfOpenLoad(
 
 // Loads the queue's current or first item into an empty engine, which never settles
 // a play(). An item without a url is the app's to load.
-async function _hasSomethingToPlay(self: Internals): Promise<boolean> {
+async function _hasSomethingToPlay(self: Internals, request: symbol): Promise<boolean> {
   const holds = self._holds;
   const backend = self._resolveBackend() as { hasSource?: () => boolean } | undefined;
 
   if (self._offered?.viewer)
     return true;
 
-  const current = (self as { item?: () => BasePlaylistItem | undefined }).item?.();
+  const current = self.item?.() ?? undefined;
   // A failed open leaves its source in the engine, so play() opens the item again.
   const isUnopened = current !== undefined && current.id === self._unopenedItemId;
 
+  // The element can still report the outgoing source while its replacement opens.
+  if (self._openLoad && (isUnopened || backend?.hasSource))
+    return _sourceOfOpenLoad(self, self._openLoad, backend);
+
   if (!isUnopened && backend?.hasSource?.() !== false)
     return true;
-
-  if (self._openLoads)
-    return _sourceOfOpenLoad(self, backend);
 
   const item = current ?? self._queueList?.get()[0];
 
   if (item && !self._offered && (item.url || item.offer)) {
     try {
-      await loadForPlayback(self, item);
+      const opening = loadForPlayback(self, item);
+
+      // This play owns the load it just opened, unless a listener already took over.
+      self._starting ??= request;
+
+      if (!await opening)
+        return false;
     } catch {
       // The load told the failure with `itemFailed`.
       return false;
@@ -170,7 +176,8 @@ async function _loadAndPlay(
     tried.add(current.id);
 
     try {
-      await _loadWithAuthRetry(self, current, loadOpts);
+      if (!await _loadWithAuthRetry(self, current, loadOpts)) return;
+
       break;
     } catch (err) {
       const status = _httpStatusOf(err);
@@ -220,6 +227,78 @@ async function _loadAndPlay(
 // plugins can preventDefault on intent before any state mutation lands.
 // ──────────────────────────────────────────────────────────────────────────
 
+async function preparePlay(self: Internals, opts: ActionOptions, request: symbol) {
+  const epoch = self._loadEpoch;
+  const result = await self._dispatchBefore<ActionOptions>('beforePlay', { ...opts });
+
+  if (self._togglePause) {
+    await self._togglePause.decision;
+  }
+
+  if (epoch !== self._loadEpoch) return;
+
+  if (self._starting !== request || self._disposeAsked) return;
+
+  if (result.prevented) {
+    self.emit('playPrevented', {
+      reason: result.reason ?? 'listener-prevented',
+      cause: result.cause,
+    });
+
+    return;
+  }
+
+  const holds = self._holds;
+
+  if (!await _hasSomethingToPlay(self, request)) return;
+
+  if (self._holds !== holds || self._starting !== request) return;
+
+  return {
+    data: result.data,
+    holds,
+  };
+}
+
+async function pausePlayback(self: Internals, opts: ActionOptions): Promise<void> {
+  const starting = self._starting;
+  const epoch = self._loadEpoch;
+  const result = await self._dispatchBefore<ActionOptions>('beforePause', { ...opts });
+
+  if (self._loadEpoch !== epoch || self._disposeAsked) return;
+
+  if (result.prevented) {
+    self.emit('pausePrevented', {
+      reason: result.reason ?? 'listener-prevented',
+      cause: result.cause,
+    });
+
+    return;
+  }
+
+  if (self._starting === starting) {
+    delete self._starting;
+  }
+
+  self._holds = (self._holds ?? 0) + 1;
+  self._playState = PlayState.PAUSED;
+  setPlayPending(self, false);
+
+  if (self._phase === 'playing' || self._phase === 'starting') {
+    self._transitionPhase('paused');
+  }
+
+  if (!result.data.silent) {
+    self.emit('pause', result.data);
+  }
+
+  if (self._offered?.viewer) {
+    self._offered.viewer.isPlaying = false;
+  }
+
+  self._resolveBackend()?.pause?.();
+}
+
 export const transportMethods = {
   seekStep,
 
@@ -258,25 +337,25 @@ export const transportMethods = {
    */
   async play(this: Internals, opts: ActionOptions = {}): Promise<void> {
     this._assertReady();
-    const result = await this._dispatchBefore<ActionOptions>('beforePlay', { ...opts });
+    const request = Symbol('play');
+    let result;
 
-    if (this._phase === 'disposing' || this._phase === 'disposed') return;
+    this._starting = request;
 
-    if (result.prevented) {
-      this.emit('playPrevented', {
-        reason: result.reason ?? 'listener-prevented',
-        cause: result.cause,
-      });
+    try {
+      result = await preparePlay(this, opts, request);
 
-      return;
+      if (this._starting !== request) return;
+    } finally {
+      if (this._starting === request) {
+        delete this._starting;
+        setPlayPending(this, false);
+      }
     }
 
-    // A stop issued immediately before this play commits during the dispatch above.
-    const holds = this._holds;
+    if (!result || this._holds !== result.holds) return;
 
-    if (!await _hasSomethingToPlay(this)) return;
-
-    if (this._holds !== holds) return;
+    const { holds } = result;
 
     const priorPhase = this._phase;
     const loadEpoch = this._loadEpoch;
@@ -357,34 +436,20 @@ export const transportMethods = {
    */
   async pause(this: Internals, opts: ActionOptions = {}): Promise<void> {
     this._assertReady();
-    const result = await this._dispatchBefore<ActionOptions>('beforePause', { ...opts });
+    const decision = pausePlayback(this, opts);
 
-    if (result.prevented) {
-      this.emit('pausePrevented', {
-        reason: result.reason ?? 'listener-prevented',
-        cause: result.cause,
-      });
+    this._togglePause = {
+      decision,
+      starting: this._starting,
+    };
 
-      return;
+    try {
+      await decision;
+    } finally {
+      if (this._togglePause?.decision === decision) {
+        delete this._togglePause;
+      }
     }
-
-    this._holds = (this._holds ?? 0) + 1;
-    this._playState = PlayState.PAUSED;
-    setPlayPending(this, false);
-
-    if (this._phase === 'playing' || this._phase === 'starting') {
-      this._transitionPhase('paused');
-    }
-
-    if (!result.data.silent) {
-      this.emit('pause', result.data);
-    }
-
-    if (this._offered?.viewer) {
-      this._offered.viewer.isPlaying = false;
-    }
-
-    this._resolveBackend()?.pause?.();
   },
 
   /**
@@ -424,23 +489,23 @@ export const transportMethods = {
 
   /** Pause also cancels a start that is waiting for its source. */
   async togglePlayback(this: Internals, opts?: ActionOptions): Promise<void> {
+    if (this._choosingStart && !this._disposeAsked) {
+      this._toggleOnReady = !this._toggleOnReady;
+
+      return;
+    }
+
     this._assertReady();
 
     // A second press can arrive while a listener is deciding whether to allow the pause.
-    if (this._togglePause) {
-      await this._togglePause;
-    }
-
-    if (this._playState !== PlayState.PLAYING && !this._playOnOpen)
+    if (this._togglePause && this._togglePause.starting === this._starting)
       return this.play(opts);
 
-    this._togglePause = this.pause(opts);
+    const wantsPlay = this._playState === PlayState.PLAYING || this._playOnOpen || this._starting;
 
-    try {
-      await this._togglePause;
-    } finally {
-      delete this._togglePause;
-    }
+    return wantsPlay
+      ? this.pause(opts)
+      : this.play(opts);
   },
 
   /**

@@ -34,7 +34,15 @@
  *    cosmetic volume ramping that doesn't gate correctness.
  */
 
-import type { AudioTrack, AudioTrackState, BaseEventMap, BasePlaylistItem, CurrentAudioTrackSelection } from '../types';
+import type {
+  AudioTrack,
+  AudioTrackState,
+  BaseEventMap,
+  BasePlaylistItem,
+  CurrentAudioTrackSelection,
+  IPlayer,
+  WithCurrentItem,
+} from '../types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { makePlayerErrorEvent, stateError } from '../errors';
 import {
@@ -54,6 +62,10 @@ class MockPlayer extends MockPlayerBase {
   declare queue: { (): ReadonlyArray<BasePlaylistItem>; (items: BasePlaylistItem[]): void };
   declare play: (opts?: Record<string, unknown>) => Promise<void>;
   declare playState: () => string;
+  declare item: WithCurrentItem['item'];
+  declare togglePlayback: IPlayer['togglePlayback'];
+  declare pause: IPlayer['pause'];
+  declare next: () => Promise<void>;
   declare audioTrack: { (): CurrentAudioTrackSelection | null; (index: number): Promise<void> };
   declare audioTrackMode: () => AudioTrackState;
 }
@@ -73,6 +85,8 @@ function wireBackend(
   player: MockPlayer,
   backend: {
     load: (url: string, hints?: unknown) => Promise<void>;
+    hasSource?: () => boolean;
+    play?: () => Promise<void>;
     canStartAt?: boolean;
     currentTime?: (seconds: number) => void;
     audioTracks?: () => AudioTrack[];
@@ -144,6 +158,16 @@ function wireDeferredBackend(player: MockPlayer, slots: DeferredLoadSlot[]): voi
         : Promise.resolve();
     },
   });
+}
+
+function openFirst(player: MockPlayer, action: string) {
+  if (action === 'item')
+    return player.item(0);
+
+  if (action === 'next')
+    return player.next();
+
+  return player.play();
 }
 
 describe('loadingMethods — extended (LOAD-E)', () => {
@@ -349,6 +373,169 @@ describe('loadingMethods — extended (LOAD-E)', () => {
       expect(errorFired).toBe(true);
     });
   });
+
+  it.each(['play', 'next', 'item'])(
+    '%s waits for the pause decision even when the file opens first',
+    async (action) => {
+      const player = makeSetupPlayer('pause-decision');
+      const opening = deferredLoadSlot();
+      const listener = deferredLoadSlot();
+      const starts: string[] = [];
+      let pending = false;
+      let mounted = false;
+
+      await player.ready();
+      player.queue([ITEM, ITEM_B]);
+
+      wireBackend(player, {
+        load: opening.backendLoad,
+        hasSource: () => mounted,
+        play: async () => { starts.push('play'); },
+      });
+
+      player.on('playPending', (value) => { pending = value; });
+
+      player.once('beforePause', (decision) => {
+        decision.delay(listener.backendLoad());
+      });
+
+      const original = openFirst(player, action);
+
+      await opening.started;
+      const press = player.togglePlayback();
+
+      await listener.started;
+      mounted = true;
+      opening.release();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      listener.release();
+      await Promise.all([original, press]);
+      expect(pending).toBe(false);
+      expect(player.playState()).toBe('paused');
+      expect(starts).toEqual([]);
+    },
+  );
+
+  it.each(['beforePlay', 'beforePause'] as const)(
+    'a delayed %s cannot decide playback of the next load',
+    async (event) => {
+      const player = makeSetupPlayer('delayed');
+      const listener = deferredLoadSlot();
+      const starts: string[] = [];
+
+      await player.ready();
+      player.queue([ITEM, ITEM_B]);
+
+      wireBackend(player, {
+        load: async () => {},
+        play: async () => { starts.push('play'); },
+      });
+
+      await player.load(ITEM);
+
+      player.once(event, (decision) => {
+        decision.delay(listener.backendLoad());
+      });
+
+      const original = event === 'beforePlay'
+        ? player.play()
+        : player.pause();
+
+      await listener.started;
+      await player.load(ITEM_B);
+      const press = player.togglePlayback();
+
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const state = player.playState();
+
+      listener.release();
+      await Promise.all([original, press]);
+      expect(state).toBe('playing');
+      expect(player.playState()).toBe('playing');
+      expect(starts).toEqual(['play']);
+    },
+  );
+
+  it.each([true, false])('only the replacement starts with autoplay=%s', async (autoplay) => {
+    const player = makeSetupPlayer('mounted');
+    const opening = deferredLoadSlot();
+    const starts: string[] = [];
+    let mounted = '';
+
+    await player.ready();
+    player.queue([ITEM, ITEM_B]);
+
+    wireBackend(player, {
+      load: async (url) => {
+        if (url === ITEM_B.url) {
+          await opening.backendLoad();
+        }
+
+        mounted = url;
+      },
+      hasSource: () => Boolean(mounted),
+      play: async () => { starts.push(mounted); },
+    });
+
+    await player.load(ITEM);
+    player.item(1, { autoplay });
+    await opening.started;
+    const presses = [player.togglePlayback()];
+
+    if (autoplay) {
+      presses.push(player.togglePlayback());
+    }
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    opening.release();
+    await Promise.all(presses);
+    expect(starts).toEqual([ITEM_B.url]);
+    expect(player.playState()).toBe('playing');
+  });
+
+  it.each(['item', 'next', 'play'])(
+    'a late %s cannot start a replacement opened paused',
+    async (action) => {
+      const player = makeSetupPlayer('replacement');
+      const first = deferredLoadSlot();
+      const second = deferredLoadSlot();
+      const starts: string[] = [];
+      let pending = false;
+      let mounted = false;
+
+      await player.ready();
+
+      player.queue(action === 'next'
+        ? [ITEM_B, ITEM]
+        : [ITEM, ITEM_B]);
+
+      wireBackend(player, {
+        load: (url) =>
+          url === ITEM_B.url
+            ? second.backendLoad()
+            : first.backendLoad(),
+        hasSource: () => mounted,
+        play: async () => { starts.push('play'); },
+      });
+
+      player.on('playPending', (value) => { pending = value; });
+      const original = openFirst(player, action);
+
+      await first.started;
+      const replacement = player.load(ITEM_B);
+
+      await second.started;
+      mounted = true;
+      second.release();
+      await replacement;
+      first.release();
+      await original;
+      await vi.waitUntil(() => !pending);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(player.playState()).toBe('paused');
+      expect(starts).toEqual([]);
+    },
+  );
 
   describe('LOAD-E7: playState LOADING / ERROR lifecycle', () => {
     it('reports "loading" while the backend load is in flight and settles to "paused" when nothing played', async () => {

@@ -1,4 +1,6 @@
 import {
+  earlyCases,
+  earlyOpening,
   mount,
   openingCases,
   runOpening,
@@ -12,6 +14,35 @@ afterEach(() => {
 });
 
 describe.each(['native', 'hls.js'] as const)('%s', (backend) => {
+  it.each(earlyCases)('%s autoplay=%s presses=%s', async (moment, autoplay, presses) => {
+    const container = mount('video');
+    const player = new NMVideoPlayer(container.id);
+    const events: string[] = [];
+    let pending = false;
+
+    player.on('all', (name) =>
+      events.push(name));
+
+    player.on('playPending', (value) => { pending = value; });
+
+    const result = await earlyOpening({
+      stream: backend === 'hls.js',
+      player,
+      events,
+      pending: () => pending,
+      setup: (playlist, autoPlay) => {
+        player.setup({ playlist, autoPlay });
+      },
+      listen: (name, press) => player.on(name, press),
+      delay: (name, wait) => player.on(name, (event) =>
+        event.delay(wait)),
+      element: () => player.videoElement,
+      append: (title) => player.queueAppend(title),
+    }, moment, autoplay, presses);
+
+    expect(result.observed).toEqual(result.expected);
+  });
+
   it.each(openingCases)('%s %s', async (action, stage) => {
     const container = mount('video');
     const player = new NMVideoPlayer(container.id);

@@ -7,7 +7,7 @@ import { RepeatState } from '@nomercy-entertainment/nomercy-player-core';
 import { SIGN_IN } from './engine';
 
 export { fakeEngine } from './engine';
-export { openingCases, runOpening, skipTargets } from './opening';
+export { earlyCases, earlyOpening, openingCases, runOpening, skipTargets } from './opening';
 
 /** The public methods a scenario calls; both players have them. */
 export interface Playable<Item> extends Pick<IPlayer,

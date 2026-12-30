@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Play and pause presses during startup now follow the last choice without starting the title twice.
 - For rewind and forward, use `beforeSeek.data.time` directly as the target in seconds. Stop adding it to the current time.
 - Removing the current title opens its replacement playing or paused as before, or stops playback if the queue is empty.
 - A refreshed offer skips the file that just failed even when its ID changes.

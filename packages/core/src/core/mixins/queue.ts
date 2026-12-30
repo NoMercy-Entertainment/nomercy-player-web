@@ -47,6 +47,8 @@ export interface QueueState<T extends BasePlaylistItem = BasePlaylistItem> {
 
   /** A newer selection or removing the last item cancels pending autoplay. */
   _currentEpoch?: number;
+  _choosingStart?: boolean;
+  _selectedAutoplay?: boolean;
 
   /**
    * Cursor target chosen before the configured playlist reached the queue.
@@ -463,6 +465,10 @@ export const queueMethods = {
     const navigationEpoch = this._currentEpoch;
     const holds = this._holds;
 
+    if (this._phase === 'setup' && opts?.autoplay !== undefined) {
+      this._selectedAutoplay = opts.autoplay;
+    }
+
     this._pickedStartAt = opts?.startAt;
 
     // An empty queue during setup is the configured playlist not having
@@ -499,32 +505,28 @@ export const queueMethods = {
           ? { startAt: opts.startAt }
           : {}),
       };
-      const autoplay = opts?.autoplay !== false;
+      const selected = this._selectedAutoplay ?? (opts?.autoplay !== false);
+      const autoplay = this._toggleOnReady
+        ? !selected
+        : selected;
+
+      delete this._toggleOnReady;
+      delete this._selectedAutoplay;
+
       const opening = autoplay
         ? loadForPlayback(this, currentItem, loadOptions)
         : this.load(currentItem, loadOptions);
 
-      void opening.then(() => {
-        if (this._currentEpoch !== navigationEpoch) return;
+      void opening.then((current) => {
+        if (!current || this._holds !== holds) return;
 
-        if (this._holds !== holds) return;
-
-        // Playing now would play the media that was mounted before the refused load.
         if (this._refusedLoadEpoch === this._loadEpoch) return;
 
-        if (autoplay) {
-          // A browser refusing autoplay without a gesture rejects here.
-          // That is the ordinary outcome of item() on page load, not an
-          // error, and nobody is awaiting this call — left bare it
-          // surfaces as an unhandled rejection in every consumer's
-          // console. Nothing else reports it: a play failure reaches
-          // no listener at all.
-          void this.play(opts?.source !== undefined
-            ? { source: opts.source }
-            : {}).catch(() => { /* see above */ });
-        }
+        return this.play(opts?.source !== undefined
+          ? { source: opts.source }
+          : {});
       })
-        .catch(() => { /* load errors reach no listener; suppressed to avoid an unhandled rejection. */ });
+        .catch(() => { /* Already reported by itemFailed or playPrevented. */ });
     };
 
     if (this._phase === 'setup') {

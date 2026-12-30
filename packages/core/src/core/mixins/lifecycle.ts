@@ -151,6 +151,7 @@ export const lifecycleMethods = {
     _wireWindowExpose(this);
     wireActivityTracking(this);
 
+    this._choosingStart = Boolean(this.options.playlist);
     this.emit('beforeSetup');
     this._transitionPhase('setup');
     _runSetupPipeline(this);
@@ -1163,8 +1164,17 @@ function _runSetupPipeline(self: Internals): void {
 
       self._transitionPhase('ready');
       self.emit('ready');
+      self._choosingStart = false;
+
+      if (!self._queueList.length()) {
+        delete self._toggleOnReady;
+        delete self._selectedAutoplay;
+      }
+
       self._readyResolve?.();
     } catch (err) {
+      self._choosingStart = false;
+
       if (!(err instanceof _SetupAborted)) {
         self._setupFailure = { error: err };
         self._readyReject?.(err);
