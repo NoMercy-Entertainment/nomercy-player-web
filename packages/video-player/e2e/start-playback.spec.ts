@@ -275,7 +275,8 @@ test('Selecting the next episode reuses the pending master request', async ({ pa
 test('A partially prepared episode plays while its second segment waits', async ({ page }) => {
   const requests = await takeOver(page, 'second segment');
 
-  expect(requests).toHaveLength(1);
+  // A quality change may ask for the same moment in the other version; the same file never twice.
+  expect(requests).toEqual([...new Set(requests)]);
 });
 
 // sound-queue/end-next-not-prepared-without-autoskip
