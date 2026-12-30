@@ -9,7 +9,7 @@ declare global {
 }
 
 test.beforeEach(async ({ page }) => {
-  const path = fileURLToPath(new URL('../../video-player/e2e/media/sample.mp4', import.meta.url));
+  const path = fileURLToPath(new URL('media/song.mp4', import.meta.url));
 
   await page.route('**/song.mp4', (route) =>
     route.fulfill({

@@ -6,8 +6,16 @@
 //  SPDX-License-Identifier: Apache-2.0
 // -----------------------------------------------------------------------------
 
+import { globSync } from 'node:fs';
+import { delimiter } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@playwright/test';
+
+// A test that calls `ffmpeg` gets the encoder of the fixture script, also on a machine without one.
+const encoders = globSync(fileURLToPath(new URL('../.cache/ffmpeg/*', import.meta.url)));
+
+process.env.PATH = [...encoders, process.env.PATH].join(delimiter);
 
 export interface PlayerPlaywrightOptions {
   /** Dev server port. Each package has its own so both suites can run at once. */
