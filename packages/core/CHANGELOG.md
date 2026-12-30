@@ -1,6 +1,6 @@
 # Changelog — @nomercy-entertainment/nomercy-player-core
 
-## [Unreleased]
+## [2.17.1] — 2026-12-30
 
 ### Fixed
 

@@ -1,6 +1,6 @@
 # Changelog — @nomercy-entertainment/nomercy-music-player
 
-## [Unreleased]
+## [2.13.1] — 2026-12-30
 
 ### Fixed
 

@@ -1,10 +1,11 @@
 # Changelog — @nomercy-entertainment/nomercy-video-player
 
-## [Unreleased]
+## [2.17.1] — 2026-12-30
 
 ### Fixed
 
 - A title picked as another one ends is no longer skipped by the automatic next.
+- TV browsers without `AbortSignal.timeout` get the exact reason of a playlist or file failure again.
 
 ## [2.17.0] — 2026-12-30
 
