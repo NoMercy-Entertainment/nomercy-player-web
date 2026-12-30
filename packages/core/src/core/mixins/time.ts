@@ -9,6 +9,7 @@
 import type { ActionOptions, TimeState } from '../../types';
 
 import type { Internals } from '../state';
+import { PlayState } from '../state';
 
 /**
  * The time mixin's slice of player state — composed into `PlayerCoreState`.
@@ -16,6 +17,8 @@ import type { Internals } from '../state';
  * exported from `../../types`. Declared here, beside the methods that write it.
  */
 export interface TimeInternalState {
+  _bufferedAtFailure?: number;
+
   /**
    * Last-known current-time position in seconds. Written by `timeMethods`
    * on each `time` event from the backend, and by seek operations before the
@@ -183,6 +186,9 @@ export const timeMethods = {
    * Delegates to the backend; returns 0 when no backend is registered.
    */
   buffered(this: Internals): number {
+    if (this._playState === PlayState.ERROR && this._bufferedAtFailure !== undefined)
+      return this._bufferedAtFailure;
+
     return this._resolveBackend()?.buffered?.() ?? 0;
   },
 

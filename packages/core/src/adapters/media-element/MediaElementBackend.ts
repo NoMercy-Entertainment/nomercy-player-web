@@ -104,6 +104,7 @@ export abstract class MediaElementBackend<
   protected domHandlers: DomBridgeHandler[] = [];
   protected hlsInstance: HlsHandle | undefined;
   private loadAbort = new AbortController();
+  private readState?: () => BackendState;
   protected loaderRunning: BackendLoaderState = 'running';
   protected disposed: boolean = false;
 
@@ -149,6 +150,8 @@ export abstract class MediaElementBackend<
     onStateChange: (state: BackendState) => void,
     getState: () => BackendState,
   ): void {
+    this.readState = getState;
+
     this.domHandlers = attachDomBridgesTo(
       this.element,
       (event: string, data: unknown) =>
@@ -173,22 +176,26 @@ export abstract class MediaElementBackend<
 
   // ── Transport ─────────────────────────────────────────────────────────────
 
-  /**
-   * Call `element.play()` and normalise the return to `Promise<void>`.
-   *
-   * Older browsers return `undefined` from `play()` rather than a `Promise`;
-   * the guard makes callers safe to `await` regardless of engine vintage.
-   *
-   * `WebAudioBackend` overrides this to resume its `AudioContext` before
-   * forwarding to the element — the context resume MUST precede the element
-   * call to satisfy browser autoplay policy.
-   */
+  /** Some browsers resolve play without leaving the ready state or starting the clock. */
   play(): Promise<void> {
-    const result = this.element.play();
+    const element = this.element;
+    const result = element.play();
 
-    return result instanceof Promise
-      ? result
-      : Promise.resolve();
+    if (!(result instanceof Promise))
+      return Promise.resolve();
+
+    const haveFutureData = 3;
+
+    if (element.readyState < haveFutureData || !element.paused)
+      return result;
+
+    return result.then(() => {
+      const stayedReady = this.readState?.() === 'ready' && element === this.element;
+      const refused = stayedReady && element.paused && !element.ended;
+
+      if (refused)
+        throw new DOMException('The media element stayed paused.', 'AbortError');
+    });
   }
 
   pause(): void {

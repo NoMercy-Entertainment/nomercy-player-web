@@ -203,6 +203,7 @@ function _remove(self: Internals, opts: ActionOptions | undefined, change: () =>
   const previous = self._queueList.current();
   const autoplay = self._playState === PlayState.PLAYING;
   const epoch = self._loadEpoch;
+  const opening = self._openLoads && self._toldItemId === previous?.id;
 
   _asCalled(self, opts, change);
 
@@ -210,10 +211,7 @@ function _remove(self: Internals, opts: ActionOptions | undefined, change: () =>
 
   if (!previous || previous === current) return;
 
-  if (self._mountedItemId === undefined || epoch !== self._loadEpoch) return;
-
-  // A second removal can arrive while the first replacement is still opening.
-  const opening = self._openLoads && self._toldItemId === previous.id;
+  if (epoch !== self._loadEpoch) return;
 
   if (!opening && self._mountedItemId !== previous.id) return;
 

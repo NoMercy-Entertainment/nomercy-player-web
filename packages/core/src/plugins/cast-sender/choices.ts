@@ -167,11 +167,17 @@ export class CastChoices {
 
   /** A new session or load: the next report is the first. */
   reset(adopt: boolean = false): void {
+    const unanswered = this.wanted.rate !== this.reported.rate;
+
     this.watched?.removeUpdateListener?.(this.read);
     this.watched = null;
     this.reported = {};
     this.wanted = {};
     this.adopt = adopt;
+
+    if (unanswered) {
+      this.host.refused('cast-rate-failed-no-answer');
+    }
   }
 
   watch(): void {
@@ -397,8 +403,14 @@ export class CastChoices {
 
   private askRate(rate: number): void {
     const media = this.watched;
+    const requestId = ++this.requestId;
+    const pending = (): boolean =>
+      requestId === this.requestId && media === this.watched &&
+      this.wanted.rate === rate && this.reported.rate !== rate;
 
     const fail = (error: unknown): void => {
+      if (!pending()) return;
+
       this.keep('rate', `cast-rate-failed-${castStatus(error)}`);
     };
 
@@ -406,12 +418,12 @@ export class CastChoices {
       type: 'SET_PLAYBACK_RATE',
       playbackRate: rate,
       mediaSessionId: media?.mediaSessionId,
-      requestId: ++this.requestId,
+      requestId,
     })).catch(fail);
 
     // The channel gives no answer of its own: the status is the answer.
     this.host.wait(() => {
-      if (media === this.watched && this.wanted.rate === rate && this.reported.rate !== rate) {
+      if (pending()) {
         this.keep('rate', 'cast-rate-failed-no-answer');
       }
     }, RATE_ANSWER_MS);

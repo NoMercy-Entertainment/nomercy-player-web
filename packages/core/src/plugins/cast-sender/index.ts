@@ -22,7 +22,9 @@ import type { CastSubtitleTracks } from './sidecar';
 import { elementsFor } from '../../adapters/element-factory/dom';
 import {
   askCastCredentials,
+  castReceiverAppId,
   configureCastContext,
+  DEFAULT_CAST_RECEIVER_APP_ID,
   isCastStartAbandoned,
   prepareCastStart,
   requestCastSession,
@@ -1568,6 +1570,12 @@ export class CastSenderPlugin<
     }
   }
 
+  private usesDefaultReceiver(): boolean {
+    const app = this.opts?.chromecastAppId ?? castReceiverAppId(this.playerCastConfig());
+
+    return app === DEFAULT_CAST_RECEIVER_APP_ID || app === 'CC1AD845';
+  }
+
   private async forwardCurrent(startTime?: number, autoplay?: boolean): Promise<void> {
     const ctx = this.castContext();
     const session = ctx?.getCurrentSession?.();
@@ -1598,10 +1606,29 @@ export class CastSenderPlugin<
     this.pendingSeek = null;
 
     try {
+      const protectedItem = 'drm' in item && item.drm;
+
+      if (protectedItem && this.usesDefaultReceiver()) {
+        this.loading = false;
+        this.fail(CastErrorCodes.UNSUPPORTED, 'cast-load-protected');
+
+        return;
+      }
+
       // Receiver fetches the URL itself — push auth via the player's
       // URL resolver so query-string / signed-URL schemes reach the
       // cast device.
       const url = await this.receiverUrl(rawUrl);
+
+      if (passed()) return;
+
+      if (/^blob:/iu.test(url)) {
+        this.loading = false;
+        this.fail(CastErrorCodes.UNSUPPORTED, 'cast-load-blob');
+
+        return;
+      }
+
       const mediaInfo = new ctors.MediaInfo(url, contentType);
       const metadata = await this.buildMetadata(item, ctors);
 

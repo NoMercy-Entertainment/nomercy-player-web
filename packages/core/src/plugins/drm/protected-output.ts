@@ -23,42 +23,71 @@ function hasRestrictedKey(session: MediaKeySession): boolean {
 
 /** Tells one time per item that the cable or the screen keeps its picture back. */
 export class ProtectedOutput {
-  private readonly _sessions = new Set<MediaKeySession>();
+  private readonly _sessions = new Map<string, MediaKeySession>();
+  private readonly expired = new Set<MediaKeySession>();
   private _openRequests = 0;
   private _isTold = false;
 
   constructor(
     private readonly _onRefused: (session: MediaKeySession) => void,
-    private readonly onCloseError: (session: MediaKeySession, error: Error) => void,
+    private readonly onError: (session: MediaKeySession, error: Error) => void,
   ) {}
 
   startItem(): void {
-    for (const session of this._sessions) {
-      void session.close?.().catch((error: Error) => this.onCloseError(session, error));
+    for (const id of this._sessions.keys()) {
+      this.close(id);
     }
 
-    this._sessions.clear();
+    this._openRequests = 0;
     this._isTold = false;
   }
 
-  open(session: MediaKeySession): void {
-    this._sessions.add(session);
+  open(keys: MediaKeys, id: string): MediaKeySession | undefined {
+    if (this._sessions.has(id)) return;
+
+    const session = keys.createSession();
+
+    this._sessions.set(id, session);
+
+    return session;
   }
 
-  /** Reads the keys of `session` after a change. One of an earlier item says nothing here. */
-  read(session: MediaKeySession): void {
-    if (!this._sessions.has(session)) return;
+  close(id: string): void {
+    const session = this._sessions.get(id);
 
-    const isPlayable = statusesOf(session).some((status) => PLAYABLE_STATUSES.has(status));
+    if (!session) return;
 
-    if (hasRestrictedKey(session) && !isPlayable) {
+    this._sessions.delete(id);
+    this.expired.delete(session);
+    void session.close?.().catch((error: Error) => this.onError(session, error));
+  }
+
+  owns(id: string, session: MediaKeySession): boolean {
+    return this._sessions.get(id) === session;
+  }
+
+  read(id: string, session: MediaKeySession): void {
+    if (!this.owns(id, session)) return;
+
+    const statuses = statusesOf(session);
+
+    if (statuses.some((status) => PLAYABLE_STATUSES.has(status))) {
+      this.expired.delete(session);
+
+      return;
+    }
+
+    if (statuses.includes('output-restricted')) {
       this._tell(session);
+    } else if (statuses.includes('expired') && !this.expired.has(session)) {
+      this.expired.add(session);
+      this.onError(session, new Error('The playback license expired.'));
     }
   }
 
   /** The picture waits for a key. A license that is on its way may still bring it. */
   waitForKey(): void {
-    const refused = [...this._sessions].find(hasRestrictedKey);
+    const refused = [...this._sessions.values()].find(hasRestrictedKey);
 
     if (refused && this._openRequests === 0) {
       this._tell(refused);
@@ -66,13 +95,15 @@ export class ProtectedOutput {
   }
 
   /** Holds `waitForKey` back while `license` is on its way. */
-  async during(license: Promise<void>): Promise<void> {
+  async during(license: Promise<void>, signal: AbortSignal): Promise<void> {
     this._openRequests += 1;
 
     try {
       await license;
     } finally {
-      this._openRequests -= 1;
+      if (!signal.aborted) {
+        this._openRequests -= 1;
+      }
     }
   }
 
