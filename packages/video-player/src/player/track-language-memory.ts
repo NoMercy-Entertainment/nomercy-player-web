@@ -24,6 +24,15 @@ const COMMENTARY = /commentary|descriptive|audio[\s-]*description/i;
 const DESCRIPTION_ROLE = 'public.accessibility.describes-video';
 const UNKNOWN_CHANNELS = 0;
 
+/** Everything after the language: `zh-Hant-TW` answers `Hant-TW`, not `Hant`. */
+function regionOf(tag: string | undefined): string | undefined {
+  const [, ...subtags] = tag?.split('-') ?? [];
+
+  return subtags.length
+    ? subtags.join('-').toLowerCase()
+    : undefined;
+}
+
 function audioCandidate(track: SoundTrack, index: number, video: HTMLVideoElement | undefined) {
   const codec = track.codec === 'aac'
     ? 'mp4a.40.2'
@@ -41,6 +50,7 @@ function audioCandidate(track: SoundTrack, index: number, video: HTMLVideoElemen
   return {
     index,
     language: normalizeLanguage(track.language),
+    region: regionOf(track.language),
     playable: track.playable ?? (!codec || native),
     commentary: Number(Boolean(commentary)),
     preferred: Number(track.default === true),
@@ -48,6 +58,21 @@ function audioCandidate(track: SoundTrack, index: number, video: HTMLVideoElemen
     excess: channels - audible,
     native: Number(native),
   };
+}
+
+type SoundCandidate = ReturnType<typeof audioCandidate>;
+
+/**
+ * Only tracks whose region answers the wanted tag stay candidates: `en-GB`
+ * wants `gb`, a plain `en` wants a track that names no region. When none
+ * does, every track in the language stays a candidate.
+ */
+function sameRegion(matches: SoundCandidate[], region: string | undefined): SoundCandidate[] {
+  const narrowed = matches.filter((track) => track.region === region);
+
+  return narrowed.length
+    ? narrowed
+    : matches;
 }
 
 /** Keep a pick on this item. Equal main tracks stay in manifest order. */
@@ -65,13 +90,15 @@ export function matchAudioTrack(
   if (selected !== null && matches.some((track) => track.index === selected))
     return selected;
 
-  if (!matches.length) {
+  const candidates = sameRegion(matches, regionOf(wanted));
+
+  if (!candidates.length) {
     return selected === null
       ? undefined
       : playable.find((track) => track.preferred)?.index;
   }
 
-  return matches.sort((first, second) =>
+  return candidates.sort((first, second) =>
     first.commentary - second.commentary ||
     second.preferred - first.preferred ||
     second.channels - first.channels ||
