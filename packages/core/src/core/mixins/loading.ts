@@ -289,6 +289,11 @@ export const loadingMethods = {
         cause: beforeResult.cause,
       });
 
+      // Nobody refused this item: a listener took too long, so it failed to start.
+      if (beforeResult.reason === 'delay-timeout' && isLatest()) {
+        emitItemFailed(this, item, beforeResult.cause);
+      }
+
       return;
     }
 
