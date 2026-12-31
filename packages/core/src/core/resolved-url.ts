@@ -86,7 +86,14 @@ function fromManual(raw: string, transformed: string): ResolvedUrl {
 
 /** Joins a path prefix and a relative path with one slash. Not `new URL`: that drops the prefix's path segment. */
 export function joinPrefix(prefix: string, path: string): string {
-  return `${prefix.replace(/\/+$/u, '')}/${path.replace(/^\/+/u, '')}`;
+  // Not `/\/+$/`: that tries again from every slash and hangs on a text with very many of them.
+  let prefixEnd = prefix.length;
+
+  while (prefixEnd > 0 && prefix[prefixEnd - 1] === '/') {
+    prefixEnd--;
+  }
+
+  return `${prefix.slice(0, prefixEnd)}/${path.replace(/^\/+/u, '')}`;
 }
 
 /**
